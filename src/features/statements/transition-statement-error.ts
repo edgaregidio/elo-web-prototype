@@ -1,5 +1,7 @@
 import { ApiError } from '../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
+import { STATEMENT_REJECTION_REASON_MAX_LENGTH } from './rejection-reason'
+import type { StatementTransitionAction } from './types/statement.types'
 
 export interface StatementTransitionErrorMessage {
   title: string
@@ -11,8 +13,16 @@ export interface StatementTransitionErrorMessage {
  * rota carrega TODAS as transições, então o status sozinho não diz qual
  * movimento foi recusado — é o `code` (e, no 409, a `message` do backend,
  * que nomeia ação e status atual) que carrega isso.
+ *
+ * `action` entra pelo 400 (PP-471): na rejeição, o único campo livre do corpo é
+ * o motivo, e o 400 sem código é ele passando do limite (cliente antigo, ou o
+ * valor montado por fora do campo). Nas outras ações um 400 não tem o que o
+ * operador corrigir e cai no fallback.
  */
-export function describeStatementTransitionError(err: unknown): StatementTransitionErrorMessage {
+export function describeStatementTransitionError(
+  err: unknown,
+  action?: StatementTransitionAction,
+): StatementTransitionErrorMessage {
   if (err instanceof ApiError && err.code === 'STATEMENT_ILLEGAL_TRANSITION') {
     return {
       title: 'Movimento não permitido',
@@ -32,6 +42,11 @@ export function describeStatementTransitionError(err: unknown): StatementTransit
         FORBIDDEN_ESTABLISHMENT: 'Esta fatura pertence a outro estabelecimento.',
       },
       byStatus: {
+        ...(action === 'REJECT'
+          ? {
+              400: `O motivo da rejeição não foi aceito. Use no máximo ${STATEMENT_REJECTION_REASON_MAX_LENGTH} caracteres e tente de novo.`,
+            }
+          : {}),
         // O único 422 SEM código desta rota: REJECT sem motivo.
         422: 'Informe o motivo da rejeição.',
         403: 'Seu usuário não tem permissão para mover esta fatura.',

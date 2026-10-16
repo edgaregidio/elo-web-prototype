@@ -1,5 +1,6 @@
 import { ApiError } from '../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
+import { STATEMENT_REJECTION_REASON_MAX_LENGTH } from './rejection-reason'
 import type { BatchStatementAction, BatchTransitionItem } from './types/statement.types'
 
 /**
@@ -98,7 +99,14 @@ export function describeBatchRequestRefusal(
       byStatus: {
         400: 'O pedido não foi aceito — revise a seleção e tente de novo.',
         403: 'Seu perfil não tem permissão para revisar extratos.',
-        ...(action === 'REJECT' ? { 422: 'Informe o motivo da rejeição.' } : {}),
+        ...(action === 'REJECT'
+          ? {
+              // PP-471: na rejeição o 400 pode ser também o motivo acima do
+              // limite (cliente antigo) — a frase cobre as duas causas.
+              400: `O pedido não foi aceito — confira se o motivo tem no máximo ${STATEMENT_REJECTION_REASON_MAX_LENGTH} caracteres e revise a seleção.`,
+              422: 'Informe o motivo da rejeição.',
+            }
+          : {}),
       },
       fallback: 'Não foi possível concluir a ação. Nenhum extrato foi movido.',
     }),

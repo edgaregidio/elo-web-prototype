@@ -23,6 +23,7 @@ import type {
 import { ApiError } from '../lib/api/api-error'
 import { queryKeys } from '../lib/query/query-keys'
 import { STATEMENT_BATCH_LIMIT } from '../features/statements/monthly-closing'
+import { STATEMENT_REJECTION_REASON_MAX_LENGTH } from '../features/statements/rejection-reason'
 import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
 
 vi.mock('../features/statements/api/statements-api', async (importOriginal) => {
@@ -767,6 +768,72 @@ describe('MonthlyClosing — rejeição em lote (3.14)', () => {
       reason: 'nota ilegível',
       password: undefined,
     })
+  })
+})
+
+describe('MonthlyClosing — limite do motivo da rejeição (PP-471)', () => {
+  async function openBatchReject(user: ReturnType<typeof userEvent.setup>) {
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    renderScreen()
+    await select(user, 'Parceiro a')
+    await select(user, 'Parceiro b')
+    await user.click(screen.getByRole('button', { name: 'Rejeitar' }))
+    return screen.findByRole('dialog')
+  }
+
+  it('o contador aparece ligado ao campo e acompanha o que é digitado', async () => {
+    const user = userEvent.setup()
+    const dialog = await openBatchReject(user)
+
+    const field = within(dialog).getByLabelText(/motivo da rejeição/i)
+    expect(field).toHaveAttribute('maxlength', String(STATEMENT_REJECTION_REASON_MAX_LENGTH))
+    expect(field).toHaveAccessibleDescription('Restam 1000 caracteres')
+
+    await user.type(field, 'nota ilegível')
+    expect(field).toHaveAccessibleDescription('Restam 987 caracteres')
+  })
+
+  it('o campo para em 1000 caracteres, e o motivo no limite vai no pedido', async () => {
+    const user = userEvent.setup()
+    mockBatch.mockResolvedValue(
+      result([
+        { statementId: 'a', outcome: 'APPLIED' },
+        { statementId: 'b', outcome: 'APPLIED' },
+      ]),
+    )
+    const dialog = await openBatchReject(user)
+
+    const field = within(dialog).getByLabelText(/motivo da rejeição/i)
+    await user.click(field)
+    await user.paste('a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH + 200))
+    expect(field).toHaveValue('a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH))
+    await user.type(field, 'b')
+    expect(field).toHaveValue('a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH))
+    expect(field).toHaveAccessibleDescription('Limite de 1000 caracteres atingido')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Rejeitar' }))
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(1))
+    expect(mockBatch.mock.calls[0][0].reason).toBe(
+      'a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH),
+    )
+  })
+
+  it('o motivo sai cortado, e o corte não conta contra o limite', async () => {
+    const user = userEvent.setup()
+    mockBatch.mockResolvedValue(result([{ statementId: 'a', outcome: 'APPLIED' }]))
+    const dialog = await openBatchReject(user)
+
+    const field = within(dialog).getByLabelText(/motivo da rejeição/i)
+    // 998 caracteres de texto entre espaços: a caixa enche, o enviado é menor.
+    await user.click(field)
+    await user.paste(` ${'c'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH - 2)} `)
+    expect(field).toHaveAccessibleDescription('Limite de 1000 caracteres atingido')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Rejeitar' }))
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(1))
+    expect(mockBatch.mock.calls[0][0].reason).toBe(
+      'c'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH - 2),
+    )
   })
 })
 

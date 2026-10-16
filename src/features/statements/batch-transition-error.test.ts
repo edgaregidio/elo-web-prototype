@@ -26,6 +26,19 @@ describe('describeBatchRequestRefusal', () => {
     }
   })
 
+  it('400 na rejeição cita o limite do motivo (PP-471); nas outras ações, só a seleção', () => {
+    const reject = describeBatchRequestRefusal(apiError(400), 'REJECT')
+    expect(reject.description).toMatch(/no máximo 1000 caracteres/)
+    expect(reject.description).not.toMatch(/A API respondeu/)
+    expect(reject.password).toBe(false)
+
+    for (const action of ['START_REVIEW', 'APPROVE', 'MARK_PAID'] as const) {
+      const { description } = describeBatchRequestRefusal(apiError(400), action)
+
+      expect(description).not.toMatch(/motivo/i)
+    }
+  })
+
   it('senha ausente mantém o modal aberto independente da ação', () => {
     const { password, title } = describeBatchRequestRefusal(
       apiError(403, 'APPROVAL_PASSWORD_REQUIRED'),

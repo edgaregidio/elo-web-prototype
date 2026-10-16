@@ -53,8 +53,14 @@ export function RejectionReasonField({
   const counterId = `${id}-reason-counter`
   const remaining = Math.max(0, MAX - value.length)
 
+  // Tons -600/-700 no claro e -400 no escuro: o contador tem 11px, e os -500
+  // ficam abaixo de 4,5:1 sobre o `--color-card` claro (WCAG AA).
   const counterTone =
-    remaining === 0 ? 'text-red-500' : remaining <= WARN_AT ? 'text-amber-500' : 'text-text-muted'
+    remaining === 0
+      ? 'text-red-600 dark:text-red-400'
+      : remaining <= WARN_AT
+        ? 'text-amber-700 dark:text-amber-400'
+        : 'text-text-muted'
 
   return (
     <div className="flex flex-col gap-1">

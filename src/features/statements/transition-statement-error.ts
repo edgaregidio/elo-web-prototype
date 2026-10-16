@@ -15,9 +15,11 @@ export interface StatementTransitionErrorMessage {
  * que nomeia ação e status atual) que carrega isso.
  *
  * `action` entra pelo 400 (PP-471): na rejeição, o único campo livre do corpo é
- * o motivo, e o 400 sem código é ele passando do limite (cliente antigo, ou o
- * valor montado por fora do campo). Nas outras ações um 400 não tem o que o
- * operador corrigir e cai no fallback.
+ * o motivo, e o 400 sem código é ele passando do limite. Pela tela isso não
+ * acontece (o campo já limita); o ramo é a defesa contra divergência — o limite
+ * da API mudar sem a Web acompanhar, ou o valor chegar ao estado por fora do
+ * campo. Nas outras ações um 400 não tem o que o operador corrigir e cai no
+ * fallback.
  */
 export function describeStatementTransitionError(
   err: unknown,

@@ -102,7 +102,8 @@ export function describeBatchRequestRefusal(
         ...(action === 'REJECT'
           ? {
               // PP-471: na rejeição o 400 pode ser também o motivo acima do
-              // limite (cliente antigo) — a frase cobre as duas causas.
+              // limite — pela tela não acontece (o campo já limita), mas cobre
+              // a divergência com a API. A frase cobre as duas causas.
               400: `O pedido não foi aceito — confira se o motivo tem no máximo ${STATEMENT_REJECTION_REASON_MAX_LENGTH} caracteres e revise a seleção.`,
               422: 'Informe o motivo da rejeição.',
             }

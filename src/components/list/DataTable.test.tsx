@@ -276,6 +276,110 @@ describe('DataTable', () => {
       expect(onRowClick).not.toHaveBeenCalled()
     })
   })
+
+  it('alterna pra modo cards e renderiza ListCard em vez da tabela', () => {
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'cards',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText('Maria')).toBeInTheDocument()
+  })
+
+  it('clicar em "Cards" carrega o columnOrder/hiddenColumns JÁ editados (otimistas), não um default parado no tempo', () => {
+    // Simula um usuário que acabou de ocultar "name" (uma edição ainda só
+    // local/otimista, PP-468) e então clica em "Cards" no mesmo render — o
+    // toggle não pode reverter essa edição nem mandar um columnOrder velho.
+    const setPreference = vi.fn()
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: ['name', 'actions'],
+      hiddenColumns: ['name'],
+      viewMode: 'table',
+      setPreference,
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'actions', header: 'Ações', cell: () => 'x', meta: { essential: true } },
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }))
+    expect(setPreference).toHaveBeenCalledWith({
+      columnOrder: ['name', 'actions'],
+      hiddenColumns: ['name'],
+      viewMode: 'cards',
+    })
+  })
+
+  it('em modo cards, o select "Ordenar por" chama list.toggleSort e reflete o novo sort', () => {
+    // `list.toggleSort` dispara uma navegação real (via `useListState`'s
+    // `useSearchParams`), re-renderizando `DataTable` e chamando
+    // `useListPreferences` de novo — `mockReturnValueOnce` só cobre a
+    // PRIMEIRA chamada, e essa segunda cairia no mock padrão do topo do
+    // arquivo (sem `viewMode`), fazendo o componente voltar pro modo tabela
+    // e desmontar o `<select>` no meio do teste. `mockReturnValue`
+    // (persistente) mantém 'cards' em toda chamada; desfeito no fim do
+    // teste pra não vazar pros testes seguintes do arquivo.
+    vi.mocked(useListPreferences).mockReturnValue({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'cards',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    try {
+      // `Harness` fixa `defaultSort: 'name'` (usado por outros testes da
+      // suíte), o que deixaria `list.sort` já em `'name'` neste teste e
+      // mascararia o round-trip abaixo. Harness dedicado, sem `defaultSort`,
+      // pra `list.sort` começar de fato indefinido.
+      function SortHarness() {
+        const list = useListState({ filters: [] })
+        return (
+          <DataTable
+            columns={COLUMNS}
+            listId="vouchers"
+            data={[{ id: '1', name: 'Maria' }]}
+            total={1}
+            list={list}
+            isPending={false}
+            isError={false}
+            onRetry={() => {}}
+            emptyMessage="Nenhum registro."
+          />
+        )
+      }
+      mount(<SortHarness />)
+      const select = screen.getByLabelText('Ordenar por') as HTMLSelectElement
+      expect(select.value).toBe('') // `list.sort` começa indefinido — nada selecionado
+      fireEvent.change(select, { target: { value: 'name' } })
+      // `list` vem do `useListState` real dentro do `SortHarness` (não
+      // mockado) — o `<select>`'s `value` é controlado por `list.sort`
+      // (`DataTable.tsx`'s `value={(list.sort ?? '').replace(/^-/, '')}`),
+      // então depois do `onChange` chamar `list.toggleSort('name')`, o
+      // PRÓPRIO select re-renderiza com `value="name"` — provando o
+      // round-trip onChange→toggleSort→sort→select de dentro do componente,
+      // sem precisar inspecionar a URL por fora.
+      expect(select.value).toBe('name')
+    } finally {
+      // Restaura o mock padrão (modo tabela) pros testes seguintes do
+      // arquivo, mesmo se uma asserção acima falhar.
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    }
+  })
 })
 
 const onEdit = vi.fn()

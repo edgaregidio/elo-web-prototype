@@ -16,6 +16,7 @@ import { useListPreferences } from '../../hooks/use-list-preferences'
 import { mergeColumnPreference } from './merge-column-preference'
 import { ColumnsPopover } from './ColumnsPopover'
 import { shouldHandleRowEvent } from './row-interaction'
+import { ListCard } from './ListCard'
 
 // NOTE: `@tanstack/react-table` is on v9 in this repo (see package.json),
 // whose native `useTable`/`ColumnDef<TFeatures, TData, TValue>` API is a
@@ -210,6 +211,7 @@ export function DataTable<T extends RowData>({
   const {
     columnOrder: savedOrder,
     hiddenColumns: savedHidden,
+    viewMode,
     setPreference,
     resetToDefault,
   } = useListPreferences(listId)
@@ -226,9 +228,17 @@ export function DataTable<T extends RowData>({
         authoredIds: allowedColumns.map((c) => c.id as string),
         essentialIds,
         saved:
-          savedOrder !== undefined ? { columnOrder: savedOrder, hiddenColumns: savedHidden } : undefined,
+          savedOrder !== undefined
+            ? { columnOrder: savedOrder, hiddenColumns: savedHidden }
+            : undefined,
       }),
     [allowedColumns, essentialIds, savedOrder, savedHidden],
+  )
+  // Reused by the "Colunas" popover's `hiddenColumns` prop AND the
+  // table/cards toggle handlers below (PP-469) — computed once so both
+  // reflect the SAME already-merged (possibly still-optimistic) value.
+  const hiddenColumnIds = Object.keys(columnVisibility).filter(
+    (id) => columnVisibility[id] === false,
   )
 
   const table = useReactTable({
@@ -288,152 +298,246 @@ export function DataTable<T extends RowData>({
         </div>
       ) : (
         <>
-          <div className="flex justify-end px-6 py-3">
+          <div className="flex items-center justify-between gap-2 px-6 py-3">
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 rounded-full border border-border p-0.5">
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'table'}
+                  onClick={() =>
+                    setPreference({
+                      columnOrder,
+                      hiddenColumns: hiddenColumnIds,
+                      viewMode: 'table',
+                    })
+                  }
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
+                    viewMode === 'table'
+                      ? 'bg-primary text-white'
+                      : 'text-text-muted hover:text-text-base'
+                  }`}
+                >
+                  Tabela
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'cards'}
+                  onClick={() =>
+                    setPreference({
+                      columnOrder,
+                      hiddenColumns: hiddenColumnIds,
+                      viewMode: 'cards',
+                    })
+                  }
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
+                    viewMode === 'cards'
+                      ? 'bg-primary text-white'
+                      : 'text-text-muted hover:text-text-base'
+                  }`}
+                >
+                  Cards
+                </button>
+              </div>
+              {viewMode === 'cards' && (
+                <select
+                  aria-label="Ordenar por"
+                  value={(list.sort ?? '').replace(/^-/, '')}
+                  onChange={(event) => {
+                    if (event.target.value) list.toggleSort(event.target.value)
+                  }}
+                  className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-bold text-text-muted"
+                >
+                  <option value="">Ordenar por…</option>
+                  {allowedColumns
+                    .filter((c) => (c.meta as ColumnMeta | undefined)?.sortKey)
+                    .map((c) => {
+                      const meta = c.meta as ColumnMeta
+                      const key = meta.sortKey as string
+                      return (
+                        <option key={key} value={key}>
+                          {meta.label ?? (typeof c.header === 'string' ? c.header : key)}
+                        </option>
+                      )
+                    })}
+                </select>
+              )}
+            </div>
             <ColumnsPopover
               columns={allowedColumns.map((c) => {
                 const meta = c.meta as ColumnMeta | undefined
                 return {
                   id: c.id as string,
-                  label: meta?.label ?? (typeof c.header === 'string' ? c.header : (c.id as string)),
+                  label:
+                    meta?.label ?? (typeof c.header === 'string' ? c.header : (c.id as string)),
                   essential: Boolean(meta?.essential),
                 }
               })}
               columnOrder={columnOrder}
-              hiddenColumns={Object.keys(columnVisibility).filter(
-                (id) => columnVisibility[id] === false,
-              )}
+              hiddenColumns={hiddenColumnIds}
               onChange={setPreference}
               onReset={resetToDefault}
             />
           </div>
-          <div className="overflow-x-auto">
-            <table className={`w-full ${minWidth} text-left`}>
-              <thead className="bg-page/60 border-b border-border">
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <tr key={headerGroup.id}>
-                    {headerGroup.headers.map((header) => {
-                      const meta = header.column.columnDef.meta as ColumnMeta | undefined
-                      const sortKey = meta?.sortKey
-                      const label = flexRender(header.column.columnDef.header, header.getContext())
-                      return (
-                        <th
-                          key={header.id}
-                          className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
-                            meta?.align === 'right' ? 'text-right' : ''
-                          }`}
-                        >
-                          {sortKey ? (
-                            <button
-                              type="button"
-                              onClick={() => list.toggleSort(sortKey)}
-                              className="inline-flex items-center gap-1 uppercase tracking-widest cursor-pointer hover:text-text-base transition-colors"
-                            >
-                              {label} {sortIndicator(sortKey)}
-                            </button>
-                          ) : (
-                            label
-                          )}
-                        </th>
-                      )
-                    })}
-                  </tr>
-                ))}
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {isPending
-                  ? Array.from({ length: 6 }, (_, i) => (
-                      <tr key={i} data-slot="skeleton-row">
-                        {/* As colunas visíveis (já ordenadas), não todas as
+          {viewMode === 'cards' ? (
+            <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+              {isPending
+                ? Array.from({ length: 6 }, (_, i) => (
+                    <div
+                      key={i}
+                      data-slot="card-skeleton"
+                      className="rounded-2xl border border-border bg-card/40 p-4"
+                    >
+                      <div className="h-4 w-2/3 rounded-lg bg-border/60 animate-pulse" />
+                      <div className="mt-2 h-3 w-full rounded-lg bg-border/40 animate-pulse" />
+                      <div className="mt-1 h-3 w-1/2 rounded-lg bg-border/40 animate-pulse" />
+                    </div>
+                  ))
+                : table
+                    .getRowModel()
+                    .rows.map((row) => (
+                      <ListCard
+                        key={row.id}
+                        row={row}
+                        onRowClick={onRowClick}
+                        getRowHref={getRowHref}
+                      />
+                    ))}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className={`w-full ${minWidth} text-left`}>
+                <thead className="bg-page/60 border-b border-border">
+                  {table.getHeaderGroups().map((headerGroup) => (
+                    <tr key={headerGroup.id}>
+                      {headerGroup.headers.map((header) => {
+                        const meta = header.column.columnDef.meta as ColumnMeta | undefined
+                        const sortKey = meta?.sortKey
+                        const label = flexRender(
+                          header.column.columnDef.header,
+                          header.getContext(),
+                        )
+                        return (
+                          <th
+                            key={header.id}
+                            className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                              meta?.align === 'right' ? 'text-right' : ''
+                            }`}
+                          >
+                            {sortKey ? (
+                              <button
+                                type="button"
+                                onClick={() => list.toggleSort(sortKey)}
+                                className="inline-flex items-center gap-1 uppercase tracking-widest cursor-pointer hover:text-text-base transition-colors"
+                              >
+                                {label} {sortIndicator(sortKey)}
+                              </button>
+                            ) : (
+                              label
+                            )}
+                          </th>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {isPending
+                    ? Array.from({ length: 6 }, (_, i) => (
+                        <tr key={i} data-slot="skeleton-row">
+                          {/* As colunas visíveis (já ordenadas), não todas as
                             permitidas: uma coluna oculta pelo seletor não
                             pode ganhar célula no esqueleto. */}
-                        {table.getVisibleLeafColumns().map((column) => {
-                          const meta = column.columnDef.meta as ColumnMeta | undefined
-                          return (
-                            <td
-                              key={column.id}
-                              className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
-                            >
-                              <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
-                            </td>
-                          )
-                        })}
-                      </tr>
-                    ))
-                  : table.getRowModel().rows.map((row) => {
-                      const href = getRowHref?.(row.original)
-                      return (
-                        <tr
-                          key={row.id}
-                          onClick={isClickableRow ? handleRowClick(row.original, href) : undefined}
-                          onAuxClick={href ? handleRowAuxClick(row.original, href) : undefined}
-                          onMouseDown={href ? handleRowMouseDown : undefined}
-                          className={`hover:bg-primary/5 transition-colors ${
-                            isClickableRow ? 'cursor-pointer' : ''
-                          }`}
-                        >
-                          {row.getVisibleCells().map((cell) => {
-                            const meta = cell.column.columnDef.meta as ColumnMeta | undefined
-                            const content = flexRender(
-                              cell.column.columnDef.cell,
-                              cell.getContext(),
-                            )
-                            // Só a célula do Link, e só com `href` definido — o teste
-                            // estreita o tipo de volta pra `string | undefined` numa
-                            // variável (PP-101, revisão #88, achado 8 do round 3), já
-                            // que o estreitamento do `&&` acima se perde ao sair da
-                            // expressão.
-                            const linkHref =
-                              href !== undefined && cell.column.id === linkColumn.id
-                                ? href
-                                : undefined
+                          {table.getVisibleLeafColumns().map((column) => {
+                            const meta = column.columnDef.meta as ColumnMeta | undefined
                             return (
                               <td
-                                key={cell.id}
-                                // `data-row-ignore` na própria `<td>`, não só no conteúdo da
-                                // célula (PP-101, revisão #88, achado 5 do round 2): o padding
-                                // da célula (`px-6 py-5`) é onde um clique perto do controle
-                                // interativo realmente cai, e um `data-row-ignore` só no
-                                // wrapper interno do conteúdo não cobre essa margem.
-                                data-row-ignore={meta?.interactive ? '' : undefined}
+                                key={column.id}
                                 className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
                               >
-                                {linkHref ? (
-                                  <Link
-                                    to={linkHref}
-                                    onClick={
-                                      onRowClick ? () => onRowClick(row.original) : undefined
-                                    }
-                                    // Clique do meio não dispara `onClick` do React (PP-101,
-                                    // revisão #88, achado 4 do round 2): sem isto, a notificação
-                                    // de tracking sumia justo no gesto mais comum de "abrir em
-                                    // nova aba", só na célula do Link — o resto da linha já
-                                    // chama `onRowClick` no auxclick (`handleRowAuxClick`).
-                                    onAuxClick={
-                                      onRowClick
-                                        ? (event) => {
-                                            if (event.button === 1) onRowClick(row.original)
-                                          }
-                                        : undefined
-                                    }
-                                    className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-                                  >
-                                    {content}
-                                  </Link>
-                                ) : (
-                                  content
-                                )}
+                                <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
                               </td>
                             )
                           })}
                         </tr>
-                      )
-                    })}
-              </tbody>
-            </table>
-            {!isPending && data.length === 0 && (
-              <p className="p-10 text-center text-sm font-bold text-text-muted">{emptyMessage}</p>
-            )}
-          </div>
+                      ))
+                    : table.getRowModel().rows.map((row) => {
+                        const href = getRowHref?.(row.original)
+                        return (
+                          <tr
+                            key={row.id}
+                            onClick={
+                              isClickableRow ? handleRowClick(row.original, href) : undefined
+                            }
+                            onAuxClick={href ? handleRowAuxClick(row.original, href) : undefined}
+                            onMouseDown={href ? handleRowMouseDown : undefined}
+                            className={`hover:bg-primary/5 transition-colors ${
+                              isClickableRow ? 'cursor-pointer' : ''
+                            }`}
+                          >
+                            {row.getVisibleCells().map((cell) => {
+                              const meta = cell.column.columnDef.meta as ColumnMeta | undefined
+                              const content = flexRender(
+                                cell.column.columnDef.cell,
+                                cell.getContext(),
+                              )
+                              // Só a célula do Link, e só com `href` definido — o teste
+                              // estreita o tipo de volta pra `string | undefined` numa
+                              // variável (PP-101, revisão #88, achado 8 do round 3), já
+                              // que o estreitamento do `&&` acima se perde ao sair da
+                              // expressão.
+                              const linkHref =
+                                href !== undefined && cell.column.id === linkColumn.id
+                                  ? href
+                                  : undefined
+                              return (
+                                <td
+                                  key={cell.id}
+                                  // `data-row-ignore` na própria `<td>`, não só no conteúdo da
+                                  // célula (PP-101, revisão #88, achado 5 do round 2): o padding
+                                  // da célula (`px-6 py-5`) é onde um clique perto do controle
+                                  // interativo realmente cai, e um `data-row-ignore` só no
+                                  // wrapper interno do conteúdo não cobre essa margem.
+                                  data-row-ignore={meta?.interactive ? '' : undefined}
+                                  className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
+                                >
+                                  {linkHref ? (
+                                    <Link
+                                      to={linkHref}
+                                      onClick={
+                                        onRowClick ? () => onRowClick(row.original) : undefined
+                                      }
+                                      // Clique do meio não dispara `onClick` do React (PP-101,
+                                      // revisão #88, achado 4 do round 2): sem isto, a notificação
+                                      // de tracking sumia justo no gesto mais comum de "abrir em
+                                      // nova aba", só na célula do Link — o resto da linha já
+                                      // chama `onRowClick` no auxclick (`handleRowAuxClick`).
+                                      onAuxClick={
+                                        onRowClick
+                                          ? (event) => {
+                                              if (event.button === 1) onRowClick(row.original)
+                                            }
+                                          : undefined
+                                      }
+                                      className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+                                    >
+                                      {content}
+                                    </Link>
+                                  ) : (
+                                    content
+                                  )}
+                                </td>
+                              )
+                            })}
+                          </tr>
+                        )
+                      })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!isPending && data.length === 0 && (
+            <p className="p-10 text-center text-sm font-bold text-text-muted">{emptyMessage}</p>
+          )}
           <PaginationControl
             total={total}
             page={list.page}

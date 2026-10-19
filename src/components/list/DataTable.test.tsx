@@ -202,6 +202,12 @@ describe('DataTable', () => {
     })
     mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
     expect(screen.getByRole('button', { name: /colunas/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /nome/i }))
+    expect(setPreference).toHaveBeenCalledWith({
+      columnOrder: ['name'],
+      hiddenColumns: ['name'],
+    })
   })
 
   describe('linha clicável', () => {

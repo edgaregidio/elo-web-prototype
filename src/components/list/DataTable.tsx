@@ -400,11 +400,19 @@ export function DataTable<T extends RowData>({
               })}
               columnOrder={columnOrder}
               hiddenColumns={hiddenColumnIds}
-              // O popover só conhece colunas: sem repassar o `viewMode` atual,
-              // editar colunas no modo cards gravaria uma preferência sem
-              // `viewMode` e a tela voltaria pra tabela (o hook cai no default
-              // 'table') enquanto o servidor ainda guardaria 'cards' (PP-469).
-              onChange={(next) => setPreference({ ...next, viewMode: effectiveViewMode })}
+              // O popover só conhece colunas: repassamos `rawViewMode` (o valor
+              // explícito salvo, não o `effectiveViewMode` calculado pelo
+              // dispositivo) pra não sobrescrever a preferência do usuário.
+              // `effectiveViewMode` em telas largas é sempre 'table' mesmo sem
+              // escolha explícita — gravar isso faria qualquer edição de
+              // colunas em desktop travar o celular do mesmo usuário em modo
+              // tabela pra sempre, perdendo o fallback automático de cards
+              // abaixo de 640px (PP-470). Quando `rawViewMode` já é um valor
+              // explícito (usuário usou o toggle Tabela/Cards alguma vez),
+              // ele é repassado normalmente — o fix original do PP-469
+              // (editar colunas em modo cards revertia a preferência salva pra
+              // tabela) continua coberto.
+              onChange={(next) => setPreference({ ...next, viewMode: rawViewMode })}
               onReset={resetToDefault}
             />
           </div>

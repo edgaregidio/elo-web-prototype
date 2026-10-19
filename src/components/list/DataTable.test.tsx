@@ -257,6 +257,40 @@ describe('DataTable', () => {
     }
   })
 
+  it('editar colunas sem viewMode explícito salva viewMode undefined (não trava em "table")', () => {
+    // Regressão (achado 2, revisão final PP-470): se o usuário nunca usou o
+    // toggle Tabela/Cards explicitamente, `rawViewMode` vem `undefined` e
+    // `effectiveViewMode` é só o valor CALCULADO pelo dispositivo (sempre
+    // 'table' em desktop). Gravar esse calculado como se fosse escolha
+    // explícita travaria o celular desse mesmo usuário em modo tabela pra
+    // sempre, perdendo o fallback automático de cards abaixo de 640px.
+    // `mockReturnValue` persistente: abrir o popover re-renderiza o DataTable.
+    const setPreference = vi.fn()
+    vi.mocked(useListPreferences).mockReturnValue({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: undefined,
+      setPreference,
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    try {
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+      fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+      fireEvent.click(screen.getByRole('checkbox', { name: /nome/i }))
+      expect(setPreference).toHaveBeenCalledWith(expect.objectContaining({ viewMode: undefined }))
+    } finally {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    }
+  })
+
   it('esqueleto de carregamento tem uma célula por coluna VISÍVEL, não por coluna permitida', () => {
     vi.mocked(useListPreferences).mockReturnValueOnce({
       columnOrder: ['name', 'status'],

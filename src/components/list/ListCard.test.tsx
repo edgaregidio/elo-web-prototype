@@ -1,6 +1,6 @@
 import { screen, fireEvent } from '@testing-library/react'
 import { getCoreRowModel, useLegacyTable as useReactTable, type LegacyColumnDef } from '@tanstack/react-table/legacy'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithLocation } from '../../test/renderWithProviders'
 import { ListCard } from './ListCard'
 
@@ -93,5 +93,101 @@ describe('ListCard (PP-469)', () => {
     expect(onRowClick).toHaveBeenCalledWith(
       expect.objectContaining({ id: '1', name: 'Maria' }),
     )
+  })
+
+  describe('revisão final PP-469', () => {
+    afterEach(() => vi.restoreAllMocks())
+
+    it('com getRowHref, o título é um <a href> real (alcançável por teclado)', () => {
+      renderWithLocation(<Harness getRowHref={(r) => `/pessoas/${r.id}`} />)
+      const link = screen.getByRole('link', { name: 'Maria' })
+      expect(link).toHaveAttribute('href', '/pessoas/1')
+    })
+
+    it('clicar no Link do título navega uma vez só (o card não duplica)', () => {
+      const onRowClick = vi.fn()
+      const { location } = renderWithLocation(
+        <Harness onRowClick={onRowClick} getRowHref={(r) => `/pessoas/${r.id}`} />,
+      )
+      fireEvent.click(screen.getByRole('link', { name: 'Maria' }))
+      expect(location().pathname).toBe('/pessoas/1')
+      expect(onRowClick).toHaveBeenCalledTimes(1)
+    })
+
+    it('com getRowHref, Ctrl+clique no corpo do card abre nova aba e não navega in-app', () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null)
+      const { location } = renderWithLocation(
+        <Harness getRowHref={(r) => `/pessoas/${r.id}`} />,
+      )
+      const before = location().pathname
+      fireEvent.click(screen.getByText('maria@x.com'), { ctrlKey: true })
+      expect(open).toHaveBeenCalledWith('/pessoas/1', '_blank', 'noopener')
+      expect(location().pathname).toBe(before)
+    })
+
+    it.each([
+      ['Ctrl', { ctrlKey: true }],
+      ['Cmd', { metaKey: true }],
+      ['Shift', { shiftKey: true }],
+      ['Alt', { altKey: true }],
+      ['botão do meio', { button: 1 }],
+    ])('sem getRowHref, %s+clique no card NÃO chama onRowClick', (_nome, init) => {
+      const onRowClick = vi.fn()
+      renderWithLocation(<Harness onRowClick={onRowClick} />)
+      fireEvent.click(screen.getByText('Maria'), init)
+      expect(onRowClick).not.toHaveBeenCalled()
+    })
+
+    it('célula meta.interactive (sem cardRole) fica numa área data-row-ignore e não navega', () => {
+      const onRowClick = vi.fn()
+      const columns: LegacyColumnDef<Row, unknown>[] = [
+        {
+          id: 'select',
+          header: 'Seleção',
+          cell: () => (
+            <span data-testid="select-cell">
+              <input type="checkbox" aria-label="Selecionar Maria" />
+            </span>
+          ),
+          meta: { interactive: true },
+        },
+        ...BASE_COLUMNS,
+      ]
+      const { location } = renderWithLocation(
+        <Harness
+          columns={columns}
+          onRowClick={onRowClick}
+          getRowHref={(r) => `/pessoas/${r.id}`}
+        />,
+      )
+      const before = location().pathname
+      const cell = screen.getByTestId('select-cell')
+      expect(cell.closest('[data-row-ignore]')).not.toBeNull()
+      // Clique perto do checkbox (no wrapper, não no input) — o caso do PP-101.
+      fireEvent.click(cell)
+      expect(onRowClick).not.toHaveBeenCalled()
+      expect(location().pathname).toBe(before)
+    })
+
+    it('campo secundário com header texto mostra o rótulo junto do valor', () => {
+      const columns: LegacyColumnDef<Row, unknown>[] = [
+        ...BASE_COLUMNS,
+        { id: 'vouchers', header: 'Vouchers', cell: () => '3' },
+      ]
+      renderWithLocation(<Harness columns={columns} />)
+      const value = screen.getByText('3')
+      expect(value.parentElement).toHaveTextContent('Vouchers')
+      expect(screen.getByText('E-mail')).toBeInTheDocument()
+    })
+
+    it('campo secundário com header não-texto e sem meta.label mostra só o valor', () => {
+      const columns: LegacyColumnDef<Row, unknown>[] = [
+        ...BASE_COLUMNS,
+        { id: 'flag', header: () => <em>flag</em>, cell: () => 'Sim' },
+      ]
+      renderWithLocation(<Harness columns={columns} />)
+      const value = screen.getByText('Sim')
+      expect(value.parentElement).toHaveTextContent(/^Sim$/)
+    })
   })
 })

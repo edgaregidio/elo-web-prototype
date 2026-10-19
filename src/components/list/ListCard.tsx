@@ -1,6 +1,6 @@
 import { flexRender, type RowData } from '@tanstack/react-table'
 import { type LegacyRow as Row } from '@tanstack/react-table/legacy'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import type { ColumnMeta } from './DataTable'
 import { shouldHandleRowEvent } from './row-interaction'
 
@@ -19,21 +19,27 @@ export interface ListCardProps<T extends RowData> {
  * comes from each column's `meta.cardRole` (`DataTable`'s `ColumnMeta`);
  * unset defaults to `secondary` so nothing disappears by omission.
  *
- * The click handler below gates a PRIMARY click only (no middle-click/
- * auxclick support here, unlike `DataTable`'s full row — out of scope for
- * this task), so it calls `shouldHandleRowEvent(event)` with the default
- * `ignoreSelection: false`: a user who drags to select text and releases
- * must NOT have that release register as a click-to-navigate, and the
- * primary click's own `mousedown` already collapsed whatever selection
- * existed before `click` fires — checking selection here is exactly what
- * tells a selection-drag release apart from a real click.
- * (`ignoreSelection: true` is only for a non-primary release — e.g. a
- * middle-click/auxclick — because the middle button does not collapse an
- * existing selection the way the primary button's mousedown does, so a
- * selection left over from an earlier LEFT-button drag would otherwise
- * wrongly block every middle-click on a row/card; middle-click never ends a
- * drag of its own, so it has nothing of its own to guard against. Not this
- * component's concern since it has no auxclick handler.)
+ * Navigation mirrors `DataTable`'s rows (PP-469, revisão final): with
+ * `getRowHref`, the title is a real react-router `<Link>` — native Tab/Enter,
+ * middle-click and Ctrl/Cmd/Shift-click "open in new tab" for free; the
+ * card's own click handler leaves clicks on that Link alone (it is an
+ * interactive descendant for `shouldHandleRowEvent`). A click anywhere else
+ * on the card navigates in-app, or opens a new tab with Ctrl/Cmd/Shift, like
+ * the table row does. Without `getRowHref` (`onRowClick`-only lists), a
+ * non-primary button or a modifier key means "do nothing" — there is no link
+ * to open elsewhere. No auxclick handler on the card itself: middle-click is
+ * covered by the title Link.
+ *
+ * The click handler calls `shouldHandleRowEvent(event)` with the default
+ * `ignoreSelection: false` for a plain click (a text-selection drag's release
+ * must not navigate), and `ignoreSelection: true` when a modifier is held —
+ * the same reasoning `DataTable.handleRowClick` documents (Shift/Ctrl
+ * mousedown changes the selection before `click` fires).
+ *
+ * Interactive cells (`meta.interactive`, e.g. a selection checkbox) are
+ * always rendered in the `data-row-ignore` actions area, whatever their
+ * `cardRole` — the card-mode counterpart of the `data-row-ignore` `<td>` in
+ * table mode (PP-101): a click near the control must not navigate.
  */
 export function ListCard<T extends RowData>({ row, onRowClick, getRowHref }: ListCardProps<T>) {
   const navigate = useNavigate()
@@ -51,22 +57,53 @@ export function ListCard<T extends RowData>({ row, onRowClick, getRowHref }: Lis
   // exclusão, essa célula renderizaria duas vezes — uma no slot de título,
   // outra na seção do seu próprio `cardRole`.
   const title = titleCells[0] ?? cells.find((cell) => !metaOf(cell)?.interactive)
+  const isInteractive = (cell: (typeof cells)[number]) => Boolean(metaOf(cell)?.interactive)
+  // Célula interativa (ex.: checkbox de seleção da FinanceQueue) vai SEMPRE
+  // pra área protegida por `data-row-ignore`, seja qual for o `cardRole` —
+  // o equivalente do `data-row-ignore` na `<td>` do modo tabela (PP-101):
+  // um clique perto do controle (não exatamente nele) não pode navegar.
   const highlightCells = cells.filter(
-    (cell) => metaOf(cell)?.cardRole === 'highlight' && cell.id !== title?.id,
+    (cell) =>
+      metaOf(cell)?.cardRole === 'highlight' && !isInteractive(cell) && cell.id !== title?.id,
   )
   const actionCells = cells.filter(
-    (cell) => metaOf(cell)?.cardRole === 'actions' && cell.id !== title?.id,
+    (cell) =>
+      (metaOf(cell)?.cardRole === 'actions' || isInteractive(cell)) && cell.id !== title?.id,
   )
   const secondaryCells = cells.filter((cell) => {
     const role = metaOf(cell)?.cardRole
-    return (role === undefined || role === 'secondary') && cell.id !== title?.id
+    return (
+      (role === undefined || role === 'secondary') && !isInteractive(cell) && cell.id !== title?.id
+    )
   })
+  // Mesmo rótulo que o seletor "Colunas" usa (sem o fallback pro `id` cru):
+  // um header não-texto sem `meta.label` fica só com o valor.
+  const labelOf = (cell: (typeof cells)[number]) =>
+    metaOf(cell)?.label ??
+    (typeof cell.column.columnDef.header === 'string' ? cell.column.columnDef.header : undefined)
+
+  // O Link só no título não-interativo (nunca checkbox dentro de `<a>`).
+  const titleHref = href !== undefined && title && !isInteractive(title) ? href : undefined
 
   const isClickable = Boolean(onRowClick) || Boolean(href)
   const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (!shouldHandleRowEvent(event)) return
+    const hasModifier = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+    if (!shouldHandleRowEvent(event, { ignoreSelection: hasModifier })) return
+    if (!href) {
+      // Sem link pra abrir em outra aba: modificador ou botão não-primário
+      // não faz nada (mesma regra de `DataTable.handleRowClick`).
+      if (event.button !== 0 || hasModifier) return
+      onRowClick?.(row.original)
+      return
+    }
     onRowClick?.(row.original)
-    if (href) navigate(href)
+    // Ctrl/Cmd/Shift abrem nova aba, como o Link do título (e a linha da
+    // tabela) fariam; Alt não — ver `DataTable.handleRowClick`.
+    if (event.ctrlKey || event.metaKey || event.shiftKey) {
+      window.open(href, '_blank', 'noopener')
+      return
+    }
+    navigate(href)
   }
 
   return (
@@ -76,7 +113,26 @@ export function ListCard<T extends RowData>({ row, onRowClick, getRowHref }: Lis
     >
       {title && (
         <div className="text-sm font-black text-text-base">
-          {flexRender(title.column.columnDef.cell, title.getContext())}
+          {titleHref ? (
+            <Link
+              to={titleHref}
+              onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+              // Clique do meio não dispara `onClick` do React — mesma
+              // notificação que o Link da tabela faz no auxclick.
+              onAuxClick={
+                onRowClick
+                  ? (event) => {
+                      if (event.button === 1) onRowClick(row.original)
+                    }
+                  : undefined
+              }
+              className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              {flexRender(title.column.columnDef.cell, title.getContext())}
+            </Link>
+          ) : (
+            flexRender(title.column.columnDef.cell, title.getContext())
+          )}
         </div>
       )}
       {highlightCells.length > 0 && (
@@ -88,9 +144,21 @@ export function ListCard<T extends RowData>({ row, onRowClick, getRowHref }: Lis
       )}
       {secondaryCells.length > 0 && (
         <div className="mt-2 space-y-1 text-xs text-text-muted">
-          {secondaryCells.map((cell) => (
-            <div key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</div>
-          ))}
+          {secondaryCells.map((cell) => {
+            const label = labelOf(cell)
+            return (
+              <div key={cell.id} className="flex items-baseline gap-1.5">
+                {label !== undefined && (
+                  <span className="shrink-0 text-[10px] font-black uppercase tracking-widest">
+                    {label}
+                  </span>
+                )}
+                <span className="min-w-0">
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </span>
+              </div>
+            )
+          })}
         </div>
       )}
       {actionCells.length > 0 && (

@@ -374,7 +374,11 @@ export function DataTable<T extends RowData>({
               })}
               columnOrder={columnOrder}
               hiddenColumns={hiddenColumnIds}
-              onChange={setPreference}
+              // O popover só conhece colunas: sem repassar o `viewMode` atual,
+              // editar colunas no modo cards gravaria uma preferência sem
+              // `viewMode` e a tela voltaria pra tabela (o hook cai no default
+              // 'table') enquanto o servidor ainda guardaria 'cards' (PP-469).
+              onChange={(next) => setPreference({ ...next, viewMode })}
               onReset={resetToDefault}
             />
           </div>

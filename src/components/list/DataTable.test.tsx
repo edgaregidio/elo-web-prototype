@@ -209,7 +209,43 @@ describe('DataTable', () => {
     expect(setPreference).toHaveBeenCalledWith({
       columnOrder: ['name'],
       hiddenColumns: ['name'],
+      viewMode: 'table',
     })
+  })
+
+  it('editar colunas em modo cards mantém viewMode "cards" (não volta pra tabela)', () => {
+    // Regressão (revisão final PP-469): o ColumnsPopover só manda
+    // columnOrder/hiddenColumns; sem o DataTable repassar o viewMode atual,
+    // a preferência local perdia 'cards' e a tela voltava pra tabela.
+    // `mockReturnValue` persistente: abrir o popover re-renderiza o DataTable.
+    const setPreference = vi.fn()
+    vi.mocked(useListPreferences).mockReturnValue({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'cards',
+      setPreference,
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    try {
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+      fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+      fireEvent.click(screen.getByRole('checkbox', { name: /nome/i }))
+      expect(setPreference).toHaveBeenCalledWith({
+        columnOrder: ['name'],
+        hiddenColumns: ['name'],
+        viewMode: 'cards',
+      })
+    } finally {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    }
   })
 
   it('esqueleto de carregamento tem uma célula por coluna VISÍVEL, não por coluna permitida', () => {

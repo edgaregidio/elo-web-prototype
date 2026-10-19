@@ -21,6 +21,23 @@ import {
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { useListPreferences } from '../hooks/use-list-preferences'
+
+// `viewMode` default 'table' espelha o comportamento real nestes testes (a
+// consulta de `/auth/me/list-preferences` falha no jsdom sem servidor, então
+// `saved` fica `undefined` e o hook de verdade já cai em 'table'); mockar o
+// hook inteiro, como `DataTable.test.tsx` faz pro Task 7, deixa isso
+// explícito e dá um ponto único pra forçar 'cards' no teste de card abaixo.
+vi.mock('../hooks/use-list-preferences', () => ({
+  useListPreferences: vi.fn(() => ({
+    columnOrder: undefined,
+    hiddenColumns: [],
+    viewMode: 'table',
+    setPreference: vi.fn(),
+    resetToDefault: vi.fn(),
+    isLoading: false,
+  })),
+}))
 
 // Vouchers agora lê o período do contexto de trabalho (PP-98): todo render
 // precisa do `WorkContextProvider` por baixo, como no shell de verdade.
@@ -1062,5 +1079,55 @@ describe('Vouchers — "Utilizado em"', () => {
   it('CONSUMED com consumedAt mostra a data', async () => {
     listar({ status: 'CONSUMED', consumedAt: '2026-01-15T12:00:00.000Z' })
     expect(await screen.findByText(/Utilizado em:/)).toHaveTextContent('Utilizado em: 15/01/2026')
+  })
+})
+
+// PP-469 (Task 8): `voucher` é `cardRole: 'title'`, `status` é `'highlight'`
+// e `actions` é `'actions'` — confirma que o modo cards usa esse recorte,
+// não só que a tabela continua igual (já coberto pelos testes acima).
+describe('Vouchers — modo cards (PP-469)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('cartão mostra o código do voucher como título, o status em destaque e os botões de ação', async () => {
+    // `mockReturnValue` persistente, não `mockReturnValueOnce`: o `DataTable`
+    // re-renderiza (consulta passando de pending pra resolvida) e chama
+    // `useListPreferences` de novo — um `Once` só cobriria a primeira
+    // chamada, e a segunda cairia no mock padrão 'table' do topo do arquivo,
+    // fazendo a asserção abaixo ver a tabela em vez do card (mesmo cuidado
+    // documentado em `DataTable.test.tsx`).
+    vi.mocked(useListPreferences).mockReturnValue({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'cards',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    try {
+      vi.mocked(listVouchers).mockResolvedValue({
+        items: [VOUCHER_DISPONIVEL],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      })
+      renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+      expect(await screen.findByText('K7M2QX')).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('Disponível')).toBeInTheDocument()
+      expect(screen.getByLabelText('Baixar ticket em PDF')).toBeInTheDocument()
+      expect(screen.getByLabelText('Enviar ticket do voucher por e-mail')).toBeInTheDocument()
+    } finally {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    }
   })
 })

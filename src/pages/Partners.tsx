@@ -160,7 +160,7 @@ export function Partners() {
       {
         id: 'partner',
         header: 'Parceiro',
-        meta: { sortKey: 'name' },
+        meta: { sortKey: 'name', cardRole: 'title' },
         cell: ({ row }) => (
           <div>
             <p className="text-sm font-bold text-text-base">
@@ -194,6 +194,7 @@ export function Partners() {
       {
         id: 'status',
         header: 'Status',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => (
           <StatusBadge
             tone={row.original.active ? 'green' : 'red'}
@@ -210,7 +211,7 @@ export function Partners() {
         // revisão #88, achado 5 do round 2). Só quando `canToggleStatus`
         // (achado 4 do round 3): quem não vê o botão de ativar/desativar não
         // deve herdar uma faixa morta com cursor de mão na linha inteira.
-        meta: { align: 'right', interactive: canToggleStatus, essential: true },
+        meta: { align: 'right', interactive: canToggleStatus, essential: true, cardRole: 'actions' },
         cell: ({ row }) => (
           <div className="inline-flex items-center gap-2">
             <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>

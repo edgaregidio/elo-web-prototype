@@ -189,7 +189,7 @@ export function Vouchers() {
       {
         id: 'voucher',
         header: 'Voucher',
-        meta: { sortKey: 'code' },
+        meta: { sortKey: 'code', cardRole: 'title' },
         cell: ({ row }) => {
           const v = row.original
           const code = v.code || v.id.slice(0, 8)
@@ -282,7 +282,7 @@ export function Vouchers() {
       {
         id: 'status',
         header: 'Status',
-        meta: { sortKey: 'status' },
+        meta: { sortKey: 'status', cardRole: 'highlight' },
         cell: ({ row }) => {
           const badge = VOUCHER_STATUS_BADGE[row.original.status] ?? {
             tone: 'slate' as const,
@@ -294,7 +294,7 @@ export function Vouchers() {
       {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right', essential: true },
+        meta: { align: 'right', essential: true, cardRole: 'actions' },
         cell: ({ row }) => (
           <VoucherRowActions
             voucher={row.original}

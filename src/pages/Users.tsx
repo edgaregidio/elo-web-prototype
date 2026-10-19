@@ -102,7 +102,7 @@ export function Users() {
       {
         id: 'user',
         header: 'Usuário',
-        meta: { sortKey: 'name' },
+        meta: { sortKey: 'name', cardRole: 'title' },
         cell: ({ row }) => (
           <div className="flex items-center gap-3 min-w-0">
             <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -162,6 +162,7 @@ export function Users() {
       {
         id: 'status',
         header: 'Status',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => (
           <div className="flex flex-wrap items-center gap-1.5">
             <StatusBadge
@@ -175,7 +176,7 @@ export function Users() {
       {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right', essential: true },
+        meta: { align: 'right', essential: true, cardRole: 'actions' },
         cell: ({ row }) => (
           <div className="inline-flex items-center gap-2">
             <button

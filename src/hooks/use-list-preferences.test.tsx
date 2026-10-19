@@ -14,6 +14,7 @@ function wrapper({ children }: { children: React.ReactNode }) {
 
 describe('useListPreferences (PP-468)', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     vi.mocked(api.fetchListPreferencesApi).mockResolvedValue({
       vouchers: { columnOrder: ['name'], hiddenColumns: [] },
     })
@@ -58,6 +59,91 @@ describe('useListPreferences (PP-468)', () => {
     act(() => result.current.resetToDefault())
     expect(result.current.columnOrder).toBeUndefined()
     await waitFor(() => expect(api.deleteListPreferenceApi).toHaveBeenCalledWith('vouchers'))
+  })
+
+  it('edição feita com um PUT em voo sobrevive ao sucesso desse PUT e é enviada depois', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const prefA = { columnOrder: ['a'], hiddenColumns: [] }
+    const prefB = { columnOrder: ['a', 'b'], hiddenColumns: ['b'] }
+    let resolveFirstPut: (value: typeof prefA) => void = () => {}
+    // O servidor devolve o que recebeu; o PUT #1 fica pendurado até o teste soltar.
+    vi.mocked(api.putListPreferenceApi).mockImplementation((_id, pref) => Promise.resolve(pref))
+    vi.mocked(api.putListPreferenceApi).mockImplementationOnce(
+      () => new Promise((resolve) => (resolveFirstPut = resolve)),
+    )
+    const { result } = renderHook(() => useListPreferences('vouchers'), { wrapper })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    act(() => result.current.setPreference(prefA))
+    await act(async () => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(api.putListPreferenceApi).toHaveBeenCalledTimes(1)
+    expect(api.putListPreferenceApi).toHaveBeenLastCalledWith('vouchers', prefA)
+
+    // Segunda edição ANTES do PUT #1 responder.
+    act(() => result.current.setPreference(prefB))
+    await act(async () => {
+      resolveFirstPut(prefA)
+      // O notifyManager do react-query agenda em setTimeout(0): avança só o
+      // bastante para o onSuccess gravar no cache, bem antes dos 500ms.
+      await vi.advanceTimersByTimeAsync(20)
+    })
+    // O sucesso do PUT #1 grava A no cache — não pode reverter a tela para A.
+    expect(result.current.columnOrder).toEqual(['a', 'b'])
+    expect(result.current.hiddenColumns).toEqual(['b'])
+
+    await act(async () => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(api.putListPreferenceApi).toHaveBeenCalledTimes(2)
+    expect(api.putListPreferenceApi).toHaveBeenLastCalledWith('vouchers', prefB)
+    expect(result.current.columnOrder).toEqual(['a', 'b'])
+    vi.useRealTimers()
+  })
+
+  it('edição feita com o DELETE do reset em voo sobrevive ao sucesso dele', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let resolveDelete: () => void = () => {}
+    vi.mocked(api.deleteListPreferenceApi).mockImplementationOnce(
+      () => new Promise<void>((resolve) => (resolveDelete = resolve)),
+    )
+    const { result } = renderHook(() => useListPreferences('vouchers'), { wrapper })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    act(() => result.current.resetToDefault())
+    await waitFor(() => expect(api.deleteListPreferenceApi).toHaveBeenCalledWith('vouchers'))
+    act(() => result.current.setPreference({ columnOrder: ['x'], hiddenColumns: [] }))
+    await act(async () => {
+      resolveDelete()
+      await vi.advanceTimersByTimeAsync(20)
+    })
+    expect(result.current.columnOrder).toEqual(['x'])
+    await act(async () => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(api.putListPreferenceApi).toHaveBeenLastCalledWith('vouchers', {
+      columnOrder: ['x'],
+      hiddenColumns: [],
+    })
+    vi.useRealTimers()
+  })
+
+  it('valor novo vindo de fora (refetch) ainda substitui o override local', async () => {
+    const client = createTestQueryClient()
+    const ownWrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useListPreferences('vouchers'), { wrapper: ownWrapper })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    act(() => result.current.setPreference({ columnOrder: ['local'], hiddenColumns: [] }))
+    vi.mocked(api.fetchListPreferencesApi).mockResolvedValueOnce({
+      vouchers: { columnOrder: ['outra-aba'], hiddenColumns: [] },
+    })
+    await act(async () => {
+      await client.refetchQueries()
+    })
+    await waitFor(() => expect(result.current.columnOrder).toEqual(['outra-aba']))
   })
 
   it('PUT falhando mantém o estado otimista local', async () => {

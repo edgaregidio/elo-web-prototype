@@ -35,8 +35,16 @@ export function useListPreferences(listId: ListId): UseListPreferencesResult {
   // reset must be visible synchronously.
   const [local, setLocal] = useState<ListPreference | null | undefined>(undefined)
   // Reset the local override whenever the server value for THIS listId
-  // changes identity (first load, or another tab's write refetched in) —
-  // not on every render, so an in-progress local edit survives re-renders.
+  // changes identity from OUTSIDE this hook (first load, a refetch bringing
+  // in another tab's write, or a different `listId`) — not on every render,
+  // so an in-progress local edit survives re-renders.
+  //
+  // This hook's own cache writes (`onSuccess` of PUT/DELETE, below) must NOT
+  // count as such a change: by the time a save resolves the user may already
+  // have made a newer edit (`local`) that is still waiting on the debounce,
+  // and clearing `local` there would revert the screen to the older saved
+  // value AND cancel the newer save (final review, achado 1). `writeOwn`
+  // records the post-write value in `savedRef` so the effect sees no change.
   const savedRef = useRef(saved)
   useEffect(() => {
     if (savedRef.current !== saved) {
@@ -44,6 +52,17 @@ export function useListPreferences(listId: ListId): UseListPreferencesResult {
       setLocal(undefined)
     }
   }, [saved])
+
+  const writeOwn = (
+    updater: (prev: Record<string, ListPreference> | undefined) => Record<string, ListPreference> | undefined,
+  ) => {
+    queryClient.setQueryData<Record<string, ListPreference>>(queryKeys.listPreferences.all, updater)
+    // Read back (not the value we passed): `setQueryData` applies structural
+    // sharing, so the stored object may not be the one we built.
+    savedRef.current = queryClient.getQueryData<Record<string, ListPreference>>(
+      queryKeys.listPreferences.all,
+    )?.[listId]
+  }
 
   const current = local === null ? undefined : (local ?? saved)
   const debounced = useDebouncedValue(local, 500)
@@ -55,10 +74,7 @@ export function useListPreferences(listId: ListId): UseListPreferencesResult {
       console.warn(`useListPreferences: failed to save "${listId}"`, error)
     },
     onSuccess: (saved) => {
-      queryClient.setQueryData<Record<string, ListPreference>>(
-        queryKeys.listPreferences.all,
-        (prev) => ({ ...prev, [listId]: saved }),
-      )
+      writeOwn((prev) => ({ ...prev, [listId]: saved }))
     },
   })
 
@@ -79,14 +95,11 @@ export function useListPreferences(listId: ListId): UseListPreferencesResult {
       console.warn(`useListPreferences: failed to reset "${listId}"`, error)
     },
     onSuccess: () => {
-      queryClient.setQueryData<Record<string, ListPreference>>(
-        queryKeys.listPreferences.all,
-        (prev) => {
-          if (!prev) return prev
-          const { [listId]: _removed, ...rest } = prev
-          return rest
-        },
-      )
+      writeOwn((prev) => {
+        if (!prev) return prev
+        const { [listId]: _removed, ...rest } = prev
+        return rest
+      })
     },
   })
 

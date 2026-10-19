@@ -978,6 +978,8 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     ['email_changed', PASSWORD_MESSAGES.emailChanged],
     // PP-250: a outra aba viu a sessão revogada com troca pendente, sem prova.
     ['email_change_unconfirmed', PASSWORD_MESSAGES.emailChangeUnconfirmed],
+    // PP-295: a outra aba viu SESSION_REVOKED sem escrita própria.
+    ['session_revoked', PASSWORD_MESSAGES.sessionRevoked],
   ] as const)(
     'outra aba encerrou a sessão por %s (evento storage): esta aba sai com o mesmo aviso',
     async (reason, notice) => {

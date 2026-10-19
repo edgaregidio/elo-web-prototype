@@ -56,6 +56,11 @@ export const AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT =
  */
 export const AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT =
   'pagana:auth-session-access-may-have-changed'
+/**
+ * PP-295: o servidor recusou a sessão com `SESSION_REVOKED` sem escrita própria
+ * em curso: o login avisa que permissões ou dados da conta mudaram.
+ */
+export const AUTH_SESSION_REVOKED_EVENT = 'pagana:auth-session-revoked'
 
 /**
  * O motivo gravado na limpeza do par → o evento que o fim de sessão anuncia
@@ -70,6 +75,7 @@ export const END_REASON_OUTCOME = {
   access_may_have_changed: AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT,
   email_changed: AUTH_SESSION_EMAIL_CHANGED_EVENT,
   email_change_unconfirmed: AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT,
+  session_revoked: AUTH_SESSION_REVOKED_EVENT,
   logout: AUTH_SESSION_ENDED_EVENT,
 } as const satisfies Record<SessionEndReason, string>
 /**

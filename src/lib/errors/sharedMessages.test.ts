@@ -25,7 +25,7 @@ import {
  * é exatamente esse o mecanismo. Ver design.md — Decisão 4.
  */
 
-const CANONICAL_DIGEST = '2e7b845906fa5'
+const CANONICAL_DIGEST = 'c4e613f21829c'
 
 const EXPECTED_API_CODES = [
   'APP_ACCESS_DISABLED',
@@ -77,6 +77,7 @@ const EXPECTED_CLIENT_CODES = [
   'PASSWORD_CHANGE_UNCONFIRMED',
   'REQUEST_TIMEOUT',
   'SESSION_ENDED',
+  'SESSION_REVOKED',
   'UNREADABLE_RESPONSE',
   'UPLOAD_FAILED',
 ]

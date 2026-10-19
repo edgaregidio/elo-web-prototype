@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ColumnsPopover } from './ColumnsPopover'
 
@@ -58,5 +58,73 @@ describe('ColumnsPopover (PP-468)', () => {
     fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
     fireEvent.click(screen.getByRole('button', { name: /restaurar padrão/i }))
     expect(onReset).toHaveBeenCalled()
+  })
+
+  describe('casca do Headless UI (revisão final, achado 3)', () => {
+    const renderInClippingParent = () =>
+      render(
+        <div data-testid="clipping-parent" className="overflow-hidden">
+          <ColumnsPopover
+            columns={COLUMNS}
+            columnOrder={['name', 'status', 'actions']}
+            hiddenColumns={[]}
+            onChange={vi.fn()}
+            onReset={vi.fn()}
+          />
+        </div>,
+      )
+
+    it('o painel é renderizado em portal, fora do ancestral com overflow-hidden', async () => {
+      renderInClippingParent()
+      fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+      const reset = await screen.findByRole('button', { name: /restaurar padrão/i })
+      expect(screen.getByTestId('clipping-parent')).not.toContainElement(reset)
+    })
+
+    it('marcar/desmarcar uma coluna não fecha o painel', async () => {
+      renderInClippingParent()
+      fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+      fireEvent.click(await screen.findByRole('checkbox', { name: /status/i }))
+      expect(screen.getByRole('checkbox', { name: /status/i })).toBeInTheDocument()
+    })
+
+    it('Escape fecha o painel', async () => {
+      renderInClippingParent()
+      const button = screen.getByRole('button', { name: /colunas/i })
+      fireEvent.click(button)
+      await screen.findByRole('checkbox', { name: /status/i })
+      expect(button).toHaveAttribute('aria-expanded', 'true')
+      fireEvent.keyDown(button, { key: 'Escape' })
+      await waitFor(() =>
+        expect(screen.queryByRole('checkbox', { name: /status/i })).not.toBeInTheDocument(),
+      )
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    it('clique fora fecha o painel', async () => {
+      render(
+        <>
+          <button type="button">fora</button>
+          <ColumnsPopover
+            columns={COLUMNS}
+            columnOrder={['name', 'status', 'actions']}
+            hiddenColumns={[]}
+            onChange={vi.fn()}
+            onReset={vi.fn()}
+          />
+        </>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+      await screen.findByRole('checkbox', { name: /status/i })
+      const outside = screen.getByRole('button', { name: 'fora' })
+      fireEvent.pointerDown(outside)
+      fireEvent.mouseDown(outside)
+      fireEvent.pointerUp(outside)
+      fireEvent.mouseUp(outside)
+      fireEvent.click(outside)
+      await waitFor(() =>
+        expect(screen.queryByRole('checkbox', { name: /status/i })).not.toBeInTheDocument(),
+      )
+    })
   })
 })

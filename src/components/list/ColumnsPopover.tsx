@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import {
   DndContext,
   closestCenter,
@@ -60,7 +60,16 @@ function SortableRow({ column, hidden, onToggle }: {
   )
 }
 
-/** "Colunas" button + popover: show/hide/reorder (PP-468). Lives inside `DataTable`'s own toolbar row — not `ListToolbar` — since 4 of the 8 lists render no `ListToolbar` at all. */
+/**
+ * "Colunas" button + popover: show/hide/reorder (PP-468). Lives inside
+ * `DataTable`'s own toolbar row — not `ListToolbar` — since 4 of the lists
+ * render no `ListToolbar` at all.
+ *
+ * The panel is Headless UI's `PopoverPanel` with `anchor`: portaled and
+ * positioned by floating-ui, so `DataTable`'s `overflow-hidden` (rounded
+ * corners) never clips it on a short/empty table, and it gets
+ * outside-click/Escape to close for free.
+ */
 export function ColumnsPopover({
   columns,
   columnOrder,
@@ -68,7 +77,6 @@ export function ColumnsPopover({
   onChange,
   onReset,
 }: ColumnsPopoverProps) {
-  const [open, setOpen] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor))
   const byId = new Map(columns.map((c) => [c.id, c]))
   const ordered = columnOrder.map((id) => byId.get(id)).filter((c): c is ColumnsPopoverColumn => Boolean(c))
@@ -90,39 +98,36 @@ export function ColumnsPopover({
   }
 
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-bold text-text-muted hover:text-text-base"
-      >
+    <Popover>
+      <PopoverButton className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-bold text-text-muted hover:text-text-base">
         <SlidersHorizontal size={13} /> Colunas
-      </button>
-      {open && (
-        <div className="absolute right-0 z-10 mt-2 w-64 rounded-2xl border border-border bg-card shadow-lg">
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <SortableContext items={columnOrder} strategy={verticalListSortingStrategy}>
-              {ordered.map((column) => (
-                <SortableRow
-                  key={column.id}
-                  column={column}
-                  hidden={hiddenColumns.includes(column.id)}
-                  onToggle={() => toggle(column.id)}
-                />
-              ))}
-            </SortableContext>
-          </DndContext>
-          <div className="border-t border-border p-2">
-            <button
-              type="button"
-              onClick={onReset}
-              className="w-full rounded-lg py-1.5 text-xs font-bold text-primary hover:bg-primary/5"
-            >
-              Restaurar padrão
-            </button>
-          </div>
+      </PopoverButton>
+      <PopoverPanel
+        anchor={{ to: 'bottom end', gap: 8, padding: 8 }}
+        className="z-50 w-64 overflow-y-auto rounded-2xl border border-border bg-card shadow-lg"
+      >
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext items={columnOrder} strategy={verticalListSortingStrategy}>
+            {ordered.map((column) => (
+              <SortableRow
+                key={column.id}
+                column={column}
+                hidden={hiddenColumns.includes(column.id)}
+                onToggle={() => toggle(column.id)}
+              />
+            ))}
+          </SortableContext>
+        </DndContext>
+        <div className="border-t border-border p-2">
+          <button
+            type="button"
+            onClick={onReset}
+            className="w-full rounded-lg py-1.5 text-xs font-bold text-primary hover:bg-primary/5"
+          >
+            Restaurar padrão
+          </button>
         </div>
-      )}
-    </div>
+      </PopoverPanel>
+    </Popover>
   )
 }

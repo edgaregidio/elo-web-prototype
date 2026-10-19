@@ -80,12 +80,6 @@ Compartilhada com o App, idêntica.
 | `PARTNER_PERMISSIONS_FIXED` | Contas de parceiro têm permissões fixas pelo perfil e não recebem concessões adicionais. |
 | `PROFILE_ARCHIVED` | Este perfil foi arquivado e não pode ser atribuído. |
 | `PROFILE_KIND_MISMATCH` | Este perfil não é compatível com o tipo desta conta. |
-| `AUTH_SESSION_REVOKED` ⏳ | Sua senha foi alterada ou sua sessão foi encerrada. Entre novamente. |
-
-⏳ **`AUTH_SESSION_REVOKED` ainda não é emitido pelo backend.** Hoje
-`POST /auth/refresh` responde 401 tanto para conta desativada quanto para token
-revogado, e as duas situações levam o usuário a caminhos diferentes. A entrada
-já está no dicionário e passa a valer sozinha quando o backend emitir o código.
 
 Dois códigos ficam no dicionário sem uso hoje: `EXCEPTION_ALREADY_ADJUDICATED` e
 `SUPERSEDED_NOT_ADJUDICATED` pertencem ao módulo de ocorrências, que **ainda não
@@ -93,7 +87,7 @@ existe nesta aplicação**. Ficam prontos para quando existir; nada custa mantê
 
 ## Camada 1b — códigos do cliente
 
-Falhas que nunca chegam a ter resposta HTTP. Compartilhada com o App.
+Falhas que nunca chegam a ter resposta HTTP, mais `SESSION_REVOKED`, cuja mensagem vive no cliente. Compartilhada com o App.
 
 | `code` | Quando | Mensagem |
 |---|---|---|
@@ -101,6 +95,18 @@ Falhas que nunca chegam a ter resposta HTTP. Compartilhada com o App.
 | `REQUEST_TIMEOUT` | passou de `VITE_API_TIMEOUT_MS` | O servidor demorou demais para responder. Tente de novo. |
 | `UNREADABLE_RESPONSE` | corpo não é JSON (proxy devolvendo HTML, ou o `index.html` do fallback de SPA) | Recebemos uma resposta inesperada do servidor. Tente de novo em instantes. |
 | `UPLOAD_FAILED` | PUT direto no storage falhou | Não foi possível enviar o arquivo. Verifique sua conexão e tente de novo. |
+| `SESSION_REVOKED` | a API respondeu 401 com este `code` fora de uma escrita própria | Suas permissões ou os dados da sua conta mudaram. Entre novamente para continuar. |
+
+**`SESSION_REVOKED` (PP-295).** O backend emite este `code` (401, "Token has been
+revoked") quando o `tokenVersion` da conta é incrementado depois que o token foi
+emitido. O cliente trata como sessão perdida: **não chama `/auth/refresh`** (renovar
+não adiantaria), limpa a sessão com o motivo `session_revoked`, leva ao login com o
+aviso acima e as outras abas acompanham pelo evento `storage`. O texto é neutro de
+propósito: o mesmo código sai de qualquer incremento (troca de senha, mudança de
+acessos ou vínculos, desativação), e o cliente não sabe qual foi, então não afirma uma
+causa. Um 401 **sem** `code` continua significando token expirado: segue o fluxo
+normal de refresh. (`SESSION_INACTIVE`, conta desativada ou inexistente, é outro 401
+com `code` próprio, tratado à parte em `src/features/auth/session-refusal.ts`.)
 
 ## Camada 2 — por operação
 

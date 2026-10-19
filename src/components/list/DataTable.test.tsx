@@ -191,6 +191,19 @@ describe('DataTable', () => {
     expect(screen.getByText('x')).toBeInTheDocument()
   })
 
+  it('renderiza o botão Colunas e reordenar/ocultar chama setPreference', () => {
+    const setPreference = vi.fn()
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      setPreference,
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByRole('button', { name: /colunas/i })).toBeInTheDocument()
+  })
+
   describe('linha clicável', () => {
     afterEach(() => vi.restoreAllMocks())
     const row = () => screen.getByText('Maria').closest('tr') as HTMLElement

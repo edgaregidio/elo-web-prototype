@@ -14,6 +14,7 @@ import type { PermissionRequirement } from '../../features/auth/permissions/perm
 import { type ListId } from './list-ids'
 import { useListPreferences } from '../../hooks/use-list-preferences'
 import { mergeColumnPreference } from './merge-column-preference'
+import { ColumnsPopover } from './ColumnsPopover'
 
 // Interactive descendants a row-link/row-click must ignore: their own
 // handler runs instead of the row's (e.g. the "desativar" button inside a
@@ -258,7 +259,12 @@ export function DataTable<T extends RowData>({
     [columns, can],
   )
 
-  const { columnOrder: savedOrder, hiddenColumns: savedHidden } = useListPreferences(listId)
+  const {
+    columnOrder: savedOrder,
+    hiddenColumns: savedHidden,
+    setPreference,
+    resetToDefault,
+  } = useListPreferences(listId)
   const essentialIds = useMemo(
     () =>
       allowedColumns
@@ -334,6 +340,21 @@ export function DataTable<T extends RowData>({
         </div>
       ) : (
         <>
+          <div className="flex justify-end px-6 py-3">
+            <ColumnsPopover
+              columns={allowedColumns.map((c) => ({
+                id: c.id as string,
+                label: typeof c.header === 'string' ? c.header : (c.id as string),
+                essential: Boolean((c.meta as ColumnMeta | undefined)?.essential),
+              }))}
+              columnOrder={columnOrder}
+              hiddenColumns={Object.keys(columnVisibility).filter(
+                (id) => columnVisibility[id] === false,
+              )}
+              onChange={setPreference}
+              onReset={resetToDefault}
+            />
+          </div>
           <div className="overflow-x-auto">
             <table className={`w-full ${minWidth} text-left`}>
               <thead className="bg-page/60 border-b border-border">

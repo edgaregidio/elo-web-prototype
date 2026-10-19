@@ -109,8 +109,11 @@ acima e as outras abas acompanham pelo evento `storage`. Um refresh recusado com
 O texto é neutro de propósito: o cliente não sabe qual das causas aconteceu, então não
 afirma uma. Um 401 **sem** `code` continua significando token expirado: segue o fluxo
 normal de refresh. (`SESSION_INACTIVE`, conta desativada ou inexistente, é outro 401
-com `code` próprio e a desativação nunca vira `SESSION_REVOKED`, pois o backend checa
-`active` antes do `tokenVersion`. Fora de uma escrita própria ele segue o refresh
+com `code` próprio. A checagem de `tokenVersion` nunca dá `SESSION_REVOKED` a uma conta
+desativada (o backend checa `active` antes: ela recebe `SESSION_INACTIVE`), mas uma
+concessão com prazo vencida ainda pode produzir `SESSION_REVOKED` nesse caso, pois essa
+regra vale antes de ler a conta. No refresh, `SESSION_INACTIVE` vem também de troca de
+senha obrigatória, sessão de refresh ausente e reuso (replay). Fora de uma escrita própria ele segue o refresh
 comum e termina em "expirou"; `src/features/auth/session-refusal.ts` só rotula as
 escritas próprias.)
 

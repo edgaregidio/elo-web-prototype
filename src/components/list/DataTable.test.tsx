@@ -287,6 +287,44 @@ describe('DataTable', () => {
     expect(screen.queryByRole('checkbox', { name: 'select' })).not.toBeInTheDocument()
   })
 
+  it('coluna priority "low" ganha hidden lg:table-cell', () => {
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'extra', header: 'Extra', cell: () => 'x', meta: { priority: 'low' } },
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByRole('columnheader', { name: 'Extra' })).toHaveClass('hidden', 'lg:table-cell')
+  })
+
+  it('coluna priority "medium" (ou sem priority) ganha hidden md:table-cell', () => {
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'extra', header: 'Extra', cell: () => 'x' },
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByRole('columnheader', { name: 'Extra' })).toHaveClass('hidden', 'md:table-cell')
+  })
+
+  it('coluna essential nunca ganha classe de ocultação, mesmo com priority "low"', () => {
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'extra', header: 'Extra', cell: () => 'x', meta: { essential: true, priority: 'low' } },
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    const header = screen.getByRole('columnheader', { name: 'Extra' })
+    expect(header).not.toHaveClass('hidden')
+  })
+
+  it('esqueleto de carregamento aplica a mesma classe de prioridade que a linha real', () => {
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'extra', header: 'Extra', cell: () => 'x', meta: { priority: 'low' } },
+    ]
+    const { container } = mount(<Harness columns={columns} data={[]} isPending />)
+    const skeletonCell = container.querySelector('[data-slot="skeleton-row"] td:last-child')
+    expect(skeletonCell).toHaveClass('hidden', 'lg:table-cell')
+  })
+
   describe('linha clicável', () => {
     afterEach(() => vi.restoreAllMocks())
     const row = () => screen.getByText('Maria').closest('tr') as HTMLElement

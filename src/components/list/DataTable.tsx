@@ -62,6 +62,25 @@ export interface ColumnMeta {
    * usa para a coluna do Link (primeira coluna visível não-interativa).
    */
   cardRole?: 'title' | 'highlight' | 'secondary' | 'actions'
+  /**
+   * Prioridade visual em telas estreitas (PP-470). Sem isto definido, vira
+   * 'medium'. `essential` sempre vence: uma coluna essencial nunca some,
+   * seja qual for sua `priority` (ou a ausência dela).
+   */
+  priority?: 'high' | 'medium' | 'low'
+}
+
+/** `essential` always wins (PP-468's own invariant extended to width, not just the column picker). Unset `priority` behaves as `'medium'`. */
+function priorityClassFor(meta: ColumnMeta | undefined): string {
+  if (meta?.essential) return ''
+  switch (meta?.priority ?? 'medium') {
+    case 'low':
+      return 'hidden lg:table-cell'
+    case 'medium':
+      return 'hidden md:table-cell'
+    default:
+      return ''
+  }
 }
 
 export interface DataTableProps<T extends RowData> {
@@ -432,7 +451,7 @@ export function DataTable<T extends RowData>({
                             key={header.id}
                             className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
                               meta?.align === 'right' ? 'text-right' : ''
-                            }`}
+                            } ${priorityClassFor(meta)}`}
                           >
                             {sortKey ? (
                               <button
@@ -463,7 +482,7 @@ export function DataTable<T extends RowData>({
                             return (
                               <td
                                 key={column.id}
-                                className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
+                                className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''} ${priorityClassFor(meta)}`}
                               >
                                 <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
                               </td>
@@ -509,7 +528,7 @@ export function DataTable<T extends RowData>({
                                   // interativo realmente cai, e um `data-row-ignore` só no
                                   // wrapper interno do conteúdo não cobre essa margem.
                                   data-row-ignore={meta?.interactive ? '' : undefined}
-                                  className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
+                                  className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''} ${priorityClassFor(meta)}`}
                                 >
                                   {linkHref ? (
                                     <Link

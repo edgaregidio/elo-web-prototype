@@ -13,7 +13,7 @@ import { useDebouncedValue } from './use-debounced-value'
 export interface UseListPreferencesResult {
   columnOrder: string[] | undefined
   hiddenColumns: string[]
-  viewMode: 'table' | 'cards'
+  viewMode: 'table' | 'cards' | undefined
   setPreference(next: ListPreference): void
   resetToDefault(): void
   isLoading: boolean
@@ -106,7 +106,7 @@ export function useListPreferences(listId: ListId): UseListPreferencesResult {
   return {
     columnOrder: current?.columnOrder,
     hiddenColumns: current?.hiddenColumns ?? [],
-    viewMode: current?.viewMode ?? 'table',
+    viewMode: current?.viewMode,
     setPreference: (next) => setLocal(next),
     resetToDefault: () => {
       setLocal(null)

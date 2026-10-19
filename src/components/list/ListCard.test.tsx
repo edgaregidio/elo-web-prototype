@@ -69,6 +69,21 @@ describe('ListCard (PP-469)', () => {
     expect(screen.getAllByText('Maria')).toHaveLength(1)
   })
 
+  it('sem coluna title, se a célula de fallback tiver outro cardRole ela não duplica', () => {
+    // Regressão: nenhuma coluna é 'title', então a primeira célula visível
+    // não-interativa ('name') vira o título por fallback — mas essa mesma
+    // coluna está tagueada 'actions'. Sem a exclusão de `title?.id` nos
+    // filtros de highlight/actions, 'Maria' renderizaria duas vezes: uma no
+    // slot de título, outra na seção de ações.
+    const columns: LegacyColumnDef<Row, unknown>[] = [
+      { id: 'name', header: 'Nome', cell: ({ row }) => row.original.name, meta: { cardRole: 'actions' } },
+      { id: 'status', header: 'Status', cell: ({ row }) => row.original.status, meta: { cardRole: 'highlight' } },
+    ]
+    renderWithLocation(<Harness columns={columns} />)
+    expect(screen.getAllByText('Maria')).toHaveLength(1)
+    expect(screen.getAllByText('Ativo')).toHaveLength(1)
+  })
+
   it('clique no card chama onRowClick, clique num botão interno não', () => {
     const onRowClick = vi.fn()
     renderWithLocation(<Harness onRowClick={onRowClick} />)

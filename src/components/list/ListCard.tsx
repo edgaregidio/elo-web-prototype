@@ -42,12 +42,21 @@ export function ListCard<T extends RowData>({ row, onRowClick, getRowHref }: Lis
   const metaOf = (cell: (typeof cells)[number]) => cell.column.columnDef.meta as ColumnMeta | undefined
 
   const titleCells = cells.filter((cell) => metaOf(cell)?.cardRole === 'title')
-  const highlightCells = cells.filter((cell) => metaOf(cell)?.cardRole === 'highlight')
-  const actionCells = cells.filter((cell) => metaOf(cell)?.cardRole === 'actions')
   // Sem coluna `title`: a primeira célula visível e não-interativa vira o
   // título — a mesma regra de fallback que `DataTable` já usa pra escolher
-  // a célula do Link (PP-101).
+  // a célula do Link (PP-101). Essa célula de fallback pode ter qualquer
+  // `cardRole` (ou nenhum) já que não foi escolhida por isso — por exemplo
+  // a primeira coluna não-interativa pode estar tagueada `'highlight'` ou
+  // `'actions'`. Por isso todo filtro abaixo exclui `title?.id`: sem essa
+  // exclusão, essa célula renderizaria duas vezes — uma no slot de título,
+  // outra na seção do seu próprio `cardRole`.
   const title = titleCells[0] ?? cells.find((cell) => !metaOf(cell)?.interactive)
+  const highlightCells = cells.filter(
+    (cell) => metaOf(cell)?.cardRole === 'highlight' && cell.id !== title?.id,
+  )
+  const actionCells = cells.filter(
+    (cell) => metaOf(cell)?.cardRole === 'actions' && cell.id !== title?.id,
+  )
   const secondaryCells = cells.filter((cell) => {
     const role = metaOf(cell)?.cardRole
     return (role === undefined || role === 'secondary') && cell.id !== title?.id

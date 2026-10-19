@@ -127,6 +127,9 @@ export function Users() {
       {
         id: 'role',
         header: 'Perfil',
+        // Classificação secundária do usuário (nome/e-mail já identificam a
+        // linha): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => (
           <span className="text-sm font-semibold text-text-muted">
             {typeof row.original.role === 'string'

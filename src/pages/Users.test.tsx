@@ -190,4 +190,19 @@ describe('Users', () => {
       }
     })
   })
+
+  // PP-470 (Task 5): `role` é a classificação menos crítica (nome/e-mail já
+  // identificam a linha) e some primeiro em telas estreitas.
+  describe('priority responsiva (PP-470)', () => {
+    it('coluna "Perfil" tem priority low (some até md, só aparece em lg+)', async () => {
+      mockList([aUser({})])
+      renderUsers()
+
+      await screen.findByText('Maria Souza')
+      expect(screen.getByRole('columnheader', { name: 'Perfil' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+    })
+  })
 })

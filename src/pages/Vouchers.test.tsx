@@ -1131,3 +1131,26 @@ describe('Vouchers — modo cards (PP-469)', () => {
     }
   })
 })
+
+// PP-470 (Task 5): `benefit` é a coluna menos crítica (secundária à
+// identificação da linha, já dada por código/beneficiário/status) e some
+// primeiro em telas estreitas.
+describe('Vouchers — priority responsiva (PP-470)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  it('coluna "Benefício" tem priority low (some até md, só aparece em lg+)', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    await screen.findByText('K7M2QX')
+    expect(screen.getByRole('columnheader', { name: 'Benefício' })).toHaveClass(
+      'hidden',
+      'lg:table-cell',
+    )
+  })
+})

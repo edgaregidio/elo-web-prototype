@@ -233,6 +233,9 @@ export function FinanceQueue() {
       {
         id: 'exceptions',
         header: 'Exceções',
+        // Contagem secundária (normalmente zero): some primeiro em telas
+        // estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => <span className="text-sm">{row.original.exceptionsApprovedCount}</span>,
       },
       {
@@ -253,7 +256,9 @@ export function FinanceQueue() {
       {
         id: 'statusChangedAt',
         header: 'Última mudança',
-        meta: { sortKey: 'statusChangedAt' },
+        // Timestamp secundário à triagem (status/total já bastam): some
+        // primeiro em telas estreitas (PP-470).
+        meta: { sortKey: 'statusChangedAt', priority: 'low' },
         cell: ({ row }) => (
           <span className="text-sm text-text-muted">
             {formatDate(row.original.statusChangedAt)}

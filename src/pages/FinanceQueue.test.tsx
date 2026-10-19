@@ -272,4 +272,24 @@ describe('FinanceQueue', () => {
       }
     })
   })
+
+  // PP-470 (Task 5): "Exceções" (contagem secundária, normalmente zero) e
+  // "Última mudança" (timestamp secundário à triagem) somem primeiro em telas
+  // estreitas.
+  describe('priority responsiva (PP-470)', () => {
+    it('colunas "Exceções" e "Última mudança" têm priority low (somem até md, só aparecem em lg+)', async () => {
+      mockByStatus({ SUBMITTED: [item({ id: 's1' })] })
+      render()
+
+      await screen.findByText('LUGANO')
+      expect(screen.getByRole('columnheader', { name: 'Exceções' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+      expect(screen.getByRole('columnheader', { name: 'Última mudança' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+    })
+  })
 })

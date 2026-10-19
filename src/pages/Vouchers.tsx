@@ -266,6 +266,9 @@ export function Vouchers() {
       {
         id: 'benefit',
         header: 'Benefício',
+        // Secundário à identificação da linha (código/beneficiário/status já
+        // bastam pra triagem): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => {
           const v = row.original
           const benefitName = v.benefit?.name ?? v.benefitName ?? 'Benefício'

@@ -185,6 +185,9 @@ export function Partners() {
       {
         id: 'segment',
         header: 'Segmento',
+        // Classificação secundária do parceiro (nome/cidade já identificam a
+        // linha): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
             <TruncatedText value={row.original.segment || '—'} />

@@ -163,9 +163,10 @@ describe('sessão revogada: volta para onde estava (PP-295)', () => {
     mePermissions = []
     await entrar()
 
-    // Sem nenhuma permissão, `getFirstAllowedRoute` cai em `/` (a Início).
+    // O login volta a /usuarios, a rota recusa a conta e a manda para `/`
+    // (a Início). Espera o endereço final antes de olhar a tela.
+    await waitFor(() => expect(location().pathname).toBe('/'))
     expect(await screen.findByRole('heading', { name: 'Tela inicial' })).toBeInTheDocument()
-    expect(location().pathname).toBe('/')
     expect(screen.queryByRole('heading', { name: 'Lista de usuários' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('E-mail')).not.toBeInTheDocument()
     // Estável: continua em / depois de mais um ciclo de renderização.

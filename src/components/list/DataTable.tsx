@@ -52,6 +52,14 @@ export interface ColumnMeta {
    * `id` cru da coluna.
    */
   label?: string
+  /**
+   * Papel do campo no modo card (PP-469). Sem isto definido, vira
+   * 'secondary' — nenhuma coluna some do card por omissão, só muda o
+   * destaque visual. Exatamente UMA coluna por lista deveria ser 'title';
+   * se nenhuma for, `ListCard` cai no mesmo fallback que `getRowHref` já
+   * usa para a coluna do Link (primeira coluna visível não-interativa).
+   */
+  cardRole?: 'title' | 'highlight' | 'secondary' | 'actions'
 }
 
 export interface DataTableProps<T extends RowData> {

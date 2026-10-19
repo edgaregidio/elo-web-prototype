@@ -11,6 +11,9 @@ import type { ListState } from '../../hooks/use-list-state'
 import { PaginationControl } from '../common/PaginationControl'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
+import { type ListId } from './list-ids'
+import { useListPreferences } from '../../hooks/use-list-preferences'
+import { mergeColumnPreference } from './merge-column-preference'
 
 // Interactive descendants a row-link/row-click must ignore: their own
 // handler runs instead of the row's (e.g. the "desativar" button inside a
@@ -106,10 +109,13 @@ export interface ColumnMeta {
    * would also follow the link.
    */
   interactive?: boolean
+  /** Excluded from the column picker's checkboxes — always visible, PP-468. */
+  essential?: boolean
 }
 
 export interface DataTableProps<T extends RowData> {
   columns: ColumnDef<T, unknown>[]
+  listId: ListId
   data: T[]
   total: number
   list: ListState
@@ -163,6 +169,7 @@ export interface DataTableProps<T extends RowData> {
 
 export function DataTable<T extends RowData>({
   columns,
+  listId,
   data,
   total,
   list,
@@ -239,6 +246,26 @@ export function DataTable<T extends RowData>({
       }),
     [columns, can],
   )
+
+  const { columnOrder: savedOrder, hiddenColumns: savedHidden } = useListPreferences(listId)
+  const essentialIds = useMemo(
+    () =>
+      allowedColumns
+        .filter((c) => (c.meta as ColumnMeta | undefined)?.essential)
+        .map((c) => c.id as string),
+    [allowedColumns],
+  )
+  const { columnOrder, columnVisibility } = useMemo(
+    () =>
+      mergeColumnPreference({
+        authoredIds: allowedColumns.map((c) => c.id as string),
+        essentialIds,
+        saved:
+          savedOrder !== undefined ? { columnOrder: savedOrder, hiddenColumns: savedHidden } : undefined,
+      }),
+    [allowedColumns, essentialIds, savedOrder, savedHidden],
+  )
+
   const table = useReactTable({
     data,
     columns: allowedColumns,
@@ -246,6 +273,7 @@ export function DataTable<T extends RowData>({
     manualPagination: true,
     manualSorting: true,
     manualFiltering: true,
+    state: { columnOrder, columnVisibility },
   })
 
   // Column hosting the row's `<Link>` (PP-101, revisão #88): the requested

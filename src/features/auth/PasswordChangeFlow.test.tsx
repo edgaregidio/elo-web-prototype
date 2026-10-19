@@ -926,7 +926,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('notice')).toHaveTextContent('')
   })
 
-  it('reload com token vencido e refresh 401 revogado (conta marcada pelo admin) vai ao login com o aviso de sessão', async () => {
+  it('reload com token vencido e refresh 401 revogado (conta marcada pelo admin) vai ao login com o aviso de sessão revogada (PP-295)', async () => {
     // O que a API responde de fato quando o administrador marca a conta
     // durante a sessão: `bumpTokenVersion` revoga o refresh token, sem `code`.
     server.use(
@@ -940,7 +940,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     saveTokens({ accessToken: EXPIRED_COMPLETE, refreshToken: 'r1' })
     renderProbe()
     await waitFor(() =>
-      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired),
+      expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionRevoked),
     )
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
     expect(getTokens()).toBeNull()

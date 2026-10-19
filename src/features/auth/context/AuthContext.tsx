@@ -499,9 +499,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!isActive()) return
           const now = readSession()
           if (isRefreshRefusal(error)) {
-            // Recusado aqui: quem recusou já limpou o par.
+            // Recusado aqui: quem recusou já limpou o par e gravou o motivo
+            // (revogada ou expirada); sem motivo legível, vale "expirou".
             resetUiOnly()
-            setSessionNotice(noticeFor('expired', false))
+            setSessionNotice(noticeFor(readEndReason() ?? 'expired', false))
           } else if (!now.tokens) {
             // Limpo no meio (aqui ou em outra aba): o motivo gravado decide —
             // recusa, troca de senha ou logout (silêncio).

@@ -7,6 +7,7 @@ import { useListState } from '../../hooks/use-list-state'
 import { DataTable, type ColumnDef } from './DataTable'
 import { renderWithLocation, renderWithProviders, paganaUser } from '../../test/renderWithProviders'
 import { useListPreferences } from '../../hooks/use-list-preferences'
+import { useMediaQuery } from '../../hooks/use-media-query'
 
 const navigateMock = vi.fn()
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -18,11 +19,19 @@ vi.mock('../../hooks/use-list-preferences', () => ({
   useListPreferences: vi.fn(() => ({
     columnOrder: undefined,
     hiddenColumns: [],
+    // Base factory mock: `viewMode` explicitamente 'table' (PP-470) — antes
+    // o hook defaultava 'table' internamente quando o campo vinha omitido;
+    // agora que `viewMode` pode ser `undefined` de verdade (fallback pra
+    // `effectiveViewMode`), este mock precisa dizer 'table' explicitamente
+    // pra manter o comportamento padrão (modo tabela) dos testes existentes.
+    viewMode: 'table',
     setPreference: vi.fn(),
     resetToDefault: vi.fn(),
     isLoading: false,
   })),
 }))
+
+vi.mock('../../hooks/use-media-query', () => ({ useMediaQuery: vi.fn(() => false) }))
 
 interface Row {
   id: string
@@ -415,6 +424,93 @@ describe('DataTable', () => {
         isLoading: false,
       })
     }
+  })
+
+  it('tela pequena sem preferência salva: cai em cards automaticamente', () => {
+    vi.mocked(useMediaQuery).mockReturnValueOnce(true)
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: undefined,
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText('Maria')).toBeInTheDocument()
+  })
+
+  it('tela pequena com viewMode explicitamente salvo como "table": respeita a escolha', () => {
+    vi.mocked(useMediaQuery).mockReturnValueOnce(true)
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'table',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByRole('table')).toBeInTheDocument()
+  })
+
+  it('tela larga sem preferência salva: fica em tabela (não força cards)', () => {
+    vi.mocked(useMediaQuery).mockReturnValueOnce(false)
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: undefined,
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByRole('table')).toBeInTheDocument()
+  })
+
+  it('toolbar quebra linha (flex-wrap) em vez de espremer', () => {
+    const { container } = mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    const toolbar = container.querySelector('.flex.flex-wrap.items-center.justify-between')
+    expect(toolbar).not.toBeNull()
+  })
+
+  it('tela pequena com OUTRA preferência salva (columnOrder) mas viewMode nunca escolhido: cai em cards do mesmo jeito', () => {
+    // Diferente do "sem preferência salva" de cima: aqui JÁ existe uma linha
+    // salva pra esta lista (colunas editadas), mas especificamente o viewMode
+    // nunca foi tocado — `rawViewMode` continua `undefined`, e o fallback
+    // automático tem que valer do mesmo jeito (PP-470, Review Focus).
+    vi.mocked(useMediaQuery).mockReturnValueOnce(true)
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: ['name', 'actions'],
+      hiddenColumns: ['actions'],
+      viewMode: undefined,
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('clicar em "Tabela" numa tela pequena grava viewMode: "table" explícito (não some em undefined)', () => {
+    // A ESCRITA do toggle tem que carregar um valor concreto mesmo quando o
+    // modo atual (auto-decidido por tela pequena) é cards — clicar "Tabela"
+    // nunca pode gravar `undefined` de volta (isso reabriria o fallback
+    // automático na próxima vez, ao invés de fixar a escolha do usuário).
+    const setPreference = vi.fn()
+    vi.mocked(useMediaQuery).mockReturnValueOnce(true)
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: undefined, // auto-decidido como cards pela tela pequena, nunca escolhido
+      setPreference,
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Tabela' }))
+    expect(setPreference).toHaveBeenCalledWith(expect.objectContaining({ viewMode: 'table' }))
   })
 })
 

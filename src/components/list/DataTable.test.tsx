@@ -179,6 +179,7 @@ describe('DataTable', () => {
     vi.mocked(useListPreferences).mockReturnValueOnce({
       columnOrder: ['name', 'actions'],
       hiddenColumns: ['actions'],
+      viewMode: 'table',
       setPreference: vi.fn(),
       resetToDefault: vi.fn(),
       isLoading: false,
@@ -196,6 +197,7 @@ describe('DataTable', () => {
     vi.mocked(useListPreferences).mockReturnValueOnce({
       columnOrder: undefined,
       hiddenColumns: [],
+      viewMode: 'table',
       setPreference,
       resetToDefault: vi.fn(),
       isLoading: false,
@@ -214,6 +216,7 @@ describe('DataTable', () => {
     vi.mocked(useListPreferences).mockReturnValueOnce({
       columnOrder: ['name', 'status'],
       hiddenColumns: ['status'],
+      viewMode: 'table',
       setPreference: vi.fn(),
       resetToDefault: vi.fn(),
       isLoading: false,

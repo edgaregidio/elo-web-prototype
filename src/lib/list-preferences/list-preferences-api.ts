@@ -8,6 +8,7 @@ import type { ListId } from '../../components/list/list-ids'
 export interface ListPreference {
   columnOrder: string[]
   hiddenColumns: string[]
+  viewMode?: 'table' | 'cards'
 }
 
 export function fetchListPreferencesApi(): Promise<Record<string, ListPreference>> {

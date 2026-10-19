@@ -15,73 +15,7 @@ import { type ListId } from './list-ids'
 import { useListPreferences } from '../../hooks/use-list-preferences'
 import { mergeColumnPreference } from './merge-column-preference'
 import { ColumnsPopover } from './ColumnsPopover'
-
-// Interactive descendants a row-link/row-click must ignore: their own
-// handler runs instead of the row's (e.g. the "desativar" button inside a
-// Partners row, or the row's own `<Link>` cell — see `getRowHref`) and the
-// row itself never navigates. Widened in the PP-101 review to also cover a
-// `<label>` wrapping a checkbox/radio, other common ARIA widgets, and an
-// explicit opt-out (`data-row-ignore`) for anything else a column wants to
-// shield from the row click.
-const INTERACTIVE_SELECTOR =
-  'button,a,input,select,textarea,label,summary,[contenteditable],[role=menuitem],' +
-  '[role=checkbox],[role=switch],[role=button],[role=menu],[role=dialog],[role=option],' +
-  '[role=tab],[data-row-ignore]'
-
-/**
- * True when the event landed on an interactive descendant of `row`. The
- * `closest` lookup is bounded to the row (PP-101, revisão #88): an ancestor
- * of the whole table that happens to match the selector (a `role="dialog"`
- * drawer, a `<label>`, a `data-row-ignore` wrapper...) must not swallow
- * every row click — and the row itself never counts as its own descendant.
- */
-function isInteractiveTarget(row: Element, event: { target: EventTarget | null }): boolean {
-  const target = event.target as Element | null
-  const hit = target?.closest(INTERACTIVE_SELECTOR)
-  return hit != null && hit !== row && row.contains(hit)
-}
-
-/**
- * True when there is a non-collapsed text selection anchored inside `row`
- * (PP-101 review): releasing a text-selection drag fires a `click`, which
- * must not also navigate the row away.
- */
-function hasSelectionInside(row: Element): boolean {
-  const selection = window.getSelection?.()
-  if (!selection || selection.isCollapsed) return false
-  // Uma ponta basta: o arraste pode começar fora da linha e terminar nela.
-  const inside = (node: Node | null) => node != null && row.contains(node)
-  return inside(selection.anchorNode) || inside(selection.focusNode)
-}
-
-/**
- * The one guard every row handler (click, auxclick, middle mousedown) runs
- * before acting (PP-101, revisão #88), so they never drift apart:
- * - portals render outside the DOM subtree React's event target implies;
- *   anything not really inside this row is not ours (I3);
- * - an interactive descendant of the row handles its own event;
- * - releasing a text-selection drag inside the row is not a row activation
- *   (`ignoreSelection`, below, is why auxclick/middle-mousedown skip this one).
- *
- * `ignoreSelection` (PP-101, revisão #88, achado 2 do round 2): the primary
- * click's own `mousedown` collapses whatever selection it lands on BEFORE the
- * `click` fires, so checking the selection there is what tells a
- * selection-drag release apart from an ordinary click. The middle button
- * does not collapse it — a selection made earlier (by the left button) is
- * still open when `auxclick`/the middle `mousedown` run, and would block
- * every middle-click on a row that merely has leftover selected text
- * elsewhere in it. Middle-click never ends a drag of its own, so it has
- * nothing to guard against here.
- */
-function shouldHandleRowEvent(
-  event: React.MouseEvent<HTMLTableRowElement>,
-  { ignoreSelection = false }: { ignoreSelection?: boolean } = {},
-): boolean {
-  const row = event.currentTarget
-  if (!row.contains(event.target as Node)) return false
-  if (isInteractiveTarget(row, event)) return false
-  return ignoreSelection || !hasSelectionInside(row)
-}
+import { shouldHandleRowEvent } from './row-interaction'
 
 // NOTE: `@tanstack/react-table` is on v9 in this repo (see package.json),
 // whose native `useTable`/`ColumnDef<TFeatures, TData, TValue>` API is a

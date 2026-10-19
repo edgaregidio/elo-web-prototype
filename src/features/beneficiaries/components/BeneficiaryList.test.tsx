@@ -2003,4 +2003,46 @@ describe('BeneficiaryList', () => {
       expect(screen.getByText('Sincronizando com o TSE')).toBeInTheDocument()
     })
   })
+
+  // PP-470 (Task 6): `phone` é o contato secundário desta lista (nome/
+  // documento já identificam a linha, e fica vazio com frequência em casal
+  // recém-sincronizado) — some primeiro em telas estreitas. Cobre os 3
+  // presets: PJ e Casais têm a coluna `phone`, Funcionários não a inclui
+  // (`beneficiary-list-presets.ts`), então nem entra no DOM para ela.
+  describe('priority responsiva (PP-470)', () => {
+    it('coluna "Telefone" tem priority low em PJ e Casais (some até md, só aparece em lg+)', async () => {
+      listaSo(companyConflictBeneficiary)
+      const { unmount } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
+        { user: paganaUser() },
+      )
+      await screen.findByText(companyConflictBeneficiary.name)
+      expect(screen.getByRole('columnheader', { name: 'Telefone' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+      unmount()
+
+      listaSo(pendingBeneficiary)
+      const { unmount: unmount2 } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />,
+        { user: paganaUser() },
+      )
+      await screen.findByText(pendingBeneficiary.name)
+      expect(screen.getByRole('columnheader', { name: 'Telefone' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+      unmount2()
+    })
+
+    it('Funcionários não tem coluna "Telefone" (fora do preset, não é afetada)', async () => {
+      listaSo(employeeBeneficiary)
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
+        user: paganaUser(),
+      })
+      await screen.findByText(employeeBeneficiary.name)
+      expect(screen.queryByRole('columnheader', { name: 'Telefone' })).not.toBeInTheDocument()
+    })
+  })
 })

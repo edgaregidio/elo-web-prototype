@@ -511,6 +511,10 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       phone: {
         id: 'phone',
         header: 'Telefone',
+        // Contato secundário (nome/documento já identificam a linha, e fica
+        // vazio com frequência em casal recém-sincronizado): some primeiro em
+        // telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => (
           <span className="text-sm font-semibold text-text-muted">
             <TruncatedText value={row.original.phone ?? '—'} />

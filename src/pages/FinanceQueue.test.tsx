@@ -203,4 +203,16 @@ describe('FinanceQueue', () => {
 
     expect(await screen.findByText('Não foi possível carregar a lista.')).toBeInTheDocument()
   })
+
+  it('seletor de colunas: "Parceiro" é essencial e a seleção tem rótulo próprio (PP-468)', async () => {
+    mockByStatus({ SUBMITTED: [item({ id: 's1' })] })
+    render()
+    await screen.findByText('LUGANO')
+    await userEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    const parceiro = await screen.findByRole('checkbox', { name: 'Parceiro' })
+    expect(parceiro).toBeChecked()
+    expect(parceiro).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Seleção' })).not.toBeDisabled()
+    expect(screen.queryByRole('checkbox', { name: 'select' })).not.toBeInTheDocument()
+  })
 })

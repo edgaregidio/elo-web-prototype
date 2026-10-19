@@ -97,4 +97,16 @@ describe('PartnerUsersTab', () => {
     render()
     expect(await screen.findByText('Sem permissão para ver este bloco.')).toBeTruthy()
   })
+
+  it('seletor de colunas: "Nome" é essencial, "Ativo" pode ser ocultada (PP-468)', async () => {
+    vi.mocked(listRoles).mockResolvedValue([] as never)
+    vi.mocked(listUsers).mockResolvedValue(page([user({})] as never))
+    render()
+    await screen.findByText('Ana Souza')
+    await userEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    const nome = await screen.findByRole('checkbox', { name: 'Nome' })
+    expect(nome).toBeChecked()
+    expect(nome).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Ativo' })).not.toBeDisabled()
+  })
 })

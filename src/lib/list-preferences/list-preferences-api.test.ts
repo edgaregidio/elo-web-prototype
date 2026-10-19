@@ -16,6 +16,7 @@ describe('list-preferences-api (PP-468)', () => {
     expect(apiRequest).toHaveBeenCalledWith('/auth/me/list-preferences', {
       op: 'listPreferences.getAll',
       method: 'GET',
+      skipHealthNotification: true,
     })
   })
 
@@ -26,6 +27,7 @@ describe('list-preferences-api (PP-468)', () => {
       op: 'listPreferences.put',
       method: 'PUT',
       body: pref,
+      skipHealthNotification: true,
     })
   })
 
@@ -34,6 +36,7 @@ describe('list-preferences-api (PP-468)', () => {
     expect(apiRequest).toHaveBeenCalledWith('/auth/me/list-preferences/vouchers', {
       op: 'listPreferences.delete',
       method: 'DELETE',
+      skipHealthNotification: true,
     })
   })
 })

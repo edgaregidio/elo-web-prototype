@@ -187,7 +187,7 @@ export function FinanceQueue() {
             />
           )
         },
-        meta: { interactive: true },
+        meta: { interactive: true, label: 'Seleção' },
         cell: ({ row, table }) => {
           const meta = table.options.meta as QueueTableMeta
           return (
@@ -204,6 +204,9 @@ export function FinanceQueue() {
       {
         id: 'partner',
         header: 'Parceiro',
+        // Identifica a linha (e hospeda o Link dela): nunca pode ser ocultada,
+        // senão o seletor deixaria a tabela sem nenhuma coluna (PP-468).
+        meta: { essential: true },
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
             <TruncatedText value={row.original.establishment?.name ?? '—'} />

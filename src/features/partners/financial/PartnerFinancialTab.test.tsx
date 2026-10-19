@@ -288,4 +288,15 @@ describe('PartnerFinancialTab', () => {
       0, 200, 400, 600, 800,
     ])
   })
+
+  it('seletor de colunas: "Período" é essencial (PP-468)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page(ALL))
+    render()
+    await screen.findByText('09/2026')
+    fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    const periodo = await screen.findByRole('checkbox', { name: 'Período' })
+    expect(periodo).toBeChecked()
+    expect(periodo).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Status' })).not.toBeDisabled()
+  })
 })

@@ -210,6 +210,35 @@ describe('DataTable', () => {
     })
   })
 
+  it('esqueleto de carregamento tem uma célula por coluna VISÍVEL, não por coluna permitida', () => {
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: ['name', 'status'],
+      hiddenColumns: ['status'],
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'status', header: 'Status', cell: () => 'ok' },
+    ]
+    const { container } = mount(<Harness columns={columns} data={[]} isPending />)
+    const skeletonRow = container.querySelector('[data-slot="skeleton-row"]')!
+    expect(skeletonRow.querySelectorAll('td')).toHaveLength(1)
+    expect(screen.getAllByRole('columnheader')).toHaveLength(1)
+  })
+
+  it('meta.label dá o rótulo do seletor quando o header não é texto', () => {
+    const columns: ColumnDef<Row, unknown>[] = [
+      { id: 'select', header: () => <input type="checkbox" aria-label="todos" />, cell: () => null, meta: { label: 'Seleção' } },
+      ...COLUMNS,
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    expect(screen.getByRole('checkbox', { name: 'Seleção' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'select' })).not.toBeInTheDocument()
+  })
+
   describe('linha clicável', () => {
     afterEach(() => vi.restoreAllMocks())
     const row = () => screen.getByText('Maria').closest('tr') as HTMLElement

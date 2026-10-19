@@ -112,6 +112,12 @@ export interface ColumnMeta {
   interactive?: boolean
   /** Excluded from the column picker's checkboxes — always visible, PP-468. */
   essential?: boolean
+  /**
+   * Rótulo no seletor "Colunas" (PP-468) quando o `header` não é um texto
+   * (ex.: o checkbox de "selecionar todos") — sem isto o seletor mostraria o
+   * `id` cru da coluna.
+   */
+  label?: string
 }
 
 export interface DataTableProps<T extends RowData> {
@@ -342,11 +348,14 @@ export function DataTable<T extends RowData>({
         <>
           <div className="flex justify-end px-6 py-3">
             <ColumnsPopover
-              columns={allowedColumns.map((c) => ({
-                id: c.id as string,
-                label: typeof c.header === 'string' ? c.header : (c.id as string),
-                essential: Boolean((c.meta as ColumnMeta | undefined)?.essential),
-              }))}
+              columns={allowedColumns.map((c) => {
+                const meta = c.meta as ColumnMeta | undefined
+                return {
+                  id: c.id as string,
+                  label: meta?.label ?? (typeof c.header === 'string' ? c.header : (c.id as string)),
+                  essential: Boolean(meta?.essential),
+                }
+              })}
               columnOrder={columnOrder}
               hiddenColumns={Object.keys(columnVisibility).filter(
                 (id) => columnVisibility[id] === false,
@@ -392,11 +401,14 @@ export function DataTable<T extends RowData>({
                 {isPending
                   ? Array.from({ length: 6 }, (_, i) => (
                       <tr key={i} data-slot="skeleton-row">
-                        {allowedColumns.map((column, j) => {
-                          const meta = column.meta as ColumnMeta | undefined
+                        {/* As colunas visíveis (já ordenadas), não todas as
+                            permitidas: uma coluna oculta pelo seletor não
+                            pode ganhar célula no esqueleto. */}
+                        {table.getVisibleLeafColumns().map((column) => {
+                          const meta = column.columnDef.meta as ColumnMeta | undefined
                           return (
                             <td
-                              key={j}
+                              key={column.id}
                               className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
                             >
                               <div className="h-4 rounded-lg bg-border/60 animate-pulse" />

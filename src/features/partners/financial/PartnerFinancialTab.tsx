@@ -79,6 +79,9 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'period',
         header: 'Período',
+        // Identifica a linha: nunca pode ser ocultada, senão o seletor deixaria
+        // a tabela sem nenhuma coluna (PP-468).
+        meta: { essential: true },
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
             {formatPeriod(row.original.period)}

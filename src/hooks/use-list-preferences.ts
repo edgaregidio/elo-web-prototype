@@ -53,9 +53,8 @@ export function useListPreferences(listId: ListId): UseListPreferencesResult {
     }
   }, [saved])
 
-  const writeOwn = (
-    updater: (prev: Record<string, ListPreference> | undefined) => Record<string, ListPreference> | undefined,
-  ) => {
+  type AllPreferences = Record<string, ListPreference> | undefined
+  const writeOwn = (updater: (prev: AllPreferences) => AllPreferences) => {
     queryClient.setQueryData<Record<string, ListPreference>>(queryKeys.listPreferences.all, updater)
     // Read back (not the value we passed): `setQueryData` applies structural
     // sharing, so the stored object may not be the one we built.

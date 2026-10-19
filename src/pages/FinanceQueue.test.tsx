@@ -173,6 +173,20 @@ describe('FinanceQueue', () => {
     expect(screen.queryByText(/selecionado/)).toBeNull()
   })
 
+  it.each([
+    { catalog: [], allowed: false },
+    { catalog: MONETARY_CATALOG, allowed: true },
+  ])(
+    'a coluna Total segue o `meta.requires` genérico (exposesMonetaryTotals: $allowed), não um check dedicado',
+    async ({ catalog, allowed }) => {
+      mockByStatus({ SUBMITTED: [item({ id: 's1' })] })
+      render({ permissionsCatalog: catalog })
+
+      await screen.findByText('LUGANO')
+      expect(Boolean(screen.queryByRole('columnheader', { name: 'Total' }))).toBe(allowed)
+    },
+  )
+
   it('clique na linha navega para a página do extrato', async () => {
     const user = userEvent.setup()
     mockByStatus({ SUBMITTED: [item({ id: 's1', period: '2026-09' })] })

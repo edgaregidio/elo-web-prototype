@@ -3,7 +3,9 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { PageHeader } from '../components/@core/PageHeader'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
+import { TruncatedText } from '../components/common/TruncatedText'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { LIST_IDS } from '../components/list/list-ids'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useWorkContext } from '../features/context/use-work-context'
 import {
@@ -204,7 +206,7 @@ export function FinanceQueue() {
         header: 'Parceiro',
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
-            {row.original.establishment?.name ?? '—'}
+            <TruncatedText value={row.original.establishment?.name ?? '—'} />
           </span>
         ),
       },
@@ -229,20 +231,14 @@ export function FinanceQueue() {
         header: 'Exceções',
         cell: ({ row }) => <span className="text-sm">{row.original.exceptionsApprovedCount}</span>,
       },
-      ...(canViewMonetaryTotals
-        ? [
-            {
-              id: 'total',
-              header: 'Total',
-              meta: { align: 'right' as const },
-              cell: ({ row }) => (
-                <span className="text-sm font-bold">
-                  {formatCentsBRL(row.original.totalDueCents)}
-                </span>
-              ),
-            } satisfies ColumnDef<StatementListItem, unknown>,
-          ]
-        : []),
+      {
+        id: 'total',
+        header: 'Total',
+        meta: { align: 'right', requires: { exposesMonetaryTotals: true } },
+        cell: ({ row }) => (
+          <span className="text-sm font-bold">{formatCentsBRL(row.original.totalDueCents)}</span>
+        ),
+      },
       {
         id: 'invoice',
         header: 'NF',
@@ -261,7 +257,7 @@ export function FinanceQueue() {
         ),
       },
     ],
-    [canViewMonetaryTotals],
+    [],
   )
 
   return (
@@ -343,6 +339,7 @@ export function FinanceQueue() {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.financeQueue}
         data={visibleItems}
         total={query.data?.total ?? 0}
         list={list}

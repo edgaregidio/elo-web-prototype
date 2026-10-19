@@ -99,7 +99,7 @@ function currentEndNotice(): string | null {
 /**
  * `GET /auth/me` com o par guardado, no formato do "portão": prazo curto
  * (`PROFILE_GATE_TIMEOUT_MS`), sem refresh pelo api-client (sem refresh em
- * cadeia; numa escrita própria, uma recusa ali anunciaria "expirou") e sem o
+ * cadeia; numa escrita própria, uma recusa ali anunciaria "expirou" ou a revogação sem prova) e sem o
  * aviso global de "API fora do ar". A entrada (login, troca obrigatória,
  * restauração) e a sondagem da escrita própria usam o mesmo.
  */
@@ -326,7 +326,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * Só conclui `email_changed` se a tela SABIA de uma troca pendente
    * (`shown.pendingEmail`) antes da confirmação: o `SESSION_REVOKED` sai de
    * qualquer subida do `tokenVersion` (ver `session-refusal.ts`), e sem troca
-   * pendente ele segue o caminho normal (`loadProfile`: "expirou"), que aqui
+   * pendente ele segue o caminho normal (`loadProfile`: motivo `session_revoked`, aviso neutro), que aqui
    * devolve `'signedOut'`, nunca `'ended'`.
    *
    * Com troca pendente, uma falha transitória (rede, timeout, 5xx) tenta a
@@ -961,7 +961,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * Um par diferente no storage, mesmo da mesma conta, é de outra aba e fica:
    * esta aba adota a sessão dele (como em `followOtherTab`) e segue. O fluxo
    * comum decide o resto: se ele também estiver revogado, o próximo refresh é
-   * recusado e aparece "expirou". (Outra conta ou storage vazio já saíram
+   * recusado ou termina sem refresh, com o aviso neutro de revogada. (Outra conta ou storage vazio já saíram
    * antes, em `ownSessionGone`.) Com Web Locks isto não acontece: as outras
    * abas esperam a trava para gravar.
    */

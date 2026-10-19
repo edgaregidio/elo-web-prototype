@@ -98,15 +98,21 @@ Falhas que nunca chegam a ter resposta HTTP, mais `SESSION_REVOKED`, cuja mensag
 | `SESSION_REVOKED` | a API respondeu 401 com este `code` fora de uma escrita própria | Suas permissões ou os dados da sua conta mudaram. Entre novamente para continuar. |
 
 **`SESSION_REVOKED` (PP-295).** O backend emite este `code` (401, "Token has been
-revoked") quando o `tokenVersion` da conta é incrementado depois que o token foi
-emitido. O cliente trata como sessão perdida: **não chama `/auth/refresh`** (renovar
-não adiantaria), limpa a sessão com o motivo `session_revoked`, leva ao login com o
-aviso acima e as outras abas acompanham pelo evento `storage`. O texto é neutro de
-propósito: o mesmo código sai de qualquer incremento (troca de senha, mudança de
-acessos ou vínculos, desativação), e o cliente não sabe qual foi, então não afirma uma
-causa. Um 401 **sem** `code` continua significando token expirado: segue o fluxo
+revoked") em três casos: o `tokenVersion` da conta subiu depois que o token foi
+emitido (troca de senha, mudança de acessos ou vínculos, marca de troca obrigatória),
+uma concessão com prazo da qual o token nasceu venceu (sem nenhum incremento de
+`tokenVersion`) ou a troca de senha encontrou o hash da senha diferente do verificado.
+O cliente trata como sessão perdida: **não chama `/auth/refresh`** (renovar não
+adiantaria), limpa a sessão com o motivo `session_revoked`, leva ao login com o aviso
+acima e as outras abas acompanham pelo evento `storage`. Um refresh recusado com
+`SESSION_REVOKED` (inclusive na abertura/restauração do app) termina com o mesmo aviso.
+O texto é neutro de propósito: o cliente não sabe qual das causas aconteceu, então não
+afirma uma. Um 401 **sem** `code` continua significando token expirado: segue o fluxo
 normal de refresh. (`SESSION_INACTIVE`, conta desativada ou inexistente, é outro 401
-com `code` próprio, tratado à parte em `src/features/auth/session-refusal.ts`.)
+com `code` próprio e a desativação nunca vira `SESSION_REVOKED`, pois o backend checa
+`active` antes do `tokenVersion`. Fora de uma escrita própria ele segue o refresh
+comum e termina em "expirou"; `src/features/auth/session-refusal.ts` só rotula as
+escritas próprias.)
 
 ## Camada 2 — por operação
 

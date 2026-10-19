@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getErrorMessage } from './getErrorMessage'
 import { normalizeError } from './normalizeError'
 import { httpError } from './factory'
-import { GENERIC_MESSAGE, STATUS_MESSAGES } from './sharedMessages'
+import { CLIENT_CODE_MESSAGES, GENERIC_MESSAGE, STATUS_MESSAGES } from './sharedMessages'
 
 describe('getErrorMessage — cadeia de resolução', () => {
   it('código de negócio conhecido tem precedência sobre tudo', () => {
@@ -27,6 +27,21 @@ describe('getErrorMessage — cadeia de resolução', () => {
 
     expect(message).toBe('Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.')
     expect(message).not.toContain('raw backend text')
+  })
+
+  it('401 SESSION_REVOKED (PP-295) resolve pelo código para o texto neutro, kind AUTH, sem vazar texto técnico', () => {
+    const source = httpError('user.list', 401, {
+      technicalMessage: 'Token has been revoked',
+      code: 'SESSION_REVOKED',
+    })
+    const error = normalizeError(source)
+    const message = getErrorMessage(error)
+
+    expect(message).toBe(CLIENT_CODE_MESSAGES.SESSION_REVOKED)
+    expect(error.kind).toBe('AUTH')
+    expect(error.message).toBe(CLIENT_CODE_MESSAGES.SESSION_REVOKED)
+    expect(message).not.toContain('Token has been revoked')
+    expect(error.message).not.toContain('Token has been revoked')
   })
 
   it('código desconhecido cai para o próximo degrau, nunca aparece na tela', () => {

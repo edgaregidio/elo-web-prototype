@@ -152,7 +152,7 @@ describe('sessão revogada: volta para onde estava (PP-295)', () => {
     expect(screen.queryByLabelText('E-mail')).not.toBeInTheDocument()
   })
 
-  it('depois do login a conta perdeu a permissão da rota: cai em getFirstAllowedRoute, sem loop', async () => {
+  it('depois do login a conta perdeu a permissão da rota: cai em / e não em /usuarios, sem loop', async () => {
     usersResponse = revoked
     const location = renderSignedInAt('/usuarios')
     await waitFor(() => expect(location().pathname).toBe('/login'))

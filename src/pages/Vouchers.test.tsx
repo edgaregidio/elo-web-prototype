@@ -1153,4 +1153,21 @@ describe('Vouchers — priority responsiva (PP-470)', () => {
       'lg:table-cell',
     )
   })
+
+  // Achado 1 (revisão final PP-470): sem `priority: 'high'` na coluna que
+  // identifica a linha, ela some junto com todas as colunas `'medium'`
+  // (default) entre 640-767px, deixando a tabela sem jeito de saber qual
+  // linha é qual.
+  it('coluna "Voucher" (identifica a linha) nunca ganha classe de ocultação', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    await screen.findByText('K7M2QX')
+    expect(screen.getByRole('columnheader', { name: 'Voucher' })).not.toHaveClass('hidden')
+  })
 })

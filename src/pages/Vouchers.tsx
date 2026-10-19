@@ -189,7 +189,7 @@ export function Vouchers() {
       {
         id: 'voucher',
         header: 'Voucher',
-        meta: { sortKey: 'code', cardRole: 'title' },
+        meta: { sortKey: 'code', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => {
           const v = row.original
           const code = v.code || v.id.slice(0, 8)

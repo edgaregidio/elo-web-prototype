@@ -160,7 +160,7 @@ export function Partners() {
       {
         id: 'partner',
         header: 'Parceiro',
-        meta: { sortKey: 'name', cardRole: 'title' },
+        meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => (
           <div>
             <p className="text-sm font-bold text-text-base">

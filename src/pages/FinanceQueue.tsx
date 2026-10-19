@@ -187,7 +187,7 @@ export function FinanceQueue() {
             />
           )
         },
-        meta: { interactive: true, label: 'Seleção' },
+        meta: { interactive: true, label: 'Seleção', priority: 'high' },
         cell: ({ row, table }) => {
           const meta = table.options.meta as QueueTableMeta
           return (

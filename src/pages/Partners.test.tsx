@@ -375,4 +375,15 @@ describe('Partners — priority responsiva (PP-470)', () => {
       'lg:table-cell',
     )
   })
+
+  // Achado 1 (revisão final PP-470): sem `priority: 'high'` na coluna que
+  // identifica a linha, ela some junto com todas as colunas `'medium'`
+  // (default) entre 640-767px, deixando a tabela sem jeito de saber qual
+  // linha é qual.
+  it('coluna "Parceiro" (identifica a linha) nunca ganha classe de ocultação', async () => {
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    await screen.findByText(establishment.name)
+    expect(screen.getByRole('columnheader', { name: 'Parceiro' })).not.toHaveClass('hidden')
+  })
 })

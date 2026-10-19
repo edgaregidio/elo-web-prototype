@@ -291,5 +291,25 @@ describe('FinanceQueue', () => {
         'lg:table-cell',
       )
     })
+
+    // Achado 1 (revisão final PP-470): a coluna `select` não tinha NENHUMA
+    // `priority`, então sumia junto com as colunas `'medium'` (default) entre
+    // 640-767px — mesmo com `partner` (a identificação da linha) sempre
+    // visível por ser `essential`, a seleção em massa desaparecia nessa
+    // faixa de largura. A coluna não tem texto próprio (é um checkbox), por
+    // isso localizamos o <th> a partir do checkbox "selecionar todos", não
+    // por nome de columnheader.
+    it('coluna de seleção em massa nunca ganha classe de ocultação', async () => {
+      mockByStatus({ SUBMITTED: [item({ id: 's1' })] })
+      render()
+
+      await screen.findByText('LUGANO')
+      const selectAll = screen.getByRole('checkbox', {
+        name: 'Selecionar todos os extratos desta página',
+      })
+      const header = selectAll.closest('th')
+      expect(header).not.toBeNull()
+      expect(header).not.toHaveClass('hidden')
+    })
   })
 })

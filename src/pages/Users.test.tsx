@@ -204,5 +204,17 @@ describe('Users', () => {
         'lg:table-cell',
       )
     })
+
+    // Achado 1 (revisão final PP-470): sem `priority: 'high'` na coluna que
+    // identifica a linha, ela some junto com todas as colunas `'medium'`
+    // (default) entre 640-767px, deixando a tabela sem jeito de saber qual
+    // linha é qual.
+    it('coluna "Usuário" (identifica a linha) nunca ganha classe de ocultação', async () => {
+      mockList([aUser({})])
+      renderUsers()
+
+      await screen.findByText('Maria Souza')
+      expect(screen.getByRole('columnheader', { name: 'Usuário' })).not.toHaveClass('hidden')
+    })
   })
 })

@@ -102,7 +102,7 @@ export function Users() {
       {
         id: 'user',
         header: 'Usuário',
-        meta: { sortKey: 'name', cardRole: 'title' },
+        meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => (
           <div className="flex items-center gap-3 min-w-0">
             <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">

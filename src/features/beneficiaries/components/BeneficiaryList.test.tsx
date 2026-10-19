@@ -2044,5 +2044,30 @@ describe('BeneficiaryList', () => {
       await screen.findByText(employeeBeneficiary.name)
       expect(screen.queryByRole('columnheader', { name: 'Telefone' })).not.toBeInTheDocument()
     })
+
+    // Achado 1 (revisão final PP-470): sem `priority: 'high'` na coluna que
+    // identifica a linha, ela some junto com todas as colunas `'medium'`
+    // (default) entre 640-767px, deixando a tabela sem jeito de saber qual
+    // linha é qual. Cobre os dois presets com header `cardRole: 'title'`
+    // próprio: `beneficiary` ("Nome") e `couple` ("Casal").
+    it('coluna de identificação da linha nunca ganha classe de ocultação (presets "beneficiary" e "couple")', async () => {
+      listaSo(companyConflictBeneficiary)
+      const { unmount } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
+        { user: paganaUser() },
+      )
+      await screen.findByText(companyConflictBeneficiary.name)
+      expect(screen.getByRole('columnheader', { name: 'Nome' })).not.toHaveClass('hidden')
+      unmount()
+
+      listaSo(pendingBeneficiary)
+      const { unmount: unmount2 } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />,
+        { user: paganaUser() },
+      )
+      await screen.findByText(pendingBeneficiary.name)
+      expect(screen.getByRole('columnheader', { name: 'Casal' })).not.toHaveClass('hidden')
+      unmount2()
+    })
   })
 })

@@ -313,11 +313,17 @@ export function refreshAccessToken(
       })
     } catch (error) {
       if (!isStillMine(current)) return currentOf(current, { announce })
-      // Recusa: "expirou". O texto da recusa sozinho não diz mais que isso
-      // (ver `session-refusal.ts`). Em `quiet`, quem chama decide.
+      // Recusa: `SESSION_REVOKED` sai com o aviso neutro próprio (PP-295:
+      // "permissões ou dados da conta mudaram" — o `code` não diz qual
+      // escrita, ver `session-refusal.ts`); qualquer outra recusa, "expirou".
+      // Em `quiet`, quem chama decide (e rotula).
       if (isRefreshRefusal(error) && !quiet) {
-        lock.clear('expired')
-        report(AUTH_SESSION_EXPIRED_EVENT)
+        const reason =
+          error instanceof ApiError && error.code === AUTH_ERROR_CODES.SESSION_REVOKED
+            ? 'session_revoked'
+            : 'expired'
+        lock.clear(reason)
+        report(END_REASON_OUTCOME[reason])
       }
       throw error
     }
@@ -360,6 +366,15 @@ const DOMAIN_UNAUTHORIZED_CODES: ReadonlySet<string> = new Set([
 function isSessionUnauthorized(responseBody: unknown): boolean {
   const { code } = readApiErrorBody(responseBody)
   return code === undefined || !DOMAIN_UNAUTHORIZED_CODES.has(code)
+}
+
+/**
+ * O 401 é a recusa `SESSION_REVOKED` (PP-295): o `tokenVersion` subiu e o
+ * refresh token também já não vale — renovar só gastaria uma ida ao servidor
+ * para ouvir a mesma recusa. Casa só pelo `code` (`readApiErrorBody`).
+ */
+function isSessionRevokedBody(responseBody: unknown): boolean {
+  return readApiErrorBody(responseBody).code === AUTH_ERROR_CODES.SESSION_REVOKED
 }
 
 /** O erro é um 401 de SESSÃO (token vencido ou revogado), não de domínio? */
@@ -440,21 +455,32 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       !skipRefresh &&
       isSessionUnauthorized(responseBody)
     ) {
-      if (authRetries > 0) {
-        // Recusado de novo com o par renovado. Ainda é o par guardado (conferido
-        // sob a trava): a sessão acabou. Outro escritor gravou um par novo
-        // enquanto isso: refaz com ele se for da mesma conta (`currentOf` lança
-        // se o par sumiu ou é de outra), até o teto de 2 repetições — esgotado,
-        // a sessão acaba se o par ainda for o deste envio.
-        const ended = await expireIfStillMine(sent, { lock })
-        if (ended) report(AUTH_SESSION_EXPIRED_EVENT)
+      const revoked = isSessionRevokedBody(responseBody)
+      if (authRetries > 0 || revoked) {
+        // Recusado de novo com o par renovado — ou recusado com
+        // `SESSION_REVOKED`, que encerra já, sem `/auth/refresh` (PP-295).
+        // Ainda é o par guardado (conferido sob a trava): a sessão acabou.
+        // Outro escritor gravou um par novo enquanto isso (a própria troca de
+        // senha, o login de outra aba): refaz com ele se for da mesma conta
+        // (`currentOf` lança se o par sumiu ou é de outra), até o teto de 2
+        // repetições — esgotado, a sessão acaba se o par ainda for o deste envio.
+        const reason = revoked ? 'session_revoked' : 'expired'
+        const ended = await expireIfStillMine(sent, { lock, reason })
+        if (ended) report(END_REASON_OUTCOME[reason])
         if (ended || authRetries >= 2) {
           throw httpError(op, 401, {
-            technicalMessage: 'sessão expirada depois de esgotar as tentativas de renovação',
+            technicalMessage: revoked
+              ? 'sessão revogada pelo servidor'
+              : 'sessão expirada depois de esgotar as tentativas de renovação',
             responseBody,
           })
         }
-        currentOf(sent)
+        // Par limpo com `session_revoked` enquanto esta esperava a trava: foi
+        // a recusa de uma requisição irmã (já anunciou) ou de outra aba (o
+        // provider segue pelo evento `storage`) — sem um segundo aviso.
+        currentOf(sent, {
+          announce: !(revoked && readEndReason() === 'session_revoked'),
+        })
         return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })
       }
       await refreshAccessToken(sent, lock)

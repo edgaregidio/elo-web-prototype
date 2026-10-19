@@ -985,7 +985,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     expect(screen.getByTestId('pending')).toHaveTextContent('none')
   })
 
-  it('sessão ativa cujo refresh é revogado no meio do uso cai no login com o aviso de sessão', async () => {
+  it('sessão ativa cujo refresh é revogado no meio do uso cai no login com o aviso de sessão revogada (PP-295)', async () => {
     server.use(
       http.post('*/auth/refresh', () =>
         HttpResponse.json(
@@ -1008,7 +1008,7 @@ describe('AuthProvider — troca de senha (PP-45)', () => {
     })
     expect(screen.getByTestId('status')).toHaveTextContent('guest')
     expect(getTokens()).toBeNull()
-    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionExpired)
+    expect(screen.getByTestId('notice')).toHaveTextContent(PASSWORD_MESSAGES.sessionRevoked)
   })
 
   it('troca voluntária em voo e "Sair": a sessão não volta, e o login avisa que a senha mudou', async () => {

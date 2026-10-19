@@ -613,13 +613,13 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expectKept()
   })
 
-  it('PATCH com a sessão já revogada antes dele (401 e refresh recusado): SessionEndedError e "expirou", como sempre', async () => {
+  it('PATCH com a sessão já revogada antes dele (401 `SESSION_REVOKED`): SessionEndedError e o aviso neutro de sessão revogada, sem refresh (PP-295)', async () => {
     server.use(http.patch('*/users/user-123', revoked))
     await renderSignedIn()
     await click('desativar a mim')
 
     await outcomeIs('SessionEndedError')
-    expectEnded('expired', PASSWORD_MESSAGES.sessionExpired)
+    expectEnded('session_revoked', PASSWORD_MESSAGES.sessionRevoked)
   })
 
   it('"Sair" com o PATCH em voo: não sonda e o fim fica silencioso', async () => {

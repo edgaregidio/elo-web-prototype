@@ -9,7 +9,10 @@ import type { OwnSessionEndReason, SessionEndReason } from './storage/token-stor
  * todo `code` da web), nunca pelo texto em inglês de `message`, que o backend
  * pode reescrever. Sem `code`, não há prova: o caminho do refresh decide.
  *
- * **O `code` sozinho NÃO diz o motivo**, e por isso o refresh comum continua
+ * **O `code` sozinho NÃO diz o motivo**: fora de uma escrita própria, o
+ * `SESSION_REVOKED` (no 401 de uma requisição ou no refresh) encerra com o
+ * aviso neutro próprio `session_revoked` (PP-295: "permissões ou dados da
+ * conta mudaram", sem afirmar qual), e o resto da recusa comum continua
  * encerrando como "expirou":
  * - `SESSION_REVOKED` sai de QUALQUER subida do `tokenVersion`: troca de
  *   senha em outro dispositivo, senha definida ou exigida pelo admin,

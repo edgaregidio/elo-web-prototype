@@ -7,7 +7,9 @@ import { Can } from '../../auth/components/Can'
 import { notify } from '../../../components/@core/CustomToast'
 import { PageHeader } from '../../../components/@core/PageHeader'
 import { Dialog } from '../../../components/common/Dialog'
+import { TruncatedText } from '../../../components/common/TruncatedText'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
+import { LIST_IDS } from '../../../components/list/list-ids'
 import { ListToolbar } from '../../../components/list/ListToolbar'
 import { StatusBadge } from '../../../components/list/StatusBadge'
 import { createBeneficiary, listBeneficiaries, updateBeneficiary } from '../api/beneficiaries-api'
@@ -457,8 +459,12 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   const columns = useMemo<ColumnDef<Beneficiary, unknown>[]>(() => {
     const nomeEEmail = (b: Beneficiary) => (
       <div>
-        <p className="text-sm font-bold text-text-base">{b.name}</p>
-        <p className="text-xs font-semibold text-text-muted">{b.email ?? '—'}</p>
+        <p className="text-sm font-bold text-text-base">
+          <TruncatedText value={b.name} />
+        </p>
+        <p className="text-xs font-semibold text-text-muted">
+          <TruncatedText value={b.email ?? '—'} />
+        </p>
       </div>
     )
     const all: Record<BeneficiaryColumnId, ColumnDef<Beneficiary, unknown>> = {
@@ -480,7 +486,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         header: preset.documentHeader,
         cell: ({ row }) => (
           <span className="text-sm font-semibold text-text-muted">
-            {companyProfileOf(row.original)?.document ?? '—'}
+            <TruncatedText value={companyProfileOf(row.original)?.document ?? '—'} />
           </span>
         ),
       },
@@ -498,7 +504,9 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         id: 'phone',
         header: 'Telefone',
         cell: ({ row }) => (
-          <span className="text-sm font-semibold text-text-muted">{row.original.phone ?? '—'}</span>
+          <span className="text-sm font-semibold text-text-muted">
+            <TruncatedText value={row.original.phone ?? '—'} />
+          </span>
         ),
       },
       sync: {
@@ -541,7 +549,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       actions: {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        meta: { align: 'right', essential: true },
         cell: ({ row }) => {
           const beneficiary = row.original
           const { editavel, gate } = editPolicyOf(beneficiary)
@@ -680,6 +688,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.beneficiaries}
         data={beneficiariesList}
         total={total ?? 0}
         list={list}

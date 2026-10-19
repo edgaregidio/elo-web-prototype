@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, Copy, FileText, Mail, Plus, Ticket } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
+import { TruncatedText } from '../components/common/TruncatedText'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { LIST_IDS } from '../components/list/list-ids'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
@@ -250,7 +252,7 @@ export function Vouchers() {
           return (
             <div>
               <p className="text-sm font-bold text-text-base">
-                {v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
+                <TruncatedText value={v.beneficiary?.name ?? v.beneficiaryName ?? '—'} />
               </p>
               {v.beneficiaryKind && (
                 <p className="text-xs font-semibold text-text-muted">
@@ -270,8 +272,9 @@ export function Vouchers() {
           const partnerName = v.establishment?.name ?? v.establishmentName
           return (
             <span className="text-sm font-bold text-text-base">
-              {benefitName}
-              {partnerName && <span className="text-text-muted"> [{partnerName}]</span>}
+              <TruncatedText
+                value={partnerName ? `${benefitName} [${partnerName}]` : benefitName}
+              />
             </span>
           )
         },
@@ -291,7 +294,7 @@ export function Vouchers() {
       {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        meta: { align: 'right', essential: true },
         cell: ({ row }) => (
           <VoucherRowActions
             voucher={row.original}
@@ -403,6 +406,7 @@ export function Vouchers() {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.vouchers}
         data={vouchersQuery.data?.items ?? []}
         total={vouchersQuery.data?.total ?? 0}
         list={list}

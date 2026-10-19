@@ -2,7 +2,9 @@ import { useCallback, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Edit, Plus, User as UserIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { TruncatedText } from '../components/common/TruncatedText'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { LIST_IDS } from '../components/list/list-ids'
 import { PageHeader } from '../components/@core/PageHeader'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
@@ -108,13 +110,15 @@ export function Users() {
             </div>
             <div className="min-w-0">
               <p className="text-sm font-bold text-text-base truncate">
-                {row.original.name || row.original.email || row.original.login}
+                <TruncatedText
+                  value={row.original.name || row.original.email || row.original.login}
+                />
               </p>
               {/* PP-250: o e-mail é a identidade (e o de entrar); o `login`
                   não aparece mais. Conta legada sem e-mail: dito com todas as
                   letras, em vez de um login que não serve para entrar. */}
               <p className="text-xs font-semibold text-text-muted truncate">
-                {row.original.email ?? 'Sem e-mail cadastrado'}
+                <TruncatedText value={row.original.email ?? 'Sem e-mail cadastrado'} />
               </p>
             </div>
           </div>
@@ -142,12 +146,16 @@ export function Users() {
               uma segunda consulta de 200 parceiros — que ainda deixava a coluna
               vazia acima de 200.
             */}
-            {row.original.establishment?.name ??
-              (row.original.pagana
-                ? 'Pagana'
-                : row.original.establishmentId
-                  ? 'Não informado'
-                  : '—')}
+            <TruncatedText
+              value={
+                row.original.establishment?.name ??
+                (row.original.pagana
+                  ? 'Pagana'
+                  : row.original.establishmentId
+                    ? 'Não informado'
+                    : '—')
+              }
+            />
           </span>
         ),
       },
@@ -167,7 +175,7 @@ export function Users() {
       {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        meta: { align: 'right', essential: true },
         cell: ({ row }) => (
           <div className="inline-flex items-center gap-2">
             <button
@@ -301,6 +309,7 @@ export function Users() {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.users}
         data={usersQuery.data?.items ?? []}
         total={usersQuery.data?.total ?? 0}
         list={list}

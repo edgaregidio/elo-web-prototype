@@ -9,7 +9,7 @@ import { PageHeader } from '../../../components/@core/PageHeader'
 import { Dialog } from '../../../components/common/Dialog'
 import { TruncatedText } from '../../../components/common/TruncatedText'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
-import { LIST_IDS } from '../../../components/list/list-ids'
+import { LIST_IDS, type ListId } from '../../../components/list/list-ids'
 import { ListToolbar } from '../../../components/list/ListToolbar'
 import { StatusBadge } from '../../../components/list/StatusBadge'
 import { createBeneficiary, listBeneficiaries, updateBeneficiary } from '../api/beneficiaries-api'
@@ -51,6 +51,13 @@ const BRINDES_BREADCRUMB_LABELS: Record<BeneficiaryListPresetId, string> = {
   pj: 'PJ',
   casais: 'Casais',
   funcionarios: 'Funcionários',
+}
+
+/** Preferência de colunas por preset — cada página tem seu próprio conjunto de colunas (PP-468). */
+const LIST_ID_BY_PRESET: Record<BeneficiaryListPresetId, ListId> = {
+  pj: LIST_IDS.beneficiariesPj,
+  casais: LIST_IDS.beneficiariesCasais,
+  funcionarios: LIST_IDS.beneficiariesFuncionarios,
 }
 
 // 30s: rápido o bastante para o operador ver o "Sincronizando com o TSE"
@@ -688,7 +695,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
       <DataTable
         columns={columns}
-        listId={LIST_IDS.beneficiaries}
+        listId={LIST_ID_BY_PRESET[preset.id]}
         data={beneficiariesList}
         total={total ?? 0}
         list={list}

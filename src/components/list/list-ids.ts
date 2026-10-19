@@ -4,7 +4,12 @@ export const LIST_IDS = {
   partners: 'partners',
   users: 'users',
   financeQueue: 'finance-queue',
-  beneficiaries: 'beneficiaries',
+  // Uma por preset de brindes: as três páginas têm conjuntos de colunas
+  // diferentes, e uma preferência compartilhada misturaria colunas de um
+  // preset na ordem do outro.
+  beneficiariesPj: 'beneficiaries-pj',
+  beneficiariesCasais: 'beneficiaries-casais',
+  beneficiariesFuncionarios: 'beneficiaries-funcionarios',
   partnerFinancial: 'partner-financial',
   partnerBenefits: 'partner-benefits',
   partnerUsers: 'partner-users',

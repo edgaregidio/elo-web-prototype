@@ -26,7 +26,7 @@ export function mergeColumnPreference({
   const authored = new Set(authoredIds)
 
   if (!saved) {
-    return { columnOrder: authoredIds, columnVisibility: {} }
+    return { columnOrder: [...authoredIds], columnVisibility: {} }
   }
 
   // Keep only ids that still exist among the current authored (permission-filtered) columns.

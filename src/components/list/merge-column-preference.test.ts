@@ -52,10 +52,10 @@ describe('mergeColumnPreference (PP-468)', () => {
 
   it('coluna essencial some do columnOrder salvo (passou a existir depois) é readicionada', () => {
     const result = mergeColumnPreference({
-      authoredIds: ['name', 'actions'],
+      authoredIds: ['name', 'status', 'actions'],
       essentialIds: ['actions'],
-      saved: { columnOrder: ['name'], hiddenColumns: [] },
+      saved: { columnOrder: ['name', 'status'], hiddenColumns: [] },
     })
-    expect(result.columnOrder).toContain('actions')
+    expect(result.columnOrder).toEqual(['name', 'status', 'actions'])
   })
 })

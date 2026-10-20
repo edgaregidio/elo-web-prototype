@@ -169,8 +169,8 @@ export const API_CODE_MESSAGES = {
   /**
    * A API responde este 403 (PP-496/PP-17) quando o ato deixaria uma conta de
    * PARCEIRO (com estabelecimento) com uma flag exclusiva da GAV: concessão
-   * (`POST /users/{id}/grants`, `from-profile`, aprovação de pedido), criação
-   * num estabelecimento com um perfil que carrega a flag (`POST /users`,
+   * (`POST /users/{id}/grants`, aprovação de pedido; a rota `from-profile` foi aposentada, 410),
+   * criação num estabelecimento com um perfil que carrega a flag (`POST /users`,
    * `POST /establishments/{id}/users`), troca de perfil (`PATCH roleId`) e
    * mover a conta para um estabelecimento (`PATCH establishmentId`). Vale para
    * qualquer chamador, superadmin incluído — não é permissão do chamador que

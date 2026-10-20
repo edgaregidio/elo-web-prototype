@@ -186,6 +186,16 @@ export const API_CODE_MESSAGES = {
   GAV_ONLY_FLAG_ON_PARTNER:
     'Contas de parceiro não podem ter permissões exclusivas da GAV, nem pelo perfil nem por concessão. Nada foi gravado.',
   /**
+   * PP-358: conta de PARCEIRO (com estabelecimento) nunca recebe concessão
+   * adicional, de nenhuma flag e de nenhum chamador (superadmin incluído):
+   * `POST /users/{id}/grants` responde 403 `PARTNER_PERMISSIONS_FIXED` — ver
+   * `pagana-catalog-apps/apps/voucher-api/src/common/api-error.ts`. Nada é
+   * alterado e nenhuma sessão é revogada. Não é falta de permissão de quem
+   * pediu, então o texto não diz "você não tem permissão".
+   */
+  PARTNER_PERMISSIONS_FIXED:
+    'Contas de parceiro têm permissões fixas pelo perfil e não recebem concessões adicionais.',
+  /**
    * PP-358: o perfil (`roleId`) governa a conta. A API recusa atribuir um
    * perfil arquivado (409, `PROFILE_ARCHIVED`) ou de outro tipo que o da conta
    * (400, `PROFILE_KIND_MISMATCH`) — ver

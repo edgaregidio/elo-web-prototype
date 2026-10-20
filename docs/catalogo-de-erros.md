@@ -77,6 +77,7 @@ Compartilhada com o App, idêntica.
 | `VOUCHER_NOT_RENDERABLE` | Este voucher não está mais válido, então não é possível gerar o comprovante. |
 | `BENEFICIARY_HAS_NO_EMAIL` | Este beneficiário não tem e-mail cadastrado. Informe um endereço para enviar. |
 | `GAV_ONLY_FLAG_ON_PARTNER` | Contas de parceiro não podem ter permissões exclusivas da GAV, nem pelo perfil nem por concessão. Nada foi gravado. |
+| `PARTNER_PERMISSIONS_FIXED` | Contas de parceiro têm permissões fixas pelo perfil e não recebem concessões adicionais. |
 | `PROFILE_ARCHIVED` | Este perfil foi arquivado e não pode ser atribuído. |
 | `PROFILE_KIND_MISMATCH` | Este perfil não é compatível com o tipo desta conta. |
 | `AUTH_SESSION_REVOKED` ⏳ | Sua senha foi alterada ou sua sessão foi encerrada. Entre novamente. |

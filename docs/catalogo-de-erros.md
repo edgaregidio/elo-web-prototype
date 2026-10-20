@@ -76,6 +76,8 @@ Compartilhada com o App, idêntica.
 | `STATEMENT_ATTACHMENT_REQUIRED` | Anexe a nota fiscal antes de enviar o extrato. |
 | `VOUCHER_NOT_RENDERABLE` | Este voucher não está mais válido, então não é possível gerar o comprovante. |
 | `BENEFICIARY_HAS_NO_EMAIL` | Este beneficiário não tem e-mail cadastrado. Informe um endereço para enviar. |
+| `PROFILE_ARCHIVED` | Este perfil foi arquivado e não pode ser atribuído. |
+| `PROFILE_KIND_MISMATCH` | Este perfil não é compatível com o tipo desta conta. |
 | `AUTH_SESSION_REVOKED` ⏳ | Sua senha foi alterada ou sua sessão foi encerrada. Entre novamente. |
 
 ⏳ **`AUTH_SESSION_REVOKED` ainda não é emitido pelo backend.** Hoje

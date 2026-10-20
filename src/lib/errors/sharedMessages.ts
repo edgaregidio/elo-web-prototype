@@ -166,6 +166,34 @@ export const API_CODE_MESSAGES = {
     'Você não pode trocar o seu próprio e-mail. Peça a um administrador para fazer a troca.',
   EMAIL_CHANGE_UNAVAILABLE:
     'A troca de e-mail não está disponível neste ambiente, porque a confirmação por e-mail está desligada. Nada foi alterado.',
+  /**
+   * A API responde este 403 (PP-496/PP-17) quando o ato deixaria uma conta de
+   * PARCEIRO (com estabelecimento) com uma flag exclusiva da GAV: concessão
+   * (`POST /users/{id}/grants`, `from-profile`, aprovação de pedido), criação
+   * num estabelecimento com um perfil que carrega a flag (`POST /users`,
+   * `POST /establishments/{id}/users`), troca de perfil (`PATCH roleId`) e
+   * mover a conta para um estabelecimento (`PATCH establishmentId`). Vale para
+   * qualquer chamador, superadmin incluído — não é permissão do chamador que
+   * falta, então o texto não diz "você não tem permissão". Nada é gravado.
+   *
+   * O texto é neutro entre App e Web, porque o código vence `(operação,
+   * status)`: no app o caminho é a criação de operador, em que a flag vem do
+   * perfil configurado; na Web, quem concede ou troca o perfil é quem pode
+   * corrigir. Por isso cita "pelo perfil" e "por concessão", não fala em
+   * "essa permissão" e não manda falar com o suporte. "Nada foi gravado" cobre
+   * criação e edição.
+   */
+  GAV_ONLY_FLAG_ON_PARTNER:
+    'Contas de parceiro não podem ter permissões exclusivas da GAV, nem pelo perfil nem por concessão. Nada foi gravado.',
+  /**
+   * PP-358: o perfil (`roleId`) governa a conta. A API recusa atribuir um
+   * perfil arquivado (409, `PROFILE_ARCHIVED`) ou de outro tipo que o da conta
+   * (400, `PROFILE_KIND_MISMATCH`) — ver
+   * `pagana-catalog-apps/apps/voucher-api/src/common/api-error.ts`. Nada é
+   * gravado; o usuário escolhe outro perfil.
+   */
+  PROFILE_ARCHIVED: 'Este perfil foi arquivado e não pode ser atribuído.',
+  PROFILE_KIND_MISMATCH: 'Este perfil não é compatível com o tipo desta conta.',
 } as const
 
 /**

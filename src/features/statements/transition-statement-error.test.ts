@@ -38,6 +38,21 @@ describe('describeStatementTransitionError', () => {
     expect(description).toMatch(/motivo/i)
   })
 
+  it('400 sem código na rejeição é o motivo acima do limite (PP-471)', () => {
+    const { description } = describeStatementTransitionError(apiError(400), 'REJECT')
+
+    expect(description).toMatch(/motivo da rejeição/i)
+    expect(description).toMatch(/no máximo 1000 caracteres/)
+    expect(description).not.toMatch(/A API respondeu/)
+  })
+
+  it('400 em outra ação não fala em motivo', () => {
+    const { description } = describeStatementTransitionError(apiError(400), 'MARK_PAID')
+
+    expect(description).not.toMatch(/motivo/i)
+    expect(description).toMatch(/status da fatura/i)
+  })
+
   it('nunca repassa "A API respondeu com status N"', () => {
     const { description } = describeStatementTransitionError(apiError(500))
 

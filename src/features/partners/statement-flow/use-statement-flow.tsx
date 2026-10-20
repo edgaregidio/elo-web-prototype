@@ -18,6 +18,10 @@ import {
   BatchConfirmDialog,
   type ApprovalCandidate,
 } from '../../statements/components/BatchConfirmDialog'
+import {
+  isRejectionReasonSendable,
+  normalizeRejectionReason,
+} from '../../statements/rejection-reason'
 import { describeStatementTransitionError } from '../../statements/transition-statement-error'
 import type { StatementTransitionAction } from '../../statements/types/statement.types'
 import { ConfirmPaymentModal } from './ConfirmPaymentModal'
@@ -126,7 +130,7 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
       // `err.message` aqui era a frase interna do client ("A API respondeu
       // com status 409"); os códigos desta rota dizem qual movimento foi
       // recusado e por quê — ver `describeStatementTransitionError`.
-      const { title, description } = describeStatementTransitionError(err)
+      const { title, description } = describeStatementTransitionError(err, variables.action)
       notify.error(title, description)
       // Transição ilegal (409) ou fatura sumida (404): a linha na tela está
       // velha (ex.: já paga em outra aba). Recarrega e fecha os modais DESTA
@@ -280,11 +284,11 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
           onReasonChange={setRejectionReasonInput}
           onClose={() => setStatementToReject(null)}
           onConfirm={() => {
-            if (rejectionReasonInput.trim()) {
+            if (isRejectionReasonSendable(rejectionReasonInput)) {
               transitionMutation.mutate({
                 id: statementToReject.id,
                 action: 'REJECT',
-                reason: rejectionReasonInput.trim(),
+                reason: normalizeRejectionReason(rejectionReasonInput),
               })
             }
           }}

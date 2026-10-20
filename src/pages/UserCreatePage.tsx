@@ -250,11 +250,13 @@ export default function UserCreatePage() {
   }
 
   useEffect(() => {
-    if (roles.length > 0 && !form.roleId && !isEditing) {
+    // O primeiro perfil atribuível (restrito é só da Pagana).
+    const first = roles.find((role) => isCurrentUserPagana || !role.restricted)
+    if (first && !form.roleId && !isEditing) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
-      setForm((prev) => ({ ...prev, roleId: roles[0].id }))
+      setForm((prev) => ({ ...prev, roleId: first.id }))
     }
-  }, [roles, form.roleId, isEditing])
+  }, [roles, form.roleId, isEditing, isCurrentUserPagana])
 
   /**
    * Aplica uma versão da conta vinda do servidor sobre `base` (a mesma regra
@@ -526,7 +528,7 @@ export default function UserCreatePage() {
         try {
           // Um GET do detalhe que saiu antes desta resposta pode trazer a
           // conta de ANTES do PATCH: cancelado, ele não reverte o que acabou
-          // de ser salvo (a página fica montada quando o perfil mudou).
+          // de ser salvo.
           await queryClient.cancelQueries({
             queryKey: queryKeys.users.detail(userId),
             exact: true,
@@ -535,8 +537,7 @@ export default function UserCreatePage() {
           // Rebase da resposta sobre o que foi ENVIADO (`baseAfterWrite`, o
           // mesmo da `GavUserPage`): o campo enviado que a tela ainda mostra
           // passa ao valor do servidor — também quando ele o normaliza (caixa
-          // do e-mail) —, e o próximo salvar não o reenvia. A página fica
-          // montada quando o perfil mudou.
+          // do e-mail) —, e o próximo salvar não o reenvia.
           applyServerUser(updated, baseAfterWrite(original, form, changes))
           await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
         } catch {

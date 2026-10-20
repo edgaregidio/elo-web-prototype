@@ -14,6 +14,7 @@ import { SessionEndedError } from '../features/auth/password-rules'
 import type { PermissionGrant, User } from '../features/users/types/user.types'
 import type { PageResult } from '../types/pagination.types'
 import GavUserPage from './GavUserPage'
+import { listProfiles } from '../features/profiles/api/profiles-api'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import {
   grantUserPermissions,
@@ -1810,5 +1811,28 @@ describe('GavUserPage — perfil governa o usuário (PP-367)', () => {
         'Já existe outro usuário com os dados informados.',
       ),
     )
+  })
+
+  it('criar sem ser Pagana: pré-seleciona o primeiro perfil atribuível, pulando o restrito', async () => {
+    routerMocks.useParams.mockReturnValue({})
+    const base = {
+      description: '',
+      kind: 'gav' as const,
+      immutable: false,
+      permissions: ['canViewAudit' as const],
+    }
+    vi.mocked(listProfiles).mockResolvedValueOnce([
+      { ...base, id: 'r-restrito', name: 'A', label: 'Restrito GAV', restricted: true },
+      { ...base, id: 'r-livre', name: 'B', label: 'Livre GAV' },
+    ])
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        pagana: false,
+        permissions: ['canManageUsers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('r-livre'))
   })
 })

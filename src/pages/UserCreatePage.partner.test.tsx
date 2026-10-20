@@ -4,6 +4,7 @@ import { notify } from '../components/@core/CustomToast'
 import { ApiError } from '../lib/api/api-error'
 import { clearTokens, saveTokens } from '../features/auth/storage/token-store'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
+import { listProfiles } from '../features/profiles/api/profiles-api'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import UserCreatePage from './UserCreatePage'
 
@@ -418,6 +419,8 @@ describe('UserCreatePage — editar', () => {
 
     const select = await screen.findByRole('combobox', { name: 'Perfil' })
     await waitFor(() => expect(select).toHaveValue('role-operator'))
+    // A página lê os perfis de /profiles (não mais de /roles).
+    expect(listProfiles).toHaveBeenCalled()
     expect(screen.queryByText(/sessões deste usuário/)).not.toBeInTheDocument()
     fireEvent.change(select, { target: { value: 'role-admin' } })
     expect(screen.getByTestId('profile-diff-added')).toHaveTextContent('Gerenciar usuários')
@@ -564,5 +567,42 @@ describe('UserCreatePage — editar', () => {
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: 'Perfil' })).toHaveValue('role-admin'),
     )
+  })
+
+  it('o seletor de perfil fica desabilitado enquanto o PATCH está em voo', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
+    vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-operator'))
+    fireEvent.change(select, { target: { value: 'role-admin' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(select).toBeDisabled())
+  })
+
+  it('sem `permissions` nos perfis: sem lista nem diff, e o aviso de sessões continua', async () => {
+    vi.mocked(listProfiles).mockResolvedValue(
+      (await vi.mocked(listProfiles)()).map(({ permissions: _omit, ...rest }) => rest),
+    )
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers', 'canManageMasterData'] }),
+    })
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-operator'))
+    fireEvent.change(select, { target: { value: 'role-admin' } })
+    expect(screen.queryByTestId('profile-diff-added')).not.toBeInTheDocument()
+    expect(screen.getByText(/não estão visíveis para o seu usuário/)).toBeInTheDocument()
+    expect(
+      screen.getByText('As sessões deste usuário serão encerradas ao salvar.'),
+    ).toBeInTheDocument()
   })
 })

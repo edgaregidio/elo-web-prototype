@@ -275,8 +275,11 @@ function GavUserForm({ userId }: { userId?: string }) {
   // Hydrate editable drafts from remote user/access data.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (!editing && profiles.length && !roleId) setField('roleId', profiles[0].id)
-  }, [editing, roleId, profiles, setField])
+    if (editing || roleId) return
+    // O primeiro perfil que este usuário pode atribuir (restrito é só da Pagana).
+    const first = profiles.find((profile) => isPagana || !profile.restricted)
+    if (first) setField('roleId', first.id)
+  }, [editing, roleId, profiles, isPagana, setField])
 
   useEffect(() => {
     const user = userQuery.data

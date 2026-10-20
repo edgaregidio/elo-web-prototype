@@ -78,9 +78,12 @@ export function ProfilePicker({
     ? profiles.find((profile) => profile.id === currentRoleId)
     : undefined
   const hasLockedOption = !isPagana && options.some((profile) => profile.restricted)
+  // `permissions` ausente = a API não as mostra a este usuário (só pagana ou
+  // quem gerencia vínculos de empresa as recebe): desconhecido, não vazio.
+  const selectedPermissions = selected?.permissions
   const diff =
-    selected && current && current.id !== selected.id
-      ? diffProfilePermissions(current.permissions ?? [], selected.permissions ?? [])
+    selectedPermissions && current?.permissions && current.id !== selected?.id
+      ? diffProfilePermissions(current.permissions, selectedPermissions)
       : null
   const changed = Boolean(currentRoleId) && Boolean(value) && currentRoleId !== value
 
@@ -127,11 +130,15 @@ export function ProfilePicker({
           className="rounded-2xl border border-border bg-input/25 p-4"
         >
           <h3 className="text-sm font-black text-text-base">Permissões do perfil</h3>
-          {(selected.permissions ?? []).length === 0 ? (
+          {selected.permissions === undefined ? (
+            <p className="mt-2 text-sm text-text-muted">
+              As permissões deste perfil não estão visíveis para o seu usuário.
+            </p>
+          ) : selected.permissions.length === 0 ? (
             <p className="mt-2 text-sm text-text-muted">Este perfil não tem permissões.</p>
           ) : (
             <ul className="mt-2 space-y-1.5">
-              {(selected.permissions ?? []).map((flag) => (
+              {selected.permissions.map((flag) => (
                 <PermissionRow key={flag} flag={flag} />
               ))}
             </ul>

@@ -122,4 +122,27 @@ describe('ProfilePicker', () => {
     setup({ disabled: true })
     expect(screen.getByRole('combobox', { name: 'Perfil' })).toBeDisabled()
   })
+
+  describe('perfis sem `permissions` (a API não as mostra a este usuário)', () => {
+    const hidden = profiles.map(({ permissions: _omit, ...rest }) => rest as PermissionProfile)
+
+    it('sem lista de vazio, sem diff e com o aviso de sessões', () => {
+      setup({ profiles: hidden, value: 'g2', currentRoleId: 'g1' })
+      expect(screen.queryByText('Este perfil não tem permissões.')).not.toBeInTheDocument()
+      expect(
+        screen.getByText('As permissões deste perfil não estão visíveis para o seu usuário.'),
+      ).toBeInTheDocument()
+      expect(screen.queryByTestId('profile-diff-added')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('profile-diff-removed')).not.toBeInTheDocument()
+      expect(screen.queryByText('Entra')).not.toBeInTheDocument()
+      expect(
+        screen.getByText('As sessões deste usuário serão encerradas ao salvar.'),
+      ).toBeInTheDocument()
+    })
+
+    it('perfil com lista vazia conhecida continua dizendo que não tem permissões', () => {
+      setup({ profiles: [{ ...profiles[0], permissions: [] }] })
+      expect(screen.getByText('Este perfil não tem permissões.')).toBeInTheDocument()
+    })
+  })
 })

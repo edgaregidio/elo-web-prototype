@@ -19,15 +19,11 @@ export interface Establishment {
   updatedAt: string
 }
 
-export interface CreateEstablishmentInput {
-  name: string
-  document: string
-  city: string
-  segment: string
-  active?: boolean
-  // null limpa o prazo ("sem prazo acordado"); a API aceita ambos no PATCH
-  // (o campo é @IsOptional() e a coluna é anulável).
+/**
+ * Edição = SÓ o que é do Elo (PP-497): o prazo da fatura. Cadastro, status e
+ * demais dados são do TSE e a API recusa com 409 TSE_OWNED_RESOURCE_READ_ONLY.
+ * `null` limpa o prazo ("sem prazo acordado").
+ */
+export interface UpdateEstablishmentInput {
   invoicePaymentTermDays?: number | null
 }
-
-export type UpdateEstablishmentInput = Partial<CreateEstablishmentInput>

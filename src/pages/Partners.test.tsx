@@ -1,15 +1,9 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
+import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { Partners } from './Partners'
 import type { Establishment } from '../features/establishments/types/establishment.types'
-import {
-  createEstablishment,
-  deactivateEstablishment,
-  listEstablishments,
-} from '../features/establishments/api/establishments-api'
-import { ApiError } from '../lib/api/api-error'
-import { notify } from '../components/@core/CustomToast'
+import { listEstablishments } from '../features/establishments/api/establishments-api'
 
 const navigateMock = vi.fn()
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -54,110 +48,25 @@ vi.mock('../features/establishments/api/establishments-api', () => ({
   listEstablishmentSegments: vi.fn(() =>
     Promise.resolve({ items: [], total: 0, limit: 0, offset: 0 }),
   ),
-  createEstablishment: vi.fn(),
-  updateEstablishment: vi.fn(),
-  deactivateEstablishment: vi.fn(),
 }))
-
-vi.mock('../components/@core/CustomToast', () => ({
-  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
-}))
-
-const tseOwned = new ApiError({
-  message: 'A API respondeu com status 409',
-  status: 409,
-  code: 'TSE_OWNED_RESOURCE_READ_ONLY',
-})
 
 describe('Partners', () => {
-  it('hides create and deactivate when the capability is off', async () => {
-    renderWithProviders(<Partners />, {
-      user: paganaUser({ capabilities: withCapabilities() }),
-    })
+  it('é somente leitura: sem botão de criar nem de ativar/desativar', async () => {
+    renderWithProviders(<Partners />, { user: paganaUser() })
 
     expect(await screen.findByText(establishment.name)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /novo parceiro/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: /desativar parceiro/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /(des)?ativar parceiro/i })).toBeNull()
   })
 
-  it('shows them when the capability is on', async () => {
-    renderWithProviders(<Partners />, {
-      user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
-    })
-
-    expect(screen.getByRole('button', { name: /novo parceiro/i })).toBeVisible()
-    expect(await screen.findByRole('button', { name: /desativar parceiro/i })).toBeVisible()
-  })
-
-  it('renders the "Sincronizado do TSE" badge when the capability is off', async () => {
-    renderWithProviders(<Partners />, {
-      user: paganaUser({ capabilities: withCapabilities() }),
-    })
-    expect(await screen.findByText(establishment.name)).toBeInTheDocument()
-    expect(screen.getByText('Sincronizado do TSE')).toBeInTheDocument()
-  })
-
-  it('renders the "Sincronizado do TSE" badge when the capability is on', async () => {
-    renderWithProviders(<Partners />, {
-      user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
-    })
+  it('renderiza o selo "Sincronizado do TSE"', async () => {
+    renderWithProviders(<Partners />, { user: paganaUser() })
     expect(await screen.findByText(establishment.name)).toBeInTheDocument()
     expect(screen.getByText('Sincronizado do TSE')).toBeInTheDocument()
   })
 
   afterEach(() => {
     vi.clearAllMocks()
-  })
-
-  it('criar: 409 TSE_OWNED_RESOURCE_READ_ONLY diz que a escrita local está desligada', async () => {
-    vi.mocked(createEstablishment).mockRejectedValueOnce(tseOwned)
-
-    renderWithProviders(<Partners />, {
-      user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: /novo parceiro/i }))
-    fireEvent.change(screen.getByPlaceholderText('Ex: Restaurante Sabor Caipira'), {
-      target: { value: 'Pousada Nova' },
-    })
-    fireEvent.change(screen.getByPlaceholderText('00.000.000/0001-00'), {
-      target: { value: '11.111.111/0001-11' },
-    })
-    fireEvent.change(screen.getByPlaceholderText('Caldas Novas - GO'), {
-      target: { value: 'Rio Quente - GO' },
-    })
-    fireEvent.change(screen.getByPlaceholderText('Ex: RESTAURANT, HOTEL'), {
-      target: { value: 'HOTEL' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar parceiro' }))
-
-    await waitFor(() => expect(createEstablishment).toHaveBeenCalledTimes(1))
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Falha ao criar parceiro',
-        expect.stringMatching(/edição local está desligada/i),
-      ),
-    )
-  })
-
-  it('desativar: 409 TSE_OWNED_RESOURCE_READ_ONLY manda desativar no TSE', async () => {
-    vi.mocked(deactivateEstablishment).mockRejectedValueOnce(tseOwned)
-
-    renderWithProviders(<Partners />, {
-      user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
-    })
-
-    fireEvent.click(await screen.findByRole('button', { name: /desativar parceiro/i }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar' }))
-
-    await waitFor(() => expect(deactivateEstablishment).toHaveBeenCalledTimes(1))
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Erro de atualização',
-        expect.stringMatching(/TSE/),
-      ),
-    )
-    expect(notify.success).not.toHaveBeenCalled()
   })
 })
 
@@ -213,45 +122,6 @@ describe('Partners: linha abre o parceiro (PP-101)', () => {
     expect(screen.queryByRole('button', { name: /ver detalhes do parceiro/i })).toBeNull()
   })
 
-  it('desativar continua funcionando (clique no botão não navega)', async () => {
-    renderWithProviders(<Partners />, {
-      user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
-    })
-
-    fireEvent.click(await screen.findByRole('button', { name: /desativar parceiro/i }))
-    expect(await screen.findByRole('button', { name: 'Confirmar' })).toBeInTheDocument()
-    expect(navigateMock).not.toHaveBeenCalled()
-  })
-
-  // PP-101, revisão #88, achado 5 do round 2: a coluna Ações não navegava o
-  // CLIQUE NO BOTÃO (teste acima), mas qualquer clique no resto da célula —
-  // errar o botão por poucos pixels — ainda caía no handler da linha. A
-  // coluna ganhou `data-row-ignore`.
-  it('clicar perto do botão, na célula de Ações mas fora dele, não navega', async () => {
-    renderWithProviders(<Partners />, {
-      user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
-    })
-
-    const button = await screen.findByRole('button', { name: /desativar parceiro/i })
-    fireEvent.click(button.closest('td')!)
-    expect(navigateMock).not.toHaveBeenCalled()
-  })
-
-  // PP-101, revisão #88, achado 4 do round 3: sem a capability o botão de
-  // ativar/desativar nem renderiza (`<Can>` acima), mas a coluna continuava
-  // marcada `interactive` incondicionalmente — virava uma faixa morta, com
-  // cursor de mão, que não navegava nem fazia nada. Sem o botão, a célula
-  // deve se comportar como o resto da linha.
-  it('sem a capability de ativar/desativar, a célula de Ações navega como o resto da linha', async () => {
-    renderWithProviders(<Partners />, {
-      user: paganaUser({ capabilities: withCapabilities() }),
-    })
-
-    const row = (await screen.findByText(establishment.name)).closest('tr')!
-    const cells = row.querySelectorAll('td')
-    fireEvent.click(cells[cells.length - 1])
-    expect(navigateMock).toHaveBeenCalledWith('/parceiros/establishment-1')
-  })
 })
 
 describe('Partners: filtros na URL (PP-101)', () => {

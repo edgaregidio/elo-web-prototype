@@ -1,7 +1,6 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
-  CreateEstablishmentInput,
   Establishment,
   UpdateEstablishmentInput,
 } from '../types/establishment.types'
@@ -64,14 +63,6 @@ export function getEstablishment(id: string): Promise<Establishment> {
   return apiRequest<Establishment>(`/establishments/${id}`, { op: 'establishment.get' })
 }
 
-export function createEstablishment(input: CreateEstablishmentInput): Promise<Establishment> {
-  return apiRequest<Establishment>('/establishments', {
-    op: 'establishment.create',
-    method: 'POST',
-    body: input,
-  })
-}
-
 export function updateEstablishment(
   id: string,
   input: UpdateEstablishmentInput,
@@ -80,13 +71,6 @@ export function updateEstablishment(
     op: 'establishment.update',
     method: 'PATCH',
     body: input,
-  })
-}
-
-export function deactivateEstablishment(id: string): Promise<Establishment> {
-  return apiRequest<Establishment>(`/establishments/${id}`, {
-    op: 'establishment.deactivate',
-    method: 'DELETE',
   })
 }
 

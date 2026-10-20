@@ -77,11 +77,9 @@ function RouterProbe({
 function renderPartner({
   route = '/parceiros/establishment-1',
   permissions = ['canManageMasterData'],
-  capabilities,
 }: {
   route?: string
   permissions?: string[]
-  capabilities?: ReturnType<typeof paganaUser>['capabilities']
 } = {}): Probe {
   let current: { pathname: string; search: string } | undefined
   let nav: NavigateFunction | undefined
@@ -108,7 +106,6 @@ function renderPartner({
     {
       user: paganaUser({
         permissions: permissions as ReturnType<typeof paganaUser>['permissions'],
-        ...(capabilities ? { capabilities } : {}),
       }),
       initialEntries: [route],
     },

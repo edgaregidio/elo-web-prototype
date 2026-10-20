@@ -23,9 +23,12 @@ export interface ApiErrorTranslation {
  * o que tiver leitura própria no contexto dela.
  */
 export const COMMON_API_ERROR_MESSAGES = {
-  /** 409 de qualquer escrita local em master data espelhado do TSE. */
+  /**
+   * 409 ao tentar alterar um campo que é do TSE num cadastro espelhado. Desde
+   * o PP-497 não há chave que libere a edição local: o campo é do TSE, ponto.
+   */
   TSE_OWNED_RESOURCE_READ_ONLY:
-    'Este cadastro é espelhado do TSE e a edição local está desligada. Altere no TSE.',
+    'Este dado vem do TSE e só pode ser alterado lá.',
   /** 403 com código: a permissão existe, falta ser superadmin Pagana. */
   SUPERADMIN_REQUIRED: 'Esta ação exige um superadmin Pagana.',
   /** 403 com código: o operador não tem vínculo ativo com empresa nenhuma. */

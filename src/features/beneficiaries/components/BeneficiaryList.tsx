@@ -61,23 +61,21 @@ const PENDING_SYNC_REFETCH_INTERVAL_MS = 30_000
  * este estado só alimenta o editor de uma linha existente. O `coupleProfile`
  * fica porque o MESMO estado serve ao editor de casal.
  */
-function emptyFormFor(): BeneficiaryFormState {
-  return {
-    kind: 'COMPANY',
-    name: '',
-    email: '',
-    phone: '',
-    coupleProfile: { partnerOneName: '', partnerTwoName: '' },
-    companyProfile: {
-      document: '',
-      legalName: '',
-      classification: 'UNKNOWN',
-    },
-  }
+const EMPTY_FORM: BeneficiaryFormState = {
+  kind: 'COMPANY',
+  name: '',
+  email: '',
+  phone: '',
+  coupleProfile: { partnerOneName: '', partnerTwoName: '' },
+  companyProfile: {
+    document: '',
+    legalName: '',
+    classification: 'UNKNOWN',
+  },
 }
 
 /**
- * Classificações que o formulário (criar e editar) oferece: só as do preset.
+ * Classificações que o editor oferece: só as do preset.
  * Uma de fora tiraria a linha desta lista sem os cuidados do
  * "Classificar como …" (voltar a página, toast com a lista de destino); esse
  * é o caminho para mudar de lista. A `current` entra só se um dado fora do
@@ -120,7 +118,6 @@ function editPolicyOf(beneficiary: Beneficiary): {
 }
 
 export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
-  const emptyForm = useMemo(() => emptyFormFor(), [])
   const queryClient = useQueryClient()
   const { user, isPagana, hasPermission } = usePermission()
   const canIssue = canIssueDirectly(user, hasPermission('canIssueVouchers'))
@@ -129,7 +126,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
   const canGenerateCorporateGifts = hasPermission('canGenerateCorporateGifts')
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
-  const [form, setForm] = useState<BeneficiaryFormState>(emptyForm)
+  const [form, setForm] = useState<BeneficiaryFormState>(EMPTY_FORM)
   // Confirmação de reclassificar (o menu "…" da linha é um `Menu` do
   // Headless UI, sem estado próprio aqui).
   const [reclassifying, setReclassifying] = useState<Beneficiary | null>(null)
@@ -241,7 +238,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         notify.success('Beneficiário atualizado', 'Os dados do beneficiário foram atualizados.')
       }
       setEditingBeneficiary(null)
-      setForm(emptyForm)
+      setForm(EMPTY_FORM)
     },
     onError: (err) => {
       const { title, description } = describeUpdateBeneficiaryError(err)
@@ -365,7 +362,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         // selo PENDING que nunca representou edição nenhuma.
         notify.warning('Nada a atualizar', 'Nenhum campo foi alterado.')
         setEditingBeneficiary(null)
-        setForm(emptyForm)
+        setForm(EMPTY_FORM)
         return
       }
 
@@ -386,7 +383,6 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         },
       },
     })
-    return
   }
 
   const columns = useMemo<ColumnDef<Beneficiary, unknown>[]>(() => {

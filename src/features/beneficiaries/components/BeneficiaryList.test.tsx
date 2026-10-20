@@ -814,7 +814,7 @@ describe('BeneficiaryList', () => {
       expect(description).toMatch(/telefone/i)
     })
 
-    it('409 TSE_OWNED_RESOURCE_READ_ONLY explica que a edição local está desligada', async () => {
+    it('409 TSE_OWNED_RESOURCE_READ_ONLY explica que o dado só pode ser alterado no TSE', async () => {
       const [, description] = await salvarComErro(
         new ApiError({
           message: 'A API respondeu com status 409',
@@ -823,7 +823,7 @@ describe('BeneficiaryList', () => {
         }),
       )
 
-      expect(description).toMatch(/edição local está desligada/i)
+      expect(description).toMatch(/só pode ser alterado lá/i)
     })
   })
 

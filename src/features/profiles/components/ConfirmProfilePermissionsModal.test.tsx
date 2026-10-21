@@ -15,6 +15,10 @@ describe('ConfirmProfilePermissionsModal', () => {
   it.each([
     [3, 'Esta alteração vale agora para 3 usuários e encerra as sessões deles'],
     [1, 'Esta alteração vale agora para 1 usuário e encerra a sessão dele'],
+    [
+      undefined,
+      'Esta alteração vale agora para todos os usuários deste perfil e encerra as sessões deles',
+    ],
     [0, 'Nenhum usuário tem este perfil agora'],
   ])('com %i usuário(s) diz "%s"', (userCount, text) => {
     render(<ConfirmProfilePermissionsModal {...base} added={[]} userCount={userCount} />)
@@ -36,5 +40,19 @@ describe('ConfirmProfilePermissionsModal', () => {
     expect(onCancel).toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
     expect(onConfirm).toHaveBeenCalled()
+  })
+
+  it('Escape cancela, exceto enquanto salva', async () => {
+    const onCancel = vi.fn()
+    const { rerender } = render(
+      <ConfirmProfilePermissionsModal {...base} onCancel={onCancel} userCount={2} />,
+    )
+    await userEvent.keyboard('{Escape}')
+    expect(onCancel).toHaveBeenCalledTimes(1)
+
+    onCancel.mockClear()
+    rerender(<ConfirmProfilePermissionsModal {...base} onCancel={onCancel} userCount={2} pending />)
+    await userEvent.keyboard('{Escape}')
+    expect(onCancel).not.toHaveBeenCalled()
   })
 })

@@ -22,6 +22,15 @@ import { ConfirmProfilePermissionsModal } from '../features/profiles/components/
 import { diffProfilePermissions } from '../features/profiles/profile-diff'
 import { notify } from '../components/@core/CustomToast'
 
+// PP-365: a edição tirou uma permissão de que outra ainda depende (no perfil ou
+// na concessão adicional de algum usuário), ou escolheu uma sem o pré-requisito.
+const PROFILE_DEPENDENCY_MESSAGES = {
+  PERMISSION_REQUIRED_BY_GRANTED:
+    'Outra permissão deste perfil, ou a concessão adicional de algum usuário, depende de uma permissão que você tirou. Mantenha a permissão ou revogue a dependente antes.',
+  PERMISSION_PREREQUISITE_MISSING:
+    'Uma das permissões escolhidas exige outra que não está no perfil. Marque também a permissão exigida.',
+}
+
 export function ProfileForm() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -72,12 +81,7 @@ export function ProfileForm() {
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            // PP-365: a edição tirou uma permissão de que outra ainda depende
-            // (no perfil ou na concessão adicional de algum usuário).
-            PERMISSION_REQUIRED_BY_GRANTED:
-              'Outra permissão deste perfil, ou a concessão adicional de algum usuário, depende de uma permissão que você tirou. Mantenha a permissão ou revogue a dependente antes.',
-            PERMISSION_PREREQUISITE_MISSING:
-              'Uma das permissões escolhidas exige outra que não está no perfil. Marque também a permissão exigida.',
+            ...PROFILE_DEPENDENCY_MESSAGES,
           },
           byStatus: {
             409: 'Já existe um perfil com este identificador, ou ele mudou. Revise e tente de novo.',

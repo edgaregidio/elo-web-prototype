@@ -1,4 +1,4 @@
-import { ShieldAlert } from 'lucide-react'
+import { Dialog } from '../../../components/common/Dialog'
 import { PERMISSION_PRESENTATION } from '../permission-presentation'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 
@@ -57,40 +57,12 @@ export function ConfirmProfilePermissionsModal({
   pending = false,
 }: ConfirmProfilePermissionsModalProps) {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-profile-permissions-title"
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-    >
-      <div className="w-full max-w-md rounded-[32px] border border-border bg-card p-6 shadow-2xl">
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-600">
-          <ShieldAlert size={22} />
-        </div>
-        <h3
-          id="confirm-profile-permissions-title"
-          className="mt-5 text-2xl font-black tracking-tighter text-text-base"
-        >
-          Alterar as permissões do perfil?
-        </h3>
-        <p className="mt-2 text-sm font-semibold leading-relaxed text-text-muted">
-          {impactText(userCount)}
-        </p>
-        <div className="mt-4 space-y-3">
-          <FlagList
-            title="Passam a ter"
-            flags={added}
-            testId="profile-added"
-            tone="text-green-600"
-          />
-          <FlagList
-            title="Deixam de ter"
-            flags={removed}
-            testId="profile-removed"
-            tone="text-red-600"
-          />
-        </div>
-        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <Dialog
+      title="Alterar as permissões do perfil?"
+      onClose={onCancel}
+      dismissible={!pending}
+      actions={
+        <>
           <button
             type="button"
             onClick={onCancel}
@@ -107,8 +79,19 @@ export function ConfirmProfilePermissionsModal({
           >
             {pending ? 'Salvando...' : 'Confirmar e salvar'}
           </button>
-        </div>
+        </>
+      }
+    >
+      <p className="font-semibold leading-relaxed">{impactText(userCount)}</p>
+      <div className="mt-4 space-y-3">
+        <FlagList title="Passam a ter" flags={added} testId="profile-added" tone="text-green-600" />
+        <FlagList
+          title="Deixam de ter"
+          flags={removed}
+          testId="profile-removed"
+          tone="text-red-600"
+        />
       </div>
-    </div>
+    </Dialog>
   )
 }

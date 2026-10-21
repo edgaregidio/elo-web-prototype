@@ -17,6 +17,7 @@ import {
   PERMISSION_CHANNEL_LABEL,
   PERMISSION_PRESENTATION,
 } from '../features/profiles/permission-presentation'
+import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { ConfirmProfilePermissionsModal } from '../features/profiles/components/ConfirmProfilePermissionsModal'
 import { diffProfilePermissions } from '../features/profiles/profile-diff'
@@ -29,6 +30,37 @@ const PROFILE_DEPENDENCY_MESSAGES = {
     'Outra permissão deste perfil, ou a concessão adicional de algum usuário, depende de uma permissão que você tirou. Mantenha a permissão ou revogue a dependente antes.',
   PERMISSION_PREREQUISITE_MISSING:
     'Uma das permissões escolhidas exige outra que não está no perfil. Marque também a permissão exigida.',
+}
+
+// A validação de voucher é do parceiro: a API recusa a flag num perfil GAV.
+const GAV_FORBIDDEN_FLAG: PermissionFlag = 'canValidateVouchers'
+const MAX_NAMED = 5
+
+function namesList(names: string[]): string {
+  const shown = names.slice(0, MAX_NAMED).join(', ')
+  const rest = names.length - MAX_NAMED
+  return rest > 0 ? `${shown} e mais ${rest}` : shown
+}
+
+/**
+ * 409 `PERMISSION_REQUIRED_BY_GRANTED` (PP-365): nomeia quem depende da permissão
+ * tirada — os usuários com concessão adicional (`users`) e/ou as permissões que
+ * seguem no perfil (`permissions`). Nunca mostra código nem id.
+ */
+function requiredByGrantedMessage(error: unknown): string {
+  const base = PROFILE_DEPENDENCY_MESSAGES.PERMISSION_REQUIRED_BY_GRANTED
+  if (!(error instanceof ApiError) || error.code !== 'PERMISSION_REQUIRED_BY_GRANTED') return base
+  const body = (error.responseBody ?? {}) as { users?: unknown; permissions?: unknown }
+  const users = (Array.isArray(body.users) ? body.users : [])
+    .map((user) => (user as { name?: unknown } | null)?.name)
+    .filter((name): name is string => typeof name === 'string' && name.trim() !== '')
+  const flags = (Array.isArray(body.permissions) ? body.permissions : [])
+    .map((flag) => PERMISSION_PRESENTATION[flag as PermissionFlag]?.label)
+    .filter((label): label is string => Boolean(label))
+  const parts = [base]
+  if (users.length > 0) parts.push(`Usuários com concessão adicional: ${namesList(users)}.`)
+  if (flags.length > 0) parts.push(`Permissões que dependem dela: ${namesList(flags)}.`)
+  return parts.join(' ')
 }
 
 export function ProfileForm() {
@@ -82,6 +114,7 @@ export function ProfileForm() {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
             ...PROFILE_DEPENDENCY_MESSAGES,
+            PERMISSION_REQUIRED_BY_GRANTED: requiredByGrantedMessage(error),
           },
           byStatus: {
             409: 'Já existe um perfil com este identificador, ou ele mudou. Revise e tente de novo.',
@@ -212,6 +245,9 @@ export function ProfileForm() {
                   setPermissions((current) =>
                     current.filter((flag) => remoteDefinitions.get(flag)?.scope === 'partner'),
                   )
+                } else {
+                  // A API recusa `canValidateVouchers` num perfil GAV (400).
+                  setPermissions((current) => current.filter((flag) => flag !== GAV_FORBIDDEN_FLAG))
                 }
               }}
               disabled={editing || immutable}
@@ -242,7 +278,10 @@ export function ProfileForm() {
               const definition = remoteDefinitions.get(flag)
               const scope = definition?.scope ?? 'gav'
               const selected = permissions.includes(flag)
-              const disabled = immutable || (kind === 'partner' && scope === 'gav')
+              const partnerOnly = kind === 'gav' && flag === GAV_FORBIDDEN_FLAG
+              // Marcada num perfil GAV já existente: deixa desmarcar, senão trava.
+              const disabled =
+                immutable || (kind === 'partner' && scope === 'gav') || (partnerOnly && !selected)
               const presentation = PERMISSION_PRESENTATION[flag]
 
               return (
@@ -289,6 +328,11 @@ export function ProfileForm() {
                         {PERMISSION_CHANNEL_LABEL[presentation.channel]}
                       </small>
                     </span>
+                    {partnerOnly && (
+                      <small className="font-semibold text-amber-700">
+                        Exclusiva de perfis de parceiro.
+                      </small>
+                    )}
                     {definition?.exposesMonetaryTotals && (
                       <small className="font-semibold text-amber-700">Mostra totais</small>
                     )}

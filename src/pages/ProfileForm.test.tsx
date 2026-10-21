@@ -5,6 +5,7 @@ import { Route, Routes } from 'react-router-dom'
 import { ProfileForm } from './ProfileForm'
 import { getProfile, updateProfile } from '../features/profiles/api/profiles-api'
 import { ApiError } from '../lib/api/api-error'
+import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
 import { notify } from '../components/@core/CustomToast'
 import type { PermissionProfile } from '../features/profiles/types/profile.types'
 import { renderWithProviders, paganaUser } from '../test/renderWithProviders'
@@ -151,5 +152,94 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
     await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  describe('canValidateVouchers é de parceiro (PP-365)', () => {
+    it('fica desabilitada num perfil GAV, com a explicação', async () => {
+      renderWithProviders(<ProfileForm />, { user: paganaUser() })
+      expect(screen.getByRole('checkbox', { name: /Validar vouchers/i })).toBeDisabled()
+      expect(screen.getByText('Exclusiva de perfis de parceiro.')).toBeInTheDocument()
+    })
+
+    it('ao voltar o tipo para GAV, desmarca a flag escolhida como parceiro', async () => {
+      renderWithProviders(<ProfileForm />, {
+        user: paganaUser(),
+        permissionsCatalog: PERMISSION_FLAGS.map((name) => ({
+          name,
+          scope: name === 'canValidateVouchers' ? 'partner' : 'gav',
+          channel: 'web',
+          exposesMonetaryTotals: false,
+          description: '',
+        })),
+      })
+      await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'partner')
+      const flag = screen.getByRole('checkbox', { name: /Validar vouchers/i })
+      await userEvent.click(flag)
+      expect(flag).toBeChecked()
+
+      await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'gav')
+
+      expect(flag).not.toBeChecked()
+      expect(flag).toBeDisabled()
+    })
+  })
+
+  describe('409 PERMISSION_REQUIRED_BY_GRANTED nomeia os dependentes (PP-365)', () => {
+    const BASE =
+      'Outra permissão deste perfil, ou a concessão adicional de algum usuário, depende de uma permissão que você tirou. Mantenha a permissão ou revogue a dependente antes.'
+    async function saveRefusedWith(responseBody: unknown) {
+      vi.mocked(updateProfile).mockRejectedValue(
+        new ApiError({
+          message: 'raw',
+          status: 409,
+          code: 'PERMISSION_REQUIRED_BY_GRANTED',
+          responseBody,
+        }),
+      )
+      renderEditing()
+      await screen.findByDisplayValue('Operador')
+      await userEvent.click(screen.getByRole('checkbox', { name: /Ler QR Code e código/i }))
+      await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
+      await waitFor(() => expect(notify.error).toHaveBeenCalled())
+      return vi.mocked(notify.error).mock.calls.at(-1)![1] as string
+    }
+    beforeEach(() => vi.mocked(notify.error).mockClear())
+
+    it('users: acrescenta os nomes, sem ids', async () => {
+      const message = await saveRefusedWith({
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+        users: [
+          { id: 'uuid-1', name: 'Ana' },
+          { id: 'uuid-2', name: 'Bruno' },
+        ],
+      })
+      expect(message).toBe(`${BASE} Usuários com concessão adicional: Ana, Bruno.`)
+      expect(message).not.toContain('uuid')
+    })
+
+    it('lista longa: limita a 5 e diz "e mais N"', async () => {
+      const users = Array.from({ length: 8 }, (_, i) => ({
+        id: `id-${i}`,
+        name: `Pessoa ${i + 1}`,
+      }))
+      const message = await saveRefusedWith({ code: 'PERMISSION_REQUIRED_BY_GRANTED', users })
+      expect(message).toContain('Pessoa 1, Pessoa 2, Pessoa 3, Pessoa 4, Pessoa 5 e mais 3.')
+      expect(message).not.toContain('Pessoa 6')
+    })
+
+    it('permissions: acrescenta os rótulos, nunca o código', async () => {
+      const message = await saveRefusedWith({
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+        permissions: ['canViewMonthlyHistory'],
+      })
+      expect(message).toBe(`${BASE} Permissões que dependem dela: Ver histórico mensal.`)
+      expect(message).not.toContain('canViewMonthlyHistory')
+    })
+
+    it('sem users nem permissions: só a frase fixa', async () => {
+      const message = await saveRefusedWith({ code: 'PERMISSION_REQUIRED_BY_GRANTED' })
+      expect(message).toBe(BASE)
+    })
   })
 })

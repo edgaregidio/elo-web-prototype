@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { notify } from '../components/@core/CustomToast'
 import { ApiError } from '../lib/api/api-error'
+import { API_CODE_MESSAGES } from '../lib/errors/sharedMessages'
 import { clearTokens, saveTokens } from '../features/auth/storage/token-store'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { listProfiles } from '../features/profiles/api/profiles-api'
@@ -454,6 +455,7 @@ describe('UserCreatePage — editar', () => {
     [409, 'PROFILE_ARCHIVED', 'Este perfil foi arquivado e não pode ser atribuído.'],
     [400, 'PROFILE_KIND_MISMATCH', 'Este perfil não é compatível com o tipo desta conta.'],
     [403, 'SUPERADMIN_REQUIRED', 'Esta ação exige um superadmin Pagana.'],
+    [403, 'GAV_ONLY_FLAG_ON_PARTNER', API_CODE_MESSAGES.GAV_ONLY_FLAG_ON_PARTNER],
   ])('%i %s na troca de perfil mostra a mensagem do dicionário', async (status, code, message) => {
     // Com a sessão de pé, um 403 é recusa de domínio — sem tokens guardados o
     // tratamento comum o leria como fim de sessão e ficaria em silêncio.

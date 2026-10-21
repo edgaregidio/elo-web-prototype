@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Plus, ShieldCheck, Trash2, X } from 'lucide-react'
-import { RoleCard } from '../components/common/users/RoleCard'
+import { ProfilePicker } from '../features/profiles/components/ProfilePicker'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useAuth } from '../features/auth/context/use-auth'
 import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
@@ -16,6 +16,7 @@ import { UserPasswordActions } from '../features/users/components/UserPasswordAc
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
 import { CancelPendingEmailChange } from '../features/users/components/CancelPendingEmailChange'
 import {
+  PROFILE_ASSIGNMENT_CODE_MESSAGES,
   USER_EMAIL_CODE_MESSAGES,
   emailFieldErrorOf,
   emailHelpText,
@@ -23,7 +24,7 @@ import {
   type EmailBeforeWrite,
 } from '../features/users/user-errors'
 import { isValidEmail, sameEmail } from '../lib/email'
-import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
+import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import {
   grantUserPermissions,
   listBusinessUnits,
@@ -139,12 +140,10 @@ function GavUserForm({ userId }: { userId?: string }) {
   const [companyId, setCompanyId] = useState('')
   const [unitsForCompanyId, setUnitsForCompanyId] = useState('')
   const [attempted, setAttempted] = useState(false)
-  const [profileGrantId, setProfileGrantId] = useState('')
-  const [profileGrantExpiresAt, setProfileGrantExpiresAt] = useState('')
   const [permissionGrantFlag, setPermissionGrantFlag] = useState<PermissionFlag | ''>('')
   const [permissionGrantExpiresAt, setPermissionGrantExpiresAt] = useState('')
 
-  const profilesQuery = useQuery({ queryKey: ['profiles', 'gav'], queryFn: listProfiles })
+  const profilesQuery = useQuery({ queryKey: queryKeys.profiles.list(), queryFn: listProfiles })
   const profiles = useMemo(
     () => (profilesQuery.data ?? []).filter((profile) => profile.kind === 'gav'),
     [profilesQuery.data],
@@ -276,8 +275,11 @@ function GavUserForm({ userId }: { userId?: string }) {
   // Hydrate editable drafts from remote user/access data.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (!editing && profiles.length && !roleId) setField('roleId', profiles[0].id)
-  }, [editing, roleId, profiles, setField])
+    if (editing || roleId) return
+    // O primeiro perfil que este usuário pode atribuir (restrito é só da Pagana).
+    const first = profiles.find((profile) => isPagana || !profile.restricted)
+    if (first) setField('roleId', first.id)
+  }, [editing, roleId, profiles, isPagana, setField])
 
   useEffect(() => {
     const user = userQuery.data
@@ -527,6 +529,7 @@ function GavUserForm({ userId }: { userId?: string }) {
             ...COMMON_API_ERROR_MESSAGES,
             ...USER_EMAIL_CODE_MESSAGES,
             ...USER_WRITE_CODE_MESSAGES,
+            ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise os dados e tente novamente.',
@@ -545,27 +548,6 @@ function GavUserForm({ userId }: { userId?: string }) {
     const date = new Date(val)
     return isNaN(date.getTime()) ? undefined : date.toISOString()
   }
-
-  const grantProfileMutation = useMutation({
-    mutationFn: () =>
-      grantUserProfile(userId!, profileGrantId, toIsoExpiresAt(profileGrantExpiresAt)),
-    meta: { skipGlobalErrorToast: true },
-    onSuccess: async () => {
-      setProfileGrantExpiresAt('')
-      await invalidateGrants()
-      notify.success('Perfil aplicado', 'As permissões do perfil foram concedidas ao usuário.')
-    },
-    onError: (error) => {
-      notify.error(
-        'Não foi possível aplicar o perfil',
-        describeApiError(error, {
-          byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: USER_WRITE_STATUS_MESSAGES,
-          fallback: 'Revise o perfil e tente novamente.',
-        }),
-      )
-    },
-  })
 
   const grantPermissionMutation = useMutation({
     mutationFn: () =>
@@ -817,24 +799,22 @@ function GavUserForm({ userId }: { userId?: string }) {
         </section>
         <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
           <div className="mb-5">
-            <h2 className="text-lg font-black uppercase tracking-tighter">Perfil de origem</h2>
+            <h2 className="text-lg font-black uppercase tracking-tighter">Perfil</h2>
             <p className="mt-1 text-sm font-medium text-text-muted">
-              Define o perfil registrado na conta. As concessões efetivas ficam logo abaixo.
+              O perfil define as permissões do usuário. Concessões adicionais ficam logo abaixo.
             </p>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
-            {profiles.map((role) => (
-              <RoleCard
-                key={role.id}
-                title={role.name}
-                label={role.label}
-                description={role.description}
-                selected={role.id === roleId}
-                disabled={isEditingSelf}
-                onClick={() => setField('roleId', role.id)}
-              />
-            ))}
-          </div>
+          <ProfilePicker
+            profiles={profilesQuery.data ?? []}
+            kind="gav"
+            value={roleId}
+            onChange={(next) => setField('roleId', next)}
+            isPagana={isPagana}
+            currentRoleId={
+              editing ? resolveRoleId(userQuery.data, profiles) || undefined : undefined
+            }
+            disabled={isEditingSelf}
+          />
         </section>
         {editing && (
           <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
@@ -844,8 +824,8 @@ function GavUserForm({ userId }: { userId?: string }) {
                   Permissões concedidas
                 </h2>
                 <p className="mt-1 text-sm font-medium text-text-muted">
-                  O perfil de origem é só o modelo base. As concessões ativas e a vigência real
-                  ficam registradas abaixo.
+                  As permissões do perfil valem sempre; aqui ficam as concessões adicionais, com a
+                  vigência real.
                 </p>
               </div>
               {activeGrantsCountQuery.isSuccess && (
@@ -863,57 +843,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                 administrador.
               </p>
             ) : (
-              <div className="mt-5 grid gap-4 lg:grid-cols-2">
-                <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
-                  <div>
-                    <h3 className="text-sm font-black text-text-base">Conceder por perfil</h3>
-                    <p className="mt-1 text-xs font-medium text-text-muted">
-                      Cria ou atualiza uma concessão para cada permissão do perfil selecionado.
-                    </p>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      <label className="block text-xs font-bold text-text-muted">
-                        Perfil
-                        <select
-                          value={profileGrantId}
-                          onChange={(event) => setProfileGrantId(event.target.value)}
-                          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                          aria-label="Perfil para aplicar"
-                        >
-                          <option value="">Selecione um perfil</option>
-                          {profiles.map((profile) => (
-                            <option key={profile.id} value={profile.id}>
-                              {profile.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="block text-xs font-bold text-text-muted">
-                        Expiração (opcional)
-                        <input
-                          type="datetime-local"
-                          value={profileGrantExpiresAt}
-                          onChange={(event) => setProfileGrantExpiresAt(event.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') e.preventDefault()
-                          }}
-                          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                          aria-label="Expiração do perfil"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                  <div className="mt-4">
-                    <button
-                      type="button"
-                      disabled={!profileGrantId || grantProfileMutation.isPending}
-                      onClick={() => grantProfileMutation.mutate()}
-                      className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <Plus size={16} /> Conceder perfil
-                    </button>
-                  </div>
-                </div>
-
+              <div className="mt-5 grid gap-4">
                 <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
                   <div>
                     <h3 className="text-sm font-black text-text-base">Conceder permissão avulsa</h3>

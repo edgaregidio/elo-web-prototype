@@ -1,0 +1,174 @@
+import { useId } from 'react'
+import { diffProfilePermissions } from '../profile-diff'
+import { PERMISSION_CHANNEL_LABEL, PERMISSION_PRESENTATION } from '../permission-presentation'
+import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import type { PermissionProfile } from '../types/profile.types'
+
+interface ProfilePickerProps {
+  profiles: readonly PermissionProfile[]
+  kind: 'gav' | 'partner'
+  value: string
+  onChange: (roleId: string) => void
+  isPagana: boolean
+  /** O perfil já gravado na conta (edição): quando difere de `value`, mostra o diff. */
+  currentRoleId?: string
+  disabled?: boolean
+  /** Falso esconde a lista de permissões (decisão D-5 / PP-366). */
+  showPermissions?: boolean
+}
+
+const RESTRICTED_REASON =
+  'Perfis restritos incluem administração de empresa. Só a Pagana pode atribuir esses perfis.'
+export const SESSIONS_ENDED_NOTICE = 'As sessões deste usuário serão encerradas ao salvar.'
+
+function PermissionRow({ flag }: { flag: PermissionFlag }) {
+  const presentation = PERMISSION_PRESENTATION[flag]
+  return (
+    <li className="flex items-center justify-between gap-3 text-sm text-text-base">
+      <span className="min-w-0 break-words">{presentation?.label ?? flag}</span>
+      {presentation && (
+        <span className="shrink-0 rounded-full border border-border bg-input px-2 py-0.5 text-[10px] font-bold text-text-muted">
+          {PERMISSION_CHANNEL_LABEL[presentation.channel]}
+        </span>
+      )}
+    </li>
+  )
+}
+
+function DiffList({
+  title,
+  flags,
+  testId,
+  tone,
+}: {
+  title: string
+  flags: PermissionFlag[]
+  testId: string
+  tone: string
+}) {
+  if (flags.length === 0) return null
+  return (
+    <div data-testid={testId}>
+      <h4 className={`text-xs font-black uppercase ${tone}`}>{title}</h4>
+      <ul className="mt-1 space-y-1">
+        {flags.map((flag) => (
+          <li key={flag} className="text-sm text-text-base">
+            {PERMISSION_PRESENTATION[flag]?.label ?? flag}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function ProfilePicker({
+  profiles,
+  kind,
+  value,
+  onChange,
+  isPagana,
+  currentRoleId,
+  disabled = false,
+  showPermissions = true,
+}: ProfilePickerProps) {
+  const reasonId = useId()
+  const options = profiles.filter((profile) => profile.kind === kind)
+  const selected = options.find((profile) => profile.id === value)
+  const current = currentRoleId
+    ? profiles.find((profile) => profile.id === currentRoleId)
+    : undefined
+  const hasLockedOption = !isPagana && options.some((profile) => profile.restricted)
+  // `permissions` ausente = a API não as mostra a este usuário (só pagana ou
+  // quem gerencia vínculos de empresa as recebe): desconhecido, não vazio.
+  const selectedPermissions = selected?.permissions
+  const diff =
+    selectedPermissions && current?.permissions && current.id !== selected?.id
+      ? diffProfilePermissions(current.permissions, selectedPermissions)
+      : null
+  const changed = Boolean(currentRoleId) && Boolean(value) && currentRoleId !== value
+
+  return (
+    <div className="space-y-4">
+      <label className="block text-xs font-bold text-text-muted">
+        Perfil
+        <select
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          disabled={disabled}
+          aria-describedby={hasLockedOption ? reasonId : undefined}
+          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {!selected && <option value="">Selecione um perfil</option>}
+          {options.map((profile) => (
+            <option
+              key={profile.id}
+              value={profile.id}
+              disabled={!isPagana && Boolean(profile.restricted)}
+            >
+              {profile.label}
+              {profile.restricted ? ' (restrito)' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      {hasLockedOption && (
+        <p id={reasonId} className="text-xs font-medium text-text-muted">
+          {RESTRICTED_REASON}
+        </p>
+      )}
+      {selected && (
+        <div>
+          <p className="font-mono text-xs text-text-muted">{selected.name}</p>
+          {selected.description && (
+            <p className="mt-1 text-xs text-text-muted">{selected.description}</p>
+          )}
+        </div>
+      )}
+      {selected && showPermissions && (
+        <section
+          aria-label="Permissões do perfil"
+          className="rounded-2xl border border-border bg-input/25 p-4"
+        >
+          <h3 className="text-sm font-black text-text-base">Permissões do perfil</h3>
+          {selected.permissions === undefined ? (
+            <p className="mt-2 text-sm text-text-muted">
+              As permissões deste perfil não estão visíveis para o seu usuário.
+            </p>
+          ) : selected.permissions.length === 0 ? (
+            <p className="mt-2 text-sm text-text-muted">Este perfil não tem permissões.</p>
+          ) : (
+            <ul className="mt-2 space-y-1.5">
+              {selected.permissions.map((flag) => (
+                <PermissionRow key={flag} flag={flag} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {diff && (diff.added.length > 0 || diff.removed.length > 0) && (
+        <section
+          aria-label="O que muda com a troca de perfil"
+          className="grid gap-3 rounded-2xl border border-border p-4 sm:grid-cols-2"
+        >
+          <DiffList
+            title="Entra"
+            flags={diff.added}
+            testId="profile-diff-added"
+            tone="text-emerald-600"
+          />
+          <DiffList
+            title="Sai"
+            flags={diff.removed}
+            testId="profile-diff-removed"
+            tone="text-red-500"
+          />
+        </section>
+      )}
+      {changed && (
+        <p role="status" className="text-sm font-bold text-amber-600">
+          {SESSIONS_ENDED_NOTICE}
+        </p>
+      )}
+    </div>
+  )
+}

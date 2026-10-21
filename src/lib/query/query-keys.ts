@@ -35,6 +35,10 @@ export const queryKeys = {
     all: ['roles'] as const,
     list: () => [...queryKeys.roles.all, 'list'] as const,
   },
+  profiles: {
+    all: ['profiles'] as const,
+    list: () => [...queryKeys.profiles.all, 'list'] as const,
+  },
   grantRequests: {
     all: ['grant-requests'] as const,
     list: (status?: string) => [...queryKeys.grantRequests.all, 'list', status ?? 'all'] as const,

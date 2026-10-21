@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Sparkles, X } from 'lucide-react'
 import { PageHeader } from '../components/@core/PageHeader'
-import { RoleCard } from '../components/common/users/RoleCard'
+import { ProfilePicker } from '../features/profiles/components/ProfilePicker'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { PasswordInput } from '../components/common/PasswordInput'
 import { PASSWORD_MIN_LENGTH } from '../features/auth/password-rules'
@@ -11,14 +11,12 @@ import {
   getEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
-import { isPartnerRole } from '../features/roles/types/role.types'
 import { resolveRoleId } from '../features/users/resolve-role-id'
-import { listRoles } from '../features/roles/api/roles-api'
+import { listProfiles } from '../features/profiles/api/profiles-api'
 import {
   createUser,
   generateCandidatePassword,
   getUser,
-  grantUserProfile,
   updateUser,
 } from '../features/users/api/users-api'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
@@ -32,6 +30,7 @@ import {
 } from '../features/users/temporary-password'
 import { passwordLength } from '../lib/password-length'
 import {
+  PROFILE_ASSIGNMENT_CODE_MESSAGES,
   USER_ACCESS_STATUS_MESSAGES,
   USER_EMAIL_CODE_MESSAGES,
   emailFieldErrorOf,
@@ -170,11 +169,11 @@ export default function UserCreatePage() {
   const operatorScopeUnknown = !canManageMasterData && !currentUser
 
   const rolesQuery = useQuery({
-    queryKey: queryKeys.roles.list(),
-    queryFn: listRoles,
+    queryKey: queryKeys.profiles.list(),
+    queryFn: listProfiles,
   })
 
-  const roles = (rolesQuery.data ?? []).filter(isPartnerRole)
+  const roles = (rolesQuery.data ?? []).filter((profile) => profile.kind === 'partner')
 
   const userQuery = useQuery({
     queryKey: queryKeys.users.detail(userId ?? ''),
@@ -196,45 +195,6 @@ export default function UserCreatePage() {
   const [emailServerError, setEmailServerError] = useState<string | null>(null)
   const savedRoleId = resolveRoleId(userQuery.data, rolesQuery.data)
   const selectedProfile = roles.find((role) => role.id === form.roleId)
-  const [granting, setGranting] = useState(false)
-  const grantInFlight = useRef(false)
-
-  async function applyProfile() {
-    if (!canApplyProfile || grantInFlight.current || submitting.current) return
-    grantInFlight.current = true
-    setGranting(true)
-    try {
-      await grantUserProfile(userId!, form.roleId)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId!) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() }),
-      ])
-      notify.success(
-        'Concessões aplicadas',
-        'O usuário passou a ter exatamente as permissões do perfil salvo.',
-      )
-    } catch (error) {
-      notify.error(
-        'Erro ao aplicar concessões',
-        describeApiError(error, {
-          byCode: {
-            ...COMMON_API_ERROR_MESSAGES,
-            PERMISSION_PREREQUISITE_MISSING:
-              'Faltam permissões necessárias para aplicar este perfil.',
-          },
-          byStatus: {
-            ...USER_ACCESS_STATUS_MESSAGES,
-            409: 'Há um conflito de permissões. Revise as concessões do usuário.',
-            400: 'O perfil não possui permissões válidas para aplicar.',
-          },
-          fallback: 'Não foi possível aplicar as permissões do perfil.',
-        }),
-      )
-    } finally {
-      grantInFlight.current = false
-      if (mounted.current) setGranting(false)
-    }
-  }
 
   const isGavCentral = false
 
@@ -249,14 +209,6 @@ export default function UserCreatePage() {
   // seguinte, e servem só à UI): uma para o envio, outra para a geração.
   const submitting = useRef(false)
   const [saving, setSaving] = useState(false)
-  const canApplyProfile =
-    isEditing &&
-    userQuery.data !== undefined &&
-    !isEditingSelf &&
-    savedRoleId === form.roleId &&
-    Boolean(selectedProfile) &&
-    !saving &&
-    !granting
   const generatingNow = useRef(false)
   async function handleGeneratePassword() {
     // Nem durante outra geração nem durante o envio (o campo fica travado).
@@ -298,11 +250,13 @@ export default function UserCreatePage() {
   }
 
   useEffect(() => {
-    if (roles.length > 0 && !form.roleId && !isEditing) {
+    // O primeiro perfil atribuível (restrito é só da Pagana).
+    const first = roles.find((role) => isCurrentUserPagana || !role.restricted)
+    if (first && !form.roleId && !isEditing) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
-      setForm((prev) => ({ ...prev, roleId: roles[0].id }))
+      setForm((prev) => ({ ...prev, roleId: first.id }))
     }
-  }, [roles, form.roleId, isEditing])
+  }, [roles, form.roleId, isEditing, isCurrentUserPagana])
 
   /**
    * Aplica uma versão da conta vinda do servidor sobre `base` (a mesma regra
@@ -408,7 +362,7 @@ export default function UserCreatePage() {
     e.preventDefault()
     // Simétrico ao gerador (que não roda durante o envio): com a geração em
     // voo, a senha do campo ainda vai ser trocada pela resposta.
-    if (generatingNow.current || operatorScopeUnknown || grantInFlight.current) return
+    if (generatingNow.current || operatorScopeUnknown) return
     setSubmitAttempted(true)
 
     // Na edição, manter o perfil que a conta já tem é sempre válido, mesmo
@@ -561,6 +515,7 @@ export default function UserCreatePage() {
                 ...COMMON_API_ERROR_MESSAGES,
                 ...USER_EMAIL_CODE_MESSAGES,
                 ...USER_WRITE_CODE_MESSAGES,
+                ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
               },
               byStatus: USER_WRITE_STATUS_MESSAGES,
               fallback: 'Não foi possível atualizar os dados do usuário.',
@@ -573,7 +528,7 @@ export default function UserCreatePage() {
         try {
           // Um GET do detalhe que saiu antes desta resposta pode trazer a
           // conta de ANTES do PATCH: cancelado, ele não reverte o que acabou
-          // de ser salvo (a página fica montada quando o perfil mudou).
+          // de ser salvo.
           await queryClient.cancelQueries({
             queryKey: queryKeys.users.detail(userId),
             exact: true,
@@ -582,8 +537,7 @@ export default function UserCreatePage() {
           // Rebase da resposta sobre o que foi ENVIADO (`baseAfterWrite`, o
           // mesmo da `GavUserPage`): o campo enviado que a tela ainda mostra
           // passa ao valor do servidor — também quando ele o normaliza (caixa
-          // do e-mail) —, e o próximo salvar não o reenvia. A página fica
-          // montada quando o perfil mudou.
+          // do e-mail) —, e o próximo salvar não o reenvia.
           applyServerUser(updated, baseAfterWrite(original, form, changes))
           await queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
         } catch {
@@ -595,13 +549,6 @@ export default function UserCreatePage() {
         // mudança só de caixa (link novo). Ver `emailSaveNotice`.
         const emailNotice = emailSaveNotice(updated, changes.email, emailBefore)
         if (emailNotice) notify.info(emailNotice.title, emailNotice.description)
-        if (mounted.current && changes.roleId) {
-          notify.warning(
-            'Usuário atualizado',
-            'As concessões do perfil salvo são aplicadas em uma ação separada: até lá, as permissões do usuário continuam as anteriores.',
-          )
-          return false
-        }
         if (mounted.current) navigate('/usuarios')
         return true
       })
@@ -639,6 +586,7 @@ export default function UserCreatePage() {
             byCode: {
               ...COMMON_API_ERROR_MESSAGES,
               ...USER_EMAIL_CODE_MESSAGES,
+              ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
               // Em português. O número só quando o gerador já informou o
               // mínimo do servidor; antes disso o padrão local pode não ser o
               // deste ambiente.
@@ -1034,44 +982,21 @@ export default function UserCreatePage() {
           )}
 
           {rolesQuery.isSuccess && (
-            <div role="radiogroup" className="grid gap-4 md:grid-cols-3">
-              {roles.map((role) => (
-                <RoleCard
-                  key={role.id}
-                  title={role.name}
-                  label={role.label}
-                  description={role.description}
-                  selected={form.roleId === role.id}
-                  disabled={isEditingSelf || saving || granting}
-                  onClick={() => setForm((prev) => ({ ...prev, roleId: role.id }))}
-                />
-              ))}
-            </div>
+            <ProfilePicker
+              profiles={rolesQuery.data}
+              kind="partner"
+              value={form.roleId}
+              onChange={(next) => setForm((prev) => ({ ...prev, roleId: next }))}
+              isPagana={isCurrentUserPagana}
+              currentRoleId={isEditing ? savedRoleId || undefined : undefined}
+              disabled={isEditingSelf || saving}
+            />
           )}
         </div>
 
         {isEditingSelf && (
           <p>O próprio perfil e suas concessões não podem ser alterados nesta tela.</p>
         )}
-        {isEditing && !isEditingSelf && (
-          <div className="rounded-3xl border border-border bg-card p-6">
-            <h2 className="font-bold">Aplicar permissões do perfil</h2>
-            <p className="text-sm text-text-muted">
-              Salve o perfil antes de aplicar suas permissões. A aplicação deixa o usuário
-              exatamente com as permissões do perfil salvo: adiciona as que faltam e remove as que
-              não fazem parte dele.
-            </p>
-            <button
-              type="button"
-              disabled={!canApplyProfile}
-              onClick={() => void applyProfile()}
-              className="mt-3 rounded-xl bg-primary px-5 py-3 font-bold text-white disabled:opacity-50"
-            >
-              {granting ? 'Aplicando...' : 'Aplicar concessões do perfil salvo'}
-            </button>
-          </div>
-        )}
-
         {isEditing && (
           <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
@@ -1133,11 +1058,7 @@ export default function UserCreatePage() {
             type="submit"
             // Em edição, só com os dados do usuário carregados.
             disabled={
-              (isEditing && !userQuery.data) ||
-              operatorScopeUnknown ||
-              generating ||
-              saving ||
-              granting
+              (isEditing && !userQuery.data) || operatorScopeUnknown || generating || saving
             }
             className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
           >

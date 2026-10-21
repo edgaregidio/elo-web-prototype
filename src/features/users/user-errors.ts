@@ -32,6 +32,21 @@ export const USER_EMAIL_CODE_MESSAGES = {
 } as const
 
 /**
+ * PP-358/PP-367 — as recusas de atribuir um perfil (`POST /users`,
+ * `PATCH /users/{id}` com `roleId`): arquivado (409), de outro tipo que o
+ * da conta (400) ou com flag exclusiva da GAV numa conta de parceiro (403). `SUPERADMIN_REQUIRED` (perfil restrito) já vem de
+ * `COMMON_API_ERROR_MESSAGES`. Antes do `byStatus`, para não cair no 409 de
+ * "e-mail em uso".
+ */
+export const PROFILE_ASSIGNMENT_CODE_MESSAGES = {
+  PROFILE_ARCHIVED: API_CODE_MESSAGES.PROFILE_ARCHIVED,
+  PROFILE_KIND_MISMATCH: API_CODE_MESSAGES.PROFILE_KIND_MISMATCH,
+  // 403: o perfil carrega flag exclusiva da GAV e a conta é de parceiro. Sem
+  // isto cairia no 403 genérico ("sem permissão"), que não é o caso.
+  GAV_ONLY_FLAG_ON_PARTNER: API_CODE_MESSAGES.GAV_ONLY_FLAG_ON_PARTNER,
+} as const
+
+/**
  * A recusa é sobre o endereço digitado no campo "E-mail"? Então ela aparece
  * também embaixo do campo (além do toast): `EMAIL_TAKEN` — outro endereço
  * resolve — e `LOGIN_EMAIL_MISMATCH`. `EMAIL_CHANGE_UNAVAILABLE` não: nenhum

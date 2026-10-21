@@ -9,6 +9,7 @@ import {
   emailHelpText,
   emailSaveNotice,
   pendingEmailNotice,
+  PROFILE_ASSIGNMENT_CODE_MESSAGES,
 } from './user-errors'
 
 const apiError = (status: number, code?: string) =>
@@ -195,5 +196,15 @@ describe('emailSaveNotice', () => {
     expect(
       emailSaveNotice({ email: 'a@gav.com.br' }, undefined, { email: 'a@gav.com.br' }),
     ).toBeNull()
+  })
+})
+
+describe('PROFILE_ASSIGNMENT_CODE_MESSAGES (PP-358)', () => {
+  it('cobre arquivado, tipo incompatível e flag GAV em conta de parceiro, com o texto do catálogo', () => {
+    expect(PROFILE_ASSIGNMENT_CODE_MESSAGES).toEqual({
+      PROFILE_ARCHIVED: API_CODE_MESSAGES.PROFILE_ARCHIVED,
+      PROFILE_KIND_MISMATCH: API_CODE_MESSAGES.PROFILE_KIND_MISMATCH,
+      GAV_ONLY_FLAG_ON_PARTNER: API_CODE_MESSAGES.GAV_ONLY_FLAG_ON_PARTNER,
+    })
   })
 })

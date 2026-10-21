@@ -12,6 +12,11 @@ export interface PermissionProfile {
   kind: 'gav' | 'partner'
   immutable: boolean
   permissions?: PermissionFlag[]
+  /**
+   * PP-358: o perfil carrega flags de administração de empresa; quem não é
+   * Pagana não pode atribuí-lo (a API recusa com 403 `SUPERADMIN_REQUIRED`).
+   */
+  restricted?: boolean
 }
 
 export type ProfileDraft = Required<

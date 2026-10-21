@@ -18,6 +18,8 @@ import {
   PERMISSION_PRESENTATION,
 } from '../features/profiles/permission-presentation'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { ConfirmProfilePermissionsModal } from '../features/profiles/components/ConfirmProfilePermissionsModal'
+import { diffProfilePermissions } from '../features/profiles/profile-diff'
 import { notify } from '../components/@core/CustomToast'
 
 export function ProfileForm() {
@@ -30,6 +32,7 @@ export function ProfileForm() {
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<'gav' | 'partner'>('gav')
   const [permissions, setPermissions] = useState<PermissionFlag[]>([])
+  const [confirming, setConfirming] = useState(false)
   const permissionsCatalog = usePermissionsCatalog(true)
   const profile = useQuery({
     queryKey: ['profiles', id],
@@ -57,22 +60,33 @@ export function ProfileForm() {
         : createProfile({ name, label, description, kind, permissions }),
     meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
+      setConfirming(false)
       await queryClient.invalidateQueries({ queryKey: ['profiles'] })
       notify.success('Perfil salvo')
       navigate('/perfis')
     },
-    onError: (error) =>
+    onError: (error) => {
+      setConfirming(false)
       notify.error(
         'Não foi possível salvar o perfil',
         describeApiError(error, {
-          byCode: COMMON_API_ERROR_MESSAGES,
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            // PP-365: a edição tirou uma permissão de que outra ainda depende
+            // (no perfil ou na concessão adicional de algum usuário).
+            PERMISSION_REQUIRED_BY_GRANTED:
+              'Outra permissão deste perfil, ou a concessão adicional de algum usuário, depende de uma permissão que você tirou. Mantenha a permissão ou revogue a dependente antes.',
+            PERMISSION_PREREQUISITE_MISSING:
+              'Uma das permissões escolhidas exige outra que não está no perfil. Marque também a permissão exigida.',
+          },
           byStatus: {
             409: 'Já existe um perfil com este identificador, ou ele mudou. Revise e tente de novo.',
             400: 'Alguns dados não foram aceitos. Revise nome, tipo e permissões.',
           },
           fallback: 'Tente novamente em instantes.',
         }),
-      ),
+      )
+    },
   })
   const archive = useMutation({
     mutationFn: () => archiveProfile(id!),
@@ -98,6 +112,12 @@ export function ProfileForm() {
   const remoteDefinitions = new Map(
     (permissionsCatalog.data ?? []).map((permission) => [permission.name, permission]),
   )
+  // PP-368: editar o conjunto de permissões vale já para os usuários do perfil
+  // e encerra as sessões deles — só com a confirmação. Criar não pede.
+  const permissionsDiff = profile.data
+    ? diffProfilePermissions(profile.data.permissions ?? [], permissions)
+    : { added: [], removed: [] }
+  const permissionsChanged = permissionsDiff.added.length + permissionsDiff.removed.length > 0
   const toggle = (flag: PermissionFlag) =>
     setPermissions((current) =>
       current.includes(flag) ? current.filter((item) => item !== flag) : [...current, flag],
@@ -131,7 +151,8 @@ export function ProfileForm() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          save.mutate()
+          if (editing && permissionsChanged) setConfirming(true)
+          else save.mutate()
         }}
         className="space-y-6"
       >
@@ -296,6 +317,16 @@ export function ProfileForm() {
           </div>
         )}
       </form>
+      {confirming && (
+        <ConfirmProfilePermissionsModal
+          added={permissionsDiff.added}
+          removed={permissionsDiff.removed}
+          userCount={profile.data?.userCount}
+          pending={save.isPending}
+          onConfirm={() => save.mutate()}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </main>
   )
 }

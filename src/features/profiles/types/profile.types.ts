@@ -17,7 +17,15 @@ export interface PermissionProfile {
    * Pagana não pode atribuí-lo (a API recusa com 403 `SUPERADMIN_REQUIRED`).
    */
   restricted?: boolean
+  /**
+   * PP-368: quantos usuários têm o perfil. A API só informa a quem pode ver
+   * permissões; ausente, a tela mostra "—".
+   */
+  userCount?: number
 }
+
+/** `PATCH /profiles/{id}`: o perfil e quantas sessões a edição encerrou (PP-361). */
+export type ProfileUpdateResult = PermissionProfile & { affectedUsers: number }
 
 export type ProfileDraft = Required<
   Pick<PermissionProfile, 'name' | 'label' | 'description' | 'kind' | 'permissions'>

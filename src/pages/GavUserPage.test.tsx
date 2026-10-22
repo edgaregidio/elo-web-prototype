@@ -16,6 +16,7 @@ import type { PermissionGrant, User } from '../features/users/types/user.types'
 import type { PageResult } from '../types/pagination.types'
 import GavUserPage from './GavUserPage'
 import { listProfiles } from '../features/profiles/api/profiles-api'
+import { SESSIONS_ENDED_NOTICE } from '../features/profiles/components/ProfilePicker'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import {
   grantUserPermissions,
@@ -1929,12 +1930,16 @@ describe('GavUserPage — permissões adicionais e troca de perfil (PP-370, PP-5
       renderPage()
       await screen.findByDisplayValue('GAV Original')
       fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Outro nome' } })
+      // O perfil não mudou: nem diff de permissões nem aviso de sessões.
+      expect(screen.queryByText(SESSIONS_ENDED_NOTICE)).toBeNull()
+      expect(screen.queryByTestId('profile-diff-added')).toBeNull()
+      expect(screen.queryByTestId('profile-diff-removed')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
       await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
       expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Outro nome' })
     })
 
-    it('sem a lista do perfil, o seletor de adicionais exclui as permissões efetivas da conta', async () => {
+    it('sem a lista do perfil, o seletor de adicionais exclui o pacote do perfil vindo da conta', async () => {
       renderPage()
       await additionalBox(/Emitir vouchers/)
       const group = screen.getByRole('group', { name: 'Permissões a adicionar' })

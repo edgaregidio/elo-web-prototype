@@ -8,7 +8,11 @@ import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
  *
  * Fonte para sincronizar À MÃO: `SUPERADMIN_RESERVED_FLAGS` em
  * `apps/voucher-api/src/access/permissions.catalog.ts` (pagana-catalog-apps).
- * `grant-rules.test.ts` fixa as cinco para que mudar a lista seja consciente.
+ * Cópia aceita de propósito (revisão do PR #172): `grant-rules.test.ts` só
+ * CONGELA esta cópia — mudar a lista aqui exige mudar o teste —, mas não
+ * compara com a API e não detecta divergência. Se a API mudar a lista, o
+ * pior caso é o formulário oferecer algo que ela recusa (403) ou travar algo
+ * que ela aceitaria; a recusa final continua sendo dela.
  */
 export const SUPERADMIN_RESERVED_FLAGS: readonly PermissionFlag[] = [
   'canConfigureCompanySync',

@@ -59,6 +59,38 @@ describe('statementsApi', () => {
     })
   })
 
+  it('monta company, sort e withTotals (PP-428)', () => {
+    void listStatements({
+      company: 'c-par',
+      sort: '-statusChangedAt',
+      withTotals: true,
+      limit: 50,
+    })
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/statements?company=c-par&sort=-statusChangedAt&limit=50&withTotals=true',
+      { op: 'statement.list' },
+    )
+  })
+
+  it('devolve o bloco totals quando a API manda', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [],
+      total: 12,
+      limit: 50,
+      offset: 0,
+      totals: { count: 12, consumedCount: 38, issuedCount: 42, expiredCount: 3, sumCents: 480000 },
+    })
+
+    await expect(listStatements({ withTotals: true })).resolves.toEqual({
+      items: [],
+      total: 12,
+      limit: 50,
+      offset: 0,
+      totals: { count: 12, consumedCount: 38, issuedCount: 42, expiredCount: 3, sumCents: 480000 },
+    })
+  })
+
   it('devolve o envelope, tolerando array cru', async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 7, limit: 20, offset: 0 })
     await expect(listStatements({ establishment: 'e1', limit: 20 })).resolves.toEqual({

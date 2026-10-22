@@ -76,6 +76,20 @@ describe('AddAdditionalPermissionForm — o que se oferece', () => {
   })
 })
 
+describe('AddAdditionalPermissionForm — canal (PP-370)', () => {
+  it('cada opção mostra o canal da permissão, pelo catálogo da API', async () => {
+    // O catálogo da API manda sobre a apresentação local (que diz "web").
+    const permissionsCatalog = catalog().map((item) =>
+      item.name === 'canIssueVouchers' ? { ...item, channel: 'both' as const } : item,
+    )
+    renderForm({}, permissionsCatalog)
+    const issue = await screen.findByRole('checkbox', { name: /Emitir vouchers/ })
+    expect(within(issue.closest('label')!).getByText('Aplicativo e portal web')).toBeInTheDocument()
+    const audit = box('Ver trilha de auditoria')
+    expect(within(audit.closest('label')!).getByText('Portal web')).toBeInTheDocument()
+  })
+})
+
 describe('AddAdditionalPermissionForm — dependências (PP-170)', () => {
   const withDeps = () => catalog({ canIssueVouchers: ['canReadQrCodeAndCode'] })
 

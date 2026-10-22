@@ -9,6 +9,7 @@ import { normalizeError } from '../../../lib/errors'
 import { queryKeys } from '../../../lib/query/query-keys'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
+import { PermissionChannelBadge } from '../../profiles/components/PermissionChannelBadge'
 import { listUserGrants, revokeUserPermission } from '../api/user-access-api'
 import { revokeGrantErrorMessages } from '../grant-errors'
 import type { PermissionGrant } from '../types/user.types'
@@ -320,6 +321,8 @@ function AdditionalRow({
   const status = grantStatusOf(grant)
   const expired = status === 'EXPIRED'
   const label = PERMISSION_PRESENTATION[grant.permission]?.label ?? 'Permissão do sistema'
+  // O canal que a concessão traz; numa API sem ele, o da apresentação local.
+  const channel = grant.channel ?? PERMISSION_PRESENTATION[grant.permission]?.channel
   const expiresAt = formatGrantDate(grant.expiresAt)
   const origin = grantOriginText(grant)
   const first = firstGrantedText(grant)
@@ -352,6 +355,7 @@ function AdditionalRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="break-words text-sm font-bold text-text-base">{label}</h4>
+            {channel && <PermissionChannelBadge channel={channel} />}
             {grant.coveredByProfile && (
               <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400">
                 Coberta pelo perfil

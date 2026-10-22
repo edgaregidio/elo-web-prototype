@@ -1,8 +1,9 @@
 import { useId } from 'react'
 import { diffProfilePermissions } from '../profile-diff'
-import { PERMISSION_CHANNEL_LABEL, PERMISSION_PRESENTATION } from '../permission-presentation'
+import { PERMISSION_PRESENTATION } from '../permission-presentation'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import type { PermissionProfile } from '../types/profile.types'
+import { PermissionChannelBadge } from './PermissionChannelBadge'
 
 interface ProfilePickerProps {
   profiles: readonly PermissionProfile[]
@@ -32,11 +33,7 @@ function PermissionRow({ flag }: { flag: PermissionFlag }) {
   return (
     <li className="flex items-center justify-between gap-3 text-sm text-text-base">
       <span className="min-w-0 break-words">{presentation?.label ?? flag}</span>
-      {presentation && (
-        <span className="shrink-0 rounded-full border border-border bg-input px-2 py-0.5 text-[10px] font-bold text-text-muted">
-          {PERMISSION_CHANNEL_LABEL[presentation.channel]}
-        </span>
-      )}
+      {presentation && <PermissionChannelBadge channel={presentation.channel} />}
     </li>
   )
 }

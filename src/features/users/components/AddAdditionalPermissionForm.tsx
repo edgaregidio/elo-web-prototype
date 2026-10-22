@@ -7,6 +7,7 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
+import { PermissionChannelBadge } from '../../profiles/components/PermissionChannelBadge'
 import { grantUserPermissions } from '../api/user-access-api'
 import { additionalGrantErrorMessages } from '../grant-errors'
 import { isReservedForSuperadmin, missingPrerequisites } from '../grant-rules'
@@ -139,9 +140,11 @@ export function AddAdditionalPermissionForm({
             O perfil e as permissões adicionais já cobrem tudo o que existe.
           </p>
         )}
-        {options.map(({ name }) => {
+        {options.map(({ name, channel: catalogChannel }) => {
           const requiredBy = suggested.get(name)
           const reserved = blocked(name)
+          // O canal do catálogo da API; sem ele, o da apresentação local.
+          const channel = catalogChannel ?? PERMISSION_PRESENTATION[name]?.channel
           return (
             <label key={name} className="flex items-start gap-2 text-xs font-bold text-text-muted">
               <input
@@ -151,8 +154,11 @@ export function AddAdditionalPermissionForm({
                 disabled={requiredBy !== undefined || reserved}
                 onChange={() => toggle(name)}
               />
-              <span>
-                {labelOf(name)}
+              <span className="min-w-0">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="break-words">{labelOf(name)}</span>
+                  {channel && <PermissionChannelBadge channel={channel} />}
+                </span>
                 {requiredBy !== undefined && (
                   <span className="block text-[11px] font-semibold text-text-muted">
                     {`Exigida por ${labelOf(requiredBy)}.`}

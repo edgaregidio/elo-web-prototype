@@ -17,6 +17,7 @@ export const API_OPERATIONS = [
   // access
   'auth.login',
   'auth.refresh',
+  'auth.logout',
   'auth.me',
   'auth.changePassword',
   'auth.passwordResetRequest',

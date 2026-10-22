@@ -178,7 +178,7 @@ describe('UserCreatePage — criar', () => {
     fireEvent.change(screen.getByPlaceholderText('+55 11 99999-9999'), {
       target: { value: '+55 11 99999-9999' },
     })
-    const appAccessSwitch = screen.getByRole('switch', { name: /alternar acesso ao aplicativo/i })
+    const appAccessSwitch = screen.getByRole('switch', { name: 'Alternar acesso ao aplicativo' })
     expect(appAccessSwitch).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(appAccessSwitch)
     expect(appAccessSwitch).toHaveAttribute('aria-checked', 'false')
@@ -245,16 +245,15 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     )
   }
 
-  it('o checkbox começa desmarcado e a senha some por padrão', async () => {
+  it('o switch começa desmarcado e a senha some por padrão', async () => {
     renderCreate()
     await screen.findByText('Operador de Balcão')
 
-    const checkbox = screen.getByRole('checkbox') as HTMLInputElement
-    expect(checkbox.checked).toBe(false)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).not.toBeChecked()
     expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveAttribute('type', 'password')
   })
 
-  it('"Gerar senha" preenche o campo, marca o checkbox sozinho e revela a senha', async () => {
+  it('"Gerar senha" preenche o campo, marca o switch sozinho e revela a senha', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValue({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
     await screen.findByText('Operador de Balcão')
@@ -264,22 +263,22 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
     )
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked()
     expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveAttribute('type', 'text')
   })
 
-  it('o checkbox fica destravado: marcar sozinho não impede desmarcar depois', async () => {
+  it('o switch fica destravado: marcar sozinho não impede desmarcar depois', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValue({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
     await screen.findByText('Operador de Balcão')
 
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
-      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
+      expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked(),
     )
 
-    fireEvent.click(screen.getByRole('checkbox'))
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).not.toBeChecked()
   })
 
   it('o botão de olho alterna a visibilidade da senha', async () => {
@@ -294,7 +293,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     expect(input).toHaveAttribute('type', 'password')
   })
 
-  it('sem marcar o checkbox, cria sem temporaryPassword e vai para a lista', async () => {
+  it('sem marcar o switch, cria sem temporaryPassword e vai para a lista', async () => {
     vi.mocked(createUser).mockResolvedValue({
       id: 'u-plain',
       login: 'ana@gav.com.br',
@@ -319,7 +318,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     expect(await screen.findByText('Lista de usuários')).toBeInTheDocument()
   })
 
-  it('marcando o checkbox, cria com temporaryPassword: true e vai para a tela de edição mostrando o selo', async () => {
+  it('marcando o switch, cria com temporaryPassword: true e vai para a tela de edição mostrando o selo', async () => {
     const created = {
       id: 'u-temp',
       login: 'ana@gav.com.br',
@@ -349,7 +348,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() =>
@@ -554,7 +553,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: '😀'.repeat(11) },
     })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(notify.error).toHaveBeenCalledWith(
       'Senha inválida',
@@ -584,14 +583,14 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
-      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
+      expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked(),
     )
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('segunda-gerada'),
     )
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked()
   })
 
   it('"Gerar" marca "temporária" e revela; editar a senha depois não muda nenhum dos dois', async () => {
@@ -601,10 +600,10 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
     await waitFor(() => expect(input).toHaveValue('Xk9-gerada-Pw2'))
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked()
     expect(input).toHaveAttribute('type', 'text')
     fireEvent.change(input, { target: { value: 'outra-senha-digitada' } })
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked()
     expect(input).toHaveAttribute('type', 'text')
   })
 
@@ -776,7 +775,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'onze-chars!' },
     })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(notify.error).toHaveBeenCalledWith(
       'Senha inválida',
@@ -800,7 +799,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'doze-chars-ok' },
     })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
@@ -925,7 +924,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(createUser).not.toHaveBeenCalled()
   })
 
-  it('checkbox "temporária" travado enquanto a senha é gerada', async () => {
+  it('switch "temporária" travado enquanto a senha é gerada', async () => {
     let resolve!: (value: { password: string }) => void
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(
       new Promise((r) => {
@@ -934,12 +933,12 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     )
     renderCreate()
     await screen.findByText('Operador de Balcão')
-    expect(screen.getByRole('checkbox')).toBeEnabled()
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
-    await waitFor(() => expect(screen.getByRole('checkbox')).toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeDisabled())
     await act(async () => resolve({ password: 'Xk9-gerada-Pw2' }))
-    expect(screen.getByRole('checkbox')).toBeEnabled()
-    expect(screen.getByRole('checkbox')).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeEnabled()
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked()
   })
 
   it('senha digitada com "temporária" marcada: fechar a aba pede confirmação', async () => {
@@ -951,16 +950,16 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       return event.defaultPrevented
     }
     // Marcada com o campo vazio: não há senha a perder.
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(cancelled()).toBe(false)
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-digitada-123' },
     })
     expect(cancelled()).toBe(false)
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(cancelled()).toBe(true)
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(cancelled()).toBe(false)
   })
 
@@ -1027,7 +1026,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith('Erro ao gerar senha', expect.any(String)),
     )
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).not.toBeChecked()
   })
 
   it('resposta do gerador com espaço nas pontas não preenche; o mínimo da temporária fica com o servidor', async () => {
@@ -1060,7 +1059,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(input).toHaveAttribute('type', 'text')
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
     expect(input).toHaveAttribute('type', 'password')
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(screen.getByText(/ela não é mostrada de novo/)).toBeInTheDocument()
   })
 
@@ -1091,9 +1090,9 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await screen.findByText('Operador de Balcão')
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
-      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
+      expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked(),
     )
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(screen.getByText(/ela não é mostrada de novo/)).toBeInTheDocument()
   })
 
@@ -1227,7 +1226,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
       expect(notify.warning).toHaveBeenCalledWith('Senha não ficou temporária', expect.any(String)),
@@ -1257,7 +1256,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(notify.success).toHaveBeenCalledWith('Senha copiada', expect.any(String))
 
     expect(screen.queryByText(/ela não é mostrada de novo/)).toBeNull()
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(screen.getByText(/ela não é mostrada de novo/)).toBeInTheDocument()
   })
 })

@@ -264,7 +264,7 @@ describe('useStatementFlow / StatementFlowModals', () => {
 
     /** As DUAS conferências do checklist — CNPJ e valor, separadas. */
     async function checkChecklist(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
-      for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+      for (const checkbox of within(dialog).getAllByRole('switch')) {
         await user.click(checkbox)
       }
     }
@@ -277,7 +277,7 @@ describe('useStatementFlow / StatementFlowModals', () => {
       expect(transitionStatementsBatch).not.toHaveBeenCalled()
       const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
       expect(confirm).toBeDisabled()
-      expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
+      expect(within(dialog).getAllByRole('switch')).toHaveLength(2)
 
       await checkChecklist(user, dialog)
       expect(confirm).toBeDisabled()

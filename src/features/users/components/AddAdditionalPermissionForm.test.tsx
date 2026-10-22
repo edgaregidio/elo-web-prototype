@@ -84,9 +84,20 @@ describe('AddAdditionalPermissionForm — canal (PP-370)', () => {
     )
     renderForm({}, permissionsCatalog)
     const issue = await screen.findByRole('checkbox', { name: /Emitir vouchers/ })
-    expect(within(issue.closest('label')!).getByText('Aplicativo e portal web')).toBeInTheDocument()
+    expect(within(issue.parentElement!).getByText('Aplicativo e portal web')).toBeInTheDocument()
     const audit = box('Ver trilha de auditoria')
-    expect(within(audit.closest('label')!).getByText('Portal web')).toBeInTheDocument()
+    expect(within(audit.parentElement!).getByText('Portal web')).toBeInTheDocument()
+  })
+
+  it('o nome acessível do checkbox é só o da permissão; o chip fica ao lado, e clicável', async () => {
+    renderForm()
+    const issue = await screen.findByRole('checkbox', { name: 'Emitir vouchers' })
+    const chip = within(issue.parentElement!).getByText('Portal web')
+    expect(chip).toBeVisible()
+    // O chip segue clicável como antes (o clique no label marca o checkbox).
+    expect(issue).not.toBeChecked()
+    fireEvent.click(chip)
+    expect(issue).toBeChecked()
   })
 })
 

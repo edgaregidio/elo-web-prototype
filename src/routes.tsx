@@ -10,6 +10,7 @@ import {
 } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
+import { Structure } from './pages/Structure'
 import { DefaultLayout } from './components/@core/DefaultLayout'
 import { RedirectTo } from './components/@core/RedirectTo'
 import { Home } from './pages/Home'
@@ -418,6 +419,11 @@ export function MainRoutes() {
               </Route>
               <Route element={<RequirePermission requirement="canValidateVouchers" />}>
                 <Route path="consultar" element={<Verification />} />
+              </Route>
+
+              {/* Estrutura (PP-107) */}
+              <Route element={<RequirePermission requirement="canViewCompanyStructure" />}>
+                <Route path="estrutura" element={<Structure />} />
               </Route>
 
               {/* Perfis (contas internas Pagana) */}

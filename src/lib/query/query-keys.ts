@@ -83,6 +83,11 @@ export const queryKeys = {
     units: (companyId: string, params?: Record<string, unknown>) =>
       [...queryKeys.companies.all, 'units', companyId, params] as const,
   },
+  structure: {
+    all: ['structure'] as const,
+    pending: (params?: Record<string, unknown>) =>
+      [...queryKeys.structure.all, 'pending', params] as const,
+  },
   statements: {
     all: ['statements'] as const,
     /** Prefixo de TODAS as listas de extratos (qualquer filtro) — ver PP-245. */

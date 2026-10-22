@@ -98,6 +98,14 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     menu: { label: 'Fechamento Mensal' },
     landingPriority: 9,
   },
+  {
+    path: '/estrutura',
+    // A mesma flag que `GET /companies` e `GET /companies/{id}/units`
+    // exigem (PP-107).
+    requirement: 'canViewCompanyStructure',
+    menu: { label: 'Estrutura' },
+    landingPriority: 10,
+  },
   // PP-345 — sincronização com o TSE: o recorte global (PP-235) e a política
   // por empresa/unidade no mesmo lugar. Abre para quem pode UM dos dois, cada
   // seção editável só com a sua permissão. O recorte exige o que a API exige

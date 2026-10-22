@@ -62,8 +62,8 @@ const TRANSITION_LABELS: Record<StatementTransitionAction, string> = {
  * (não é um parâmetro da URL).
  *
  * As ações do ciclo (iniciar análise, aprovar, rejeitar, confirmar pagamento)
- * eram só do popover "Gestão da Fatura" da aba Financeiro do parceiro
- * (`useStatementFlow`/`StatementPopover`). Esta página reusa as MESMAS peças
+ * eram só do popover "Gestão da Fatura" da aba Financeiro do parceiro, que
+ * saiu dali (PP-428 parte D). Esta página reusa as MESMAS peças
  * (`StatementInvoicePanel`, `BatchConfirmDialog`, `RejectStatementModal`,
  * `ConfirmPaymentModal`) com a MESMA lógica de mutação, só que como conteúdo
  * de página — sem a sobreposição do popover — e sem o controle de "qual

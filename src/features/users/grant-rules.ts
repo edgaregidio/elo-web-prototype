@@ -5,6 +5,10 @@ import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
  * 403 `SUPERADMIN_REQUIRED`). Espelha `SUPERADMIN_RESERVED_FLAGS` da API, que
  * `GET /permissions` não expõe: a lista só serve para o formulário não oferecer
  * o que já se sabe que será recusado. A decisão final é sempre da API.
+ *
+ * Fonte para sincronizar À MÃO: `SUPERADMIN_RESERVED_FLAGS` em
+ * `apps/voucher-api/src/access/permissions.catalog.ts` (pagana-catalog-apps).
+ * `grant-rules.test.ts` fixa as cinco para que mudar a lista seja consciente.
  */
 export const SUPERADMIN_RESERVED_FLAGS: readonly PermissionFlag[] = [
   'canConfigureCompanySync',

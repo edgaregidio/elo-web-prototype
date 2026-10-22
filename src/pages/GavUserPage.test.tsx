@@ -121,6 +121,16 @@ async function additionalBox(name: RegExp) {
   return within(group).findByRole('checkbox', { name })
 }
 
+/** A API de verdade: filtra por `status` e pagina por `limit`/`offset`. */
+function grantsServer(all: PermissionGrant[]) {
+  return async (_id: string, params: { status?: string; limit?: number; offset?: number } = {}) => {
+    const matching = all.filter((item) => !params.status || item.status === params.status)
+    const offset = params.offset ?? 0
+    const limit = params.limit ?? 50
+    return { items: matching.slice(offset, offset + limit), total: matching.length, limit, offset }
+  }
+}
+
 function loadedUser(overrides: Partial<User> = {}): User {
   return {
     id: 'gav-user-1',
@@ -240,8 +250,8 @@ describe('GavUserPage — editar', () => {
       createdAt: '2026-09-30T00:00:00.000Z',
       updatedAt: '2026-09-30T00:00:00.000Z',
     })
-    vi.mocked(listUserGrants).mockResolvedValue(
-      grantsPage([
+    vi.mocked(listUserGrants).mockImplementation(
+      grantsServer([
         {
           permission: 'canViewAudit',
           channel: 'both',
@@ -994,8 +1004,8 @@ describe('GavUserPage — regressões da stack', () => {
     expect(screen.queryByRole('button', { name: 'Remover Empresa Um' })).not.toBeInTheDocument()
   })
   it('PP-385: só oferece revogar a concessão ativa — nada para vencida ou revogada', async () => {
-    vi.mocked(listUserGrants).mockResolvedValue(
-      grantsPage([
+    vi.mocked(listUserGrants).mockImplementation(
+      grantsServer([
         {
           id: 'expired',
           permission: 'canManageUsers',
@@ -1025,15 +1035,22 @@ describe('GavUserPage — regressões da stack', () => {
       ]),
     )
     renderEditor()
-    await screen.findAllByText('Vencida')
-    expect(screen.getByText('Revogada')).toBeInTheDocument()
+    await screen.findByText(/Vencida em /)
+    // A revogada não aparece na seção (e o histórico abre em "Ativas").
+    expect(screen.queryByText('Revogada')).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Revogar Gerenciar usuários' })).toHaveLength(1)
     expect(screen.queryByRole('button', { name: /^Remover Gerenciar/ })).not.toBeInTheDocument()
   })
   it('PP-385: o histórico abre em "Ativas"; a seção de adicionais lê tudo e não conta à parte', async () => {
     renderEditor()
     await screen.findByText('Histórico de concessões')
-    await waitFor(() => expect(listUserGrants).toHaveBeenCalledWith('gav-user-1', { limit: 200 }))
+    await waitFor(() =>
+      expect(listUserGrants).toHaveBeenCalledWith('gav-user-1', {
+        status: 'ACTIVE',
+        limit: 200,
+        offset: 0,
+      }),
+    )
     expect(listUserGrants).toHaveBeenCalledWith('gav-user-1', {
       status: 'ACTIVE',
       limit: 20,
@@ -1872,8 +1889,8 @@ describe('GavUserPage — permissões adicionais e troca de perfil (PP-370, PP-5
   })
 
   it('"Revogar" só aparece para a Pagana', async () => {
-    vi.mocked(listUserGrants).mockResolvedValue(
-      grantsPage([
+    vi.mocked(listUserGrants).mockImplementation(
+      grantsServer([
         {
           id: 'g',
           permission: 'canViewAudit',

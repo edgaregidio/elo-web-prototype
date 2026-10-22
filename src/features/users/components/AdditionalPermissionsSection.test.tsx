@@ -39,8 +39,18 @@ function grant(overrides: Partial<PermissionGrant> = {}): PermissionGrant {
   }
 }
 
+/** A API de verdade: filtra por `status` e pagina por `limit`/`offset`. */
+function serverOf(all: PermissionGrant[]) {
+  return async (_id: string, params: { status?: string; limit?: number; offset?: number } = {}) => {
+    const matching = all.filter((item) => !params.status || item.status === params.status)
+    const offset = params.offset ?? 0
+    const limit = params.limit ?? 50
+    return { items: matching.slice(offset, offset + limit), total: matching.length, limit, offset }
+  }
+}
+
 function listOf(items: PermissionGrant[]) {
-  return { items, total: items.length, limit: 200, offset: 0 }
+  return serverOf(items)
 }
 
 function renderSection(
@@ -63,7 +73,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(listUserGrants)
     .mockReset()
-    .mockResolvedValue(listOf([grant()]))
+    .mockImplementation(listOf([grant()]))
   vi.mocked(revokeUserPermission).mockReset().mockResolvedValue(undefined)
 })
 
@@ -73,12 +83,13 @@ describe('AdditionalPermissionsSection — lista', () => {
     const row = await screen.findByTestId('additional-row')
     expect(within(row).getByText('Ver trilha de auditoria')).toBeInTheDocument()
     expect(within(row).getByText('Sem prazo')).toBeInTheDocument()
-    expect(within(row).getByText('Concedida por Ana Admin em 10/08/2026')).toBeInTheDocument()
+    expect(within(row).getByText('Concedida por Ana Admin')).toBeInTheDocument()
+    expect(within(row).getByText('Primeira concessão em 10/08/2026')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Permissões adicionais' })).toBeInTheDocument()
   })
 
   it('mostra "válida até" para a que tem prazo e "vencida" em cinza (sem Revogar)', async () => {
-    vi.mocked(listUserGrants).mockResolvedValue(
+    vi.mocked(listUserGrants).mockImplementation(
       listOf([
         grant({ id: 'a', expiresAt: '2030-01-15T12:00:00Z' }),
         grant({
@@ -98,7 +109,7 @@ describe('AdditionalPermissionsSection — lista', () => {
   })
 
   it('origem por pedido não mostra o id do pedido; legado não mostra origem alguma', async () => {
-    vi.mocked(listUserGrants).mockResolvedValue(
+    vi.mocked(listUserGrants).mockImplementation(
       listOf([
         grant({
           id: 'a',
@@ -118,30 +129,67 @@ describe('AdditionalPermissionsSection — lista', () => {
     const rows = await screen.findAllByTestId('additional-row')
     expect(within(rows[0]).getByText(/Pedido de concessão aprovado/)).toBeInTheDocument()
     expect(rows[0]).not.toHaveTextContent('9f1c0000')
-    expect(rows[1]).not.toHaveTextContent(/Concedida|Pedido|GAV_CENTRAL|manual/)
+    expect(rows[1]).not.toHaveTextContent(/Concedida por|Pedido|GAV_CENTRAL|manual/)
   })
 
-  it('sem nome de quem concedeu, a origem manual mostra só a data, nunca o id', async () => {
-    vi.mocked(listUserGrants).mockResolvedValue(listOf([grant({ grantedByName: null })]))
+  it('sem nome de quem concedeu, não inventa autor e nunca mostra o id', async () => {
+    vi.mocked(listUserGrants).mockImplementation(listOf([grant({ grantedByName: null })]))
     renderSection()
     const row = await screen.findByTestId('additional-row')
-    expect(within(row).getByText('Concedida em 10/08/2026')).toBeInTheDocument()
+    expect(within(row).getByText('Concedida manualmente')).toBeInTheDocument()
+    expect(within(row).getByText('Primeira concessão em 10/08/2026')).toBeInTheDocument()
     expect(row).not.toHaveTextContent('admin-1')
   })
 
   it('marca "coberta pelo perfil"', async () => {
-    vi.mocked(listUserGrants).mockResolvedValue(listOf([grant({ coveredByProfile: true })]))
+    vi.mocked(listUserGrants).mockImplementation(listOf([grant({ coveredByProfile: true })]))
     renderSection()
     const row = await screen.findByTestId('additional-row')
     expect(within(row).getByText('Coberta pelo perfil')).toBeInTheDocument()
+    // Explicação visível (não só tooltip): revogar limpa a lista.
+    expect(
+      within(row).getByText(/perfil atual já dá esta permissão.*pode ser revogada/),
+    ).toBeVisible()
+    expect(row.querySelector('[title]')).toBeNull()
+  })
+
+  it('coberta sem poder revogar: explica que é redundante, sem prometer revogação', async () => {
+    vi.mocked(listUserGrants).mockImplementation(listOf([grant({ coveredByProfile: true })]))
+    renderSection({ canRevoke: false })
+    const row = await screen.findByTestId('additional-row')
+    expect(within(row).getByText(/concessão é redundante/)).toBeInTheDocument()
+    expect(row).not.toHaveTextContent('pode ser revogada')
+  })
+
+  it('PP-370: mais de 200 linhas com muitas revogadas ainda mostra TODAS as vigentes', async () => {
+    const revoked = Array.from({ length: 450 }, (_, index) =>
+      grant({
+        id: `r-${index}`,
+        status: 'REVOKED',
+        revokedAt: '2026-09-01T00:00:00Z',
+        createdAt: '2026-09-02T00:00:00Z',
+      }),
+    )
+    const live = Array.from({ length: 205 }, (_, index) => grant({ id: `a-${index}` }))
+    vi.mocked(listUserGrants).mockImplementation(serverOf([...revoked, ...live]))
+    renderSection()
+    await waitFor(() => expect(screen.getAllByTestId('additional-row')).toHaveLength(205))
+    // Nunca pediu revogadas, e paginou as vigentes (200 + 5).
+    const calls = vi.mocked(listUserGrants).mock.calls.map(([, params]) => params)
+    expect(calls.every((params) => params?.status !== 'REVOKED' && params?.status)).toBe(true)
+    expect(calls.filter((params) => params?.status === 'ACTIVE')).toHaveLength(2)
   })
 
   it('não lista as revogadas (ficam no histórico)', async () => {
-    vi.mocked(listUserGrants).mockResolvedValue(
+    vi.mocked(listUserGrants).mockImplementation(
       listOf([grant({ status: 'REVOKED', revokedAt: '2026-09-01T00:00:00Z' })]),
     )
     renderSection()
     expect(await screen.findByText('Nenhuma permissão adicional.')).toBeInTheDocument()
+    expect(listUserGrants).not.toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ status: 'REVOKED' }),
+    )
     expect(screen.queryByTestId('additional-row')).toBeNull()
   })
 

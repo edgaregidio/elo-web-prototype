@@ -808,6 +808,8 @@ function GavUserForm({ userId }: { userId?: string }) {
                   canAdd={!isEditingSelf}
                   isPagana={isPagana}
                 />
+                {/* Conta de parceiro nem chega aqui: a API recusa o pedido dela com
+                    `PARTNER_PERMISSIONS_FIXED`, como recusa a concessão. */}
                 {!isEditingSelf && (
                   <GrantRequestForm
                     userId={userId!}

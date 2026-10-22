@@ -12,7 +12,7 @@ import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
 import { listUserGrants, revokeUserPermission } from '../api/user-access-api'
 import { revokeGrantErrorMessages } from '../grant-errors'
 import type { PermissionGrant } from '../types/user.types'
-import { formatGrantDate, grantOriginText } from '../grant-display'
+import { firstGrantedText, formatGrantDate, grantOriginText } from '../grant-display'
 import { grantStatusOf, userGrantsKey } from '../user-grants'
 import { AddAdditionalPermissionForm } from './AddAdditionalPermissionForm'
 
@@ -30,6 +30,27 @@ interface AdditionalPermissionsSectionProps {
 }
 
 const MAX_REASON = 200
+const GRANTS_BATCH = 200
+
+/**
+ * As adicionais que ainda contam (vigentes e vencidas), pelo filtro `status` da
+ * API e página a página até esgotar: as revogadas não entram, então um
+ * histórico longo de concessões e revogações nunca empurra uma vigente para
+ * fora da leitura.
+ */
+async function listLiveGrants(userId: string): Promise<PermissionGrant[]> {
+  const all: PermissionGrant[] = []
+  for (const status of ['ACTIVE', 'EXPIRED'] as const) {
+    let offset = 0
+    while (true) {
+      const page = await listUserGrants(userId, { status, limit: GRANTS_BATCH, offset })
+      all.push(...page.items)
+      offset += page.items.length
+      if (page.items.length === 0 || offset >= page.total) break
+    }
+  }
+  return all
+}
 const buttonBase =
   'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50'
 
@@ -56,9 +77,9 @@ export function AdditionalPermissionsSection({
 
   const grantsQuery = useQuery({
     queryKey: [...userGrantsKey(userId), 'additional'],
-    queryFn: () => listUserGrants(userId, { limit: 200 }),
+    queryFn: () => listLiveGrants(userId),
   })
-  const rows = (grantsQuery.data?.items ?? []).filter((grant) => grantStatusOf(grant) !== 'REVOKED')
+  const rows = grantsQuery.data ?? []
   const activeFlags = rows
     .filter((grant) => grantStatusOf(grant) === 'ACTIVE')
     .map((grant) => grant.permission)
@@ -239,6 +260,7 @@ function AdditionalRow({
   const label = PERMISSION_PRESENTATION[grant.permission]?.label ?? 'Permissão do sistema'
   const expiresAt = formatGrantDate(grant.expiresAt)
   const origin = grantOriginText(grant)
+  const first = firstGrantedText(grant)
   const validity = expired
     ? expiresAt
       ? `Vencida em ${expiresAt}`
@@ -269,16 +291,21 @@ function AdditionalRow({
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="break-words text-sm font-bold text-text-base">{label}</h4>
             {grant.coveredByProfile && (
-              <span
-                title="O perfil atual já dá esta permissão. A concessão pode ser revogada para limpar a lista."
-                className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400"
-              >
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400">
                 Coberta pelo perfil
               </span>
             )}
           </div>
           <p className="mt-1 text-xs font-semibold text-text-muted">{validity}</p>
           {origin && <p className="mt-0.5 text-xs text-text-muted">{origin}</p>}
+          {first && <p className="mt-0.5 text-xs text-text-muted">{first}</p>}
+          {grant.coveredByProfile && (
+            <p className="mt-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+              {canRevoke && status === 'ACTIVE'
+                ? 'O perfil atual já dá esta permissão; a concessão pode ser revogada para limpar a lista.'
+                : 'O perfil atual já dá esta permissão; a concessão é redundante.'}
+            </p>
+          )}
         </div>
       </div>
       {canRevoke && status === 'ACTIVE' && (

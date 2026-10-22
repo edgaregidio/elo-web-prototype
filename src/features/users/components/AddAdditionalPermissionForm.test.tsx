@@ -35,7 +35,7 @@ function renderForm(
     <AddAdditionalPermissionForm
       userId="user-1"
       profileFlags={['canManageUsers']}
-      activeFlags={[]}
+      activeGrants={[]}
       isPagana
       {...props}
     />,
@@ -52,7 +52,7 @@ beforeEach(() => {
 
 describe('AddAdditionalPermissionForm — o que se oferece', () => {
   it('não oferece as permissões do perfil atual nem as já adicionais', async () => {
-    renderForm({ activeFlags: ['canViewAudit'] })
+    renderForm({ activeGrants: [{ permission: 'canViewAudit', expiresAt: null }] })
     await screen.findByRole('checkbox', { name: /Emitir vouchers/ })
     expect(screen.queryByRole('checkbox', { name: /Gerenciar usuários/ })).toBeNull()
     expect(screen.queryByRole('checkbox', { name: /Ver trilha de auditoria/ })).toBeNull()
@@ -118,6 +118,54 @@ describe('AddAdditionalPermissionForm — dependências (PP-170)', () => {
   it('quem não é pagana não marca a dependente cujo pré-requisito é restrito', async () => {
     renderForm({ isPagana: false }, catalog({ canIssueVouchers: ['canManageCompanyMembers'] }))
     expect(await screen.findByRole('checkbox', { name: /Emitir vouchers/ })).toBeDisabled()
+  })
+})
+
+describe('AddAdditionalPermissionForm — pré-requisito vigente só por pouco tempo', () => {
+  const deps = () => catalog({ canIssueVouchers: ['canReadQrCodeAndCode'] })
+  const shortLived = [
+    { permission: 'canReadQrCodeAndCode' as const, expiresAt: '2031-11-01T00:00:00Z' },
+  ]
+
+  it('adicional ativa que vence antes do prazo escolhido (sem prazo) é sugerida de novo', async () => {
+    renderForm({ activeGrants: shortLived }, deps())
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Emitir vouchers/ }))
+    const required = box('Ler QR Code e código')
+    expect(required).toBeChecked()
+    expect(required).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar permissões' }))
+    await waitFor(() =>
+      expect(grantUserPermissions).toHaveBeenCalledWith('user-1', {
+        permissions: ['canIssueVouchers', 'canReadQrCodeAndCode'],
+      }),
+    )
+  })
+
+  it('com prazo escolhido ATÉ o vencimento da adicional ela conta como já tida', async () => {
+    renderForm({ activeGrants: shortLived }, deps())
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Emitir vouchers/ }))
+    fireEvent.change(screen.getByLabelText('Válida até'), { target: { value: '2031-10-01T10:00' } })
+    expect(screen.queryByRole('checkbox', { name: /Ler QR Code e código/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar permissões' }))
+    await waitFor(() =>
+      expect(grantUserPermissions).toHaveBeenCalledWith('user-1', {
+        permissions: ['canIssueVouchers'],
+        expiresAt: new Date('2031-10-01T10:00').toISOString(),
+      }),
+    )
+  })
+
+  it('com prazo depois do vencimento da adicional, ela é sugerida', async () => {
+    renderForm({ activeGrants: shortLived }, deps())
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Emitir vouchers/ }))
+    fireEvent.change(screen.getByLabelText('Válida até'), { target: { value: '2031-12-01T10:00' } })
+    expect(box('Ler QR Code e código')).toBeChecked()
+  })
+
+  it('adicional sem prazo cobre qualquer escolha', async () => {
+    renderForm({ activeGrants: [{ permission: 'canReadQrCodeAndCode', expiresAt: null }] }, deps())
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Emitir vouchers/ }))
+    expect(screen.queryByRole('checkbox', { name: /Ler QR Code e código/ })).toBeNull()
   })
 })
 

@@ -814,6 +814,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                   <GrantRequestForm
                     userId={userId!}
                     flags={gavPermissions.map((permission) => permission.name)}
+                    profileFlags={profileFlags}
                   />
                 )}
               </>

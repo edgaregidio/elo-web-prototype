@@ -1003,7 +1003,7 @@ describe('GavUserPage — regressões da stack', () => {
     await screen.findByText('Empresa Um')
     expect(screen.queryByRole('button', { name: 'Remover Empresa Um' })).not.toBeInTheDocument()
   })
-  it('PP-385: só oferece revogar a concessão ativa — nada para vencida ou revogada', async () => {
+  it('PP-385: oferece revogar a ativa e a vencida (limpar) — nada para a revogada', async () => {
     vi.mocked(listUserGrants).mockImplementation(
       grantsServer([
         {
@@ -1038,7 +1038,7 @@ describe('GavUserPage — regressões da stack', () => {
     await screen.findByText(/Vencida em /)
     // A revogada não aparece na seção (e o histórico abre em "Ativas").
     expect(screen.queryByText('Revogada')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Revogar Gerenciar usuários' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Revogar Gerenciar usuários' })).toHaveLength(2)
     expect(screen.queryByRole('button', { name: /^Remover Gerenciar/ })).not.toBeInTheDocument()
   })
   it('PP-385: o histórico abre em "Ativas"; a seção de adicionais lê tudo e não conta à parte', async () => {

@@ -17,8 +17,12 @@ interface AddAdditionalPermissionFormProps {
   userId: string
   /** As permissões do perfil atual: o que ele já dá não se adiciona. */
   profileFlags: readonly PermissionFlag[]
-  /** As adicionais ativas da conta: já valem, não se oferecem de novo. */
-  activeFlags: readonly PermissionFlag[]
+  /**
+   * As adicionais ativas da conta, com a validade. Uma delas só conta como já
+   * tida se cobrir o prazo escolhido para a concessão nova (a API recusa um
+   * pré-requisito que vence antes da dependente: `coversUntil`).
+   */
+  activeGrants: readonly { permission: PermissionFlag; expiresAt: string | null }[]
   isPagana: boolean
 }
 
@@ -43,7 +47,7 @@ function toIso(value: string): string | undefined {
 export function AddAdditionalPermissionForm({
   userId,
   profileFlags,
-  activeFlags,
+  activeGrants,
   isPagana,
 }: AddAdditionalPermissionFormProps) {
   const queryClient = useQueryClient()
@@ -53,10 +57,22 @@ export function AddAdditionalPermissionForm({
   // "Futuro" é decidido no evento: `Date.now()` não pode rodar no render.
   const [expiryValid, setExpiryValid] = useState(true)
 
-  const held = useMemo(
-    () => new Set<PermissionFlag>([...profileFlags, ...activeFlags]),
-    [profileFlags, activeFlags],
-  )
+  // Prazo escolhido: `null` = sem prazo (o mais longo de todos). Sem data
+  // válida, vale como sem prazo; o botão já trava um prazo no passado.
+  const chosenIso = toIso(expiresAt) ?? null
+  const held = useMemo(() => {
+    const chosen = chosenIso === null ? null : new Date(chosenIso).getTime()
+    const covers = (grantExpiresAt: string | null) => {
+      if (grantExpiresAt === null) return true // sem prazo cobre qualquer escolha
+      if (chosen === null) return false
+      const until = new Date(grantExpiresAt).getTime()
+      return !isNaN(until) && until >= chosen
+    }
+    return new Set<PermissionFlag>([
+      ...profileFlags,
+      ...activeGrants.filter((grant) => covers(grant.expiresAt)).map((grant) => grant.permission),
+    ])
+  }, [profileFlags, activeGrants, chosenIso])
   const requiresOf = useMemo(() => {
     const byFlag = new Map((catalog.data ?? []).map((item) => [item.name, item.requires ?? []]))
     return (flag: PermissionFlag): readonly PermissionFlag[] => byFlag.get(flag) ?? []

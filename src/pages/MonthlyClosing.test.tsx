@@ -106,7 +106,9 @@ function page(items: StatementListItem[]) {
  * CHAMADAS do mock, não o `mockResolvedValue` da vez anterior — sem um valor
  * explícito aqui, um teste herdaria o detalhe do teste anterior.
  */
-function detail(overrides: Partial<StatementDetail> & Pick<StatementDetail, 'id'>): StatementDetail {
+function detail(
+  overrides: Partial<StatementDetail> & Pick<StatementDetail, 'id'>,
+): StatementDetail {
   return {
     period: '2026-08',
     status: 'IN_REVIEW',
@@ -947,7 +949,14 @@ describe('MonthlyClosing — coluna NF abre o painel lateral (PP-67 embutido)', 
   it('envia a NF de um extrato "Aguardando NF" pelo painel, sem sair da tela', async () => {
     const user = userEvent.setup()
     mockList.mockResolvedValue(
-      page([statement({ id: 'a', status: 'PENDING_ATTACHMENT', hasAttachment: false, attachment: null })]),
+      page([
+        statement({
+          id: 'a',
+          status: 'PENDING_ATTACHMENT',
+          hasAttachment: false,
+          attachment: null,
+        }),
+      ]),
     )
     vi.mocked(presignUpload).mockResolvedValue({
       key: 'key-1',
@@ -986,7 +995,10 @@ describe('MonthlyClosing — coluna NF abre o painel lateral (PP-67 embutido)', 
     // a" também aparece no cabeçalho do painel, então a linha é isolada pelo
     // `<tr>` mais próximo.
     await waitFor(() => {
-      const row = screen.getAllByText('Parceiro a').find((el) => el.closest('tr'))?.closest('tr')
+      const row = screen
+        .getAllByText('Parceiro a')
+        .find((el) => el.closest('tr'))
+        ?.closest('tr')
       expect(within(row as HTMLElement).getByText('NF recebida')).toBeInTheDocument()
     })
   })

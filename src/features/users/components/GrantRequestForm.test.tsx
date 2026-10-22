@@ -42,4 +42,17 @@ describe('GrantRequestForm', () => {
       }),
     )
   })
+
+  it('não oferece o que o perfil atual do usuário já dá', () => {
+    renderWithProviders(
+      <GrantRequestForm
+        userId="u1"
+        flags={['canReviewStatements', 'canViewAudit']}
+        profileFlags={['canViewAudit']}
+      />,
+      { user: paganaUser() },
+    )
+    expect(screen.getByRole('checkbox', { name: /Revisar extratos/ })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Ver trilha de auditoria/ })).toBeNull()
+  })
 })

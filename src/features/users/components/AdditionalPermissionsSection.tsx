@@ -72,6 +72,7 @@ export function AdditionalPermissionsSection({
   const [confirming, setConfirming] = useState<{
     permission: PermissionFlag
     label: string
+    lapsed: boolean
   } | null>(null)
   const [reason, setReason] = useState('')
 
@@ -80,9 +81,9 @@ export function AdditionalPermissionsSection({
     queryFn: () => listLiveGrants(userId),
   })
   const rows = grantsQuery.data ?? []
-  const activeFlags = rows
+  const activeGrants = rows
     .filter((grant) => grantStatusOf(grant) === 'ACTIVE')
-    .map((grant) => grant.permission)
+    .map((grant) => ({ permission: grant.permission, expiresAt: grant.expiresAt }))
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: userGrantsKey(userId) })
@@ -160,7 +161,13 @@ export function AdditionalPermissionsSection({
             grant={grant}
             canRevoke={canRevoke}
             busy={revoke.isPending}
-            onRevoke={(label) => setConfirming({ permission: grant.permission, label })}
+            onRevoke={(label) =>
+              setConfirming({
+                permission: grant.permission,
+                label,
+                lapsed: grantStatusOf(grant) === 'EXPIRED',
+              })
+            }
           />
         ))}
         {grantsQuery.isSuccess && rows.length === 0 && (
@@ -174,7 +181,7 @@ export function AdditionalPermissionsSection({
         <AddAdditionalPermissionForm
           userId={userId}
           profileFlags={profileFlags}
-          activeFlags={activeFlags}
+          activeGrants={activeGrants}
           isPagana={isPagana}
         />
       )}
@@ -215,15 +222,22 @@ export function AdditionalPermissionsSection({
             ) : null}
             ?
           </p>
-          <ul className="mt-3 list-disc space-y-2 pl-5">
-            <li>
-              <strong className="text-text-base">
-                O usuário será desconectado de todas as sessões
-              </strong>{' '}
-              (Web e App) e precisará entrar de novo.
-            </li>
-            <li>A concessão fica registrada como revogada no histórico.</li>
-          </ul>
+          {confirming.lapsed ? (
+            <p className="mt-3">
+              Esta permissão já venceu e não vale mais. Revogar só a tira da lista; o usuário não é
+              desconectado.
+            </p>
+          ) : (
+            <ul className="mt-3 list-disc space-y-2 pl-5">
+              <li>
+                <strong className="text-text-base">
+                  O usuário será desconectado de todas as sessões
+                </strong>{' '}
+                (Web e App) e precisará entrar de novo.
+              </li>
+              <li>A concessão fica registrada como revogada no histórico.</li>
+            </ul>
+          )}
           <label className="mt-4 block text-xs font-bold text-text-muted">
             Motivo (opcional)
             <textarea
@@ -308,7 +322,7 @@ function AdditionalRow({
           )}
         </div>
       </div>
-      {canRevoke && status === 'ACTIVE' && (
+      {canRevoke && status !== 'REVOKED' && (
         <button
           type="button"
           aria-label={`Revogar ${label}`}

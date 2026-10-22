@@ -88,7 +88,7 @@ describe('AdditionalPermissionsSection — lista', () => {
     expect(screen.getByRole('heading', { name: 'Permissões adicionais' })).toBeInTheDocument()
   })
 
-  it('mostra "válida até" para a que tem prazo e "vencida" em cinza (sem Revogar)', async () => {
+  it('mostra "válida até" para a que tem prazo e "vencida" em cinza (revogável para limpar)', async () => {
     vi.mocked(listUserGrants).mockImplementation(
       listOf([
         grant({ id: 'a', expiresAt: '2030-01-15T12:00:00Z' }),
@@ -105,7 +105,7 @@ describe('AdditionalPermissionsSection — lista', () => {
     expect(within(rows[0]).getByText('Válida até 15/01/2030')).toBeInTheDocument()
     expect(within(rows[1]).getByText('Vencida em 02/01/2026')).toBeInTheDocument()
     expect(rows[1]).toHaveAttribute('data-status', 'EXPIRED')
-    expect(within(rows[1]).queryByRole('button', { name: /Revogar/ })).toBeNull()
+    expect(within(rows[1]).getByRole('button', { name: /Revogar/ })).toBeInTheDocument()
   })
 
   it('origem por pedido não mostra o id do pedido; legado não mostra origem alguma', async () => {
@@ -209,6 +209,21 @@ describe('AdditionalPermissionsSection — revogar (só pagana)', () => {
     renderSection({ canRevoke: false })
     await screen.findByTestId('additional-row')
     expect(screen.queryByRole('button', { name: /Revogar/ })).toBeNull()
+  })
+
+  it('vencida também pode ser revogada, com texto de limpeza da lista', async () => {
+    vi.mocked(listUserGrants).mockImplementation(
+      listOf([grant({ expiresAt: '2026-01-02T12:00:00Z', status: 'EXPIRED' })]),
+    )
+    renderSection()
+    fireEvent.click(await screen.findByRole('button', { name: 'Revogar Ver trilha de auditoria' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Revogar permissão adicional' })
+    expect(within(dialog).getByText(/já venceu/)).toBeInTheDocument()
+    expect(dialog).not.toHaveTextContent(/desconectado de todas as sessões/)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revogar' }))
+    await waitFor(() =>
+      expect(revokeUserPermission).toHaveBeenCalledWith('user-1', 'canViewAudit', undefined),
+    )
   })
 
   it('confirma em Dialog e envia o motivo opcional', async () => {

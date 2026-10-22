@@ -205,8 +205,11 @@ function GavUserForm({ userId }: { userId?: string }) {
   // (403 `PARTNER_PERMISSIONS_FIXED`). Só decide depois que a conta carregou.
   const isCentralAccount =
     userQuery.isSuccess && !(userQuery.data.establishmentId || userQuery.data.establishment)
-  // As permissões do perfil atual; sem a lista dele (API que não as mostra),
-  // as efetivas da conta são o melhor limite: o que já vale não se adiciona.
+  // As permissões do perfil atual. Fora da lista (perfil arquivado, ou quem
+  // não vê o pacote em `/profiles`), vale o `permissions` da própria conta:
+  // em `GET /users/{id}` ele é o PACOTE DO PERFIL (`user.role.permissions`),
+  // nunca as efetivas — só o `/auth/me` troca pelas efetivas. Adicional não
+  // entra aqui, então a cobertura por validade segue valendo.
   const profileFlags = useMemo(
     () =>
       (currentRoleId ? profiles.find((profile) => profile.id === currentRoleId) : undefined)
@@ -819,12 +822,8 @@ function GavUserForm({ userId }: { userId?: string }) {
                 )}
               </>
             )}
-            <UserGrantsHistory
-              userId={userId!}
-              userName={userQuery.data?.name || undefined}
-              // A revogação mora na seção de adicionais; aqui é só o histórico.
-              canRevoke={false}
-            />
+            {/* Só leitura: a revogação mora na seção de adicionais. */}
+            <UserGrantsHistory userId={userId!} />
           </section>
         )}
         <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">

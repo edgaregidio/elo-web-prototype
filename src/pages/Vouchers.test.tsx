@@ -1064,3 +1064,31 @@ describe('Vouchers — "Utilizado em"', () => {
     expect(await screen.findByText(/Utilizado em:/)).toHaveTextContent('Utilizado em: 15/01/2026')
   })
 })
+
+// PP-427: a lista importava uma cópia de VOUCHER_STATUS_BADGE anterior ao
+// PP-219, que trocava os rótulos de VALIDATED e CANCELLED.
+describe('Vouchers — rótulo de status (PP-427, não regredir PP-219)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const listar = (status: Voucher['status']) => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [{ ...VOUCHER_DISPONIVEL, status }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+  }
+
+  it('VALIDATED mostra "Reservado", não "Consumido"', async () => {
+    listar('VALIDATED')
+    expect(await screen.findByText('Reservado')).toBeInTheDocument()
+    expect(screen.queryByText('Consumido')).not.toBeInTheDocument()
+  })
+
+  it('CANCELLED mostra "Cancelado", não "Bloqueado"', async () => {
+    listar('CANCELLED')
+    expect(await screen.findByText('Cancelado')).toBeInTheDocument()
+    expect(screen.queryByText('Bloqueado')).not.toBeInTheDocument()
+  })
+})

@@ -23,8 +23,11 @@ import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/ca
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
-import { VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status-badge'
-import { isConsumedStatus, isRenderableStatus } from '../features/vouchers/voucher-status'
+import {
+  VOUCHER_STATUS_BADGE,
+  isConsumedStatus,
+  isRenderableStatus,
+} from '../features/vouchers/voucher-status'
 import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'

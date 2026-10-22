@@ -173,6 +173,38 @@ describe('FinanceQueue', () => {
     expect(screen.queryByText(/selecionado/)).toBeNull()
   })
 
+  it('trocar de página preserva a seleção; trocar de aba (filtro) limpa', async () => {
+    const user = userEvent.setup()
+    const page1Item = item({ id: 's1', totalDueCents: 100000 })
+    const page2Item = item({
+      id: 's2',
+      totalDueCents: 250000,
+      establishment: { id: 'est-2', name: 'GRAMADO SUL', city: 'Gramado' },
+    })
+    vi.mocked(listStatements).mockImplementation((params) => {
+      const onPage2 = (params?.offset ?? 0) > 0
+      return Promise.resolve({
+        items: [onPage2 ? page2Item : page1Item],
+        total: 11, // > limit padrão (10): garante uma segunda página real
+        limit: 10,
+        offset: params?.offset ?? 0,
+      })
+    })
+    render({ permissionsCatalog: MONETARY_CATALOG })
+
+    await screen.findByText('LUGANO')
+    const checkboxes = screen.getAllByRole('checkbox')
+    await user.click(checkboxes[1])
+    expect(await screen.findByText(/^1 selecionado/)).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('button', { name: /Próxima página/ }))
+    await screen.findByText('GRAMADO SUL')
+    expect(screen.getByText(/^1 selecionado/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /A fechar/ }))
+    expect(screen.queryByText(/selecionado/)).toBeNull()
+  })
+
   it('clique na linha navega para a página do extrato', async () => {
     const user = userEvent.setup()
     mockByStatus({ SUBMITTED: [item({ id: 's1', period: '2026-09' })] })

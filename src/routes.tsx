@@ -43,7 +43,9 @@ import { SyncConfig } from './pages/SyncConfig'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
-import { AccountPage } from './pages/AccountPage'
+import { UserPanelLayout } from './pages/panel/UserPanelLayout'
+import { OverviewSection } from './pages/panel/OverviewSection'
+import { SecuritySection } from './pages/panel/SecuritySection'
 import { EmailVerificationPage } from './pages/EmailVerificationPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
@@ -398,8 +400,14 @@ export function MainRoutes() {
         {/* Rotas protegidas */}
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<AppLayout />}>
-            {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
-            <Route path="conta" element={<AccountPage />} />
+            {/* Meu painel — todo perfil troca a própria senha (PP-45/PP-258),
+                com ou sem vínculo. `/conta` é o endereço antigo (PP-45):
+                redireciona pra Segurança, onde a troca de senha mora agora. */}
+            <Route path="meu-painel" element={<UserPanelLayout />}>
+              <Route index element={<OverviewSection />} />
+              <Route path="seguranca" element={<SecuritySection />} />
+            </Route>
+            <Route path="conta" element={<Navigate to="/meu-painel/seguranca" replace />} />
             <Route element={<RequireMembership />}>
               <Route index element={<Home />} />
 

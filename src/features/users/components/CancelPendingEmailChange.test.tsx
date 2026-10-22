@@ -27,6 +27,7 @@ const account = (overrides: Partial<User> = {}): User => ({
   roleId: 'r',
   role: 'PARTNER_OPERATOR',
   permissions: [],
+  additionalPermissions: [],
   establishmentId: null,
   establishment: null,
   active: true,

@@ -22,7 +22,14 @@ export interface User {
   avatarKey?: string | null
   roleId?: string
   role: string | Role
+  /** As permissões EFETIVAS da conta: perfil ∪ adicionais em vigor (PP-359). */
   permissions: string[]
+  /**
+   * Só as adicionais em vigor (não revogadas nem vencidas), PP-359. O perfil
+   * NÃO vem à parte aqui: quem precisa dele sem `/profiles` deduz
+   * `permissions` − `additionalPermissions`.
+   */
+  additionalPermissions: string[]
   establishmentId: string | null
   establishment?: {
     id: string

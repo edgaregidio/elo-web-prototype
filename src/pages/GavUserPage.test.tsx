@@ -142,6 +142,7 @@ function loadedUser(overrides: Partial<User> = {}): User {
     roleId: 'role-gav',
     role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
     permissions: [],
+    additionalPermissions: [],
     establishmentId: null,
     establishment: null,
     active: true,
@@ -185,6 +186,7 @@ describe('GavUserPage — editar', () => {
       roleId: 'role-gav',
       role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       establishment: null,
       active: true,
@@ -201,6 +203,7 @@ describe('GavUserPage — editar', () => {
       roleId: 'role-gav',
       role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       establishment: null,
       active: true,
@@ -245,6 +248,7 @@ describe('GavUserPage — editar', () => {
       roleId: 'role-gav',
       role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       establishment: null,
       active: true,
@@ -339,6 +343,7 @@ describe('GavUserPage — editar', () => {
       roleId: 'role-gav',
       role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       establishment: null,
       active: true,
@@ -368,6 +373,7 @@ describe('GavUserPage — editar', () => {
       roleId: 'role-gav',
       role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       establishment: null,
       active: true,
@@ -1939,9 +1945,44 @@ describe('GavUserPage — permissões adicionais e troca de perfil (PP-370, PP-5
       expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Outro nome' })
     })
 
-    it('sem a lista do perfil, o seletor de adicionais exclui o pacote do perfil vindo da conta', async () => {
+    it('sem a lista do perfil, o seletor de adicionais exclui o perfil deduzido da conta (efetivas menos adicionais)', async () => {
       renderPage()
       await additionalBox(/Emitir vouchers/)
+      const group = screen.getByRole('group', { name: 'Permissões a adicionar' })
+      expect(within(group).queryByRole('checkbox', { name: /Ver trilha de auditoria/ })).toBeNull()
+    })
+
+    it('a adicional em vigor não vira do perfil: vencendo antes do prazo escolhido, segue oferecida', async () => {
+      // `GET /users/{id}`: `permissions` são as EFETIVAS (perfil ∪ adicionais
+      // em vigor); só `additionalPermissions` separa o que veio de concessão.
+      vi.mocked(getUser).mockResolvedValue(
+        loadedUser({
+          roleId: 'role-old',
+          role: { id: 'role-old', name: 'GAV_ANTIGO', label: 'Perfil Antigo' },
+          permissions: ['canViewAudit', 'canIssueVouchers'],
+          additionalPermissions: ['canIssueVouchers'],
+        }),
+      )
+      vi.mocked(listUserGrants).mockImplementation(
+        grantsServer([
+          {
+            id: 'g-issue',
+            permission: 'canIssueVouchers',
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+            grantedVia: 'manual',
+            grantedBy: null,
+            status: 'ACTIVE',
+            origin: { kind: 'manual' },
+          },
+        ]),
+      )
+      renderPage()
+      await screen.findByTestId('additional-row')
+      fireEvent.change(screen.getByLabelText('Válida até'), {
+        target: { value: '2099-01-01T00:00' },
+      })
+      // Vence antes de 2099: não cobre o prazo novo, então ainda se adiciona.
+      expect(await additionalBox(/Emitir vouchers/)).toBeEnabled()
       const group = screen.getByRole('group', { name: 'Permissões a adicionar' })
       expect(within(group).queryByRole('checkbox', { name: /Ver trilha de auditoria/ })).toBeNull()
     })

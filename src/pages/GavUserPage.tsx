@@ -206,18 +206,23 @@ function GavUserForm({ userId }: { userId?: string }) {
   const isCentralAccount =
     userQuery.isSuccess && !(userQuery.data.establishmentId || userQuery.data.establishment)
   // As permissões do perfil atual. Fora da lista (perfil arquivado, ou quem
-  // não vê o pacote em `/profiles`), vale o `permissions` da própria conta:
-  // em `GET /users/{id}` ele é o PACOTE DO PERFIL (`user.role.permissions`),
-  // nunca as efetivas — só o `/auth/me` troca pelas efetivas. Adicional não
-  // entra aqui, então a cobertura por validade segue valendo.
-  const profileFlags = useMemo(
-    () =>
-      (currentRoleId ? profiles.find((profile) => profile.id === currentRoleId) : undefined)
-        ?.permissions ??
-      (userQuery.data?.permissions as PermissionFlag[] | undefined) ??
-      [],
-    [currentRoleId, profiles, userQuery.data?.permissions],
-  )
+  // não vê o pacote em `/profiles`), deduz da própria conta: em
+  // `GET /users/{id}` o `permissions` são as EFETIVAS (perfil ∪ adicionais em
+  // vigor, PP-359) e `additionalPermissions` só as adicionais em vigor — o
+  // perfil é a diferença. Adicional não pode entrar aqui, ou a cobertura por
+  // validade do seletor deixa de valer. (Limite: uma flag que o perfil também
+  // dá E tem concessão em vigor sai da diferença; no pior caso o seletor a
+  // oferece e a API recusa com `PERMISSION_COVERED_BY_PROFILE`.)
+  const userPermissions = userQuery.data?.permissions
+  const userAdditional = userQuery.data?.additionalPermissions
+  const profileFlags = useMemo(() => {
+    const listed = (
+      currentRoleId ? profiles.find((profile) => profile.id === currentRoleId) : undefined
+    )?.permissions
+    if (listed) return listed
+    const additional = new Set(userAdditional ?? [])
+    return ((userPermissions ?? []) as PermissionFlag[]).filter((flag) => !additional.has(flag))
+  }, [currentRoleId, profiles, userPermissions, userAdditional])
   // PP-250: o e-mail é a credencial e volta a ser editável por quem
   // administra usuários (esta página já exige `canManageUsers`) — a troca não
   // vale na hora: fica pendente (`pendingEmail`) até o endereço novo

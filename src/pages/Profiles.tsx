@@ -132,10 +132,16 @@ export function Profiles() {
                               <ShieldCheck size={18} />
                             </div>
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-bold text-text-base">
+                              <p
+                                title={profile.label}
+                                className="truncate text-sm font-bold text-text-base"
+                              >
                                 {profile.label}
                               </p>
-                              <p className="mt-0.5 line-clamp-2 max-w-md text-xs font-semibold leading-5 text-text-muted">
+                              <p
+                                title={profile.description}
+                                className="mt-0.5 line-clamp-2 max-w-md text-xs font-semibold leading-5 text-text-muted"
+                              >
                                 {profile.description}
                               </p>
                             </div>

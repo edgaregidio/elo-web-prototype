@@ -9,7 +9,7 @@ import {
   withCapabilities,
 } from '../test/renderWithProviders'
 import { queryKeys } from '../lib/query/query-keys'
-import UserCreatePage from './UserCreatePage'
+import { UserPage as UserCreatePage } from './user/UserPage'
 import { UserFormRoute } from '../routes'
 import {
   createUser,
@@ -25,6 +25,7 @@ import {
 import { SessionGoneError } from '../lib/api/api-client'
 import { SessionEndedError } from '../features/auth/password-rules'
 import { notify } from '../components/@core/CustomToast'
+import { LEAVE_CONFIRM_MESSAGE } from '../hooks/use-leave-guard'
 
 vi.mock('../features/roles/api/roles-api', () => ({
   listRoles: vi.fn(() =>
@@ -58,17 +59,31 @@ vi.mock('../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
 
+// A aba "Senha" (Tarefa 5) vive numa rota própria: o campo de senha não está
+// mais na mesma tela do nome/e-mail (aba "Dados do usuário"), então todo
+// fluxo de criação precisa navegar até ela para preencher a senha e voltar
+// para "Dados do usuário" antes de clicar Salvar (o botão só existe lá).
+function irParaAbaSenha() {
+  fireEvent.click(screen.getByRole('link', { name: 'Senha' }))
+}
+
+function irParaAbaDados() {
+  fireEvent.click(screen.getByRole('link', { name: 'Dados do usuário' }))
+}
+
 async function preencherECriar() {
-  await screen.findByText('Operador de Balcão')
+  await screen.findByPlaceholderText('Digite o nome')
   fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
     target: { value: 'Ana Operadora' },
   })
   fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
     target: { value: 'ana@gav.com.br' },
   })
+  irParaAbaSenha()
   fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
     target: { value: 'senha-forte-123' },
   })
+  irParaAbaDados()
   fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
   await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1))
 }
@@ -85,16 +100,18 @@ function queryClientWithRoles() {
 }
 
 async function preencherECriarSemEsperar() {
-  await screen.findByText('Operador de Balcão')
+  await screen.findByPlaceholderText('Digite o nome')
   fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
     target: { value: 'Ana Operadora' },
   })
   fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
     target: { value: 'ana@gav.com.br' },
   })
+  irParaAbaSenha()
   fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
     target: { value: 'senha-forte-123' },
   })
+  irParaAbaDados()
   fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 }
 
@@ -172,13 +189,13 @@ describe('UserCreatePage — criar', () => {
       }),
     })
 
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     expect(screen.queryByText('GAV Central')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByPlaceholderText('+55 11 99999-9999'), {
       target: { value: '+55 11 99999-9999' },
     })
-    const appAccessSwitch = screen.getByRole('switch', { name: /alternar acesso ao aplicativo/i })
+    const appAccessSwitch = screen.getByRole('switch', { name: 'Alternar acesso ao aplicativo' })
     expect(appAccessSwitch).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(appAccessSwitch)
     expect(appAccessSwitch).toHaveAttribute('aria-checked', 'false')
@@ -201,16 +218,18 @@ describe('UserCreatePage — criar', () => {
       }),
     })
 
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() =>
@@ -224,14 +243,33 @@ describe('UserCreatePage — criar', () => {
 })
 
 describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    // `clearAllMocks` não esvazia a fila de `mockResolvedValueOnce`/
+    // `mockRejectedValueOnce`: com o campo de senha fora desta aba (Tarefa 5),
+    // vários testes de senha/perfil falham ANTES de consumir o mock que
+    // prepararam, e esse valor vazaria para o teste seguinte sem este reset.
+    vi.mocked(createUser).mockReset()
+    vi.mocked(updateUser).mockReset()
+    vi.mocked(getUser).mockReset()
+    vi.mocked(generateCandidatePassword).mockReset()
+  })
 
   function renderCreate(queryClient = createTestQueryClient()) {
+    // Ver o comentário igual na outra `renderCreate` (describe "proteções da
+    // senha" abaixo): sem a aba "Perfil de Acesso" (Tarefa 6), nada na tela
+    // sinaliza que `listRoles` já resolveu — semeando o cache aqui o
+    // primeiro render já nasce com o perfil escolhido.
+    if (!queryClient.getQueryData(queryKeys.roles.list())) {
+      queryClient.setQueryData(queryKeys.roles.list(), [
+        { id: 'role-operator', name: 'PARTNER_OPERATOR', label: 'Operador de Balcão' },
+      ])
+    }
     return renderWithProviders(
       <Routes>
         <Route path="/usuarios" element={<div>Lista de usuários</div>} />
-        <Route path="/usuarios/novo" element={<UserFormRoute />} />
-        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo/*" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -245,46 +283,49 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     )
   }
 
-  it('o checkbox começa desmarcado e a senha some por padrão', async () => {
+  it('o switch começa desmarcado e a senha some por padrão', async () => {
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
 
-    const checkbox = screen.getByRole('checkbox') as HTMLInputElement
-    expect(checkbox.checked).toBe(false)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).not.toBeChecked()
     expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveAttribute('type', 'password')
   })
 
-  it('"Gerar senha" preenche o campo, marca o checkbox sozinho e revela a senha', async () => {
+  it('"Gerar senha" preenche o campo, marca o switch sozinho e revela a senha', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValue({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
 
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
 
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
     )
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked()
     expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveAttribute('type', 'text')
   })
 
-  it('o checkbox fica destravado: marcar sozinho não impede desmarcar depois', async () => {
+  it('o switch fica destravado: marcar sozinho não impede desmarcar depois', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValue({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
 
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
-      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
+      expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked(),
     )
 
-    fireEvent.click(screen.getByRole('checkbox'))
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).not.toBeChecked()
   })
 
   it('o botão de olho alterna a visibilidade da senha', async () => {
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
 
     const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
     expect(input).toHaveAttribute('type', 'password')
@@ -294,7 +335,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     expect(input).toHaveAttribute('type', 'password')
   })
 
-  it('sem marcar o checkbox, cria sem temporaryPassword e vai para a lista', async () => {
+  it('sem marcar o switch, cria sem temporaryPassword e vai para a lista', async () => {
     vi.mocked(createUser).mockResolvedValue({
       id: 'u-plain',
       login: 'ana@gav.com.br',
@@ -319,7 +360,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     expect(await screen.findByText('Lista de usuários')).toBeInTheDocument()
   })
 
-  it('marcando o checkbox, cria com temporaryPassword: true e vai para a tela de edição mostrando o selo', async () => {
+  it('marcando o switch, cria com temporaryPassword: true e vai para a tela de edição mostrando o selo', async () => {
     const created = {
       id: 'u-temp',
       login: 'ana@gav.com.br',
@@ -338,7 +379,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     vi.mocked(createUser).mockResolvedValue(created)
     vi.mocked(getUser).mockResolvedValue(created)
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
 
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
@@ -346,15 +387,22 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() =>
       expect(createUser).toHaveBeenCalledWith(expect.objectContaining({ temporaryPassword: true })),
     )
+    // Depois de criar, a navegação troca de contexto (edição de `u-temp`) e
+    // a página nasce de novo na aba "Dados do usuário" — o selo é do bloco
+    // de senha (`UserPasswordActions`), que agora mora na aba "Senha".
+    await screen.findByRole('link', { name: 'Senha' })
+    irParaAbaSenha()
     expect(await screen.findByText('Troca de senha pendente')).toBeInTheDocument()
     // Sem seed de `users.detail`: a página do usuário faz o GET normal.
     expect(getUser).toHaveBeenCalledWith('u-temp')
@@ -364,7 +412,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     vi.mocked(createUser).mockResolvedValueOnce({ id: 'u-novo' } as never)
     renderWithProviders(
       <Routes>
-        <Route path="/usuarios/novo" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -390,7 +438,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
     ])
     renderWithProviders(
       <Routes>
-        <Route path="/usuarios/novo" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -401,13 +449,15 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
         queryClient,
       },
     )
-    await screen.findByText('Parceiro', { selector: 'h3' })
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Revise os campos destacados.')
     expect(createUser).not.toHaveBeenCalled()
@@ -416,7 +466,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
   it('nome vazio: não envia', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/usuarios/novo" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -428,11 +478,13 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
         queryClient: queryClientWithRoles(),
       },
     )
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), { target: { value: '   ' } })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Revise os campos destacados.')
     expect(createUser).not.toHaveBeenCalled()
@@ -441,7 +493,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
   it('sem e-mail: não envia (PP-250: o e-mail é a credencial; nada de login derivado do nome)', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/usuarios/novo" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -453,13 +505,15 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
         queryClient: queryClientWithRoles(),
       },
     )
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: '  Ana Operadora  ' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Revise os campos destacados.')
     expect(screen.getByLabelText('E-mail')).toHaveClass('border-red-300')
@@ -468,14 +522,35 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
 })
 
 describe('UserCreatePage — proteções da senha na criação (PP-204)', () => {
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    // `clearAllMocks` não esvazia a fila de `mockResolvedValueOnce`/
+    // `mockRejectedValueOnce`: com o campo de senha fora desta aba (Tarefa 5),
+    // vários testes de senha/perfil falham ANTES de consumir o mock que
+    // prepararam, e esse valor vazaria para o teste seguinte sem este reset.
+    vi.mocked(createUser).mockReset()
+    vi.mocked(updateUser).mockReset()
+    vi.mocked(getUser).mockReset()
+    vi.mocked(generateCandidatePassword).mockReset()
+  })
 
   function renderCreate(queryClient = createTestQueryClient()) {
+    // Sem a aba "Perfil de Acesso" ainda (Tarefa 6), não há mais nenhum
+    // sinal visível de que `listRoles` (mock assíncrono) resolveu — e sem
+    // isso `form.roleId` fica vazio até o próximo tick, travando o Salvar
+    // ("Selecione um perfil de acesso") num teste que nem fala de perfil.
+    // Semeando o cache aqui o primeiro render já nasce com o perfil
+    // escolhido, sem depender de nenhum `await` extra.
+    if (!queryClient.getQueryData(queryKeys.roles.list())) {
+      queryClient.setQueryData(queryKeys.roles.list(), [
+        { id: 'role-operator', name: 'PARTNER_OPERATOR', label: 'Operador de Balcão' },
+      ])
+    }
     return renderWithProviders(
       <Routes>
         <Route path="/usuarios" element={<div>Lista de usuários</div>} />
-        <Route path="/usuarios/novo" element={<UserFormRoute />} />
-        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo/*" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -499,7 +574,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 
   it('campo de senha é de senha nova: sem autopreenchimento do operador nem corretor', async () => {
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     const input = screen.getByLabelText('Senha de Acesso')
     expect(input).toHaveAttribute('autocomplete', 'new-password')
     expect(input).toHaveAttribute('spellcheck', 'false')
@@ -508,10 +584,15 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 
   it('senha vazia ao salvar pinta a moldura do campo de vermelho', async () => {
     renderCreate()
-    await screen.findByText('Operador de Balcão')
-    const frame = screen.getByLabelText('Senha de Acesso').parentElement!
-    expect(frame).toHaveClass('border-border')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
+    expect(screen.getByLabelText('Senha de Acesso').parentElement!).toHaveClass('border-border')
+    // O botão Salvar só existe na aba "Dados do usuário"; `submitAttempted`
+    // é da casca (context), então volta a valer ao reabrir a aba Senha.
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    irParaAbaSenha()
+    const frame = screen.getByLabelText('Senha de Acesso').parentElement!
     expect(frame).toHaveClass('border-red-300')
     expect(frame).not.toHaveClass('border-border')
   })
@@ -520,7 +601,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     const call = deferred<{ password: string }>()
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(call.promise)
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toBeDisabled()
     await act(async () => {
@@ -535,7 +617,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     vi.mocked(generateCandidatePassword).mockClear()
     vi.mocked(generateCandidatePassword).mockReturnValue(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     const button = screen.getByRole('button', { name: /gerar senha/i })
     fireEvent.click(button)
     fireEvent.click(button)
@@ -544,17 +627,19 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 
   it('mínimo da temporária em code points: 11 emojis não bastam', async () => {
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: '😀'.repeat(11) },
     })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(notify.error).toHaveBeenCalledWith(
       'Senha inválida',
@@ -566,7 +651,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('"Gerar senha" com uma senha já digitada antes do clique a substitui', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'digitada-antes' },
     })
@@ -581,37 +667,40 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       .mockResolvedValueOnce({ password: 'primeira-gerada' })
       .mockResolvedValueOnce({ password: 'segunda-gerada' })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
-      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
+      expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked(),
     )
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('segunda-gerada'),
     )
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked()
   })
 
   it('"Gerar" marca "temporária" e revela; editar a senha depois não muda nenhum dos dois', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
     await waitFor(() => expect(input).toHaveValue('Xk9-gerada-Pw2'))
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked()
     expect(input).toHaveAttribute('type', 'text')
     fireEvent.change(input, { target: { value: 'outra-senha-digitada' } })
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked()
     expect(input).toHaveAttribute('type', 'text')
   })
 
   it('senha gerada não salva: fechar a aba pede confirmação', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     const cancelled = () => {
       const event = new Event('beforeunload', { cancelable: true })
       window.dispatchEvent(event)
@@ -627,19 +716,42 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     await waitFor(() => expect(cancelled()).toBe(true))
   })
 
+  // Revisão final (PP-287): a Tarefa 9 passou a disparar o MESMO `confirm`
+  // ao trocar de aba com Dados/Permissões não salvos — mas sair de verdade
+  // (Voltar, menu) com uma senha gerada ainda não copiada continua sendo
+  // sobre a senha, não sobre "dados da aba". `useLeaveGuard` escolhe o texto
+  // pelo ramo de `shouldBlockTo` (ver `UserPage.tsx`); este teste trava esse
+  // texto para o ramo "sai de verdade".
+  it('senha gerada não salva: Voltar pede confirmação com o texto da senha, não o de dados não salvos', async () => {
+    vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
+    renderCreate()
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
+    fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
+    )
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(screen.getByRole('link', { name: 'Voltar para usuários' }))
+    expect(confirmSpy).toHaveBeenCalledWith(LEAVE_CONFIRM_MESSAGE)
+    confirmSpy.mockRestore()
+  })
+
   it('a senha vai literal no POST, igual à que foi validada e copiada', async () => {
     vi.mocked(createUser).mockReturnValueOnce(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha  com\tespaços no meio' },
     })
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
       expect(createUser).toHaveBeenCalledWith(
@@ -671,7 +783,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       .mockResolvedValueOnce({ password: 'primeira-gerada' })
       .mockResolvedValueOnce({ password: 'segunda-gerada' })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     const button = screen.getByRole('button', { name: /gerar senha/i })
     fireEvent.click(button)
     await waitFor(() =>
@@ -687,7 +800,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     const queryClient = createTestQueryClient()
     renderCreate(queryClient)
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('Xk9-gerada-Pw2'),
@@ -738,6 +852,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     vi.mocked(createUser).mockReturnValueOnce(new Promise(() => {}))
     renderCreate()
     await preencherECriar()
+    irParaAbaSenha()
     expect(screen.getByRole('button', { name: /gerar senha/i })).toBeDisabled()
   })
 
@@ -745,16 +860,18 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     'senha com espaço nas pontas (%j) é recusada: vai literal, sem aparar',
     async (password) => {
       renderCreate()
-      await screen.findByText('Operador de Balcão')
+      await screen.findByPlaceholderText('Digite o nome')
       fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
         target: { value: 'Ana Operadora' },
       })
       fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
         target: { value: 'ana@gav.com.br' },
       })
+      irParaAbaSenha()
       fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
         target: { value: password },
       })
+      irParaAbaDados()
       fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
       expect(notify.error).toHaveBeenCalledWith(
         'Senha inválida',
@@ -766,17 +883,19 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
 
   it('temporária com menos de 12 caracteres é recusada antes de enviar', async () => {
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'onze-chars!' },
     })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(notify.error).toHaveBeenCalledWith(
       'Senha inválida',
@@ -790,17 +909,19 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       new ApiError({ message: 'x', status: 400, code: 'TEMPORARY_PASSWORD_TOO_SHORT' }),
     )
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'doze-chars-ok' },
     })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
@@ -829,19 +950,21 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       }),
     )
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue(
         'Xk9-gerada-Pw2-longa',
       ),
     )
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
@@ -868,16 +991,18 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     'e-mail sem TLD válido (%j) é recusado na criação',
     async (email) => {
       renderCreate()
-      await screen.findByText('Operador de Balcão')
+      await screen.findByPlaceholderText('Digite o nome')
       fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
         target: { value: 'Ana Operadora' },
       })
       fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
         target: { value: email },
       })
+      irParaAbaSenha()
       fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
         target: { value: 'senha-forte-123' },
       })
+      irParaAbaDados()
       fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
       expect(notify.error).toHaveBeenCalledWith('Erro de validação', 'Revise os campos destacados.')
       expect(createUser).not.toHaveBeenCalled()
@@ -889,16 +1014,18 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     async (email) => {
       vi.mocked(createUser).mockReturnValueOnce(new Promise(() => {}))
       renderCreate()
-      await screen.findByText('Operador de Balcão')
+      await screen.findByPlaceholderText('Digite o nome')
       fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
         target: { value: 'Ana Operadora' },
       })
       fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
         target: { value: email },
       })
+      irParaAbaSenha()
       fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
         target: { value: 'senha-forte-123' },
       })
+      irParaAbaDados()
       fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
       await waitFor(() =>
         expect(createUser).toHaveBeenCalledWith(expect.objectContaining({ email: email.trim() })),
@@ -911,21 +1038,23 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('envio com a geração em voo não sai (a senha do campo ainda vai mudar)', async () => {
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    irParaAbaDados()
     // Enter direto no formulário, sem passar pelo botão desabilitado.
     fireEvent.submit(screen.getByRole('button', { name: 'Salvar' }).closest('form')!)
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(createUser).not.toHaveBeenCalled()
   })
 
-  it('checkbox "temporária" travado enquanto a senha é gerada', async () => {
+  it('switch "temporária" travado enquanto a senha é gerada', async () => {
     let resolve!: (value: { password: string }) => void
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(
       new Promise((r) => {
@@ -933,34 +1062,38 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       }),
     )
     renderCreate()
-    await screen.findByText('Operador de Balcão')
-    expect(screen.getByRole('checkbox')).toBeEnabled()
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
-    await waitFor(() => expect(screen.getByRole('checkbox')).toBeDisabled())
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeDisabled(),
+    )
     await act(async () => resolve({ password: 'Xk9-gerada-Pw2' }))
-    expect(screen.getByRole('checkbox')).toBeEnabled()
-    expect(screen.getByRole('checkbox')).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeEnabled()
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked()
   })
 
   it('senha digitada com "temporária" marcada: fechar a aba pede confirmação', async () => {
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     const cancelled = () => {
       const event = new Event('beforeunload', { cancelable: true })
       window.dispatchEvent(event)
       return event.defaultPrevented
     }
     // Marcada com o campo vazio: não há senha a perder.
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(cancelled()).toBe(false)
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-digitada-123' },
     })
     expect(cancelled()).toBe(false)
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(cancelled()).toBe(true)
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(cancelled()).toBe(false)
   })
 
@@ -978,17 +1111,19 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('operador sem cadastros com o perfil ainda não carregado: Salvar travado, nada de escopo null', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/usuarios/novo" element={<UserFormRoute />} />
+        <Route path="/usuarios/novo/*" element={<UserFormRoute />} />
       </Routes>,
       { user: null, initialEntries: ['/usuarios/novo'], queryClient: queryClientWithRoles() },
     )
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
+    irParaAbaDados()
     const salvar = screen.getByRole('button', { name: 'Salvar' })
     expect(salvar).toBeDisabled()
     fireEvent.submit(salvar.closest('form')!)
@@ -1022,12 +1157,13 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('resposta do gerador sem senha vira erro, não campo vazio', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: '' })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith('Erro ao gerar senha', expect.any(String)),
     )
-    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).not.toBeChecked()
   })
 
   it('resposta do gerador com espaço nas pontas não preenche; o mínimo da temporária fica com o servidor', async () => {
@@ -1035,7 +1171,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       .mockResolvedValueOnce({ password: ' com-espaco ' })
       .mockResolvedValueOnce({ password: 'curta-123' })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
       expect(notify.error).toHaveBeenCalledWith(
@@ -1053,30 +1190,33 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('esconder a senha gerada não a esquece: o aviso de copiar continua', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     const input = screen.getByPlaceholderText('Mínimo 8 caracteres')
     await waitFor(() => expect(input).toHaveValue('Xk9-gerada-Pw2'))
     expect(input).toHaveAttribute('type', 'text')
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
     expect(input).toHaveAttribute('type', 'password')
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(screen.getByText(/ela não é mostrada de novo/)).toBeInTheDocument()
   })
 
   it('tamanho como o validator.js: seletores de variação (U+FE0F) não contam', async () => {
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     // 7 corações "❤️" = 14 code points, mas 7 para a API: abaixo do mínimo de 8.
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: '\u2764\uFE0F'.repeat(7) },
     })
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(notify.error).toHaveBeenCalledWith(
       'Senha inválida',
@@ -1088,12 +1228,13 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
   it('senha gerada sem "temporária" também lembra de copiar antes de salvar', async () => {
     vi.mocked(generateCandidatePassword).mockResolvedValueOnce({ password: 'Xk9-gerada-Pw2' })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     await waitFor(() =>
-      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true),
+      expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeChecked(),
     )
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(screen.getByText(/ela não é mostrada de novo/)).toBeInTheDocument()
   })
 
@@ -1108,8 +1249,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       <>
         <Link to="/createuser">outra criação</Link>
         <Routes>
-          <Route path="/create" element={<UserFormRoute />} />
-          <Route path="/createuser" element={<UserFormRoute />} />
+          <Route path="/create/*" element={<UserFormRoute />} />
+          <Route path="/createuser/*" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
@@ -1121,36 +1262,45 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
         initialEntries: ['/create'],
       },
     )
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     fireEvent.click(screen.getByText('outra criação'))
     await act(async () => {
       resolve({ password: 'Xk9-gerada-Pw2' })
     })
+    // A nova página (contexto novo, `UserFormRoute` remonta) nasce de novo
+    // na aba "Dados do usuário" — a senha vazia é da aba "Senha" dela.
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     expect(screen.getByPlaceholderText('Mínimo 8 caracteres')).toHaveValue('')
   })
 
   it('Salvar fica desabilitado enquanto a senha é gerada', async () => {
     vi.mocked(generateCandidatePassword).mockReturnValueOnce(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
+    irParaAbaDados()
     expect(await screen.findByRole('button', { name: 'Salvar' })).toBeDisabled()
   })
 
   it('dois envios no mesmo tick criam um usuário só', async () => {
     vi.mocked(createUser).mockReturnValue(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
+    irParaAbaDados()
     const form = screen.getByRole('button', { name: 'Salvar' }).closest('form')!
     fireEvent.submit(form)
     fireEvent.submit(form)
@@ -1167,16 +1317,18 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       .spyOn(queryClient, 'invalidateQueries')
       .mockImplementation(() => new Promise<void>((resolve) => (releaseInvalidate = resolve)))
     renderCreate(queryClient)
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
+    irParaAbaDados()
     const form = screen.getByRole('button', { name: 'Salvar' }).closest('form')!
     fireEvent.submit(form)
     await waitFor(() => expect(invalidate).toHaveBeenCalled())
@@ -1193,7 +1345,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       minLength: 16,
     })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     fireEvent.click(screen.getByRole('button', { name: /gerar senha/i }))
     expect(await screen.findByText(/precisa de pelo menos 16/)).toBeInTheDocument()
   })
@@ -1217,17 +1370,19 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     })
     vi.mocked(getUser).mockReturnValue(new Promise(() => {}))
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
       expect(notify.warning).toHaveBeenCalledWith('Senha não ficou temporária', expect.any(String)),
@@ -1245,7 +1400,8 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       else Reflect.deleteProperty(navigator, 'clipboard')
     })
     renderCreate()
-    await screen.findByText('Operador de Balcão')
+    await screen.findByPlaceholderText('Digite o nome')
+    irParaAbaSenha()
     expect(screen.queryByRole('button', { name: 'Copiar' })).toBeNull()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
@@ -1257,13 +1413,23 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
     expect(notify.success).toHaveBeenCalledWith('Senha copiada', expect.any(String))
 
     expect(screen.queryByText(/ela não é mostrada de novo/)).toBeNull()
-    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Marcar como senha temporária' }))
     expect(screen.getByText(/ela não é mostrada de novo/)).toBeInTheDocument()
   })
 })
 
 describe('UserCreatePage — senha e acesso (PP-46)', () => {
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    // `clearAllMocks` não esvazia a fila de `mockResolvedValueOnce`/
+    // `mockRejectedValueOnce`: com o campo de senha fora desta aba (Tarefa 5),
+    // vários testes de senha/perfil falham ANTES de consumir o mock que
+    // prepararam, e esse valor vazaria para o teste seguinte sem este reset.
+    vi.mocked(createUser).mockReset()
+    vi.mocked(updateUser).mockReset()
+    vi.mocked(getUser).mockReset()
+    vi.mocked(generateCandidatePassword).mockReset()
+  })
 
   it('em edição mostra o bloco a quem tem canManageUsers; na criação, não', async () => {
     vi.mocked(getUser).mockResolvedValue({
@@ -1281,13 +1447,15 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
     })
     renderWithProviders(
       <Routes>
-        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
         initialEntries: ['/usuarios/u-9'],
       },
     )
+    // O bloco "Senha e acesso" (`UserPasswordActions`) mora na aba Senha.
+    fireEvent.click(await screen.findByRole('link', { name: 'Senha' }))
     expect(await screen.findByText('Senha e acesso')).toBeInTheDocument()
   })
 
@@ -1313,7 +1481,7 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
       <>
         <Link to="/usuarios/u-2">trocar</Link>
         <Routes>
-          <Route path="/usuarios/:userId" element={<UserFormRoute />} />
+          <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
@@ -1322,6 +1490,7 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
         queryClient,
       },
     )
+    fireEvent.click(await screen.findByRole('link', { name: 'Senha' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Gerar senha temporária (2 h)' }))
     expect(screen.getByRole('dialog', { name: 'Gerar senha temporária' })).toBeInTheDocument()
 
@@ -1332,7 +1501,17 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
 })
 
 describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    // `clearAllMocks` não esvazia a fila de `mockResolvedValueOnce`/
+    // `mockRejectedValueOnce`: com o campo de senha fora desta aba (Tarefa 5),
+    // vários testes de senha/perfil falham ANTES de consumir o mock que
+    // prepararam, e esse valor vazaria para o teste seguinte sem este reset.
+    vi.mocked(createUser).mockReset()
+    vi.mocked(updateUser).mockReset()
+    vi.mocked(getUser).mockReset()
+    vi.mocked(generateCandidatePassword).mockReset()
+  })
 
   const serverUser = (id: string, name: string) => ({
     id,
@@ -1357,7 +1536,7 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
       <>
         <Link to="/usuarios/u-2">trocar</Link>
         <Routes>
-          <Route path="/usuarios/:userId" element={<UserFormRoute />} />
+          <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
@@ -1390,7 +1569,7 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
   const renderEdit = (queryClient = createTestQueryClient()) =>
     renderWithProviders(
       <Routes>
-        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
@@ -1416,7 +1595,7 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     vi.mocked(updateUser).mockReturnValueOnce(new Promise(() => {}))
     renderWithProviders(
       <Routes>
-        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
       </Routes>,
       {
         // Operador central: sem cadastros e sem estabelecimento.
@@ -1426,7 +1605,8 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
       },
     )
     await screen.findByDisplayValue('Usuário do X')
-    fireEvent.click(screen.getByText('Operador do parceiro'))
+    fireEvent.click(screen.getByRole('link', { name: 'Permissões' }))
+    fireEvent.click(await screen.findByText('Operador do parceiro'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
     expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { roleId: 'role-parceiro-2' }])
@@ -1632,7 +1812,7 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
       <>
         <Link to="/usuarios/u-2">trocar</Link>
         <Routes>
-          <Route path="/usuarios/:userId" element={<UserFormRoute />} />
+          <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
         </Routes>
       </>,
       {
@@ -1661,6 +1841,38 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     })
 
     expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Renomeado por outro admin')
+  })
+
+  it('Tarefa 9: trocar de aba com Dados alterado e não salvo pede confirmação', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    renderEdit()
+    await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
+      target: { value: 'Novo Nome' },
+    })
+
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(screen.getByRole('link', { name: 'Senha' }))
+    expect(confirmSpy).toHaveBeenCalled()
+    // Revisão final (PP-287): este `confirm` é sobre DADOS não salvos, não
+    // sobre uma senha ainda não copiada — não pode usar o mesmo texto do
+    // outro motivo de bloqueio (`LEAVE_CONFIRM_MESSAGE`).
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/alterações não salvas/i))
+    expect(confirmSpy.mock.calls[0][0]).not.toBe(LEAVE_CONFIRM_MESSAGE)
+    // `confirm` devolveu `false`: a navegação foi bloqueada, ainda na aba Dados.
+    expect(screen.getByPlaceholderText('Digite o nome')).toHaveValue('Novo Nome')
+    confirmSpy.mockRestore()
+  })
+
+  it('Tarefa 9: trocar de aba com Dados intocado não pede confirmação', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    renderEdit()
+    await screen.findByDisplayValue('Nome do servidor')
+
+    const confirmSpy = vi.spyOn(window, 'confirm')
+    fireEvent.click(screen.getByRole('link', { name: 'Senha' }))
+    expect(confirmSpy).not.toHaveBeenCalled()
+    confirmSpy.mockRestore()
   })
 })
 
@@ -1741,7 +1953,7 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     renderWithProviders(
       <Routes>
         <Route path="/usuarios" element={<div>Lista de usuários</div>} />
-        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ id: 'u-eu', permissions: ['canManageMasterData', 'canManageUsers'] }),
@@ -2134,9 +2346,13 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-outro') })
     await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
 
-    fireEvent.click(screen.getByText('Operador do parceiro'))
+    // PP-287: o perfil tem aba e Salvar próprios (`handleSubmitPermissoes`),
+    // que nunca navega — a página fica montada, como na tela única.
+    fireEvent.click(screen.getByRole('link', { name: 'Permissões' }))
+    fireEvent.click(await screen.findByText('Operador do parceiro'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(notify.success).toHaveBeenCalled())
+    irParaAbaDados()
     await screen.findByDisplayValue('Outro Atualizado')
 
     // A conta de ANTES do PATCH chega agora: descartada.
@@ -2164,10 +2380,11 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
         pagana: false,
         ...overrides,
       })
+    // PP-287: o perfil é da aba Permissões — o PATCH da aba Dados não o leva,
+    // e o servidor devolve o perfil de antes.
     const saved = outro({
       name: 'Outro Nome',
       email: 'novo@example.com',
-      roleId: 'role-parceiro-2',
     })
     vi.mocked(getUser).mockResolvedValueOnce(outro()).mockResolvedValue(saved)
     vi.mocked(updateUser).mockResolvedValueOnce(saved)
@@ -2178,29 +2395,44 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
         { id: 'role-parceiro-2', name: 'PARTNER_OPERATOR', label: 'Operador do parceiro' },
       ],
     })
+    await screen.findByDisplayValue('Outro')
+    // Um perfil trocado e NÃO salvo na aba Permissões deixa a página montada
+    // depois do salvamento da aba Dados (aviso "Alteração de perfil não
+    // salva", em vez de navegar). Voltar para Dados com ele pendente pede
+    // confirmação — aceita aqui.
+    fireEvent.click(screen.getByRole('link', { name: 'Permissões' }))
+    fireEvent.click(await screen.findByText('Operador do parceiro'))
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    irParaAbaDados()
+    confirmSpy.mockRestore()
     fireEvent.change(await screen.findByDisplayValue('Outro'), {
       target: { value: 'outro nome' },
     })
     fireEvent.change(screen.getByLabelText(/E-mail/), { target: { value: 'Novo@Example.com' } })
-    // Trocar o perfil deixa a página montada depois do salvamento.
-    fireEvent.click(screen.getByText('Operador do parceiro'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(notify.success).toHaveBeenCalled())
     expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({
       name: 'outro nome',
       email: 'Novo@Example.com',
-      roleId: 'role-parceiro-2',
     })
     await screen.findByDisplayValue('Outro Nome')
     expect(screen.getByDisplayValue('novo@example.com')).toBeInTheDocument()
+    // O perfil local continua o editado, e o servidor não mudou o dele: sem
+    // colisão (PP-240).
+    expect(notify.warning).not.toHaveBeenCalledWith(
+      'Dados alterados por outra pessoa',
+      expect.anything(),
+    )
 
-    // Salvar de novo sem editar: nada a reenviar.
+    // Salvar de novo sem editar: nada da aba Dados a reenviar — só o aviso do
+    // perfil ainda pendente na aba Permissões.
+    vi.mocked(notify.warning).mockClear()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
-      expect(notify.info).toHaveBeenCalledWith(
-        'Nada a salvar',
-        'Nenhum dado do usuário foi alterado.',
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Alteração de perfil não salva',
+        'Vá para a aba Permissões e clique em Salvar para aplicar a troca de perfil.',
       ),
     )
     expect(updateUser).toHaveBeenCalledTimes(1)
@@ -2293,11 +2525,11 @@ describe('UserCreatePage — e-mail validado (PP-248)', () => {
   function renderEdit() {
     renderWithProviders(
       <Routes>
-        <Route path="/users/partner/:userId" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/partner/u-7'],
+        initialEntries: ['/usuarios/u-7'],
         queryClient: queryClientWithRoles(),
       },
     )
@@ -2349,12 +2581,12 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
   function renderEdit() {
     renderWithProviders(
       <Routes>
-        <Route path="/users" element={<div>Lista de usuários</div>} />
-        <Route path="/users/partner/:userId" element={<UserFormRoute />} />
+        <Route path="/usuarios" element={<div>Lista de usuários</div>} />
+        <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),
-        initialEntries: ['/users/partner/u-8'],
+        initialEntries: ['/usuarios/u-8'],
         queryClient: queryClientWithRoles(),
       },
     )
@@ -2363,8 +2595,8 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
   function renderNew() {
     renderWithProviders(
       <Routes>
-        <Route path="/users" element={<div>Lista de usuários</div>} />
-        <Route path="/users/create" element={<UserFormRoute />} />
+        <Route path="/usuarios" element={<div>Lista de usuários</div>} />
+        <Route path="/usuarios/novo/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({
@@ -2372,7 +2604,7 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
           establishmentId: 'est-1',
           capabilities: withCapabilities(),
         }),
-        initialEntries: ['/users/create'],
+        initialEntries: ['/usuarios/novo'],
         queryClient: queryClientWithRoles(),
       },
     )
@@ -2747,7 +2979,7 @@ describe('UserCreatePage — concorrência otimista (PP-240)', () => {
   const renderEdit = (queryClient = createTestQueryClient()) =>
     renderWithProviders(
       <Routes>
-        <Route path="/usuarios/:userId" element={<UserFormRoute />} />
+        <Route path="/usuarios/:userId/*" element={<UserFormRoute />} />
       </Routes>,
       {
         user: paganaUser({ permissions: ['canManageMasterData', 'canManageUsers'] }),

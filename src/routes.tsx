@@ -10,6 +10,7 @@ import {
 } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
 import { Dashboard } from './pages/Dashboard'
+import { Structure } from './pages/Structure'
 import { DefaultLayout } from './components/@core/DefaultLayout'
 import { RedirectTo } from './components/@core/RedirectTo'
 import { Home } from './pages/Home'
@@ -36,7 +37,8 @@ import { TseReplay } from './pages/TseReplay'
 import { PartnerAccount } from './pages/PartnerAccount'
 import { StatementDetailPage } from './pages/StatementDetailPage'
 import { FinanceQueue } from './pages/FinanceQueue'
-import UserCreatePage from './pages/UserCreatePage'
+import { UserPage } from './pages/user/UserPage'
+import { stripTabSuffix } from './pages/user/user-page-utils'
 import {
   allowsClassificationFilter,
   legacyPresetFor,
@@ -45,7 +47,9 @@ import { SyncConfig } from './pages/SyncConfig'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
-import { AccountPage } from './pages/AccountPage'
+import { UserPanelLayout } from './pages/panel/UserPanelLayout'
+import { OverviewSection } from './pages/panel/OverviewSection'
+import { SecuritySection } from './pages/panel/SecuritySection'
 import { EmailVerificationPage } from './pages/EmailVerificationPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
@@ -331,12 +335,17 @@ function ForcedPasswordChangeRoute() {
 /**
  * Uma instância da página por contexto: outro usuário, ou edição × criação
  * (cada caminho de criação conta como um contexto), remonta o formulário do
- * zero — sem reset manual de estado dentro dela.
+ * zero — sem reset manual de estado dentro dela. Trocar de ABA (`/senha`,
+ * Tarefa 5; as que as Tarefas 6-8 acrescentam) não é trocar de contexto —
+ * `stripTabSuffix` (a mesma função que `UserPage` usa para montar o `to`
+ * absoluto das `NavLink`) tira o sufixo de aba antes de compor a `key`,
+ * senão cada clique numa aba remontaria `UserPage` do zero e apagaria o que
+ * o operador já tinha digitado nas outras abas.
  */
 export function UserFormRoute() {
   const { userId } = useParams()
   const { pathname } = useLocation()
-  return <UserCreatePage key={userId ? `user:${userId}` : `new:${pathname}`} />
+  return <UserPage key={userId ? `user:${userId}` : `new:${stripTabSuffix(pathname)}`} />
 }
 
 /**
@@ -400,8 +409,14 @@ export function MainRoutes() {
         {/* Rotas protegidas */}
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<AppLayout />}>
-            {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
-            <Route path="conta" element={<AccountPage />} />
+            {/* Meu painel — todo perfil troca a própria senha (PP-45/PP-258),
+                com ou sem vínculo. `/conta` é o endereço antigo (PP-45):
+                redireciona pra Segurança, onde a troca de senha mora agora. */}
+            <Route path="meu-painel" element={<UserPanelLayout />}>
+              <Route index element={<OverviewSection />} />
+              <Route path="seguranca" element={<SecuritySection />} />
+            </Route>
+            <Route path="conta" element={<Navigate to="/meu-painel/seguranca" replace />} />
             <Route element={<RequireMembership />}>
               <Route index element={<Home />} />
 
@@ -412,6 +427,11 @@ export function MainRoutes() {
               </Route>
               <Route element={<RequirePermission requirement="canValidateVouchers" />}>
                 <Route path="consultar" element={<Verification />} />
+              </Route>
+
+              {/* Estrutura (PP-107) */}
+              <Route element={<RequirePermission requirement="canViewCompanyStructure" />}>
+                <Route path="estrutura" element={<Structure />} />
               </Route>
 
               {/* Perfis (contas internas Pagana) */}
@@ -527,8 +547,8 @@ export function MainRoutes() {
                 <Route element={<RequirePermission requirement="canManageMasterData" />}>
                   <Route path="usuarios/gav/novo" element={<GavUserPage />} />
                 </Route>
-                <Route path="usuarios/novo" element={<UserFormRoute />} />
-                <Route path="usuarios/:userId" element={<UserDetailRoute />} />
+                <Route path="usuarios/novo/*" element={<UserFormRoute />} />
+                <Route path="usuarios/:userId/*" element={<UserDetailRoute />} />
               </Route>
 
               {/* Caminhos antigos: redirecionam mantendo query e hash. */}

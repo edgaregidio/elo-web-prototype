@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithLocation, renderWithProviders } from '../test/renderWithProviders'
 import { Users } from './Users'
 import { listUsers } from '../features/users/api/users-api'
-import { listRoles } from '../features/roles/api/roles-api'
+import { listProfiles } from '../features/profiles/api/profiles-api'
 import type { User } from '../features/users/types/user.types'
 
 vi.mock('../features/users/api/users-api', () => ({ listUsers: vi.fn() }))
-vi.mock('../features/roles/api/roles-api', () => ({ listRoles: vi.fn() }))
+vi.mock('../features/profiles/api/profiles-api', () => ({ listProfiles: vi.fn() }))
 vi.mock('../features/establishments/api/establishments-api', () => ({
   listEstablishments: vi.fn(() => Promise.resolve({ items: [], total: 0 })),
   getEstablishment: vi.fn(),
@@ -42,9 +42,9 @@ describe('Users', () => {
 
   function mockList(items: User[]) {
     vi.mocked(listUsers).mockResolvedValue({ items, total: items.length, limit: 50, offset: 0 })
-    vi.mocked(listRoles).mockResolvedValue([
+    vi.mocked(listProfiles).mockResolvedValue([
       { id: 'r-1', name: 'admin', label: 'Administrador' },
-    ] as Awaited<ReturnType<typeof listRoles>>)
+    ] as Awaited<ReturnType<typeof listProfiles>>)
   }
 
   it('lista os usuários com o rótulo do perfil, o parceiro e o status', async () => {

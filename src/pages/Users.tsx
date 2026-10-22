@@ -102,7 +102,7 @@ export function Users() {
       {
         id: 'user',
         header: 'Usuário',
-        meta: { sortKey: 'name', cardRole: 'title' },
+        meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => (
           <div className="flex items-center gap-3 min-w-0">
             <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -127,6 +127,9 @@ export function Users() {
       {
         id: 'role',
         header: 'Perfil',
+        // Classificação secundária do usuário (nome/e-mail já identificam a
+        // linha): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => (
           <TruncatedText
             value={

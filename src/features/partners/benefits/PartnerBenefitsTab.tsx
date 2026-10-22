@@ -53,6 +53,9 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
       {
         id: 'validity',
         header: 'Validade padrão',
+        // Secundária ao valor do benefício (nome/valor já bastam pra
+        // triagem): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => {
           const days = row.original.defaultValidityDays
           return (

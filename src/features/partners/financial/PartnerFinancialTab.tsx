@@ -104,6 +104,9 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'exceptions',
         header: 'Exceções',
+        // Contagem secundária (normalmente zero), mesma coluna da fila de
+        // Financeiro: some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => <span className="text-sm">{row.original.exceptionsApprovedCount}</span>,
       },
       {
@@ -126,6 +129,9 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'statusChangedAt',
         header: 'Data do status',
+        // Timestamp secundário ao próprio status (já visível na coluna
+        // 'Status'): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => (
           <span className="text-sm text-text-muted">
             {formatDate(row.original.statusChangedAt)}

@@ -474,14 +474,14 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       beneficiary: {
         id: 'beneficiary',
         header: 'Nome',
-        meta: { sortKey: 'name', cardRole: 'title' },
+        meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => nomeEEmail(row.original),
       },
       // `name` do casal já é o derivado "nome1 e nome2".
       couple: {
         id: 'couple',
         header: 'Casal',
-        meta: { sortKey: 'name', cardRole: 'title' },
+        meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => nomeEEmail(row.original),
       },
       document: {
@@ -507,6 +507,10 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       phone: {
         id: 'phone',
         header: 'Telefone',
+        // Contato secundário (nome/documento já identificam a linha, e fica
+        // vazio com frequência em casal recém-sincronizado): some primeiro em
+        // telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => (
           <span className="text-sm font-semibold text-text-muted">
             <TruncatedText value={row.original.phone ?? '—'} />

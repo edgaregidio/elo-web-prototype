@@ -349,4 +349,23 @@ describe('PartnerFinancialTab', () => {
       expect(screen.getAllByText(/1\.234,56/).length).toBeGreaterThan(0)
     })
   })
+
+  // PP-470 (Task 6): "Exceções" (contagem secundária, normalmente zero) e
+  // "Data do status" (timestamp secundário ao próprio status) somem primeiro
+  // em telas estreitas — mesma coluna/reasoning da fila de Financeiro.
+  describe('priority responsiva (PP-470)', () => {
+    it('colunas "Exceções" e "Data do status" têm priority low (somem até md, só aparecem em lg+)', async () => {
+      vi.mocked(listStatements).mockResolvedValue(page(ALL))
+      render()
+      await screen.findByText('09/2026')
+      expect(screen.getByRole('columnheader', { name: 'Exceções' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+      expect(screen.getByRole('columnheader', { name: 'Data do status' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+    })
+  })
 })

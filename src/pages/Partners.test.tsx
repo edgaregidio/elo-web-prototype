@@ -377,3 +377,30 @@ describe('Partners — modo cards (PP-469)', () => {
     }
   })
 })
+
+// PP-470 (Task 5): `segment` é a classificação menos crítica (nome/cidade já
+// identificam a linha) e some primeiro em telas estreitas.
+describe('Partners — priority responsiva (PP-470)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  it('coluna "Segmento" tem priority low (some até md, só aparece em lg+)', async () => {
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    await screen.findByText(establishment.name)
+    expect(screen.getByRole('columnheader', { name: 'Segmento' })).toHaveClass(
+      'hidden',
+      'lg:table-cell',
+    )
+  })
+
+  // Achado 1 (revisão final PP-470): sem `priority: 'high'` na coluna que
+  // identifica a linha, ela some junto com todas as colunas `'medium'`
+  // (default) entre 640-767px, deixando a tabela sem jeito de saber qual
+  // linha é qual.
+  it('coluna "Parceiro" (identifica a linha) nunca ganha classe de ocultação', async () => {
+    renderWithProviders(<Partners />, { user: paganaUser() })
+
+    await screen.findByText(establishment.name)
+    expect(screen.getByRole('columnheader', { name: 'Parceiro' })).not.toHaveClass('hidden')
+  })
+})

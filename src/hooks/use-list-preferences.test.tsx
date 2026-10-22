@@ -146,10 +146,10 @@ describe('useListPreferences (PP-468)', () => {
     await waitFor(() => expect(result.current.columnOrder).toEqual(['outra-aba']))
   })
 
-  it('viewMode é "table" quando não há preferência salva', async () => {
+  it('viewMode é undefined quando não há preferência salva (nunca escolhido)', async () => {
     const { result } = renderHook(() => useListPreferences('vouchers'), { wrapper })
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(result.current.viewMode).toBe('table')
+    expect(result.current.viewMode).toBeUndefined()
   })
 
   it('viewMode reflete o valor salvo quando presente', async () => {

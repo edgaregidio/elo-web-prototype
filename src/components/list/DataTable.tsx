@@ -13,6 +13,7 @@ import { usePermission } from '../../features/auth/hooks/use-permission'
 import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
 import { type ListId } from './list-ids'
 import { useListPreferences } from '../../hooks/use-list-preferences'
+import { useMediaQuery } from '../../hooks/use-media-query'
 import { mergeColumnPreference } from './merge-column-preference'
 import { ColumnsPopover } from './ColumnsPopover'
 import { shouldHandleRowEvent } from './row-interaction'
@@ -61,6 +62,25 @@ export interface ColumnMeta {
    * usa para a coluna do Link (primeira coluna visível não-interativa).
    */
   cardRole?: 'title' | 'highlight' | 'secondary' | 'actions'
+  /**
+   * Prioridade visual em telas estreitas (PP-470). Sem isto definido, vira
+   * 'medium'. `essential` sempre vence: uma coluna essencial nunca some,
+   * seja qual for sua `priority` (ou a ausência dela).
+   */
+  priority?: 'high' | 'medium' | 'low'
+}
+
+/** `essential` always wins (PP-468's own invariant extended to width, not just the column picker). Unset `priority` behaves as `'medium'`. */
+function priorityClassFor(meta: ColumnMeta | undefined): string {
+  if (meta?.essential) return ''
+  switch (meta?.priority ?? 'medium') {
+    case 'low':
+      return 'hidden lg:table-cell'
+    case 'medium':
+      return 'hidden md:table-cell'
+    default:
+      return ''
+  }
 }
 
 export interface DataTableProps<T extends RowData> {
@@ -211,7 +231,7 @@ export function DataTable<T extends RowData>({
   const {
     columnOrder: savedOrder,
     hiddenColumns: savedHidden,
-    viewMode,
+    viewMode: rawViewMode,
     setPreference,
     resetToDefault,
   } = useListPreferences(listId)
@@ -240,6 +260,12 @@ export function DataTable<T extends RowData>({
   const hiddenColumnIds = Object.keys(columnVisibility).filter(
     (id) => columnVisibility[id] === false,
   )
+
+  // Abaixo de 640px (Tailwind `sm`), cai pra cards quando o usuário NUNCA
+  // escolheu um modo pra esta lista (PP-470) — uma escolha explícita
+  // (`rawViewMode` definido) vale em qualquer largura, mesmo <640px.
+  const isSmallScreen = useMediaQuery('(max-width: 639px)')
+  const effectiveViewMode: 'table' | 'cards' = rawViewMode ?? (isSmallScreen ? 'cards' : 'table')
 
   const table = useReactTable({
     data,
@@ -298,12 +324,12 @@ export function DataTable<T extends RowData>({
         </div>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-2 px-6 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 gap-y-2 px-6 py-3">
             <div className="flex items-center gap-2">
               <div className="flex items-center gap-1 rounded-full border border-border p-0.5">
                 <button
                   type="button"
-                  aria-pressed={viewMode === 'table'}
+                  aria-pressed={effectiveViewMode === 'table'}
                   onClick={() =>
                     setPreference({
                       columnOrder,
@@ -312,7 +338,7 @@ export function DataTable<T extends RowData>({
                     })
                   }
                   className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                    viewMode === 'table'
+                    effectiveViewMode === 'table'
                       ? 'bg-primary text-white'
                       : 'text-text-muted hover:text-text-base'
                   }`}
@@ -321,7 +347,7 @@ export function DataTable<T extends RowData>({
                 </button>
                 <button
                   type="button"
-                  aria-pressed={viewMode === 'cards'}
+                  aria-pressed={effectiveViewMode === 'cards'}
                   onClick={() =>
                     setPreference({
                       columnOrder,
@@ -330,7 +356,7 @@ export function DataTable<T extends RowData>({
                     })
                   }
                   className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                    viewMode === 'cards'
+                    effectiveViewMode === 'cards'
                       ? 'bg-primary text-white'
                       : 'text-text-muted hover:text-text-base'
                   }`}
@@ -338,7 +364,7 @@ export function DataTable<T extends RowData>({
                   Cards
                 </button>
               </div>
-              {viewMode === 'cards' && (
+              {effectiveViewMode === 'cards' && (
                 <select
                   aria-label="Ordenar por"
                   value={(list.sort ?? '').replace(/^-/, '')}
@@ -374,15 +400,23 @@ export function DataTable<T extends RowData>({
               })}
               columnOrder={columnOrder}
               hiddenColumns={hiddenColumnIds}
-              // O popover só conhece colunas: sem repassar o `viewMode` atual,
-              // editar colunas no modo cards gravaria uma preferência sem
-              // `viewMode` e a tela voltaria pra tabela (o hook cai no default
-              // 'table') enquanto o servidor ainda guardaria 'cards' (PP-469).
-              onChange={(next) => setPreference({ ...next, viewMode })}
+              // O popover só conhece colunas: repassamos `rawViewMode` (o valor
+              // explícito salvo, não o `effectiveViewMode` calculado pelo
+              // dispositivo) pra não sobrescrever a preferência do usuário.
+              // `effectiveViewMode` em telas largas é sempre 'table' mesmo sem
+              // escolha explícita — gravar isso faria qualquer edição de
+              // colunas em desktop travar o celular do mesmo usuário em modo
+              // tabela pra sempre, perdendo o fallback automático de cards
+              // abaixo de 640px (PP-470). Quando `rawViewMode` já é um valor
+              // explícito (usuário usou o toggle Tabela/Cards alguma vez),
+              // ele é repassado normalmente — o fix original do PP-469
+              // (editar colunas em modo cards revertia a preferência salva pra
+              // tabela) continua coberto.
+              onChange={(next) => setPreference({ ...next, viewMode: rawViewMode })}
               onReset={resetToDefault}
             />
           </div>
-          {viewMode === 'cards' ? (
+          {effectiveViewMode === 'cards' ? (
             <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
               {isPending
                 ? Array.from({ length: 6 }, (_, i) => (
@@ -425,7 +459,7 @@ export function DataTable<T extends RowData>({
                             key={header.id}
                             className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
                               meta?.align === 'right' ? 'text-right' : ''
-                            }`}
+                            } ${priorityClassFor(meta)}`}
                           >
                             {sortKey ? (
                               <button
@@ -456,7 +490,7 @@ export function DataTable<T extends RowData>({
                             return (
                               <td
                                 key={column.id}
-                                className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
+                                className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''} ${priorityClassFor(meta)}`}
                               >
                                 <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
                               </td>
@@ -502,7 +536,7 @@ export function DataTable<T extends RowData>({
                                   // interativo realmente cai, e um `data-row-ignore` só no
                                   // wrapper interno do conteúdo não cobre essa margem.
                                   data-row-ignore={meta?.interactive ? '' : undefined}
-                                  className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
+                                  className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''} ${priorityClassFor(meta)}`}
                                 >
                                   {linkHref ? (
                                     <Link

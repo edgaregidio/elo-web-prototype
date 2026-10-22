@@ -173,4 +173,19 @@ describe('PartnerBenefitsTab', () => {
       expect(screen.getByText('30 dias')).toBeInTheDocument()
     })
   })
+
+  // PP-470 (Task 6): "Validade padrão" é a secundária desta lista de 3
+  // colunas (nome/valor já bastam pra triagem) e some primeiro em telas
+  // estreitas.
+  describe('priority responsiva (PP-470)', () => {
+    it('coluna "Validade padrão" tem priority low (some até md, só aparece em lg+)', async () => {
+      vi.mocked(listBenefits).mockResolvedValue(page([benefit({ name: 'Corte' })]))
+      render()
+      await screen.findByText('Corte')
+      expect(screen.getByRole('columnheader', { name: 'Validade padrão' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+    })
+  })
 })

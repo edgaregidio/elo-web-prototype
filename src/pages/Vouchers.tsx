@@ -192,7 +192,7 @@ export function Vouchers() {
       {
         id: 'voucher',
         header: 'Voucher',
-        meta: { sortKey: 'code', cardRole: 'title' },
+        meta: { sortKey: 'code', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => {
           const v = row.original
           const code = v.code || v.id.slice(0, 8)
@@ -270,6 +270,9 @@ export function Vouchers() {
       {
         id: 'benefit',
         header: 'Benefício',
+        // Secundário à identificação da linha (código/beneficiário/status já
+        // bastam pra triagem): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => {
           const v = row.original
           const benefitName = v.benefit?.name ?? v.benefitName ?? 'Benefício'

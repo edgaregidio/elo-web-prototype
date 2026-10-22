@@ -160,4 +160,22 @@ describe('PartnerUsersTab', () => {
       expect(screen.getByText('Ativo')).toBeInTheDocument()
     })
   })
+
+  // PP-470 (Task 6): "Perfil" é a classificação secundária (nome/e-mail já
+  // identificam a linha), mesma coluna da lista de Usuários, e some primeiro
+  // em telas estreitas.
+  describe('priority responsiva (PP-470)', () => {
+    it('coluna "Perfil" tem priority low (some até md, só aparece em lg+)', async () => {
+      vi.mocked(listRoles).mockResolvedValue([
+        { id: 'r1', name: 'gerente', label: 'Gerente' },
+      ] as never)
+      vi.mocked(listUsers).mockResolvedValue(page([user({})] as never))
+      render()
+      await screen.findByText('Ana Souza')
+      expect(screen.getByRole('columnheader', { name: 'Perfil' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+    })
+  })
 })

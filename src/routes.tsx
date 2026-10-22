@@ -35,6 +35,7 @@ import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
 import { TseReplay } from './pages/TseReplay'
 import { PartnerAccount } from './pages/PartnerAccount'
+import { StatementDetailPage } from './pages/StatementDetailPage'
 import { UserPage } from './pages/user/UserPage'
 import { stripTabSuffix } from './pages/user/user-page-utils'
 import {
@@ -525,6 +526,13 @@ export function MainRoutes() {
                 {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
                     extratos é quem lê e ajusta a conta. */}
                 <Route path="financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
+                {/* Página do extrato (PP-428 parte B): as ações do ciclo (iniciar
+                    análise, aprovar, rejeitar, pagar) que eram só do popover
+                    "Gestão da Fatura" da aba Financeiro do parceiro. */}
+                <Route
+                  path="financeiro/extratos/:establishmentId/:period"
+                  element={<StatementDetailPage />}
+                />
               </Route>
 
               {/* Administração */}

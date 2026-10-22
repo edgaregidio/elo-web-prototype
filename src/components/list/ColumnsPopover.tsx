@@ -2,6 +2,7 @@ import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import {
   DndContext,
   closestCenter,
+  KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
@@ -10,6 +11,7 @@ import {
 import {
   SortableContext,
   arrayMove,
+  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
@@ -43,7 +45,13 @@ function SortableRow({ column, hidden, onToggle }: {
       className="flex items-center gap-2 px-3 py-2"
     >
       {!column.essential && (
-        <button type="button" {...attributes} {...listeners} className="cursor-grab touch-none">
+        <button
+          type="button"
+          aria-label={`Reordenar ${column.label}`}
+          {...attributes}
+          {...listeners}
+          className="cursor-grab touch-none"
+        >
           <GripVertical size={14} className="opacity-50" />
         </button>
       )}
@@ -77,7 +85,10 @@ export function ColumnsPopover({
   onChange,
   onReset,
 }: ColumnsPopoverProps) {
-  const sensors = useSensors(useSensor(PointerSensor))
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
   const byId = new Map(columns.map((c) => [c.id, c]))
   const ordered = columnOrder.map((id) => byId.get(id)).filter((c): c is ColumnsPopoverColumn => Boolean(c))
 

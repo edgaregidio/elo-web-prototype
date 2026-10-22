@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArrowLeft, Check, Save, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -6,6 +6,7 @@ import {
   PERMISSION_FLAGS,
   type PermissionFlag,
 } from '../features/auth/permissions/permissions.catalog'
+import { useAuth } from '../features/auth/context/use-auth'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
 import {
   archiveProfile,
@@ -17,8 +18,51 @@ import {
   PERMISSION_CHANNEL_LABEL,
   PERMISSION_PRESENTATION,
 } from '../features/profiles/permission-presentation'
+import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { ConfirmProfilePermissionsModal } from '../features/profiles/components/ConfirmProfilePermissionsModal'
+import { diffProfilePermissions } from '../features/profiles/profile-diff'
 import { notify } from '../components/@core/CustomToast'
+
+// PP-365: a edição tirou uma permissão de que outra ainda depende (no perfil ou
+// na concessão adicional de algum usuário), ou escolheu uma sem o pré-requisito.
+const PROFILE_DEPENDENCY_MESSAGES = {
+  PERMISSION_REQUIRED_BY_GRANTED:
+    'Outra permissão deste perfil, ou a concessão adicional de algum usuário, depende de uma permissão que você tirou. Mantenha a permissão ou revogue a dependente antes.',
+  PERMISSION_PREREQUISITE_MISSING:
+    'Uma das permissões escolhidas exige outra que não está no perfil. Marque também a permissão exigida.',
+}
+
+// A validação de voucher é do parceiro: a API recusa a flag num perfil GAV.
+const GAV_FORBIDDEN_FLAG: PermissionFlag = 'canValidateVouchers'
+const MAX_NAMED = 5
+
+function namesList(names: string[]): string {
+  const shown = names.slice(0, MAX_NAMED).join(', ')
+  const rest = names.length - MAX_NAMED
+  return rest > 0 ? `${shown} e mais ${rest}` : shown
+}
+
+/**
+ * 409 `PERMISSION_REQUIRED_BY_GRANTED` (PP-365): nomeia quem depende da permissão
+ * tirada — os usuários com concessão adicional (`users`) e/ou as permissões que
+ * seguem no perfil (`permissions`). Nunca mostra código nem id.
+ */
+function requiredByGrantedMessage(error: unknown): string {
+  const base = PROFILE_DEPENDENCY_MESSAGES.PERMISSION_REQUIRED_BY_GRANTED
+  if (!(error instanceof ApiError) || error.code !== 'PERMISSION_REQUIRED_BY_GRANTED') return base
+  const body = (error.responseBody ?? {}) as { users?: unknown; permissions?: unknown }
+  const users = (Array.isArray(body.users) ? body.users : [])
+    .map((user) => (user as { name?: unknown } | null)?.name)
+    .filter((name): name is string => typeof name === 'string' && name.trim() !== '')
+  const flags = (Array.isArray(body.permissions) ? body.permissions : [])
+    .map((flag) => PERMISSION_PRESENTATION[flag as PermissionFlag]?.label)
+    .filter((label): label is string => Boolean(label))
+  const parts = [base]
+  if (users.length > 0) parts.push(`Usuários com concessão adicional: ${namesList(users)}.`)
+  if (flags.length > 0) parts.push(`Permissões que dependem dela: ${namesList(flags)}.`)
+  return parts.join(' ')
+}
 
 export function ProfileForm() {
   const navigate = useNavigate()
@@ -30,6 +74,13 @@ export function ProfileForm() {
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<'gav' | 'partner'>('gav')
   const [permissions, setPermissions] = useState<PermissionFlag[]>([])
+  const [confirming, setConfirming] = useState(false)
+  // As permissões como vieram quando o formulário abriu: o diff do modal e o
+  // "mudou?" comparam com isto, não com o resultado vivo da query (um refetch
+  // no meio da edição mudaria a base e poderia pular a confirmação).
+  const [baseline, setBaseline] = useState<PermissionFlag[]>([])
+  const hydratedFor = useRef<string | null>(null)
+  const { user } = useAuth()
   const permissionsCatalog = usePermissionsCatalog(true)
   const profile = useQuery({
     queryKey: ['profiles', id],
@@ -41,7 +92,9 @@ export function ProfileForm() {
    */
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (profile.data) {
+    if (profile.data && hydratedFor.current !== profile.data.id) {
+      hydratedFor.current = profile.data.id
+      setBaseline(profile.data.permissions ?? [])
       setName(profile.data.name)
       setLabel(profile.data.label)
       setDescription(profile.data.description)
@@ -57,22 +110,33 @@ export function ProfileForm() {
         : createProfile({ name, label, description, kind, permissions }),
     meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['profiles'] })
+      setConfirming(false)
+      // Quem edita o próprio perfil tem a sessão encerrada pela API: o refetch
+      // abaixo pode levar 401 e deslogar, então o aviso e a navegação não
+      // esperam por ele.
       notify.success('Perfil salvo')
       navigate('/perfis')
+      void queryClient.invalidateQueries({ queryKey: ['profiles'] })
     },
-    onError: (error) =>
+    onError: (error) => {
+      setConfirming(false)
       notify.error(
         'Não foi possível salvar o perfil',
         describeApiError(error, {
-          byCode: COMMON_API_ERROR_MESSAGES,
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            PERMISSION_PREREQUISITE_MISSING:
+              PROFILE_DEPENDENCY_MESSAGES.PERMISSION_PREREQUISITE_MISSING,
+            PERMISSION_REQUIRED_BY_GRANTED: requiredByGrantedMessage(error),
+          },
           byStatus: {
             409: 'Já existe um perfil com este identificador, ou ele mudou. Revise e tente de novo.',
             400: 'Alguns dados não foram aceitos. Revise nome, tipo e permissões.',
           },
           fallback: 'Tente novamente em instantes.',
         }),
-      ),
+      )
+    },
   })
   const archive = useMutation({
     mutationFn: () => archiveProfile(id!),
@@ -98,6 +162,17 @@ export function ProfileForm() {
   const remoteDefinitions = new Map(
     (permissionsCatalog.data ?? []).map((permission) => [permission.name, permission]),
   )
+  // PP-368: editar o conjunto de permissões vale já para os usuários do perfil
+  // e encerra as sessões deles — só com a confirmação. Criar não pede.
+  const permissionsDiff = diffProfilePermissions(baseline, permissions)
+  const role = user?.role
+  const holdsThisProfile =
+    editing &&
+    Boolean(role) &&
+    (typeof role === 'string'
+      ? role === profile.data?.name
+      : role?.id === id || (role?.name !== undefined && role.name === profile.data?.name))
+  const permissionsChanged = permissionsDiff.added.length + permissionsDiff.removed.length > 0
   const toggle = (flag: PermissionFlag) =>
     setPermissions((current) =>
       current.includes(flag) ? current.filter((item) => item !== flag) : [...current, flag],
@@ -131,7 +206,9 @@ export function ProfileForm() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          save.mutate()
+          if (save.isPending) return
+          if (editing && permissionsChanged) setConfirming(true)
+          else save.mutate()
         }}
         className="space-y-6"
       >
@@ -187,6 +264,9 @@ export function ProfileForm() {
                   setPermissions((current) =>
                     current.filter((flag) => remoteDefinitions.get(flag)?.scope === 'partner'),
                   )
+                } else {
+                  // A API recusa `canValidateVouchers` num perfil GAV (400).
+                  setPermissions((current) => current.filter((flag) => flag !== GAV_FORBIDDEN_FLAG))
                 }
               }}
               disabled={editing || immutable}
@@ -217,7 +297,10 @@ export function ProfileForm() {
               const definition = remoteDefinitions.get(flag)
               const scope = definition?.scope ?? 'gav'
               const selected = permissions.includes(flag)
-              const disabled = immutable || (kind === 'partner' && scope === 'gav')
+              const partnerOnly = kind === 'gav' && flag === GAV_FORBIDDEN_FLAG
+              // Marcada num perfil GAV já existente: deixa desmarcar, senão trava.
+              const disabled =
+                immutable || (kind === 'partner' && scope === 'gav') || (partnerOnly && !selected)
               const presentation = PERMISSION_PRESENTATION[flag]
 
               return (
@@ -264,6 +347,11 @@ export function ProfileForm() {
                         {PERMISSION_CHANNEL_LABEL[presentation.channel]}
                       </small>
                     </span>
+                    {partnerOnly && (
+                      <small className="font-semibold text-amber-700">
+                        Exclusiva de perfis de parceiro.
+                      </small>
+                    )}
                     {definition?.exposesMonetaryTotals && (
                       <small className="font-semibold text-amber-700">Mostra totais</small>
                     )}
@@ -296,6 +384,17 @@ export function ProfileForm() {
           </div>
         )}
       </form>
+      {confirming && (
+        <ConfirmProfilePermissionsModal
+          added={permissionsDiff.added}
+          removed={permissionsDiff.removed}
+          userCount={profile.data?.userCount}
+          includesCurrentUser={holdsThisProfile}
+          pending={save.isPending}
+          onConfirm={() => save.mutate()}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </main>
   )
 }

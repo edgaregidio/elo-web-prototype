@@ -571,6 +571,21 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(sessionEnded).not.toHaveBeenCalled()
   })
 
+  it('PP-369: requisição com 401 SESSION_REVOKED (perfil editado) entra no refresh e, recusada, encerra a sessão', async () => {
+    const revoked = {
+      statusCode: 401,
+      message: 'Token has been revoked',
+      code: 'SESSION_REVOKED',
+    }
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(jsonResponse(401, revoked)))
+
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
+
+    expect(refreshCalls()).toHaveLength(1)
+    expect(storage.tokens).toBeNull()
+    expect(sessionExpired).toHaveBeenCalledTimes(1)
+  })
+
   it('refresh 401 encerra a sessão com o evento genérico de sessão expirada', async () => {
     vi.mocked(fetch).mockImplementation((url) =>
       Promise.resolve(

@@ -19,6 +19,7 @@ import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { describeExportRateLimit } from '../lib/errors/exportRateLimit'
 import { formatCentsBRL, formatDate } from '../lib/format'
+import { TruncatedText } from '../components/list/TruncatedText'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
 
@@ -154,11 +155,17 @@ function VoucherRow({ voucher, dimmed }: { voucher: Voucher; dimmed?: boolean })
       <td className={`${TD_CLASS} text-text-muted`}>
         {voucher.consumedAt ? formatDate(voucher.consumedAt) : '—'}
       </td>
-      <td className={`${TD_CLASS} font-bold`}>
-        {voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'}
+      <td className={TD_CLASS}>
+        <TruncatedText
+          value={voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'}
+          className="font-bold"
+        />
       </td>
-      <td className={`${TD_CLASS} font-bold`}>
-        {voucher.establishment?.name ?? voucher.establishmentName ?? '—'}
+      <td className={TD_CLASS}>
+        <TruncatedText
+          value={voucher.establishment?.name ?? voucher.establishmentName ?? '—'}
+          className="font-bold"
+        />
       </td>
       <td className={`${TD_CLASS} font-bold text-right`}>
         {quantitative ? (

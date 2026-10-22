@@ -803,7 +803,7 @@ describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-
     })
     renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
-    const celula = (await screen.findByText('CARAUBA BEACH')).closest('td')
+    const celula = (await screen.findByText(/CARAUBA BEACH/)).closest('td')
     if (!celula) throw new Error('célula do benefício não encontrada')
     expect(within(celula).getByText('R$ 150,00')).toBeInTheDocument()
   })
@@ -819,7 +819,7 @@ describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-
     })
     renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
-    const celula = (await screen.findByText('CARAUBA BEACH')).closest('td')
+    const celula = (await screen.findByText(/CARAUBA BEACH/)).closest('td')
     if (!celula) throw new Error('célula do benefício não encontrada')
     expect(within(celula).getByText('Cortesia')).toBeInTheDocument()
     expect(within(celula).queryByText(/R\$\s*0,00/)).toBeNull()
@@ -834,7 +834,7 @@ describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-
     })
     renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
-    const celula = (await screen.findByText('CARAUBA BEACH')).closest('td')
+    const celula = (await screen.findByText(/CARAUBA BEACH/)).closest('td')
     if (!celula) throw new Error('célula do benefício não encontrada')
     expect(within(celula).getByText('Cortesia')).toBeInTheDocument()
     expect(within(celula).queryByText('R$ 150,00')).toBeNull()

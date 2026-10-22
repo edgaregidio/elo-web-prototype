@@ -287,7 +287,7 @@ describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => 
     expect(screen.getByRole('button', BUTTON)).toBeDisabled()
   })
 
-  it('em /conta, os dois botões são um só: clicar em um desliga o outro e os dois mostram o retorno', async () => {
+  it('em /meu-painel, os dois botões são um só: clicar em um desliga o outro e os dois mostram o retorno', async () => {
     let answer: (value: { expiresInHours: number }) => void = () => {}
     vi.mocked(requestEmailVerificationApi).mockReturnValue(
       new Promise((resolve) => {
@@ -296,7 +296,10 @@ describe('EmailVerificationBanner — troca de e-mail pendente (PP-250)', () => 
     )
     renderWithProviders(<MainRoutes />, {
       user: verifiedWithPending(),
-      initialEntries: ['/conta'],
+      // PP-258: /conta agora redireciona para a aba de Segurança, que não
+      // mostra o aviso de página — o selo/aviso ficam em /meu-painel (Visão
+      // geral), ver OverviewSection.
+      initialEntries: ['/meu-painel'],
     })
     const notice = await screen.findByTestId('pending-email-notice')
     const region = screen.getByRole('region', { name: 'Aviso de troca de e-mail pendente' })

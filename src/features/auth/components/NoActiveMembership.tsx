@@ -6,8 +6,8 @@ import { useAuth } from '../context/use-auth'
  * A tela de uma sessão sem vínculo, no lugar de toda rota que exige vínculo
  * (`RequireMembership`), dentro da moldura enxuta do layout (sem menu). A
  * conta logou, mas toda rota fora de `/auth/*` responde 403
- * `NO_ACTIVE_MEMBERSHIP` até um administrador vinculá-la a uma empresa; só a
- * `/conta` (trocar a própria senha) abre normalmente.
+ * `NO_ACTIVE_MEMBERSHIP` até um administrador vinculá-la a uma empresa; só o
+ * painel (`/meu-painel`, trocar a própria senha — PP-258) abre normalmente.
  */
 export function NoActiveMembership() {
   const navigate = useNavigate()
@@ -40,7 +40,7 @@ export function NoActiveMembership() {
         </div>
 
         <Link
-          to="/conta"
+          to="/meu-painel/seguranca"
           className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-border text-text-base font-bold py-4 hover:bg-border/40 transition-colors"
         >
           <KeyRound size={18} aria-hidden="true" />

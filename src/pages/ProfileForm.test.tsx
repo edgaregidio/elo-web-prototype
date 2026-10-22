@@ -1,14 +1,14 @@
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router-dom'
 import { ProfileForm } from './ProfileForm'
-import { getProfile, updateProfile } from '../features/profiles/api/profiles-api'
+import { createProfile, getProfile, updateProfile } from '../features/profiles/api/profiles-api'
 import { ApiError } from '../lib/api/api-error'
 import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
 import { notify } from '../components/@core/CustomToast'
 import type { PermissionProfile } from '../features/profiles/types/profile.types'
-import { renderWithProviders, paganaUser } from '../test/renderWithProviders'
+import { createTestQueryClient, renderWithProviders, paganaUser } from '../test/renderWithProviders'
 
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -92,6 +92,45 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
     )
   })
 
+  it('refetch com outras permissões no meio da edição não muda o diff nem pula o modal', async () => {
+    const queryClient = createTestQueryClient()
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { user: paganaUser(), initialEntries: ['/perfis/p1'], queryClient },
+    )
+    await screen.findByDisplayValue('Operador')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ler QR Code e código/i }))
+
+    // Outro administrador já tirou a flag: a base viva agora é vazia.
+    vi.mocked(getProfile).mockResolvedValue({ ...profile, permissions: [] })
+    await queryClient.invalidateQueries({ queryKey: ['profiles', 'p1'] })
+    await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(2))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByTestId('profile-removed')).toHaveTextContent('Ler QR Code e código')
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['quem edita tem o perfil', { id: 'p1', name: 'OPERADOR' }, true],
+    ['quem edita tem outro perfil', { id: 'outro', name: 'ADMIN' }, false],
+  ])('%s: aviso de sessão própria = %s', async (_, role, warned) => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { user: paganaUser({ role }), initialEntries: ['/perfis/p1'] },
+    )
+    await screen.findByDisplayValue('Operador')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    const notice = screen.queryByText('Inclusive a sua: você precisará entrar de novo.')
+    expect(Boolean(notice)).toBe(warned)
+  })
+
   it('cancelar o modal não salva', async () => {
     renderEditing()
     await screen.findByDisplayValue('Operador')
@@ -141,47 +180,6 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
         'Outra permissão deste perfil, ou a concessão adicional de algum usuário, depende de uma permissão que você tirou. Mantenha a permissão ou revogue a dependente antes.',
       ),
     )
-  })
-
-  it('criar um perfil não pede confirmação', async () => {
-    vi.mocked(getProfile).mockReset()
-    renderWithProviders(<ProfileForm />, { user: paganaUser() })
-    await userEvent.type(screen.getByLabelText('Nome'), 'novo')
-    await userEvent.type(screen.getByLabelText('Rótulo'), 'Novo')
-    await userEvent.type(screen.getByLabelText('Descrição'), 'd')
-    await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-
-  describe('canValidateVouchers é de parceiro (PP-365)', () => {
-    it('fica desabilitada num perfil GAV, com a explicação', async () => {
-      renderWithProviders(<ProfileForm />, { user: paganaUser() })
-      expect(screen.getByRole('checkbox', { name: /Validar vouchers/i })).toBeDisabled()
-      expect(screen.getByText('Exclusiva de perfis de parceiro.')).toBeInTheDocument()
-    })
-
-    it('ao voltar o tipo para GAV, desmarca a flag escolhida como parceiro', async () => {
-      renderWithProviders(<ProfileForm />, {
-        user: paganaUser(),
-        permissionsCatalog: PERMISSION_FLAGS.map((name) => ({
-          name,
-          scope: name === 'canValidateVouchers' ? 'partner' : 'gav',
-          channel: 'web',
-          exposesMonetaryTotals: false,
-          description: '',
-        })),
-      })
-      await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'partner')
-      const flag = screen.getByRole('checkbox', { name: /Validar vouchers/i })
-      await userEvent.click(flag)
-      expect(flag).toBeChecked()
-
-      await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'gav')
-
-      expect(flag).not.toBeChecked()
-      expect(flag).toBeDisabled()
-    })
   })
 
   describe('409 PERMISSION_REQUIRED_BY_GRANTED nomeia os dependentes (PP-365)', () => {
@@ -240,6 +238,65 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
     it('sem users nem permissions: só a frase fixa', async () => {
       const message = await saveRefusedWith({ code: 'PERMISSION_REQUIRED_BY_GRANTED' })
       expect(message).toBe(BASE)
+    })
+  })
+})
+
+describe('ProfileForm — criação de um perfil', () => {
+  it('criar um perfil não pede confirmação', async () => {
+    vi.mocked(getProfile).mockReset()
+    renderWithProviders(<ProfileForm />, { user: paganaUser() })
+    await userEvent.type(screen.getByLabelText('Nome'), 'novo')
+    await userEvent.type(screen.getByLabelText('Rótulo'), 'Novo')
+    await userEvent.type(screen.getByLabelText('Descrição'), 'd')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    await waitFor(() => expect(createProfile).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('duplo envio com o salvamento em curso não dispara um segundo POST', async () => {
+    vi.mocked(createProfile)
+      .mockReset()
+      .mockReturnValue(new Promise(() => {}))
+    renderWithProviders(<ProfileForm />, { user: paganaUser() })
+    await userEvent.type(screen.getByLabelText('Nome'), 'novo')
+    await userEvent.type(screen.getByLabelText('Rótulo'), 'Novo')
+    await userEvent.type(screen.getByLabelText('Descrição'), 'd')
+    const form = screen.getByRole('button', { name: 'Salvar perfil' }).closest('form')!
+    fireEvent.submit(form)
+    await waitFor(() => expect(createProfile).toHaveBeenCalledTimes(1))
+    fireEvent.submit(form)
+    expect(createProfile).toHaveBeenCalledTimes(1)
+  })
+
+  describe('canValidateVouchers é de parceiro (PP-365)', () => {
+    it('fica desabilitada num perfil GAV, com a explicação', async () => {
+      renderWithProviders(<ProfileForm />, { user: paganaUser() })
+      expect(screen.getByRole('checkbox', { name: /Validar vouchers/i })).toBeDisabled()
+      expect(screen.getByText('Exclusiva de perfis de parceiro.')).toBeInTheDocument()
+    })
+
+    it('ao voltar o tipo para GAV, desmarca a flag escolhida como parceiro', async () => {
+      renderWithProviders(<ProfileForm />, {
+        user: paganaUser(),
+        permissionsCatalog: PERMISSION_FLAGS.map((name) => ({
+          name,
+          scope: name === 'canValidateVouchers' ? 'partner' : 'gav',
+          channel: 'web',
+          exposesMonetaryTotals: false,
+          description: '',
+        })),
+      })
+      await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'partner')
+      const flag = screen.getByRole('checkbox', { name: /Validar vouchers/i })
+      await userEvent.click(flag)
+      expect(flag).toBeChecked()
+
+      await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'gav')
+
+      expect(flag).not.toBeChecked()
+      expect(flag).toBeDisabled()
     })
   })
 })

@@ -7,6 +7,8 @@ interface ConfirmProfilePermissionsModalProps {
   removed: PermissionFlag[]
   /** Usuários que hoje têm o perfil; ausente quando a API não o informou. */
   userCount?: number
+  /** O usuário logado tem este perfil: a edição encerra a sessão dele também. */
+  includesCurrentUser?: boolean
   onConfirm: () => void
   onCancel: () => void
   pending?: boolean
@@ -16,7 +18,7 @@ function impactText(userCount: number | undefined): string {
   if (userCount === undefined) {
     return 'Esta alteração vale agora para todos os usuários deste perfil e encerra as sessões deles'
   }
-  if (userCount === 0) return 'Nenhum usuário tem este perfil agora'
+  if (userCount === 0) return 'Nenhum usuário será afetado agora.'
   if (userCount === 1) return 'Esta alteração vale agora para 1 usuário e encerra a sessão dele'
   return `Esta alteração vale agora para ${userCount} usuários e encerra as sessões deles`
 }
@@ -52,6 +54,7 @@ export function ConfirmProfilePermissionsModal({
   added,
   removed,
   userCount,
+  includesCurrentUser = false,
   onConfirm,
   onCancel,
   pending = false,
@@ -83,6 +86,11 @@ export function ConfirmProfilePermissionsModal({
       }
     >
       <p className="font-semibold leading-relaxed">{impactText(userCount)}</p>
+      {includesCurrentUser && (
+        <p className="mt-2 font-bold text-amber-700">
+          Inclusive a sua: você precisará entrar de novo.
+        </p>
+      )}
       <div className="mt-4 space-y-3">
         <FlagList title="Passam a ter" flags={added} testId="profile-added" tone="text-green-600" />
         <FlagList

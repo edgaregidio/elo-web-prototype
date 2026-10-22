@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArrowLeft, Check, Save, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -6,6 +6,7 @@ import {
   PERMISSION_FLAGS,
   type PermissionFlag,
 } from '../features/auth/permissions/permissions.catalog'
+import { useAuth } from '../features/auth/context/use-auth'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
 import {
   archiveProfile,
@@ -74,6 +75,12 @@ export function ProfileForm() {
   const [kind, setKind] = useState<'gav' | 'partner'>('gav')
   const [permissions, setPermissions] = useState<PermissionFlag[]>([])
   const [confirming, setConfirming] = useState(false)
+  // As permissões como vieram quando o formulário abriu: o diff do modal e o
+  // "mudou?" comparam com isto, não com o resultado vivo da query (um refetch
+  // no meio da edição mudaria a base e poderia pular a confirmação).
+  const [baseline, setBaseline] = useState<PermissionFlag[]>([])
+  const hydratedFor = useRef<string | null>(null)
+  const { user } = useAuth()
   const permissionsCatalog = usePermissionsCatalog(true)
   const profile = useQuery({
     queryKey: ['profiles', id],
@@ -85,7 +92,9 @@ export function ProfileForm() {
    */
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (profile.data) {
+    if (profile.data && hydratedFor.current !== profile.data.id) {
+      hydratedFor.current = profile.data.id
+      setBaseline(profile.data.permissions ?? [])
       setName(profile.data.name)
       setLabel(profile.data.label)
       setDescription(profile.data.description)
@@ -102,9 +111,12 @@ export function ProfileForm() {
     meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       setConfirming(false)
-      await queryClient.invalidateQueries({ queryKey: ['profiles'] })
+      // Quem edita o próprio perfil tem a sessão encerrada pela API: o refetch
+      // abaixo pode levar 401 e deslogar, então o aviso e a navegação não
+      // esperam por ele.
       notify.success('Perfil salvo')
       navigate('/perfis')
+      void queryClient.invalidateQueries({ queryKey: ['profiles'] })
     },
     onError: (error) => {
       setConfirming(false)
@@ -113,7 +125,8 @@ export function ProfileForm() {
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            ...PROFILE_DEPENDENCY_MESSAGES,
+            PERMISSION_PREREQUISITE_MISSING:
+              PROFILE_DEPENDENCY_MESSAGES.PERMISSION_PREREQUISITE_MISSING,
             PERMISSION_REQUIRED_BY_GRANTED: requiredByGrantedMessage(error),
           },
           byStatus: {
@@ -151,9 +164,14 @@ export function ProfileForm() {
   )
   // PP-368: editar o conjunto de permissões vale já para os usuários do perfil
   // e encerra as sessões deles — só com a confirmação. Criar não pede.
-  const permissionsDiff = profile.data
-    ? diffProfilePermissions(profile.data.permissions ?? [], permissions)
-    : { added: [], removed: [] }
+  const permissionsDiff = diffProfilePermissions(baseline, permissions)
+  const role = user?.role
+  const holdsThisProfile =
+    editing &&
+    Boolean(role) &&
+    (typeof role === 'string'
+      ? role === profile.data?.name
+      : role?.id === id || (role?.name !== undefined && role.name === profile.data?.name))
   const permissionsChanged = permissionsDiff.added.length + permissionsDiff.removed.length > 0
   const toggle = (flag: PermissionFlag) =>
     setPermissions((current) =>
@@ -188,6 +206,7 @@ export function ProfileForm() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
+          if (save.isPending) return
           if (editing && permissionsChanged) setConfirming(true)
           else save.mutate()
         }}
@@ -370,6 +389,7 @@ export function ProfileForm() {
           added={permissionsDiff.added}
           removed={permissionsDiff.removed}
           userCount={profile.data?.userCount}
+          includesCurrentUser={holdsThisProfile}
           pending={save.isPending}
           onConfirm={() => save.mutate()}
           onCancel={() => setConfirming(false)}

@@ -19,10 +19,19 @@ describe('ConfirmProfilePermissionsModal', () => {
       undefined,
       'Esta alteração vale agora para todos os usuários deste perfil e encerra as sessões deles',
     ],
-    [0, 'Nenhum usuário tem este perfil agora'],
+    [0, 'Nenhum usuário será afetado agora.'],
   ])('com %i usuário(s) diz "%s"', (userCount, text) => {
     render(<ConfirmProfilePermissionsModal {...base} added={[]} userCount={userCount} />)
     expect(screen.getByText(text)).toBeInTheDocument()
+  })
+
+  it('avisa que a sessão de quem está logado também acaba, só quando vale', () => {
+    const { rerender } = render(
+      <ConfirmProfilePermissionsModal {...base} userCount={2} includesCurrentUser />,
+    )
+    expect(screen.getByText('Inclusive a sua: você precisará entrar de novo.')).toBeInTheDocument()
+    rerender(<ConfirmProfilePermissionsModal {...base} userCount={2} />)
+    expect(screen.queryByText(/Inclusive a sua/)).not.toBeInTheDocument()
   })
 
   it('confirma e cancela', async () => {

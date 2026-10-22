@@ -62,7 +62,10 @@ export function PartnerSettingsPanel({
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.establishments.detail(partnerId), updated)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.list() })
+      // `lists()`, nunca `list()` sem argumento: o TanStack exige igualdade
+      // exata além do prefixo, e `undefined` nunca casa com os params reais
+      // da lista em cache (PP-245).
+      await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.lists() })
       setEstablishmentDraft({})
       setIsEditing(false)
       notify.success('Parceiro atualizado')
@@ -139,7 +142,8 @@ export function PartnerSettingsPanel({
     mutationFn: (companyIds: string[]) => setEstablishmentCompanies(partnerId, companyIds),
     onSuccess: async (updated) => {
       queryClient.setQueryData(queryKeys.establishments.detail(partnerId), updated)
-      await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.list() })
+      // Mesmo caso de `lists()` acima (PP-245).
+      await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.lists() })
       setCompaniesDraft(null)
       notify.success('Parceiro atualizado')
     },
@@ -389,10 +393,7 @@ export function PartnerSettingsPanel({
                 <ul className="space-y-2">
                   {companiesDraft.map((item) => (
                     <li key={item.id}>
-                      <CompanyRow
-                        company={item}
-                        onRemove={() => removeCompany(item.id)}
-                      />
+                      <CompanyRow company={item} onRemove={() => removeCompany(item.id)} />
                     </li>
                   ))}
                 </ul>
@@ -411,9 +412,7 @@ export function PartnerSettingsPanel({
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setCompaniesMutation.mutate(companiesDraft.map((item) => item.id))
-                  }
+                  onClick={() => setCompaniesMutation.mutate(companiesDraft.map((item) => item.id))}
                   disabled={setCompaniesMutation.isPending}
                   className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >

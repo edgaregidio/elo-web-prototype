@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
 import { ListToolbar } from '../../../components/list/ListToolbar'
+import { TruncatedText } from '../../../components/list/TruncatedText'
 import { useListState } from '../../../hooks/use-list-state'
 import { ApiError } from '../../../lib/api/api-error'
 import { formatCentsBRL } from '../../../lib/format'
@@ -27,7 +28,7 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
         header: 'Nome',
         meta: { sortKey: 'name' },
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">{row.original.name}</span>
+          <TruncatedText value={row.original.name} className="text-sm font-bold text-text-base" />
         ),
       },
       {

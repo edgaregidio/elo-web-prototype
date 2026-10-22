@@ -5,6 +5,7 @@ import { recentBillings } from '../features/dashboard/recent-billings'
 import { inactiveNote } from '../features/dashboard/establishment-count'
 import { summarizeDashboard } from '../features/dashboard/summarize-dashboard'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { PageHeader } from '../components/@core/PageHeader'
@@ -196,7 +197,7 @@ export function Dashboard() {
         </div>
 
         <div className="overflow-x-auto w-full rounded-2xl border border-border bg-input/20">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full min-w-[520px] text-left border-collapse">
             <thead>
               <tr className="border-b border-border bg-card">
                 <th className="p-4 text-[10px] font-black uppercase tracking-widest text-text-muted">
@@ -240,11 +241,11 @@ export function Dashboard() {
                     className="border-b border-border last:border-none hover:bg-card/50 transition-colors"
                   >
                     <td className="p-4 text-xs font-bold text-text-base">
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                           <Store size={14} />
                         </div>
-                        <span>{partner.name}</span>
+                        <TruncatedText value={partner.name} />
                         {!partner.active && (
                           // O separador é só para o leitor de tela: o flex já
                           // afasta o selo visualmente, mas um espaço solto num

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, Clock, ShieldCheck } from 'lucide-react'
 import { Dialog } from '../../../components/common/Dialog'
@@ -39,18 +39,32 @@ const GRANTS_BATCH = 200
  * fora da leitura.
  */
 async function listLiveGrants(userId: string): Promise<PermissionGrant[]> {
+  // Os dois status em paralelo; a falha de um falha a leitura toda: meia
+  // lista esconderia, sem aviso, vigentes ou vencidas revogáveis.
+  const [active, expired] = await Promise.all([
+    listAllWithStatus(userId, 'ACTIVE'),
+    listAllWithStatus(userId, 'EXPIRED'),
+  ])
+  return [...active, ...expired]
+}
+
+async function listAllWithStatus(
+  userId: string,
+  status: 'ACTIVE' | 'EXPIRED',
+): Promise<PermissionGrant[]> {
   const all: PermissionGrant[] = []
-  for (const status of ['ACTIVE', 'EXPIRED'] as const) {
-    let offset = 0
-    while (true) {
-      const page = await listUserGrants(userId, { status, limit: GRANTS_BATCH, offset })
-      all.push(...page.items)
-      offset += page.items.length
-      if (page.items.length === 0 || offset >= page.total) break
-    }
+  let offset = 0
+  while (true) {
+    const page = await listUserGrants(userId, { status, limit: GRANTS_BATCH, offset })
+    all.push(...page.items)
+    offset += page.items.length
+    if (page.items.length === 0 || offset >= page.total) break
   }
   return all
 }
+
+const additionalGrantsKey = (userId: string) => [...userGrantsKey(userId), 'additional'] as const
+
 const buttonBase =
   'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50'
 
@@ -77,13 +91,18 @@ export function AdditionalPermissionsSection({
   const [reason, setReason] = useState('')
 
   const grantsQuery = useQuery({
-    queryKey: [...userGrantsKey(userId), 'additional'],
+    queryKey: additionalGrantsKey(userId),
     queryFn: () => listLiveGrants(userId),
   })
-  const rows = grantsQuery.data ?? []
-  const activeGrants = rows
-    .filter((grant) => grantStatusOf(grant) === 'ACTIVE')
-    .map((grant) => ({ permission: grant.permission, expiresAt: grant.expiresAt }))
+  const rows = useMemo(() => grantsQuery.data ?? [], [grantsQuery.data])
+  // Estável entre renders: o formulário memoriza o que já é tido sobre ela.
+  const activeGrants = useMemo(
+    () =>
+      rows
+        .filter((grant) => grantStatusOf(grant) === 'ACTIVE')
+        .map((grant) => ({ permission: grant.permission, expiresAt: grant.expiresAt })),
+    [rows],
+  )
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: userGrantsKey(userId) })
@@ -95,32 +114,56 @@ export function AdditionalPermissionsSection({
     setReason('')
   }
 
+  /**
+   * O 404 da revogação não tem `code` na API e vale para duas coisas: a conta
+   * fora do alcance ou nenhuma concessão não revogada daquela permissão. Só a
+   * releitura separa: a permissão sumiu das vivas (ACTIVE+EXPIRED, o que a API
+   * revoga) quer dizer que outra aba ou outro administrador já revogou.
+   */
+  const alreadyRevoked = async (permission: PermissionFlag): Promise<boolean> => {
+    try {
+      const live = await queryClient.fetchQuery({
+        queryKey: additionalGrantsKey(userId),
+        queryFn: () => listLiveGrants(userId),
+        staleTime: 0,
+      })
+      return !live.some((grant) => grant.permission === permission)
+    } catch {
+      return false
+    }
+  }
+
   const revoke = useMutation({
-    mutationFn: (permission: PermissionFlag) =>
+    // `lapsed` viaja na variável: o diálogo (e o `confirming`) fecha antes do toast.
+    mutationFn: ({ permission }: { permission: PermissionFlag; lapsed: boolean }) =>
       revokeUserPermission(userId, permission, reason.trim() || undefined),
     meta: { skipGlobalErrorToast: true },
-    onSuccess: async () => {
+    onSuccess: async (_data, { lapsed }) => {
       close()
+      // Vencida não vale nada: a API não mexe nas sessões (o diálogo já disse).
       notify.success(
         'Permissão revogada',
-        'A concessão fica registrada como revogada no histórico, e as sessões do usuário foram encerradas.',
+        lapsed
+          ? 'A concessão vencida saiu da lista e fica registrada como revogada no histórico. O usuário não foi desconectado.'
+          : 'A concessão fica registrada como revogada no histórico, e as sessões do usuário foram encerradas.',
       )
       await refresh()
     },
-    onError: async (error) => {
+    onError: async (error, { permission }) => {
       close()
-      // Revogar o que já está revogado (outra aba, outro administrador) é 404:
-      // o efeito pedido já vale, só relê a lista.
-      if (error instanceof ApiError && error.status === 404) {
+      if (error instanceof ApiError && error.status === 404 && (await alreadyRevoked(permission))) {
         notify.info('Concessão já revogada', normalizeError(error).message)
-        await refresh()
+        await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
         return
       }
       notify.error(
         'Não foi possível revogar a permissão',
         describeApiError(error, {
           byCode: { ...COMMON_API_ERROR_MESSAGES, ...revokeGrantErrorMessages(error) },
-          byStatus: { 403: 'Seu usuário não tem permissão para revogar concessões.' },
+          byStatus: {
+            403: 'Seu usuário não tem permissão para revogar concessões.',
+            404: 'Não encontramos este usuário ou esta concessão. Atualize a página e tente de novo.',
+          },
           fallback: 'Revise a concessão e tente novamente.',
         }),
       )
@@ -205,7 +248,12 @@ export function AdditionalPermissionsSection({
                 type="button"
                 className={`${buttonBase} bg-red-600 text-white`}
                 disabled={revoke.isPending}
-                onClick={() => revoke.mutate(confirming.permission)}
+                onClick={() =>
+                  revoke.mutate({
+                    permission: confirming.permission,
+                    lapsed: confirming.lapsed,
+                  })
+                }
               >
                 {revoke.isPending ? 'Revogando...' : 'Revogar'}
               </button>

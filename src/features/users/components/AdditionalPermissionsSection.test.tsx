@@ -193,6 +193,34 @@ describe('AdditionalPermissionsSection — lista', () => {
     expect(screen.queryByTestId('additional-row')).toBeNull()
   })
 
+  it('lê vigentes e vencidas em paralelo (uma não espera a outra)', async () => {
+    vi.mocked(listUserGrants).mockImplementation((_id, params) =>
+      params?.status === 'ACTIVE'
+        ? new Promise(() => {})
+        : serverOf([grant({ status: 'EXPIRED' })])(_id, params),
+    )
+    renderSection()
+    await waitFor(() =>
+      expect(listUserGrants).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ status: 'EXPIRED' }),
+      ),
+    )
+  })
+
+  it('falha parcial (vencidas) mostra o erro, nunca a lista pela metade', async () => {
+    const server = serverOf([grant()])
+    vi.mocked(listUserGrants).mockImplementation((id, params) =>
+      params?.status === 'EXPIRED'
+        ? Promise.reject(httpError('user.listGrants', 500, { technicalMessage: 'boom' }))
+        : server(id, params),
+    )
+    renderSection()
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
+    expect(screen.queryByTestId('additional-row')).toBeNull()
+  })
+
   it('erro de leitura: mensagem segura e nova tentativa', async () => {
     vi.mocked(listUserGrants).mockRejectedValue(
       httpError('user.listGrants', 500, { technicalMessage: 'boom stack' }),
@@ -265,6 +293,92 @@ describe('AdditionalPermissionsSection — revogar (só pagana)', () => {
         expect.stringContaining('Emitir vouchers'),
       ),
     )
+  })
+
+  async function confirmRevoke() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Revogar Ver trilha de auditoria' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Revogar permissão adicional' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revogar' }))
+  }
+
+  it('sucesso numa vigente avisa que as sessões foram encerradas', async () => {
+    renderSection()
+    await confirmRevoke()
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith(
+        'Permissão revogada',
+        expect.stringContaining('sessões do usuário foram encerradas'),
+      ),
+    )
+  })
+
+  it('sucesso numa vencida não fala em sessões encerradas (coerente com o diálogo)', async () => {
+    vi.mocked(listUserGrants).mockImplementation(
+      listOf([grant({ expiresAt: '2026-01-02T12:00:00Z', status: 'EXPIRED' })]),
+    )
+    renderSection()
+    await confirmRevoke()
+    await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1))
+    const [, body] = vi.mocked(notify.success).mock.calls[0]
+    expect(body).not.toMatch(/sess/)
+    expect(body).toMatch(/não foi desconectado/)
+  })
+
+  it('404 e a releitura confirma que ela saiu: "já revogada"', async () => {
+    const server = serverOf([grant()])
+    let revoked = false
+    vi.mocked(listUserGrants).mockImplementation((id, params) =>
+      revoked ? serverOf([])(id, params) : server(id, params),
+    )
+    vi.mocked(revokeUserPermission).mockImplementation(async () => {
+      revoked = true
+      throw httpError('user.revokeGrant', 404, { technicalMessage: 'holds no grant' })
+    })
+    renderSection()
+    await confirmRevoke()
+    await waitFor(() =>
+      expect(notify.info).toHaveBeenCalledWith('Concessão já revogada', expect.any(String)),
+    )
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('404 com a permissão ainda na lista: erro genérico, não "já revogada"', async () => {
+    vi.mocked(revokeUserPermission).mockRejectedValue(
+      httpError('user.revokeGrant', 404, { technicalMessage: 'User x not found' }),
+    )
+    renderSection()
+    await confirmRevoke()
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível revogar a permissão',
+        expect.any(String),
+      ),
+    )
+    expect(notify.info).not.toHaveBeenCalled()
+    expect(vi.mocked(notify.error).mock.calls[0][1]).not.toContain('not found')
+  })
+
+  it('404 e a releitura também falha (conta fora do alcance): erro genérico', async () => {
+    const server = serverOf([grant()])
+    let gone = false
+    vi.mocked(listUserGrants).mockImplementation((id, params) =>
+      gone
+        ? Promise.reject(httpError('user.listGrants', 404, { technicalMessage: 'User x' }))
+        : server(id, params),
+    )
+    vi.mocked(revokeUserPermission).mockImplementation(async () => {
+      gone = true
+      throw httpError('user.revokeGrant', 404, { technicalMessage: 'User x not found' })
+    })
+    renderSection()
+    await confirmRevoke()
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível revogar a permissão',
+        expect.any(String),
+      ),
+    )
+    expect(notify.info).not.toHaveBeenCalled()
   })
 
   it('403 SUPERADMIN_REQUIRED vira a frase do superadmin', async () => {

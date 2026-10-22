@@ -117,13 +117,20 @@ describe('ColumnsPopover (PP-468)', () => {
     fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
     expect(capturedOnDragEnd).toBeDefined()
 
-    // Arrasta "status" por sobre "name": o drag-end real do @dnd-kit (via
-    // ponteiro OU teclado — `KeyboardSensor` dispara exatamente o mesmo
-    // `onDragEnd`) chegaria com esse mesmo formato de evento.
-    capturedOnDragEnd?.(makeDragEndEvent('status', 'name'))
+    // Arrasta "name" (índice 0) por sobre "actions" (índice 2): par
+    // NÃO-adjacente de propósito. Com índices adjacentes (ex.: "status"
+    // sobre "name"), `arrayMove` (splice-based) produz o mesmo resultado
+    // independente da ordem dos argumentos `oldIndex`/`newIndex` — um teste
+    // assim fica "cego" a uma inversão desses argumentos em `handleDragEnd`.
+    // Com distância >= 2 os resultados divergem, então este par realmente
+    // verifica que `oldIndex` vem de `active.id` e `newIndex` de `over.id`.
+    // O drag-end real do @dnd-kit (via ponteiro OU teclado — `KeyboardSensor`
+    // dispara exatamente o mesmo `onDragEnd`) chegaria com esse mesmo
+    // formato de evento.
+    capturedOnDragEnd?.(makeDragEndEvent('name', 'actions'))
 
     expect(onChange).toHaveBeenCalledWith({
-      columnOrder: ['status', 'name', 'actions'],
+      columnOrder: ['status', 'actions', 'name'],
       hiddenColumns: [],
     })
   })

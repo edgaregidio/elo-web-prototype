@@ -303,6 +303,7 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/parceiros',
       '/relatorios',
       '/financeiro/detalhado',
+      '/estrutura',
       '/perfis',
       '/sync-config',
       '/sincronizacao/reenviar-tse',

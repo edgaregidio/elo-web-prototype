@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Switch } from '../../../components/common/Switch'
 import type { BusinessUnit, Company, SyncPolicyRow } from '../../companies/types/company.types'
 import { POLICY_STATUS_LABELS, policyDiff } from '../policy-diff'
 import { formatSyncFrom, isOfferableSyncFrom, fromSyncFromInstant } from '../sync-from'
@@ -162,22 +163,16 @@ export function SyncPolicyEditor({
             ))}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-sm font-semibold text-text-base">
-          <input
-            type="checkbox"
-            checked={form.syncVouchers}
-            onChange={(event) => update({ syncVouchers: event.target.checked })}
-          />
-          Sincronizar vouchers
-        </label>
-        <label className="flex items-center gap-2 text-sm font-semibold text-text-base">
-          <input
-            type="checkbox"
-            checked={form.sendIssuedEmail}
-            onChange={(event) => update({ sendIssuedEmail: event.target.checked })}
-          />
-          Enviar e-mail na emissão
-        </label>
+        <Switch
+          checked={form.syncVouchers}
+          onChange={(value) => update({ syncVouchers: value })}
+          label="Sincronizar vouchers"
+        />
+        <Switch
+          checked={form.sendIssuedEmail}
+          onChange={(value) => update({ sendIssuedEmail: value })}
+          label="Enviar e-mail na emissão"
+        />
       </fieldset>
 
       <SyncFromPicker

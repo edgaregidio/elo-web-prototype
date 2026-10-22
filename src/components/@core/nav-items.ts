@@ -1,6 +1,7 @@
 import {
   BadgeCheck,
   BarChart3,
+  Boxes,
   Building2,
   CalendarCheck,
   ClipboardCheck,
@@ -158,6 +159,13 @@ export const NAV_ITEMS: readonly NavEntry[] = [
     children: [
       {
         kind: 'leaf',
+        label: 'Fila de Extratos',
+        to: '/financeiro',
+        icon: ClipboardCheck,
+        requirement: 'canReviewStatements',
+      },
+      {
+        kind: 'leaf',
         label: 'Extrato Detalhado',
         to: '/financeiro/detalhado',
         icon: ScrollText,
@@ -171,6 +179,15 @@ export const NAV_ITEMS: readonly NavEntry[] = [
         requirement: 'canReviewStatements',
       },
     ],
+  },
+  {
+    kind: 'leaf',
+    label: 'Estrutura',
+    to: '/estrutura',
+    icon: Boxes,
+    // A mesma flag que `GET /companies` e `GET /companies/{id}/units`
+    // exigem (PP-107).
+    requirement: 'canViewCompanyStructure',
   },
   {
     kind: 'group',

@@ -5,9 +5,11 @@ import { Check, Copy, FileText, Mail, Plus, Ticket } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { LIST_IDS } from '../components/list/list-ids'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useWorkContext } from '../features/context/use-work-context'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
@@ -23,9 +25,12 @@ import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/ca
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
-import { VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status-badge'
-import { isConsumedStatus, isRenderableStatus } from '../features/vouchers/voucher-status'
-import { formatDate } from '../lib/format'
+import {
+  VOUCHER_STATUS_BADGE,
+  isConsumedStatus,
+  isRenderableStatus,
+} from '../features/vouchers/voucher-status'
+import { formatCentsBRL, formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
 
@@ -209,7 +214,7 @@ export function Vouchers() {
       {
         id: 'voucher',
         header: 'Voucher',
-        meta: { sortKey: 'code' },
+        meta: { sortKey: 'code', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => {
           const v = row.original
           const code = v.code || v.id.slice(0, 8)
@@ -270,10 +275,11 @@ export function Vouchers() {
         cell: ({ row }) => {
           const v = row.original
           return (
-            <div>
-              <p className="text-sm font-bold text-text-base">
-                {v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
-              </p>
+            <div className="min-w-0">
+              <TruncatedText
+                value={v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
+                className="text-sm font-bold text-text-base"
+              />
               {v.beneficiaryKind && (
                 <p className="text-xs font-semibold text-text-muted">
                   {BENEFICIARY_KIND_LABELS[v.beneficiaryKind]}
@@ -286,22 +292,38 @@ export function Vouchers() {
       {
         id: 'benefit',
         header: 'Benefício',
+        // Secundário à identificação da linha (código/beneficiário/status já
+        // bastam pra triagem): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => {
           const v = row.original
           const benefitName = v.benefit?.name ?? v.benefitName ?? 'Benefício'
           const partnerName = v.establishment?.name ?? v.establishmentName
+          const label = partnerName ? `${benefitName} [${partnerName}]` : benefitName
           return (
-            <span className="text-sm font-bold text-text-base">
-              {benefitName}
-              {partnerName && <span className="text-text-muted"> [{partnerName}]</span>}
-            </span>
+            <div>
+              <TruncatedText value={label} className="text-sm font-bold text-text-base" />
+              {/* PP-320: valor agrupado aqui (não em coluna própria) — a
+                  tabela já ocupa a largura disponível, e isto só cresce a
+                  altura da célula, nunca a largura. Sem valor (cortesia)
+                  mostra um badge, nunca "R$ 0,00". */}
+              <div className="mt-1">
+                {v.quantitativeReferenceSnapshot === true ? (
+                  <StatusBadge tone="slate" label="Cortesia" />
+                ) : (
+                  <span className="text-sm font-black text-primary">
+                    {formatCentsBRL(v.valueSnapshotCents)}
+                  </span>
+                )}
+              </div>
+            </div>
           )
         },
       },
       {
         id: 'status',
         header: 'Status',
-        meta: { sortKey: 'status' },
+        meta: { sortKey: 'status', cardRole: 'highlight' },
         cell: ({ row }) => {
           const badge = VOUCHER_STATUS_BADGE[row.original.status] ?? {
             tone: 'slate' as const,
@@ -313,7 +335,7 @@ export function Vouchers() {
       {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        meta: { align: 'right', essential: true, cardRole: 'actions' },
         cell: ({ row }) => (
           <VoucherRowActions
             voucher={row.original}
@@ -426,6 +448,7 @@ export function Vouchers() {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.vouchers}
         data={vouchersQuery.data?.items ?? []}
         total={vouchersQuery.data?.total ?? 0}
         list={list}

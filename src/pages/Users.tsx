@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import { Edit, Plus, User as UserIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { LIST_IDS } from '../components/list/list-ids'
 import { PageHeader } from '../components/@core/PageHeader'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import {
   getEstablishment,
@@ -100,7 +102,7 @@ export function Users() {
       {
         id: 'user',
         header: 'Usuário',
-        meta: { sortKey: 'name' },
+        meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => (
           <div className="flex items-center gap-3 min-w-0">
             <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -108,13 +110,15 @@ export function Users() {
             </div>
             <div className="min-w-0">
               <p className="text-sm font-bold text-text-base truncate">
-                {row.original.name || row.original.email || row.original.login}
+                <TruncatedText
+                  value={row.original.name || row.original.email || row.original.login}
+                />
               </p>
               {/* PP-250: o e-mail é a identidade (e o de entrar); o `login`
                   não aparece mais. Conta legada sem e-mail: dito com todas as
                   letras, em vez de um login que não serve para entrar. */}
               <p className="text-xs font-semibold text-text-muted truncate">
-                {row.original.email ?? 'Sem e-mail cadastrado'}
+                <TruncatedText value={row.original.email ?? 'Sem e-mail cadastrado'} />
               </p>
             </div>
           </div>
@@ -123,37 +127,47 @@ export function Users() {
       {
         id: 'role',
         header: 'Perfil',
+        // Classificação secundária do usuário (nome/e-mail já identificam a
+        // linha): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => (
-          <span className="text-sm font-semibold text-text-muted">
-            {typeof row.original.role === 'string'
-              ? (roleLabelById[row.original.role] ?? row.original.role)
-              : row.original.role?.label || row.original.role?.name || 'Sem Perfil'}
-          </span>
+          <TruncatedText
+            value={
+              typeof row.original.role === 'string'
+                ? roleLabelById[row.original.role] ?? row.original.role
+                : row.original.role?.label || row.original.role?.name || 'Sem Perfil'
+            }
+            className="text-sm font-semibold text-text-muted"
+          />
         ),
       },
       {
         id: 'establishment',
         header: 'Parceiro',
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">
-            {/*
-              A API embute `establishment: { id, name }` em cada usuário, então
-              o nome vem na própria linha. Havia aqui um mapa id→nome montado de
-              uma segunda consulta de 200 parceiros — que ainda deixava a coluna
-              vazia acima de 200.
-            */}
-            {row.original.establishment?.name ??
+          /*
+            A API embute `establishment: { id, name }` em cada usuário, então
+            o nome vem na própria linha. Havia aqui um mapa id→nome montado de
+            uma segunda consulta de 200 parceiros — que ainda deixava a coluna
+            vazia acima de 200.
+          */
+          <TruncatedText
+            value={
+              row.original.establishment?.name ??
               (row.original.pagana
                 ? 'Pagana'
                 : row.original.establishmentId
                   ? 'Não informado'
-                  : '—')}
-          </span>
+                  : '—')
+            }
+            className="text-sm font-bold text-text-base"
+          />
         ),
       },
       {
         id: 'status',
         header: 'Status',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => (
           <div className="flex flex-wrap items-center gap-1.5">
             <StatusBadge
@@ -167,7 +181,7 @@ export function Users() {
       {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        meta: { align: 'right', essential: true, cardRole: 'actions' },
         cell: ({ row }) => (
           <div className="inline-flex items-center gap-2">
             <button
@@ -301,6 +315,7 @@ export function Users() {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.users}
         data={usersQuery.data?.items ?? []}
         total={usersQuery.data?.total ?? 0}
         list={list}

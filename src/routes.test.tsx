@@ -142,7 +142,8 @@ function FakeAuthProvider({
         dismissRestoreNotice: () => {},
         logout: () => setUser(null),
         refreshProfile: async () => {},
-        settleSessionAfterEmailConfirm: async () => user ? 'alive' as const : 'signedOut' as const,
+        settleSessionAfterEmailConfirm: async () =>
+          user ? ('alive' as const) : ('signedOut' as const),
       }}
     >
       {children}
@@ -303,6 +304,7 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/parceiros',
       '/relatorios',
       '/financeiro/detalhado',
+      '/estrutura',
       '/perfis',
       '/sync-config',
       '/sincronizacao/reenviar-tse',

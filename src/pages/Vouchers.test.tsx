@@ -21,6 +21,23 @@ import {
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { useListPreferences } from '../hooks/use-list-preferences'
+
+// `viewMode` default 'table' espelha o comportamento real nestes testes (a
+// consulta de `/auth/me/list-preferences` falha no jsdom sem servidor, então
+// `saved` fica `undefined` e o hook de verdade já cai em 'table'); mockar o
+// hook inteiro, como `DataTable.test.tsx` faz pro Task 7, deixa isso
+// explícito e dá um ponto único pra forçar 'cards' no teste de card abaixo.
+vi.mock('../hooks/use-list-preferences', () => ({
+  useListPreferences: vi.fn(() => ({
+    columnOrder: undefined,
+    hiddenColumns: [],
+    viewMode: 'table',
+    setPreference: vi.fn(),
+    resetToDefault: vi.fn(),
+    isLoading: false,
+  })),
+}))
 
 // Vouchers agora lê o período do contexto de trabalho (PP-98): todo render
 // precisa do `WorkContextProvider` por baixo, como no shell de verdade.
@@ -789,6 +806,58 @@ describe('Vouchers — envio de e-mail', () => {
   })
 })
 
+describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-320)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('voucher com valor mostra o valor em reais, não uma coluna nova', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    const celula = (await screen.findByText(/CARAUBA BEACH/)).closest('td')
+    if (!celula) throw new Error('célula do benefício não encontrada')
+    expect(within(celula).getByText('R$ 150,00')).toBeInTheDocument()
+  })
+
+  it('voucher sem valor (cortesia) mostra "Cortesia", nunca "R$ 0,00"', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [
+        { ...VOUCHER_DISPONIVEL, valueSnapshotCents: 0, quantitativeReferenceSnapshot: true },
+      ],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    const celula = (await screen.findByText(/CARAUBA BEACH/)).closest('td')
+    if (!celula) throw new Error('célula do benefício não encontrada')
+    expect(within(celula).getByText('Cortesia')).toBeInTheDocument()
+    expect(within(celula).queryByText(/R\$\s*0,00/)).toBeNull()
+  })
+
+  it('quantitativeReferenceSnapshot true mostra "Cortesia" mesmo com valueSnapshotCents != 0', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [{ ...VOUCHER_DISPONIVEL, quantitativeReferenceSnapshot: true }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    const celula = (await screen.findByText(/CARAUBA BEACH/)).closest('td')
+    if (!celula) throw new Error('célula do benefício não encontrada')
+    expect(within(celula).getByText('Cortesia')).toBeInTheDocument()
+    expect(within(celula).queryByText('R$ 150,00')).toBeNull()
+  })
+})
+
 describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
   afterEach(() => {
     vi.clearAllMocks()
@@ -1130,5 +1199,123 @@ describe('Vouchers — abas de status (PP-415)', () => {
       status: ['ISSUED', 'AVAILABLE'],
     })
     expect(screen.getByRole('button', { name: 'Disponíveis' })).toHaveClass('bg-primary')
+  })
+})
+
+// PP-469 (Task 8): `voucher` é `cardRole: 'title'`, `status` é `'highlight'`
+// e `actions` é `'actions'` — confirma que o modo cards usa esse recorte,
+// não só que a tabela continua igual (já coberto pelos testes acima).
+describe('Vouchers — modo cards (PP-469)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('cartão mostra o código do voucher como título, o status em destaque e os botões de ação', async () => {
+    // `mockReturnValue` persistente, não `mockReturnValueOnce`: o `DataTable`
+    // re-renderiza (consulta passando de pending pra resolvida) e chama
+    // `useListPreferences` de novo — um `Once` só cobriria a primeira
+    // chamada, e a segunda cairia no mock padrão 'table' do topo do arquivo,
+    // fazendo a asserção abaixo ver a tabela em vez do card (mesmo cuidado
+    // documentado em `DataTable.test.tsx`).
+    vi.mocked(useListPreferences).mockReturnValue({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'cards',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    try {
+      vi.mocked(listVouchers).mockResolvedValue({
+        items: [VOUCHER_DISPONIVEL],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      })
+      renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+      expect(await screen.findByText('K7M2QX')).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('Disponível')).toBeInTheDocument()
+      expect(screen.getByLabelText('Baixar ticket em PDF')).toBeInTheDocument()
+      expect(screen.getByLabelText('Enviar ticket do voucher por e-mail')).toBeInTheDocument()
+    } finally {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    }
+  })
+})
+
+// PP-470 (Task 5): `benefit` é a coluna menos crítica (secundária à
+// identificação da linha, já dada por código/beneficiário/status) e some
+// primeiro em telas estreitas.
+describe('Vouchers — priority responsiva (PP-470)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  it('coluna "Benefício" tem priority low (some até md, só aparece em lg+)', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    await screen.findByText('K7M2QX')
+    expect(screen.getByRole('columnheader', { name: 'Benefício' })).toHaveClass(
+      'hidden',
+      'lg:table-cell',
+    )
+  })
+
+  // Achado 1 (revisão final PP-470): sem `priority: 'high'` na coluna que
+  // identifica a linha, ela some junto com todas as colunas `'medium'`
+  // (default) entre 640-767px, deixando a tabela sem jeito de saber qual
+  // linha é qual.
+  it('coluna "Voucher" (identifica a linha) nunca ganha classe de ocultação', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    await screen.findByText('K7M2QX')
+    expect(screen.getByRole('columnheader', { name: 'Voucher' })).not.toHaveClass('hidden')
+  })
+})
+
+// PP-427: a lista importava uma cópia de VOUCHER_STATUS_BADGE anterior ao
+// PP-219, que trocava os rótulos de VALIDATED e CANCELLED.
+describe('Vouchers — rótulo de status (PP-427, não regredir PP-219)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const listar = (status: Voucher['status']) => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [{ ...VOUCHER_DISPONIVEL, status }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+  }
+
+  it('VALIDATED mostra "Reservado", não "Consumido"', async () => {
+    listar('VALIDATED')
+    expect(await screen.findByText('Reservado')).toBeInTheDocument()
+    expect(screen.queryByText('Consumido')).not.toBeInTheDocument()
+  })
+
+  it('CANCELLED mostra "Cancelado", não "Bloqueado"', async () => {
+    listar('CANCELLED')
+    expect(await screen.findByText('Cancelado')).toBeInTheDocument()
+    expect(screen.queryByText('Bloqueado')).not.toBeInTheDocument()
   })
 })

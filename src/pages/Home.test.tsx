@@ -334,6 +334,22 @@ describe('Home — Início por perfil (PP-98)', () => {
     )
   })
 
+  // PP-427: "Últimos vouchers" importava uma cópia de VOUCHER_STATUS_BADGE
+  // anterior ao PP-219, que trocava os rótulos de VALIDATED e CANCELLED.
+  it('Operacional: "Últimos vouchers" mostra "Reservado" para VALIDATED, não "Consumido"', async () => {
+    currentFlags = ['canIssueVouchers', 'canReadQrCodeAndCode']
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [voucher({ status: 'VALIDATED' })],
+      total: 1,
+      limit: 10,
+      offset: 0,
+    })
+    renderHome()
+
+    expect(await screen.findByText('Reservado')).toBeInTheDocument()
+    expect(screen.queryByText('Consumido')).not.toBeInTheDocument()
+  })
+
   it('Financeiro: mostra a contagem por status com rótulo pt-BR', async () => {
     currentFlags = ['canReviewStatements']
     vi.mocked(listStatements).mockImplementation((params = {}) =>

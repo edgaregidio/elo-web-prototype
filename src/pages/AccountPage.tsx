@@ -2,6 +2,9 @@ import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { FormError } from '../features/auth/components/form'
+import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
+import { ResendEmailVerificationButton } from '../features/auth/components/ResendEmailVerificationButton'
+import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
 import {
@@ -16,7 +19,11 @@ const inputClass =
 
 /** Troca voluntária da própria senha (PP-45). Todo perfil tem acesso. */
 export function AccountPage() {
-  const { changeOwnPassword, noActiveMembership } = useAuth()
+  const { changeOwnPassword, noActiveMembership, user } = useAuth()
+  // O reenvio só com a validação ligada no ambiente: desligada, a API responde
+  // 202 sem mandar nada, e a tela diria "Link enviado".
+  const resendAction = user?.emailVerificationEnabled ? <ResendEmailVerificationButton /> : null
+  const email = user?.email?.trim() || null
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -81,6 +88,50 @@ export function AccountPage() {
   return (
     <div className="flex flex-col gap-8 max-w-xl">
       <h1 className="text-3xl font-black tracking-tighter text-text-base">Minha conta</h1>
+      {/* PP-248: o e-mail da conta e se ele foi validado. PP-250: só leitura —
+          o e-mail é a credencial, e só um administrador o troca (a API recusa
+          a troca pela própria conta: EMAIL_CHANGE_NOT_SELF_SERVICE). */}
+      <section
+        aria-labelledby="account-email-title"
+        className="rounded-3xl border border-border bg-card p-8 shadow-sm flex flex-col gap-3"
+      >
+        <h2
+          id="account-email-title"
+          className="text-lg font-black uppercase tracking-tighter text-text-base"
+        >
+          E-mail
+        </h2>
+        {email ? (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="break-all font-semibold text-text-base">{email}</span>
+              <EmailVerifiedBadge
+                email={email}
+                // Com a validação desligada no ambiente, ninguém é validado: sem selo.
+                emailVerified={user?.emailVerificationEnabled ? user.emailVerified : undefined}
+              />
+            </div>
+            <p className="text-sm font-medium text-text-muted">
+              É o e-mail que você usa para entrar. Para trocá-lo, peça a um administrador.
+            </p>
+            <PendingEmailNotice pendingEmail={user?.pendingEmail} self action={resendAction} />
+          </>
+        ) : user?.pendingEmail?.trim() ? (
+          // Sem e-mail atual, mas com um endereço esperando confirmação (a API
+          // aceita a pendência numa conta legada sem e-mail): é o cadastro do
+          // primeiro, e o reenvio do link fica aqui também.
+          <PendingEmailNotice
+            pendingEmail={user.pendingEmail}
+            self
+            hasCurrentEmail={false}
+            action={resendAction}
+          />
+        ) : (
+          <p className="text-sm font-medium text-text-muted">
+            Nenhum e-mail cadastrado. Peça a um administrador para cadastrar o seu e-mail.
+          </p>
+        )}
+      </section>
       <form
         onSubmit={handleSubmit}
         className="rounded-3xl border border-border bg-card p-8 shadow-sm flex flex-col gap-5"

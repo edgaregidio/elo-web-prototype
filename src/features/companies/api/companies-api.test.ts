@@ -31,6 +31,16 @@ describe('companiesApi', () => {
     })
   })
 
+  it('codifica o id da empresa no caminho', () => {
+    vi.mocked(apiRequest).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+
+    void listCompanyUnits('../users/x')
+
+    expect(apiRequest).toHaveBeenCalledWith('/companies/..%2Fusers%2Fx/units', {
+      op: 'company.listUnits',
+    })
+  })
+
   it('normaliza uma resposta vazia para uma página vazia', async () => {
     vi.mocked(apiRequest).mockResolvedValue(undefined)
 

@@ -7,11 +7,11 @@ import { Can } from '../../auth/components/Can'
 import { notify } from '../../../components/@core/CustomToast'
 import { PageHeader } from '../../../components/@core/PageHeader'
 import { Dialog } from '../../../components/common/Dialog'
-import { TruncatedText } from '../../../components/common/TruncatedText'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
 import { LIST_IDS, type ListId } from '../../../components/list/list-ids'
 import { ListToolbar } from '../../../components/list/ListToolbar'
 import { StatusBadge } from '../../../components/list/StatusBadge'
+import { TruncatedText } from '../../../components/list/TruncatedText'
 import { createBeneficiary, listBeneficiaries, updateBeneficiary } from '../api/beneficiaries-api'
 import type { ListBeneficiariesParams } from '../api/beneficiaries-api'
 import { Combobox } from '../../../components/common/Combobox'
@@ -465,13 +465,9 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
   const columns = useMemo<ColumnDef<Beneficiary, unknown>[]>(() => {
     const nomeEEmail = (b: Beneficiary) => (
-      <div>
-        <p className="text-sm font-bold text-text-base">
-          <TruncatedText value={b.name} />
-        </p>
-        <p className="text-xs font-semibold text-text-muted">
-          <TruncatedText value={b.email ?? '—'} />
-        </p>
+      <div className="min-w-0">
+        <TruncatedText value={b.name} className="text-sm font-bold text-text-base" />
+        <TruncatedText value={b.email ?? '—'} className="text-xs font-semibold text-text-muted" />
       </div>
     )
     const all: Record<BeneficiaryColumnId, ColumnDef<Beneficiary, unknown>> = {

@@ -177,8 +177,8 @@ describe('StatementDetailPage', () => {
     await user.click(screen.getByRole('button', { name: /aprovar extrato/i }))
 
     const dialog = await screen.findByRole('dialog', { name: /Aprovar extratos/i })
-    await user.click(within(dialog).getByLabelText(/CNPJ faturado/))
-    await user.click(within(dialog).getByLabelText(/valor de cada NF/))
+    await user.click(within(dialog).getByRole('switch', { name: /CNPJ faturado/ }))
+    await user.click(within(dialog).getByRole('switch', { name: /valor de cada NF/ }))
     await user.type(within(dialog).getByLabelText('Sua senha'), 'segredo123')
     await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
 

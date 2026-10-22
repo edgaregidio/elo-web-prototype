@@ -2,12 +2,14 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  createTestQueryClient,
   paganaUser,
   renderWithProviders,
   withCapabilities,
 } from '../../../test/renderWithProviders'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
+import { queryKeys } from '../../../lib/query/query-keys'
 import type { User } from '../../auth/types/auth.types'
 import type { Establishment } from '../../establishments/types/establishment.types'
 import {
@@ -72,10 +74,16 @@ function renderPanel({
   }),
   onStatusChanged = vi.fn(),
   value = establishment,
-}: { user?: User; onStatusChanged?: (nextActive: boolean) => void; value?: Establishment } = {}) {
+  queryClient,
+}: {
+  user?: User
+  onStatusChanged?: (nextActive: boolean) => void
+  value?: Establishment
+  queryClient?: ReturnType<typeof createTestQueryClient>
+} = {}) {
   renderWithProviders(
     <PartnerSettingsPanel establishment={value} onStatusChanged={onStatusChanged} />,
-    { user },
+    { user, queryClient },
   )
   return { onStatusChanged }
 }
@@ -137,6 +145,29 @@ describe('PartnerSettingsPanel', () => {
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Parceiro atualizado'))
     // Sai do modo edição.
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Salvar' })).toBeNull())
+  })
+
+  it('PP-245: editar invalida a lista de parceiros em cache (filtrada, não só establishments.all)', async () => {
+    vi.mocked(updateEstablishment).mockResolvedValue({
+      ...establishment,
+      invoicePaymentTermDays: 45,
+    })
+
+    const queryClient = createTestQueryClient()
+    // A lista real fica em cache sob uma chave COM params — é essa chave que
+    // `establishments.list()` (sem argumento, o bug original) nunca batia.
+    const listKey = queryKeys.establishments.list({ search: 'lugano' })
+    queryClient.setQueryData(listKey, { items: [establishment], total: 1 })
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBeFalsy()
+
+    renderPanel({ queryClient })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    fireEvent.change(termInput(), { target: { value: '45' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Parceiro atualizado'))
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
   })
 
   it('em branco salva `null` ("sem prazo")', async () => {

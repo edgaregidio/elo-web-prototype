@@ -2,13 +2,13 @@ import { useCallback, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Edit, Plus, User as UserIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { TruncatedText } from '../components/common/TruncatedText'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { LIST_IDS } from '../components/list/list-ids'
 import { PageHeader } from '../components/@core/PageHeader'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import {
   getEstablishment,
@@ -131,35 +131,37 @@ export function Users() {
         // linha): some primeiro em telas estreitas (PP-470).
         meta: { priority: 'low' },
         cell: ({ row }) => (
-          <span className="text-sm font-semibold text-text-muted">
-            {typeof row.original.role === 'string'
-              ? (roleLabelById[row.original.role] ?? row.original.role)
-              : row.original.role?.label || row.original.role?.name || 'Sem Perfil'}
-          </span>
+          <TruncatedText
+            value={
+              typeof row.original.role === 'string'
+                ? roleLabelById[row.original.role] ?? row.original.role
+                : row.original.role?.label || row.original.role?.name || 'Sem Perfil'
+            }
+            className="text-sm font-semibold text-text-muted"
+          />
         ),
       },
       {
         id: 'establishment',
         header: 'Parceiro',
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">
-            {/*
-              A API embute `establishment: { id, name }` em cada usuário, então
-              o nome vem na própria linha. Havia aqui um mapa id→nome montado de
-              uma segunda consulta de 200 parceiros — que ainda deixava a coluna
-              vazia acima de 200.
-            */}
-            <TruncatedText
-              value={
-                row.original.establishment?.name ??
-                (row.original.pagana
-                  ? 'Pagana'
-                  : row.original.establishmentId
-                    ? 'Não informado'
-                    : '—')
-              }
-            />
-          </span>
+          /*
+            A API embute `establishment: { id, name }` em cada usuário, então
+            o nome vem na própria linha. Havia aqui um mapa id→nome montado de
+            uma segunda consulta de 200 parceiros — que ainda deixava a coluna
+            vazia acima de 200.
+          */
+          <TruncatedText
+            value={
+              row.original.establishment?.name ??
+              (row.original.pagana
+                ? 'Pagana'
+                : row.original.establishmentId
+                  ? 'Não informado'
+                  : '—')
+            }
+            className="text-sm font-bold text-text-base"
+          />
         ),
       },
       {

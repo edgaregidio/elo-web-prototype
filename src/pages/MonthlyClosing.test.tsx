@@ -440,7 +440,7 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
 
   /** As DUAS conferências do checklist — CNPJ e valor, separadas. */
   async function checkChecklist(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
-    for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+    for (const checkbox of within(dialog).getAllByRole('switch')) {
       await user.click(checkbox)
     }
   }
@@ -454,7 +454,7 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
     const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
     expect(confirm).toBeDisabled()
 
-    const [cnpjCheck, valueCheck] = within(dialog).getAllByRole('checkbox')
+    const [cnpjCheck, valueCheck] = within(dialog).getAllByRole('switch')
     await user.click(cnpjCheck)
     expect(confirm).toBeDisabled()
 
@@ -622,7 +622,7 @@ describe('MonthlyClosing — a recusa da senha (3.12, 3.13)', () => {
     await select(user, 'Parceiro a')
     await user.click(screen.getByRole('button', { name: 'Aprovar' }))
     const dialog = await screen.findByRole('dialog')
-    for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+    for (const checkbox of within(dialog).getAllByRole('switch')) {
       await user.click(checkbox)
     }
     await user.type(within(dialog).getByLabelText(/sua senha/i), 'errada')
@@ -667,7 +667,7 @@ describe('MonthlyClosing — a recusa da senha (3.12, 3.13)', () => {
     await select(user, 'Parceiro a')
     await user.click(screen.getByRole('button', { name: 'Aprovar' }))
     const dialog = await screen.findByRole('dialog')
-    for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+    for (const checkbox of within(dialog).getAllByRole('switch')) {
       await user.click(checkbox)
     }
     await user.type(within(dialog).getByLabelText(/sua senha/i), 'errada')
@@ -760,7 +760,7 @@ describe('MonthlyClosing — aprovar um só reusa a mesma conferência (3.15)', 
 
     expect(slot('irreversible-warning')).toBeInTheDocument()
     // As duas conferências, não uma — igual ao lote.
-    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
+    expect(within(dialog).getAllByRole('switch')).toHaveLength(2)
     expect(within(dialog).getByLabelText(/sua senha/i)).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Aprovar' })).toBeDisabled()
   })

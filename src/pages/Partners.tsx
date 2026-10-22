@@ -7,13 +7,13 @@ import { useWorkContext } from '../features/context/use-work-context'
 import { withCompany } from '../features/context/with-company'
 import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
-import { TruncatedText } from '../components/common/TruncatedText'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { LIST_IDS } from '../components/list/list-ids'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import {
   createEstablishment,
   deactivateEstablishment,
@@ -162,10 +162,8 @@ export function Partners() {
         header: 'Parceiro',
         meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => (
-          <div>
-            <p className="text-sm font-bold text-text-base">
-              <TruncatedText value={row.original.name} />
-            </p>
+          <div className="min-w-0">
+            <TruncatedText value={row.original.name} className="text-sm font-bold text-text-base" />
             <p className="text-xs font-semibold text-text-muted font-mono">
               {row.original.document || '—'}
             </p>
@@ -177,9 +175,10 @@ export function Partners() {
         header: 'Cidade',
         meta: { sortKey: 'city' },
         cell: ({ row }) => (
-          <span className="text-sm font-semibold text-text-muted">
-            <TruncatedText value={row.original.city || '—'} />
-          </span>
+          <TruncatedText
+            value={row.original.city || '—'}
+            className="text-sm font-semibold text-text-muted"
+          />
         ),
       },
       {

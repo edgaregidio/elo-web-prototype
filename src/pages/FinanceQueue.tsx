@@ -3,7 +3,7 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { PageHeader } from '../components/@core/PageHeader'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
-import { TruncatedText } from '../components/common/TruncatedText'
+import { TruncatedText } from '../components/list/TruncatedText'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
 import { LIST_IDS } from '../components/list/list-ids'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -127,9 +127,14 @@ export function FinanceQueue() {
 
   // Seleção guarda o item inteiro, não só o id: a soma em R$ precisa do
   // `totalDueCents` de linhas que podem já não estar na página carregada
-  // (o operador selecionou, depois trocou de página).
+  // (o operador selecionou, depois trocou de página). Por isso a chave que
+  // zera a seleção NÃO inclui `limit`/`offset` — só os filtros reais (status,
+  // parceiro, período, empresa, ordenação): virar página preserva o que já
+  // foi marcado; mudar um filtro é que invalida a seleção, porque o conjunto
+  // de linhas visível deixou de fazer sentido.
+  const { limit: _apiLimit, offset: _apiOffset, ...selectionFilterParams } = apiParams
   const [selected, setSelected] = useState<Record<string, StatementListItem>>({})
-  const selectionKey = JSON.stringify(apiParams)
+  const selectionKey = JSON.stringify(selectionFilterParams)
   const [lastSelectionKey, setLastSelectionKey] = useState(selectionKey)
   if (lastSelectionKey !== selectionKey) {
     setLastSelectionKey(selectionKey)

@@ -896,7 +896,7 @@ export default function UserCreatePage() {
               />
             </div>
             <Switch
-              label="Acesso ao aplicativo"
+              label="Alternar acesso ao aplicativo"
               checked={form.appAccessEnabled}
               disabled={isEditing && userQuery.data?.appAccessEnabled === undefined}
               onChange={(value) =>

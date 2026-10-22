@@ -142,7 +142,8 @@ function FakeAuthProvider({
         dismissRestoreNotice: () => {},
         logout: () => setUser(null),
         refreshProfile: async () => {},
-        settleSessionAfterEmailConfirm: async () => user ? 'alive' as const : 'signedOut' as const,
+        settleSessionAfterEmailConfirm: async () =>
+          user ? ('alive' as const) : ('signedOut' as const),
       }}
     >
       {children}

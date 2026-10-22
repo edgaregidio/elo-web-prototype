@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { Switch } from '../../../components/common/Switch'
 import {
   formatSyncFrom,
   fromSyncFromInstant,
@@ -45,18 +46,19 @@ export function SyncFromPicker({
         Sincronizar a partir de
       </legend>
       {isUnit && (
-        <label className="flex items-center gap-2 text-sm font-semibold text-text-base">
-          <input
-            type="checkbox"
-            checked={inheriting}
-            onChange={(event) => {
-              setOwnDate(!event.target.checked)
-              onChange(event.target.checked ? null : (inheritFrom ?? null))
-            }}
-          />
-          Herdar da empresa
-          {inheritFrom ? ` (${formatSyncFrom(inheritFrom)})` : ' (a empresa não tem data)'}
-        </label>
+        <Switch
+          checked={inheriting}
+          onChange={(checked) => {
+            setOwnDate(!checked)
+            onChange(checked ? null : (inheritFrom ?? null))
+          }}
+          label={
+            <>
+              Herdar da empresa
+              {inheritFrom ? ` (${formatSyncFrom(inheritFrom)})` : ' (a empresa não tem data)'}
+            </>
+          }
+        />
       )}
       {!inheriting && (
         <div className="space-y-1">

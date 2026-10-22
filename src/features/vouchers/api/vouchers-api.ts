@@ -10,6 +10,7 @@ import type {
   VoucherNotification,
   VoucherTimeline,
   VoucherTseInfo,
+  VoucherValidation,
 } from '../types/voucher.types'
 
 export interface IssueVoucherInput {
@@ -178,6 +179,13 @@ export async function getVoucherNotifications(id: string): Promise<VoucherNotifi
   return apiRequest<VoucherNotification[]>(
     voucherPath('voucher.notifications', id, '/notifications'),
     { op: 'voucher.notifications' },
+  )
+}
+
+export async function getVoucherValidations(id: string): Promise<VoucherValidation[]> {
+  return apiRequest<VoucherValidation[]>(
+    voucherPath('voucher.validations', id, '/validations'),
+    { op: 'voucher.validations' },
   )
 }
 

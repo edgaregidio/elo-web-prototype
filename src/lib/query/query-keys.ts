@@ -13,8 +13,10 @@ export const queryKeys = {
   },
   establishments: {
     all: ['establishments'] as const,
+    /** Prefixo de TODAS as listas de parceiros (qualquer filtro) — invalide por aqui, nunca por `list()` sem params (PP-245: `undefined` não casa com o objeto real em cache). */
+    lists: () => [...queryKeys.establishments.all, 'list'] as const,
     list: (params?: Record<string, unknown>) =>
-      [...queryKeys.establishments.all, 'list', params] as const,
+      [...queryKeys.establishments.lists(), params] as const,
     detail: (id: string) => [...queryKeys.establishments.all, 'detail', id] as const,
   },
   users: {
@@ -45,8 +47,9 @@ export const queryKeys = {
   },
   vouchers: {
     all: ['vouchers'] as const,
-    list: (params?: Record<string, unknown>) =>
-      [...queryKeys.vouchers.all, 'list', params] as const,
+    /** Prefixo de TODAS as listas de vouchers (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.vouchers.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.vouchers.lists(), params] as const,
     // Consumidos do parceiro (com `totals` opcional, PP-58): chave própria
     // para não colidir com a lista comum de vouchers.
     totals: (params?: Record<string, unknown>) =>
@@ -54,29 +57,36 @@ export const queryKeys = {
     detail: (idOrCode: string) => [...queryKeys.vouchers.all, 'detail', idOrCode] as const,
     timeline: (id: string) => [...queryKeys.vouchers.all, 'timeline', id] as const,
     notifications: (id: string) => [...queryKeys.vouchers.all, 'notifications', id] as const,
+    validations: (id: string) => [...queryKeys.vouchers.all, 'validations', id] as const,
     tse: (id: string) => [...queryKeys.vouchers.all, 'tse', id] as const,
   },
   beneficiaries: {
     all: ['beneficiaries'] as const,
+    /** Prefixo de TODAS as listas de beneficiários (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.beneficiaries.all, 'list'] as const,
     list: (params?: Record<string, unknown>) =>
-      [...queryKeys.beneficiaries.all, 'list', params] as const,
+      [...queryKeys.beneficiaries.lists(), params] as const,
     detail: (id: string) => [...queryKeys.beneficiaries.all, 'detail', id] as const,
   },
   benefits: {
     all: ['benefits'] as const,
-    list: (params?: Record<string, unknown>) =>
-      [...queryKeys.benefits.all, 'list', params] as const,
+    /** Prefixo de TODAS as listas de benefícios (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.benefits.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.benefits.lists(), params] as const,
     detail: (id: string) => [...queryKeys.benefits.all, 'detail', id] as const,
   },
   companies: {
     all: ['companies'] as const,
-    list: (params?: Record<string, unknown>) =>
-      [...queryKeys.companies.all, 'list', params] as const,
+    /** Prefixo de TODAS as listas de empresas (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.companies.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.companies.lists(), params] as const,
     units: (companyId: string, params?: Record<string, unknown>) =>
       [...queryKeys.companies.all, 'units', companyId, params] as const,
   },
   statements: {
     all: ['statements'] as const,
+    /** Prefixo de TODAS as listas de extratos (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.statements.all, 'list'] as const,
     // Todo filtro entra na chave (intervalo, status como lista, offset...):
     // consultas com filtros diferentes nunca compartilham cache.
     list: (params?: {
@@ -88,7 +98,7 @@ export const queryKeys = {
       limit?: number
       offset?: number
       [extra: string]: unknown
-    }) => [...queryKeys.statements.all, 'list', params] as const,
+    }) => [...queryKeys.statements.lists(), params] as const,
     detail: (id: string) => [...queryKeys.statements.all, 'detail', id] as const,
     /**
      * TODOS os extratos de um estabelecimento sob um filtro (`scope`),

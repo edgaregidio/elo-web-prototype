@@ -16,23 +16,27 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { notify } from '../components/@core/CustomToast'
+import { PARTNERS_READ } from '../components/@core/nav-items'
 import { InfoRow } from '../components/detail/InfoRow'
 import { MiniMetric } from '../components/detail/MiniMetric'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import { valueOptionsOf } from '../features/benefits/value-options'
+import { partnerBasePath } from '../features/partners/partner-paths'
 import {
   getVoucher,
   getVoucherNotifications,
   getVoucherTimeline,
   getVoucherTse,
+  getVoucherValidations,
 } from '../features/vouchers/api/vouchers-api'
 import {
   useOptionalSection,
   type OptionalSection,
 } from '../features/vouchers/hooks/use-optional-section'
 import { VoucherNotificationsTable } from '../features/vouchers/components/VoucherNotificationsTable'
+import { VoucherValidationsTable } from '../features/vouchers/components/VoucherValidationsTable'
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
@@ -133,8 +137,13 @@ function currentConsumption(events: TimelineItem[]): TimelineItem | undefined {
 
 export function VoucherDetails() {
   const { idOrCode = '' } = useParams<{ idOrCode: string }>()
-  const { hasPermission } = usePermission()
+  const { hasPermission, can } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
+  // `/parceiros/:partnerId` exige PARTNERS_READ (routes.tsx); sem essa
+  // permissão o link levaria a um redirect silencioso para "/"
+  // (RequirePermission → <Navigate to="/" replace/>), mesmo padrão que
+  // GlobalSearch.tsx já segue para não oferecer um link morto.
+  const canViewPartner = can(PARTNERS_READ)
   // O modal é de UMA abertura: `{ id, nonce }`, com nonce novo a cada
   // abertura — o nonce é a `key`, então cada abertura é uma instância nova
   // (formulário vazio, mutation própria). Uma instância fechada antes do 202
@@ -177,6 +186,11 @@ export function VoucherDetails() {
   const notifications = useOptionalSection(
     queryKeys.vouchers.notifications(voucherId),
     () => getVoucherNotifications(voucherId),
+    hasVoucher,
+  )
+  const validations = useOptionalSection(
+    queryKeys.vouchers.validations(voucherId),
+    () => getVoucherValidations(voucherId),
     hasVoucher,
   )
   const tse = useOptionalSection(
@@ -270,6 +284,10 @@ export function VoucherDetails() {
   const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
   // A lista do benefício pode ter mudado depois da emissão.
   const valueOutOfOptions = options.length > 0 && !options.includes(v.valueSnapshotCents)
+  // Referência quantitativa: a linha existe para ser CONTADA, nunca somada —
+  // mesmo critério de DetailedStatement.tsx. Até o PP-94 gravar o carimbo,
+  // nenhum voucher responde true.
+  const isQuantitative = v.quantitativeReferenceSnapshot === true
 
   const handleCopyCode = async () => {
     try {
@@ -320,8 +338,11 @@ export function VoucherDetails() {
                 <Ticket className="w-8 h-8 md:w-10 md:h-10" />
               </div>
               <div className="min-w-0">
-                <div className="mb-2">
+                <div className="mb-2 flex flex-wrap gap-1.5">
                   <StatusBadge tone={badge.tone} label={badge.label} />
+                  {isQuantitative && (
+                    <StatusBadge tone="slate" label="Referência quantitativa" />
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">
@@ -338,10 +359,16 @@ export function VoucherDetails() {
                   </button>
                 </div>
                 <p className="text-sm text-text-muted font-medium mt-3">
-                  Valor oficial:{' '}
-                  <span className="font-black text-text-base">
-                    {formatCentsBRL(v.valueSnapshotCents)}
-                  </span>
+                  {isQuantitative ? (
+                    'Sem valor em R$ (referência quantitativa)'
+                  ) : (
+                    <>
+                      Valor oficial:{' '}
+                      <span className="font-black text-text-base">
+                        {formatCentsBRL(v.valueSnapshotCents)}
+                      </span>
+                    </>
+                  )}
                   {' · '}Origem: {origin}
                 </p>
               </div>
@@ -397,6 +424,14 @@ export function VoucherDetails() {
               label="Estabelecimento"
               value={v.establishment?.name ?? v.establishmentName ?? '—'}
             />
+            {v.establishment?.id && canViewPartner && (
+              <Link
+                to={partnerBasePath(v.establishment.id)}
+                className="inline-block text-xs font-black text-primary hover:underline"
+              >
+                Ver parceiro
+              </Link>
+            )}
             {options.length > 0 && (
               <div>
                 <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-text-muted">
@@ -590,6 +625,9 @@ export function VoucherDetails() {
           </OptionalCard>
           <OptionalCard title="Envios" section={notifications}>
             {(data) => <VoucherNotificationsTable items={data} />}
+          </OptionalCard>
+          <OptionalCard title="Validações" section={validations}>
+            {(data) => <VoucherValidationsTable items={data} />}
           </OptionalCard>
           <OptionalCard title="TSE" section={tse}>
             {(data) => <VoucherTseCard info={data} />}

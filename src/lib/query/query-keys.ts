@@ -54,6 +54,7 @@ export const queryKeys = {
     detail: (idOrCode: string) => [...queryKeys.vouchers.all, 'detail', idOrCode] as const,
     timeline: (id: string) => [...queryKeys.vouchers.all, 'timeline', id] as const,
     notifications: (id: string) => [...queryKeys.vouchers.all, 'notifications', id] as const,
+    validations: (id: string) => [...queryKeys.vouchers.all, 'validations', id] as const,
     tse: (id: string) => [...queryKeys.vouchers.all, 'tse', id] as const,
   },
   beneficiaries: {

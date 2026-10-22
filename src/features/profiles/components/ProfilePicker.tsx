@@ -12,6 +12,12 @@ interface ProfilePickerProps {
   isPagana: boolean
   /** O perfil já gravado na conta (edição): quando difere de `value`, mostra o diff. */
   currentRoleId?: string
+  /**
+   * PP-504: o perfil atual como o usuário o descreve (id e nome). A lista de
+   * perfis esconde os arquivados; sem isto, um usuário num perfil arquivado
+   * abriria o seletor em branco. Só vale quando o perfil não está na lista.
+   */
+  currentProfile?: { id: string; label: string }
   disabled?: boolean
   /** Falso esconde a lista de permissões (decisão D-5 / PP-366). */
   showPermissions?: boolean
@@ -68,6 +74,7 @@ export function ProfilePicker({
   onChange,
   isPagana,
   currentRoleId,
+  currentProfile,
   disabled = false,
   showPermissions = true,
 }: ProfilePickerProps) {
@@ -77,6 +84,11 @@ export function ProfilePicker({
   const current = currentRoleId
     ? profiles.find((profile) => profile.id === currentRoleId)
     : undefined
+  // Perfil atual fora da lista (arquivado): opção só de leitura, com o nome do usuário.
+  const archivedCurrent =
+    currentProfile && !options.some((profile) => profile.id === currentProfile.id)
+      ? currentProfile
+      : undefined
   const hasLockedOption = !isPagana && options.some((profile) => profile.restricted)
   // `permissions` ausente = a API não as mostra a este usuário (só pagana ou
   // quem gerencia vínculos de empresa as recebe): desconhecido, não vazio.
@@ -98,7 +110,12 @@ export function ProfilePicker({
           aria-describedby={hasLockedOption ? reasonId : undefined}
           className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {!selected && <option value="">Selecione um perfil</option>}
+          {!selected && !archivedCurrent && <option value="">Selecione um perfil</option>}
+          {archivedCurrent && (
+            <option value={archivedCurrent.id} disabled>
+              {archivedCurrent.label} (arquivado)
+            </option>
+          )}
           {options.map((profile) => (
             <option
               key={profile.id}
@@ -114,6 +131,12 @@ export function ProfilePicker({
       {hasLockedOption && (
         <p id={reasonId} className="text-xs font-medium text-text-muted">
           {RESTRICTED_REASON}
+        </p>
+      )}
+      {archivedCurrent && value === archivedCurrent.id && (
+        <p className="text-xs font-medium text-text-muted">
+          Este perfil está arquivado: continua valendo para quem já o tem, mas não pode ser dado a
+          outros usuários. Escolha outro perfil para trocar.
         </p>
       )}
       {selected && (

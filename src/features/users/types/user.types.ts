@@ -149,4 +149,14 @@ export interface PermissionGrant {
   /** PP-384: a revogação é lógica — a linha fica, com data e autor. */
   revokedAt?: string | null
   revokedBy?: string | null
+  /**
+   * PP-362: de onde veio a concessão. `request` traz o id do pedido aprovado
+   * (nunca mostrado); `legacy` é uma linha anterior à PP-503, sem origem
+   * confiável para exibir.
+   */
+  origin?: { kind: 'manual' | 'request' | 'legacy'; requestId?: string }
+  /** PP-362: nome de quem conferiu por último (ou o login); null se a conta sumiu. */
+  grantedByName?: string | null
+  /** PP-362: o perfil ATUAL da conta já dá esta permissão; a linha segue até ser revogada. */
+  coveredByProfile?: boolean
 }

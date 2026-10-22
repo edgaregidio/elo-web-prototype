@@ -58,6 +58,7 @@ import type { User } from '../features/users/types/user.types'
 import { accountOf, type UserAccountFields } from '../features/users/account-of'
 import type { User as AuthUser } from '../features/auth/types/auth.types'
 import { notify } from '../components/@core/CustomToast'
+import { profileSwitchErrorMessages } from '../features/users/grant-errors'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
 type RequiredField = 'partnerId' | 'name' | 'email'
@@ -516,6 +517,8 @@ export default function UserCreatePage() {
                 ...USER_EMAIL_CODE_MESSAGES,
                 ...USER_WRITE_CODE_MESSAGES,
                 ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
+                // PP-504: trocar o perfil deixaria uma adicional ativa sem pré-requisito.
+                ...profileSwitchErrorMessages(err),
               },
               byStatus: USER_WRITE_STATUS_MESSAGES,
               fallback: 'Não foi possível atualizar os dados do usuário.',

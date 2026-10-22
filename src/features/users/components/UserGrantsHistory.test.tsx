@@ -1,18 +1,16 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
-import { notify } from '../../../components/@core/CustomToast'
 import { httpError } from '../../../lib/errors/factory'
 import type { PageResult } from '../../../types/pagination.types'
 import type { PermissionGrant, User } from '../types/user.types'
 import { getUser } from '../api/users-api'
-import { listUserGrants, revokeUserPermission } from '../api/user-access-api'
+import { listUserGrants } from '../api/user-access-api'
 import { UserGrantsHistory } from './UserGrantsHistory'
 import { GRANTS_PAGE_SIZE, dayStartIso, grantStatusOf } from '../user-grants'
 
 vi.mock('../api/user-access-api', () => ({
   listUserGrants: vi.fn(),
-  revokeUserPermission: vi.fn(() => Promise.resolve()),
 }))
 
 vi.mock('../api/users-api', () => ({ getUser: vi.fn() }))
@@ -49,11 +47,10 @@ function grant(overrides: Partial<PermissionGrant> = {}): PermissionGrant {
   }
 }
 
-function render(canRevoke = true) {
-  return renderWithProviders(
-    <UserGrantsHistory userId="user-1" userName="Fulano" canRevoke={canRevoke} />,
-    { user: paganaUser({ permissions: ['canManageUsers'] }) },
-  )
+function render() {
+  return renderWithProviders(<UserGrantsHistory userId="user-1" />, {
+    user: paganaUser({ permissions: ['canManageUsers'] }),
+  })
 }
 
 function lastParams() {
@@ -65,7 +62,6 @@ beforeEach(() => {
   vi.mocked(listUserGrants)
     .mockReset()
     .mockResolvedValue(page([grant()]))
-  vi.mocked(revokeUserPermission).mockReset().mockResolvedValue(undefined)
   vi.mocked(getUser)
     .mockReset()
     .mockImplementation(async (id) => {
@@ -95,6 +91,24 @@ describe('UserGrantsHistory — lista paginada (PP-385)', () => {
     expect(screen.queryByText(/Concedida em .* por/)).toBeNull()
     expect(screen.getByText('Ativa')).toBeInTheDocument()
     expect(screen.getByText('Sem prazo de expiração')).toBeInTheDocument()
+  })
+
+  it('PP-362: a origem aparece em texto; o id do pedido e o grantedVia cru nunca', async () => {
+    vi.mocked(listUserGrants).mockResolvedValue(
+      page([
+        grant({
+          id: 'g-req',
+          grantedVia: 'request:9f1c0000-aaaa',
+          origin: { kind: 'request', requestId: '9f1c0000-aaaa' },
+        }),
+        grant({ id: 'g-man', grantedVia: 'manual', origin: { kind: 'manual' } }),
+        grant({ id: 'g-old', grantedVia: 'GAV_CENTRAL', origin: { kind: 'legacy' } }),
+      ]),
+    )
+    render()
+    expect(await screen.findByText('Por pedido aprovado')).toBeInTheDocument()
+    expect(screen.getByText('Concessão manual')).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/9f1c0000|request:|GAV_CENTRAL|Perfil:/)
   })
 
   it('o subtítulo descreve o estado atual por permissão, não promete o histórico completo', async () => {
@@ -252,8 +266,8 @@ describe('UserGrantsHistory — situação das concessões', () => {
     expect(screen.queryByRole('button', { name: /Revogar/ })).not.toBeInTheDocument()
   })
 
-  it('sem permissão para revogar: nenhuma ação, nem na ativa', async () => {
-    render(false)
+  it('só histórico: nenhuma ação de revogar, nem na ativa (revogar mora nas adicionais)', async () => {
+    render()
     await screen.findByText('Gerenciar usuários')
     expect(screen.queryByRole('button', { name: /Revogar/ })).not.toBeInTheDocument()
   })
@@ -276,85 +290,5 @@ describe('UserGrantsHistory — situação das concessões', () => {
     expect(dayStartIso('2026-02-28', 1)).toBe(new Date(2026, 2, 1).toISOString())
     expect(dayStartIso('')).toBeUndefined()
     expect(dayStartIso('28/02/2026')).toBeUndefined()
-  })
-})
-
-describe('UserGrantsHistory — revogar com confirmação (PP-384/PP-385)', () => {
-  async function openConfirmation() {
-    render()
-    fireEvent.click(await screen.findByRole('button', { name: 'Revogar Gerenciar usuários' }))
-    return screen.findByRole('dialog', { name: 'Revogar permissão' })
-  }
-
-  it('o botão é "Revogar" e abre a confirmação com o aviso de sessões e de histórico', async () => {
-    const dialog = await openConfirmation()
-    expect(dialog).toHaveTextContent('Revogar Gerenciar usuários de Fulano?')
-    expect(dialog).toHaveTextContent('O usuário será desconectado de todas as sessões')
-    expect(dialog).toHaveTextContent(
-      'A concessão fica registrada como revogada até ser concedida de novo.',
-    )
-    expect(revokeUserPermission).not.toHaveBeenCalled()
-  })
-
-  it('cancelar não revoga', async () => {
-    const dialog = await openConfirmation()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(revokeUserPermission).not.toHaveBeenCalled()
-  })
-
-  it('confirmar revoga, avisa e relê a lista', async () => {
-    const dialog = await openConfirmation()
-    const callsBefore = vi.mocked(listUserGrants).mock.calls.length
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Revogar' }))
-    await waitFor(() =>
-      expect(revokeUserPermission).toHaveBeenCalledWith('user-1', 'canManageUsers'),
-    )
-    await waitFor(() =>
-      expect(notify.success).toHaveBeenCalledWith(
-        'Permissão revogada',
-        'A concessão fica registrada como revogada até ser concedida de novo, e as sessões do usuário foram encerradas.',
-      ),
-    )
-    await waitFor(() =>
-      expect(vi.mocked(listUserGrants).mock.calls.length).toBeGreaterThan(callsBefore),
-    )
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-
-  it('404 (já revogada por outra pessoa): aviso brando e relê a lista, sem toast de erro', async () => {
-    vi.mocked(revokeUserPermission).mockRejectedValue(
-      httpError('user.revokeGrant', 404, { technicalMessage: 'Grant not found' }),
-    )
-    const dialog = await openConfirmation()
-    const callsBefore = vi.mocked(listUserGrants).mock.calls.length
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Revogar' }))
-    await waitFor(() =>
-      expect(notify.info).toHaveBeenCalledWith(
-        'Concessão já revogada',
-        'Esta concessão já tinha sido revogada. A lista foi atualizada.',
-      ),
-    )
-    await waitFor(() =>
-      expect(vi.mocked(listUserGrants).mock.calls.length).toBeGreaterThan(callsBefore),
-    )
-    expect(notify.error).not.toHaveBeenCalled()
-  })
-
-  it('409 PERMISSION_REQUIRED_BY_GRANTED: explica o pré-requisito', async () => {
-    vi.mocked(revokeUserPermission).mockRejectedValue(
-      httpError('user.revokeGrant', 409, {
-        technicalMessage: 'required',
-        code: 'PERMISSION_REQUIRED_BY_GRANTED',
-      }),
-    )
-    const dialog = await openConfirmation()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Revogar' }))
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Não foi possível revogar a permissão',
-        'Esta permissão é pré-requisito de outra concessão ativa. Revogue aquela primeiro.',
-      ),
-    )
   })
 })

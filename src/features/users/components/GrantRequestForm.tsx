@@ -14,6 +14,8 @@ interface GrantRequestFormProps {
   userId: string
   /** As flags que o catálogo da API oferece para a central. */
   flags: PermissionFlag[]
+  /** O perfil atual do usuário: o que ele já dá não se pede (só a tela; a API aceita criar). */
+  profileFlags?: readonly PermissionFlag[]
 }
 
 /**
@@ -21,7 +23,12 @@ interface GrantRequestFormProps {
  * aqui, outro administrador (com `canApproveGrantRequests`) decide depois em
  * "Solicitações". A validade é obrigatória e precisa estar no futuro.
  */
-export function GrantRequestForm({ userId, flags }: GrantRequestFormProps) {
+export function GrantRequestForm({
+  userId,
+  flags: allFlags,
+  profileFlags = [],
+}: GrantRequestFormProps) {
+  const flags = allFlags.filter((flag) => !profileFlags.includes(flag))
   const queryClient = useQueryClient()
   const [selected, setSelected] = useState<PermissionFlag[]>([])
   const [expiresAt, setExpiresAt] = useState('')

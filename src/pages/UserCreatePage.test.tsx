@@ -1642,6 +1642,29 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
   })
 
+  it('edição: 409 PERMISSION_REQUIRED_BY_GRANTED da troca de perfil lista as adicionais afetadas', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    vi.mocked(updateUser).mockRejectedValueOnce(
+      new ApiError({
+        message: 'x',
+        status: 409,
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+        responseBody: { code: 'PERMISSION_REQUIRED_BY_GRANTED', permissions: ['canIssueVouchers'] },
+      }),
+    )
+    renderEdit()
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(nameInput, { target: { value: 'Nome novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao atualizar',
+        expect.stringContaining('Emitir vouchers'),
+      ),
+    )
+    expect(vi.mocked(notify.error).mock.calls[0][1]).not.toMatch(/Já existe outro/)
+  })
+
   it('editar invalida as listas de usuários com qualquer filtro', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
     vi.mocked(updateUser).mockResolvedValueOnce(serverUser('u-1', 'Nome novo'))

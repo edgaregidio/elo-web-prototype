@@ -12,6 +12,7 @@ import {
 } from '../features/users/api/grant-requests-api'
 import { ApiError } from '../lib/api/api-error'
 import { getUser } from '../features/users/api/users-api'
+import { notify } from '../components/@core/CustomToast'
 
 vi.mock('../features/users/api/grant-requests-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../features/users/api/grant-requests-api')>()),
@@ -19,6 +20,9 @@ vi.mock('../features/users/api/grant-requests-api', async (importOriginal) => ({
   approveGrantRequest: vi.fn(() => Promise.resolve({})),
   rejectGrantRequest: vi.fn(() => Promise.resolve({})),
   cancelGrantRequest: vi.fn(() => Promise.resolve({})),
+}))
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
 vi.mock('../features/users/api/users-api', () => ({ getUser: vi.fn() }))
 
@@ -44,6 +48,7 @@ describe('GrantRequests', () => {
     vi.mocked(approveGrantRequest).mockClear()
     vi.mocked(rejectGrantRequest).mockClear()
     vi.mocked(cancelGrantRequest).mockClear()
+    vi.mocked(notify.error).mockClear()
     vi.mocked(getUser).mockResolvedValue({ id: 'target', login: 'maria', name: 'Maria' } as never)
   })
 
@@ -152,5 +157,37 @@ describe('GrantRequests', () => {
     })
     await screen.findByText('Aprovado', { selector: 'span' })
     expect(screen.queryByRole('button', { name: /Aprovar|Recusar/ })).not.toBeInTheDocument()
+  })
+
+  it('409 PERMISSION_COVERED_BY_PROFILE na aprovação diz que o perfil já cobre, não "já decidido"', async () => {
+    vi.mocked(listGrantRequests).mockResolvedValue(page([request()]))
+    vi.mocked(approveGrantRequest).mockRejectedValueOnce(
+      new ApiError({
+        message: 'covered',
+        status: 409,
+        code: 'PERMISSION_COVERED_BY_PROFILE',
+        responseBody: {
+          code: 'PERMISSION_COVERED_BY_PROFILE',
+          permissions: ['canReviewStatements'],
+        },
+      }),
+    )
+    renderWithProviders(<GrantRequests />, {
+      user: paganaUser({
+        id: 'approver',
+        permissions: ['canManageUsers', 'canApproveGrantRequests'],
+      }),
+    })
+    await screen.findByText('Maria')
+    await userEvent.click(screen.getByRole('button', { name: /Aprovar/ }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível concluir a decisão',
+        expect.stringContaining('Revisar extratos'),
+      ),
+    )
+    const message = vi.mocked(notify.error).mock.calls[0][1] as string
+    expect(message).toMatch(/perfil/i)
+    expect(message).not.toMatch(/já foi decidido/)
   })
 })

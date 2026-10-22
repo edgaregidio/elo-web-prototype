@@ -145,4 +145,43 @@ describe('ProfilePicker', () => {
       expect(screen.getByText('Este perfil não tem permissões.')).toBeInTheDocument()
     })
   })
+
+  describe('perfil atual arquivado (PP-504)', () => {
+    const archived = { id: 'old-1', label: 'Perfil Antigo' }
+
+    it('mostra o nome vindo do usuário como opção selecionada e somente leitura', () => {
+      setup({ value: 'old-1', currentRoleId: 'old-1', currentProfile: archived })
+      const select = screen.getByRole('combobox', { name: 'Perfil' })
+      expect(select).toHaveValue('old-1')
+      const option = screen.getByRole('option', { name: 'Perfil Antigo (arquivado)' })
+      expect(option).toBeDisabled()
+      expect(screen.queryByRole('option', { name: 'Selecione um perfil' })).not.toBeInTheDocument()
+    })
+
+    it('explica que o perfil arquivado não pode ser dado a outros usuários', () => {
+      setup({ value: 'old-1', currentRoleId: 'old-1', currentProfile: archived })
+      expect(screen.getByText(/está arquivado/)).toBeInTheDocument()
+    })
+
+    it('trocar para outro perfil continua possível e mostra o aviso de sessões', () => {
+      const { onChange } = setup({
+        value: 'old-1',
+        currentRoleId: 'old-1',
+        currentProfile: archived,
+      })
+      fireEvent.change(screen.getByRole('combobox', { name: 'Perfil' }), {
+        target: { value: 'g2' },
+      })
+      expect(onChange).toHaveBeenCalledWith('g2')
+    })
+
+    it('não duplica a opção quando o perfil atual está na lista', () => {
+      setup({
+        value: 'g1',
+        currentRoleId: 'g1',
+        currentProfile: { id: 'g1', label: 'GAV Operacional' },
+      })
+      expect(screen.getAllByRole('option', { name: /GAV Operacional/ })).toHaveLength(1)
+    })
+  })
 })

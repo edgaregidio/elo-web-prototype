@@ -84,6 +84,12 @@ const STATUS_STYLE: Record<
   },
 }
 
+const ORIGIN_LABEL: Record<'manual' | 'request' | 'legacy', string | null> = {
+  manual: 'Concessão manual',
+  request: 'Por pedido aprovado',
+  legacy: null,
+}
+
 const fieldClass =
   'mt-1 h-10 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base'
 const buttonBase =
@@ -467,10 +473,14 @@ function GrantRow({
               {PERMISSION_CHANNEL_LABEL[channel]}
             </span>
 
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
-              <Layers size={12} className="text-text-muted/70" />
-              {grant.grantedVia ? `Perfil: ${grant.grantedVia}` : 'Individual'}
-            </span>
+            {/* PP-362: `grantedVia` é interno (`manual`, `request:<id>` ou, em linha
+                antiga, nome de perfil): só a origem classificada vira texto. */}
+            {ORIGIN_LABEL[grant.origin?.kind ?? 'legacy'] && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
+                <Layers size={12} className="text-text-muted/70" />
+                {ORIGIN_LABEL[grant.origin?.kind ?? 'legacy']}
+              </span>
+            )}
 
             {/* Dois momentos diferentes (contrato da API): `createdAt` é a
                 PRIMEIRA concessão e não muda quando ela é concedida de novo;

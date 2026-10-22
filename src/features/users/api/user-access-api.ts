@@ -132,16 +132,19 @@ export async function listUserCities(userId: string): Promise<UserCity[]> {
 
 export function grantUserPermissions(
   userId: string,
-  input: { permissions?: PermissionFlag[]; role?: string; expiresAt?: string },
+  input: { permissions: PermissionFlag[]; expiresAt?: string },
 ) {
   return apiRequest<PermissionGrant[]>(`/users/${userId}/grants`, { method: 'POST', body: input })
 }
 
-export function revokeUserPermission(userId: string, permission: PermissionFlag) {
+export function revokeUserPermission(userId: string, permission: PermissionFlag, reason?: string) {
   // PP-384: revogação lógica — a concessão fica no histórico como `REVOKED`.
   // Revogar de novo (ou o que não existe) é 404; o token da conta cai (todas
   // as sessões dela são encerradas).
-  return apiRequest<void>(`/users/${userId}/grants/${permission}`, {
+  // PP-362: o motivo é opcional (até 200 caracteres) e vai para a auditoria.
+  const trimmed = reason?.trim()
+  const query = trimmed ? `?${new URLSearchParams({ reason: trimmed })}` : ''
+  return apiRequest<void>(`/users/${userId}/grants/${permission}${query}`, {
     op: 'user.revokeGrant',
     method: 'DELETE',
   })

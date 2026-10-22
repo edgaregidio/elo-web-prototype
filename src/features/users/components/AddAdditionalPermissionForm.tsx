@@ -1,0 +1,192 @@
+import { useMemo, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
+import { notify } from '../../../components/@core/CustomToast'
+import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
+import { queryKeys } from '../../../lib/query/query-keys'
+import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
+import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
+import { grantUserPermissions } from '../api/user-access-api'
+import { additionalGrantErrorMessages } from '../grant-errors'
+import { isReservedForSuperadmin, missingPrerequisites } from '../grant-rules'
+import { userGrantsKey } from '../user-grants'
+import { USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
+
+interface AddAdditionalPermissionFormProps {
+  userId: string
+  /** As permissões do perfil atual: o que ele já dá não se adiciona. */
+  profileFlags: readonly PermissionFlag[]
+  /** As adicionais ativas da conta: já valem, não se oferecem de novo. */
+  activeFlags: readonly PermissionFlag[]
+  isPagana: boolean
+}
+
+const RESERVED_REASON = 'Só a Pagana pode conceder.'
+
+function labelOf(flag: PermissionFlag): string {
+  return PERMISSION_PRESENTATION[flag]?.label ?? flag
+}
+
+function toIso(value: string): string | undefined {
+  if (!value.trim()) return undefined
+  const date = new Date(value)
+  return isNaN(date.getTime()) ? undefined : date.toISOString()
+}
+
+/**
+ * PP-370 — adiciona permissões que o perfil NÃO dá, sobre o perfil atual da
+ * conta. O formulário só evita o erro óbvio (o que o perfil já cobre, o que é
+ * reservado à Pagana, o pré-requisito que falta); a recusa final é da API, que
+ * lê o perfil sob a trava da conta.
+ */
+export function AddAdditionalPermissionForm({
+  userId,
+  profileFlags,
+  activeFlags,
+  isPagana,
+}: AddAdditionalPermissionFormProps) {
+  const queryClient = useQueryClient()
+  const catalog = usePermissionsCatalog(true)
+  const [selected, setSelected] = useState<PermissionFlag[]>([])
+  const [expiresAt, setExpiresAt] = useState('')
+  // "Futuro" é decidido no evento: `Date.now()` não pode rodar no render.
+  const [expiryValid, setExpiryValid] = useState(true)
+
+  const held = useMemo(
+    () => new Set<PermissionFlag>([...profileFlags, ...activeFlags]),
+    [profileFlags, activeFlags],
+  )
+  const requiresOf = useMemo(() => {
+    const byFlag = new Map((catalog.data ?? []).map((item) => [item.name, item.requires ?? []]))
+    return (flag: PermissionFlag): readonly PermissionFlag[] => byFlag.get(flag) ?? []
+  }, [catalog.data])
+
+  const options = (catalog.data ?? []).filter((item) => !held.has(item.name))
+  const suggested = missingPrerequisites(selected, held, requiresOf)
+  const effective = [...selected, ...suggested.keys()]
+  const blocked = (flag: PermissionFlag) =>
+    !isPagana &&
+    (isReservedForSuperadmin(flag) ||
+      requiresOf(flag).some((required) => !held.has(required) && isReservedForSuperadmin(required)))
+
+  const grant = useMutation({
+    mutationFn: () => {
+      const iso = toIso(expiresAt)
+      return grantUserPermissions(userId, {
+        permissions: effective,
+        ...(iso && { expiresAt: iso }),
+      })
+    },
+    meta: { skipGlobalErrorToast: true },
+    onSuccess: async () => {
+      setSelected([])
+      setExpiresAt('')
+      setExpiryValid(true)
+      notify.success('Permissões adicionadas', 'A concessão foi registrada para o usuário.')
+      await queryClient.invalidateQueries({ queryKey: userGrantsKey(userId) })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
+    },
+    onError: async (error) => {
+      notify.error(
+        'Não foi possível adicionar a permissão',
+        describeApiError(error, {
+          byCode: { ...COMMON_API_ERROR_MESSAGES, ...additionalGrantErrorMessages(error) },
+          byStatus: USER_ACCESS_STATUS_MESSAGES,
+          fallback: 'Revise as permissões e tente novamente.',
+        }),
+      )
+      // O perfil pode ter mudado entre a leitura e a concessão: relê a conta.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
+    },
+  })
+
+  const toggle = (flag: PermissionFlag) =>
+    setSelected((current) =>
+      current.includes(flag) ? current.filter((item) => item !== flag) : [...current, flag],
+    )
+
+  return (
+    <div className="mt-4 rounded-2xl border border-border bg-input/25 p-5">
+      <h3 className="text-sm font-black text-text-base">Adicionar permissão</h3>
+      <p className="mt-1 text-xs font-medium text-text-muted">
+        Só aparece o que o perfil atual do usuário não dá. Use quando o acesso precisa ir além do
+        perfil.
+      </p>
+      <fieldset className="mt-3 grid gap-2 sm:grid-cols-2" disabled={grant.isPending}>
+        <legend className="sr-only">Permissões a adicionar</legend>
+        {options.length === 0 && catalog.isSuccess && (
+          <p className="text-xs font-medium text-text-muted sm:col-span-2">
+            O perfil e as permissões adicionais já cobrem tudo o que existe.
+          </p>
+        )}
+        {options.map(({ name }) => {
+          const requiredBy = suggested.get(name)
+          const reserved = blocked(name)
+          return (
+            <label key={name} className="flex items-start gap-2 text-xs font-bold text-text-muted">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={selected.includes(name) || requiredBy !== undefined}
+                disabled={requiredBy !== undefined || reserved}
+                onChange={() => toggle(name)}
+              />
+              <span>
+                {labelOf(name)}
+                {requiredBy !== undefined && (
+                  <span className="block text-[11px] font-semibold text-text-muted">
+                    {`Exigida por ${labelOf(requiredBy)}.`}
+                  </span>
+                )}
+                {reserved && (
+                  <span className="block text-[11px] font-semibold text-text-muted">
+                    {RESERVED_REASON}
+                  </span>
+                )}
+              </span>
+            </label>
+          )
+        })}
+      </fieldset>
+      <label className="mt-3 block text-xs font-bold text-text-muted sm:max-w-xs">
+        Válida até (opcional)
+        <input
+          type="datetime-local"
+          aria-label="Válida até"
+          value={expiresAt}
+          aria-invalid={!expiryValid}
+          onChange={(event) => {
+            const value = event.target.value
+            setExpiresAt(value)
+            setExpiryValid(value === '' || new Date(value).getTime() > Date.now())
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.preventDefault()
+          }}
+          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+        />
+        {!expiryValid && (
+          <span className="mt-1 block text-[11px] font-semibold text-red-600">
+            Escolha uma data futura.
+          </span>
+        )}
+        {expiresAt === '' && (
+          <span className="mt-1 block text-[11px] font-medium text-text-muted">
+            Sem data, a permissão fica sem prazo.
+          </span>
+        )}
+      </label>
+      <div className="mt-4">
+        <button
+          type="button"
+          disabled={selected.length === 0 || !expiryValid || grant.isPending}
+          onClick={() => grant.mutate()}
+          className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Plus size={16} /> Adicionar permissões
+        </button>
+      </div>
+    </div>
+  )
+}

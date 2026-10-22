@@ -97,6 +97,24 @@ describe('UserGrantsHistory — lista paginada (PP-385)', () => {
     expect(screen.getByText('Sem prazo de expiração')).toBeInTheDocument()
   })
 
+  it('PP-362: a origem aparece em texto; o id do pedido e o grantedVia cru nunca', async () => {
+    vi.mocked(listUserGrants).mockResolvedValue(
+      page([
+        grant({
+          id: 'g-req',
+          grantedVia: 'request:9f1c0000-aaaa',
+          origin: { kind: 'request', requestId: '9f1c0000-aaaa' },
+        }),
+        grant({ id: 'g-man', grantedVia: 'manual', origin: { kind: 'manual' } }),
+        grant({ id: 'g-old', grantedVia: 'GAV_CENTRAL', origin: { kind: 'legacy' } }),
+      ]),
+    )
+    render()
+    expect(await screen.findByText('Por pedido aprovado')).toBeInTheDocument()
+    expect(screen.getByText('Concessão manual')).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/9f1c0000|request:|GAV_CENTRAL|Perfil:/)
+  })
+
   it('o subtítulo descreve o estado atual por permissão, não promete o histórico completo', async () => {
     render()
     await screen.findByText('Gerenciar usuários')

@@ -26,6 +26,10 @@ vi.mock('../features/vouchers/api/vouchers-api', () => ({
   sendVoucherEmail: vi.fn(),
 }))
 
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
 const plain = (s: string) => s.replaceAll(String.fromCharCode(160), ' ')
 
 const VOUCHER: Voucher = {
@@ -151,6 +155,72 @@ describe('VoucherDetails', () => {
     renderPage()
     expect(await screen.findByRole('button', { name: /tentar novamente/i })).toBeInTheDocument()
     expect(screen.queryByText('Voucher não encontrado.')).toBeNull()
+  })
+
+  describe('ID do casal no TSE (PP-382)', () => {
+    const clipboardSpy = vi.fn().mockResolvedValue(undefined)
+
+    beforeEach(() => {
+      Object.assign(navigator, { clipboard: { writeText: clipboardSpy } })
+    })
+    afterEach(() => clipboardSpy.mockClear())
+
+    it('casal com ID do TSE mostra a linha, e Copiar funciona', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        beneficiaryKind: 'COUPLE',
+        beneficiaryTseId: '900123',
+      })
+      renderPage()
+
+      expect(await screen.findByText('ID do casal no TSE')).toBeInTheDocument()
+      expect(screen.getByText('900123')).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+
+      expect(clipboardSpy).toHaveBeenCalledWith('900123')
+      expect(notify.success).toHaveBeenCalledWith(
+        'ID copiado!',
+        'O ID do casal no TSE (900123) foi copiado.',
+      )
+    })
+
+    it('casal SEM ID do TSE: a linha não aparece (nem "—")', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        beneficiaryKind: 'COUPLE',
+        beneficiaryTseId: null,
+      })
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      expect(screen.queryByText('ID do casal no TSE')).not.toBeInTheDocument()
+    })
+
+    it('voucher de PJ: a linha não aparece mesmo com o campo preenchido', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        beneficiaryKind: 'COMPANY',
+        beneficiaryTseId: '900123',
+      })
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      expect(screen.queryByText('ID do casal no TSE')).not.toBeInTheDocument()
+    })
+
+    it('o uuid interno do beneficiário (beneficiary.id) nunca aparece na tela', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        beneficiaryKind: 'COUPLE',
+        beneficiary: { id: 'ben-uuid-interno', name: 'Ana e Beto' },
+        beneficiaryTseId: '900123',
+      })
+      renderPage()
+
+      await screen.findByText('900123')
+      expect(screen.queryByText('ben-uuid-interno')).not.toBeInTheDocument()
+    })
   })
 
   it('403 no voucher diz que falta permissão, sem "Tentar novamente" inútil', async () => {

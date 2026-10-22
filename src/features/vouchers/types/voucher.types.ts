@@ -61,6 +61,13 @@ export interface Voucher {
    * mudança nenhuma aqui.
    */
   quantitativeReferenceSnapshot?: boolean
+  /**
+   * O `idcasal` do casal no TSE (PP-381/PP-382) — não o uuid interno de
+   * `beneficiary.id`, nem o `tseId` do PRÓPRIO voucher (`GET
+   * /vouchers/:id/tse`). Só em `GET /vouchers/:idOrCode` (detalhe); a lista
+   * não traz. Nulo pra PJ ou pra casal sem origem no TSE.
+   */
+  beneficiaryTseId?: string | null
   // Propriedades retrocompatíveis caso backend envie em flat
   benefitName?: string | null
   beneficiaryName?: string | null

@@ -161,8 +161,11 @@ export function VoucherDetails() {
   }
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [copiedTseId, setCopiedTseId] = useState(false)
+  const copiedTseIdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const unrecordedNoteId = useId()
   useEffect(() => () => clearTimeout(copiedTimer.current), [])
+  useEffect(() => () => clearTimeout(copiedTseIdTimer.current), [])
 
   const voucherQuery = useQuery({
     queryKey: queryKeys.vouchers.detail(idOrCode),
@@ -295,6 +298,18 @@ export function VoucherDetails() {
       copiedTimer.current = setTimeout(() => setCopied(false), 2000)
     } catch {
       notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
+    }
+  }
+
+  const handleCopyTseId = async (tseId: string) => {
+    try {
+      await navigator.clipboard.writeText(tseId)
+      setCopiedTseId(true)
+      notify.success('ID copiado!', `O ID do casal no TSE (${tseId}) foi copiado.`)
+      clearTimeout(copiedTseIdTimer.current)
+      copiedTseIdTimer.current = setTimeout(() => setCopiedTseId(false), 2000)
+    } catch {
+      notify.error('Erro ao copiar', 'Não foi possível copiar o ID do casal no TSE.')
     }
   }
 
@@ -454,6 +469,30 @@ export function VoucherDetails() {
             />
             {v.beneficiary?.email && (
               <InfoRow icon={<Mail size={16} />} label="E-mail" value={v.beneficiary.email} />
+            )}
+            {v.beneficiaryKind === 'COUPLE' && v.beneficiaryTseId && (
+              <div className="flex items-center gap-3 rounded-2xl bg-page/50 border border-border/50 p-4 min-w-0">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                    ID do casal no TSE
+                  </p>
+                  <p className="text-sm font-bold text-text-base truncate mt-1">
+                    {v.beneficiaryTseId}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyTseId(v.beneficiaryTseId!)}
+                  className={actionClass(true)}
+                >
+                  {copiedTseId ? (
+                    <Check size={16} className="text-green-500" />
+                  ) : (
+                    <Copy size={16} />
+                  )}
+                  Copiar
+                </button>
+              </div>
             )}
           </DetailCard>
         </div>

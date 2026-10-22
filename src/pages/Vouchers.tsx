@@ -24,9 +24,12 @@ import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/ca
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
-import { VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status-badge'
-import { isConsumedStatus, isRenderableStatus } from '../features/vouchers/voucher-status'
-import { formatDate } from '../lib/format'
+import {
+  VOUCHER_STATUS_BADGE,
+  isConsumedStatus,
+  isRenderableStatus,
+} from '../features/vouchers/voucher-status'
+import { formatCentsBRL, formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
 
@@ -271,7 +274,24 @@ export function Vouchers() {
           const benefitName = v.benefit?.name ?? v.benefitName ?? 'Benefício'
           const partnerName = v.establishment?.name ?? v.establishmentName
           const label = partnerName ? `${benefitName} [${partnerName}]` : benefitName
-          return <TruncatedText value={label} className="text-sm font-bold text-text-base" />
+          return (
+            <div>
+              <TruncatedText value={label} className="text-sm font-bold text-text-base" />
+              {/* PP-320: valor agrupado aqui (não em coluna própria) — a
+                  tabela já ocupa a largura disponível, e isto só cresce a
+                  altura da célula, nunca a largura. Sem valor (cortesia)
+                  mostra um badge, nunca "R$ 0,00". */}
+              <div className="mt-1">
+                {v.quantitativeReferenceSnapshot === true ? (
+                  <StatusBadge tone="slate" label="Cortesia" />
+                ) : (
+                  <span className="text-sm font-black text-primary">
+                    {formatCentsBRL(v.valueSnapshotCents)}
+                  </span>
+                )}
+              </div>
+            </div>
+          )
         },
       },
       {

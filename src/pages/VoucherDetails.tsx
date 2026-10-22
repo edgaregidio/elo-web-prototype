@@ -16,12 +16,14 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { notify } from '../components/@core/CustomToast'
+import { PARTNERS_READ } from '../components/@core/nav-items'
 import { InfoRow } from '../components/detail/InfoRow'
 import { MiniMetric } from '../components/detail/MiniMetric'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import { valueOptionsOf } from '../features/benefits/value-options'
+import { partnerBasePath } from '../features/partners/partner-paths'
 import {
   getVoucher,
   getVoucherNotifications,
@@ -135,8 +137,13 @@ function currentConsumption(events: TimelineItem[]): TimelineItem | undefined {
 
 export function VoucherDetails() {
   const { idOrCode = '' } = useParams<{ idOrCode: string }>()
-  const { hasPermission } = usePermission()
+  const { hasPermission, can } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
+  // `/parceiros/:partnerId` exige PARTNERS_READ (routes.tsx); sem essa
+  // permissão o link levaria a um redirect silencioso para "/"
+  // (RequirePermission → <Navigate to="/" replace/>), mesmo padrão que
+  // GlobalSearch.tsx já segue para não oferecer um link morto.
+  const canViewPartner = can(PARTNERS_READ)
   // O modal é de UMA abertura: `{ id, nonce }`, com nonce novo a cada
   // abertura — o nonce é a `key`, então cada abertura é uma instância nova
   // (formulário vazio, mutation própria). Uma instância fechada antes do 202
@@ -402,9 +409,9 @@ export function VoucherDetails() {
               label="Estabelecimento"
               value={v.establishment?.name ?? v.establishmentName ?? '—'}
             />
-            {v.establishment?.id && (
+            {v.establishment?.id && canViewPartner && (
               <Link
-                to={`/parceiros/${v.establishment.id}`}
+                to={partnerBasePath(v.establishment.id)}
                 className="inline-block text-xs font-black text-primary hover:underline"
               >
                 Ver parceiro

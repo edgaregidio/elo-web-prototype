@@ -264,12 +264,35 @@ describe('VoucherDetails', () => {
     expect(screen.queryByText('Referência quantitativa')).toBeNull()
   })
 
-  it('"Ver parceiro" leva ao estabelecimento do voucher', async () => {
+  it('"Ver parceiro" leva ao estabelecimento do voucher, para quem tem PARTNERS_READ', async () => {
     vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
-    renderPage()
+    renderPage(paganaUser({ permissions: ['canIssueVouchers', 'canManageMasterData'] }))
 
     const link = await screen.findByRole('link', { name: 'Ver parceiro' })
     expect(link).toHaveAttribute('href', '/parceiros/e-1')
+  })
+
+  it('sem estabelecimento (ou sem id), não mostra "Ver parceiro"', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      establishment: null,
+      establishmentName: 'LAGOA DO PARAISO',
+    })
+    renderPage(paganaUser({ permissions: ['canIssueVouchers', 'canManageMasterData'] }))
+
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    expect(screen.queryByRole('link', { name: 'Ver parceiro' })).toBeNull()
+  })
+
+  // `/parceiros/:partnerId` exige PARTNERS_READ (routes.tsx: canManageMasterData
+  // OU canReviewStatements) — sem nenhuma das duas, o link levaria a um
+  // redirect silencioso para "/" (RequirePermission), então não deve renderizar.
+  it('sem canManageMasterData/canReviewStatements, não mostra "Ver parceiro"', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderPage(paganaUser({ permissions: ['canIssueVouchers'] }))
+
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    expect(screen.queryByRole('link', { name: 'Ver parceiro' })).toBeNull()
   })
 
   it('avisa quando a linha do tempo está truncada', async () => {

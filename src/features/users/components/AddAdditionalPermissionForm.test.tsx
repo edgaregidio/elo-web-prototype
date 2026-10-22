@@ -162,6 +162,30 @@ describe('AddAdditionalPermissionForm — pré-requisito vigente só por pouco t
     expect(box('Ler QR Code e código')).toBeChecked()
   })
 
+  it('flag marcada que passa a ser coberta pelo prazo sai da seleção e não vai no envio', async () => {
+    renderForm({
+      activeGrants: [{ permission: 'canIssueVouchers', expiresAt: '2031-11-01T00:00:00Z' }],
+    })
+    // Sem prazo, a adicional curta não cobre: Emitir vouchers é oferecida.
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Emitir vouchers/ }))
+    fireEvent.click(box('Ver trilha de auditoria'))
+    // Com prazo até o vencimento dela, passa a ser já tida e some das opções.
+    fireEvent.change(screen.getByLabelText('Válida até'), { target: { value: '2031-10-01T10:00' } })
+    expect(screen.queryByRole('checkbox', { name: /Emitir vouchers/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar permissões' }))
+    await waitFor(() => expect(grantUserPermissions).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(grantUserPermissions).mock.calls[0][1].permissions).toEqual(['canViewAudit'])
+  })
+
+  it('só a flag que virou coberta marcada: nada a enviar, botão desabilitado', async () => {
+    renderForm({
+      activeGrants: [{ permission: 'canIssueVouchers', expiresAt: '2031-11-01T00:00:00Z' }],
+    })
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Emitir vouchers/ }))
+    fireEvent.change(screen.getByLabelText('Válida até'), { target: { value: '2031-10-01T10:00' } })
+    expect(screen.getByRole('button', { name: 'Adicionar permissões' })).toBeDisabled()
+  })
+
   it('adicional sem prazo cobre qualquer escolha', async () => {
     renderForm({ activeGrants: [{ permission: 'canReadQrCodeAndCode', expiresAt: null }] }, deps())
     fireEvent.click(await screen.findByRole('checkbox', { name: /Emitir vouchers/ }))
@@ -193,6 +217,26 @@ describe('AddAdditionalPermissionForm — envio', () => {
     fireEvent.change(screen.getByLabelText('Válida até'), { target: { value: '2020-01-01T10:00' } })
     expect(screen.getByText('Escolha uma data futura.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Adicionar permissões' })).toBeDisabled()
+  })
+
+  it('data que virou passado entre a escolha e o clique é recusada no envio', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2030-05-01T09:00'))
+      renderForm()
+      fireEvent.click(await screen.findByRole('checkbox', { name: /Emitir vouchers/ }))
+      fireEvent.change(screen.getByLabelText('Válida até'), {
+        target: { value: '2030-05-01T09:30' },
+      })
+      expect(screen.queryByText('Escolha uma data futura.')).toBeNull()
+      vi.setSystemTime(new Date('2030-05-01T10:00'))
+      fireEvent.click(screen.getByRole('button', { name: 'Adicionar permissões' }))
+      expect(await screen.findByText('Escolha uma data futura.')).toBeInTheDocument()
+      expect(screen.getByLabelText('Válida até')).toHaveAttribute('aria-invalid', 'true')
+      expect(grantUserPermissions).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('sucesso limpa a seleção e avisa', async () => {

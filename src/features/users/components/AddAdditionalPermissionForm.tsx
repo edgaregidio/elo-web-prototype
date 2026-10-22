@@ -79,8 +79,11 @@ export function AddAdditionalPermissionForm({
   }, [catalog.data])
 
   const options = (catalog.data ?? []).filter((item) => !held.has(item.name))
-  const suggested = missingPrerequisites(selected, held, requiresOf)
-  const effective = [...selected, ...suggested.keys()]
+  // Só o que ainda é oferecido: uma marcada que virou "já tida" (prazo novo,
+  // perfil relido) some da tela e não pode ir escondida no envio.
+  const chosen = selected.filter((flag) => !held.has(flag))
+  const suggested = missingPrerequisites(chosen, held, requiresOf)
+  const effective = [...chosen, ...suggested.keys()]
   const blocked = (flag: PermissionFlag) =>
     !isPagana &&
     (isReservedForSuperadmin(flag) ||
@@ -144,7 +147,7 @@ export function AddAdditionalPermissionForm({
               <input
                 type="checkbox"
                 className="mt-0.5"
-                checked={selected.includes(name) || requiredBy !== undefined}
+                checked={chosen.includes(name) || requiredBy !== undefined}
                 disabled={requiredBy !== undefined || reserved}
                 onChange={() => toggle(name)}
               />
@@ -196,8 +199,15 @@ export function AddAdditionalPermissionForm({
       <div className="mt-4">
         <button
           type="button"
-          disabled={selected.length === 0 || !expiryValid || grant.isPending}
-          onClick={() => grant.mutate()}
+          disabled={chosen.length === 0 || !expiryValid || grant.isPending}
+          onClick={() => {
+            // A data válida na escolha pode ter virado passado até o clique.
+            if (expiresAt !== '' && !(new Date(expiresAt).getTime() > Date.now())) {
+              setExpiryValid(false)
+              return
+            }
+            grant.mutate()
+          }}
           className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Plus size={16} /> Adicionar permissões

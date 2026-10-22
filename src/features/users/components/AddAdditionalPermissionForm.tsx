@@ -7,6 +7,7 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
+import { usePermissionChannel } from '../../profiles/permission-channel'
 import { PermissionChannelBadge } from '../../profiles/components/PermissionChannelBadge'
 import { grantUserPermissions } from '../api/user-access-api'
 import { additionalGrantErrorMessages } from '../grant-errors'
@@ -53,6 +54,7 @@ export function AddAdditionalPermissionForm({
 }: AddAdditionalPermissionFormProps) {
   const queryClient = useQueryClient()
   const catalog = usePermissionsCatalog(true)
+  const channelOf = usePermissionChannel()
   const [selected, setSelected] = useState<PermissionFlag[]>([])
   const [expiresAt, setExpiresAt] = useState('')
   // "Futuro" é decidido no evento: `Date.now()` não pode rodar no render.
@@ -140,11 +142,10 @@ export function AddAdditionalPermissionForm({
             O perfil e as permissões adicionais já cobrem tudo o que existe.
           </p>
         )}
-        {options.map(({ name, channel: catalogChannel }) => {
+        {options.map(({ name }) => {
           const requiredBy = suggested.get(name)
           const reserved = blocked(name)
-          // O canal do catálogo da API; sem ele, o da apresentação local.
-          const channel = catalogChannel ?? PERMISSION_PRESENTATION[name]?.channel
+          const channel = channelOf(name)
           return (
             <label key={name} className="flex items-start gap-2 text-xs font-bold text-text-muted">
               <input

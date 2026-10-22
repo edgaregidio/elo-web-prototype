@@ -9,6 +9,7 @@ import { normalizeError } from '../../../lib/errors'
 import { queryKeys } from '../../../lib/query/query-keys'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
+import { usePermissionChannel } from '../../profiles/permission-channel'
 import { PermissionChannelBadge } from '../../profiles/components/PermissionChannelBadge'
 import { revokeUserPermission } from '../api/user-access-api'
 import type { PermissionGrant } from '../types/user.types'
@@ -285,8 +286,7 @@ function AdditionalRow({
   const status = grantStatusOf(grant)
   const expired = status === 'EXPIRED'
   const label = PERMISSION_PRESENTATION[grant.permission]?.label ?? 'Permissão do sistema'
-  // O canal que a concessão traz; numa API sem ele, o da apresentação local.
-  const channel = grant.channel ?? PERMISSION_PRESENTATION[grant.permission]?.channel
+  const channel = usePermissionChannel()(grant.permission, grant.channel)
   const expiresAt = formatGrantDate(grant.expiresAt)
   const origin = grantOriginText(grant)
   const first = firstGrantedText(grant)

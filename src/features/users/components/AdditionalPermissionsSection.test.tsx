@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
 import { notify } from '../../../components/@core/CustomToast'
 import { httpError } from '../../../lib/errors/factory'
+import type { RemotePermissionDefinition } from '../../auth/permissions/permission-requirement'
 import type { PermissionGrant } from '../types/user.types'
 import { listUserGrants, revokeUserPermission } from '../api/user-access-api'
 import { AdditionalPermissionsSection } from './AdditionalPermissionsSection'
@@ -55,6 +56,7 @@ function listOf(items: PermissionGrant[]) {
 
 function renderSection(
   props: Partial<React.ComponentProps<typeof AdditionalPermissionsSection>> = {},
+  permissionsCatalog?: RemotePermissionDefinition[],
 ) {
   return renderWithProviders(
     <AdditionalPermissionsSection
@@ -65,7 +67,7 @@ function renderSection(
       isPagana
       {...props}
     />,
-    { user: paganaUser({ permissions: ['canManageUsers'] }) },
+    { user: paganaUser({ permissions: ['canManageUsers'] }), permissionsCatalog },
   )
 }
 
@@ -96,7 +98,8 @@ describe('AdditionalPermissionsSection — lista', () => {
         grant({ id: 'g-both', permission: 'canReadQrCodeAndCode', channel: undefined }),
       ]),
     )
-    renderSection()
+    // Catálogo vazio: o canal vem da concessão e, sem ele, da apresentação local.
+    renderSection({}, [])
     const rows = await screen.findAllByTestId('additional-row')
     const rowOf = (label: string) => rows.find((row) => within(row).queryByText(label))!
     expect(within(rowOf('Ver trilha de auditoria')).getByText('Portal web')).toBeInTheDocument()

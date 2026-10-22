@@ -3,6 +3,7 @@ import { diffProfilePermissions } from '../profile-diff'
 import { PERMISSION_PRESENTATION } from '../permission-presentation'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import type { PermissionProfile } from '../types/profile.types'
+import { usePermissionChannel } from '../permission-channel'
 import { PermissionChannelBadge } from './PermissionChannelBadge'
 
 interface ProfilePickerProps {
@@ -30,10 +31,11 @@ export const SESSIONS_ENDED_NOTICE = 'As sessões deste usuário serão encerrad
 
 function PermissionRow({ flag }: { flag: PermissionFlag }) {
   const presentation = PERMISSION_PRESENTATION[flag]
+  const channel = usePermissionChannel()(flag)
   return (
     <li className="flex items-center justify-between gap-3 text-sm text-text-base">
       <span className="min-w-0 break-words">{presentation?.label ?? flag}</span>
-      {presentation && <PermissionChannelBadge channel={presentation.channel} />}
+      {channel && <PermissionChannelBadge channel={channel} />}
     </li>
   )
 }

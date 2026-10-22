@@ -173,6 +173,20 @@ describe('FinanceQueue', () => {
     expect(screen.queryByText(/selecionado/)).toBeNull()
   })
 
+  it.each([
+    { catalog: [], allowed: false },
+    { catalog: MONETARY_CATALOG, allowed: true },
+  ])(
+    'a coluna Total segue o `meta.requires` genérico (exposesMonetaryTotals: $allowed), não um check dedicado',
+    async ({ catalog, allowed }) => {
+      mockByStatus({ SUBMITTED: [item({ id: 's1' })] })
+      render({ permissionsCatalog: catalog })
+
+      await screen.findByText('LUGANO')
+      expect(Boolean(screen.queryByRole('columnheader', { name: 'Total' }))).toBe(allowed)
+    },
+  )
+
   it('trocar de página preserva a seleção; trocar de aba (filtro) limpa', async () => {
     const user = userEvent.setup()
     const page1Item = item({ id: 's1', totalDueCents: 100000 })
@@ -220,5 +234,17 @@ describe('FinanceQueue', () => {
     render()
 
     expect(await screen.findByText('Não foi possível carregar a lista.')).toBeInTheDocument()
+  })
+
+  it('seletor de colunas: "Parceiro" é essencial e a seleção tem rótulo próprio (PP-468)', async () => {
+    mockByStatus({ SUBMITTED: [item({ id: 's1' })] })
+    render()
+    await screen.findByText('LUGANO')
+    await userEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    const parceiro = await screen.findByRole('checkbox', { name: 'Parceiro' })
+    expect(parceiro).toBeChecked()
+    expect(parceiro).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Seleção' })).not.toBeDisabled()
+    expect(screen.queryByRole('checkbox', { name: 'select' })).not.toBeInTheDocument()
   })
 })

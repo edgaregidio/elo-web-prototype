@@ -6,12 +6,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useListState } from '../../hooks/use-list-state'
 import { DataTable, type ColumnDef } from './DataTable'
 import { renderWithLocation, renderWithProviders, paganaUser } from '../../test/renderWithProviders'
+import { useListPreferences } from '../../hooks/use-list-preferences'
 
 const navigateMock = vi.fn()
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router-dom')>()
   return { ...actual, useNavigate: () => navigateMock }
 })
+
+vi.mock('../../hooks/use-list-preferences', () => ({
+  useListPreferences: vi.fn(() => ({
+    columnOrder: undefined,
+    hiddenColumns: [],
+    setPreference: vi.fn(),
+    resetToDefault: vi.fn(),
+    isLoading: false,
+  })),
+}))
 
 interface Row {
   id: string
@@ -38,6 +49,7 @@ function Harness(props: {
   return (
     <DataTable
       columns={props.columns ?? COLUMNS}
+      listId="vouchers"
       data={props.data}
       total={props.data.length}
       list={list}
@@ -113,6 +125,7 @@ describe('DataTable', () => {
       return (
         <DataTable
           columns={alignedColumns}
+          listId="vouchers"
           data={[{ id: '1', name: 'Maria' }]}
           total={1}
           list={list}
@@ -145,6 +158,7 @@ describe('DataTable', () => {
       return (
         <DataTable
           columns={restrictedColumns}
+          listId="vouchers"
           data={[{ id: '1', name: 'Maria' }]}
           total={1}
           list={list}
@@ -159,6 +173,70 @@ describe('DataTable', () => {
     mount(<RestrictedHarness />)
     expect(screen.queryByText('Auditoria')).not.toBeInTheDocument()
     expect(screen.queryByText('restrito')).not.toBeInTheDocument()
+  })
+
+  it('coluna essencial continua visível mesmo com preferência salva ocultando-a', () => {
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: ['name', 'actions'],
+      hiddenColumns: ['actions'],
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'actions', header: 'Ações', cell: () => 'x', meta: { essential: true } },
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByText('x')).toBeInTheDocument()
+  })
+
+  it('renderiza o botão Colunas e reordenar/ocultar chama setPreference', () => {
+    const setPreference = vi.fn()
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      setPreference,
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByRole('button', { name: /colunas/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /nome/i }))
+    expect(setPreference).toHaveBeenCalledWith({
+      columnOrder: ['name'],
+      hiddenColumns: ['name'],
+    })
+  })
+
+  it('esqueleto de carregamento tem uma célula por coluna VISÍVEL, não por coluna permitida', () => {
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: ['name', 'status'],
+      hiddenColumns: ['status'],
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'status', header: 'Status', cell: () => 'ok' },
+    ]
+    const { container } = mount(<Harness columns={columns} data={[]} isPending />)
+    const skeletonRow = container.querySelector('[data-slot="skeleton-row"]')!
+    expect(skeletonRow.querySelectorAll('td')).toHaveLength(1)
+    expect(screen.getAllByRole('columnheader')).toHaveLength(1)
+  })
+
+  it('meta.label dá o rótulo do seletor quando o header não é texto', () => {
+    const columns: ColumnDef<Row, unknown>[] = [
+      { id: 'select', header: () => <input type="checkbox" aria-label="todos" />, cell: () => null, meta: { label: 'Seleção' } },
+      ...COLUMNS,
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    expect(screen.getByRole('checkbox', { name: 'Seleção' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'select' })).not.toBeInTheDocument()
   })
 
   describe('linha clicável', () => {
@@ -247,6 +325,7 @@ function LinkHarness(props: {
   return (
     <DataTable
       columns={columnsWithExtras}
+      listId="vouchers"
       data={props.data}
       total={props.data.length}
       list={list}
@@ -281,6 +360,7 @@ function OnlyClickHarness(props: { withButton?: boolean } = {}) {
   return (
     <DataTable
       columns={props.withButton ? COLUMNS_WITH_BUTTON : COLUMNS}
+      listId="vouchers"
       data={[{ id: '1', name: 'Maria' }]}
       total={1}
       list={list}
@@ -557,6 +637,7 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
       return (
         <DataTable
           columns={props.columns}
+          listId="vouchers"
           data={[{ id: '1', name: 'Maria' }]}
           total={1}
           list={list}

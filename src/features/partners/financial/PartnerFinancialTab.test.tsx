@@ -103,9 +103,14 @@ describe('PartnerFinancialTab', () => {
     expect(body[2]).toContain('11/2025')
     expect(body[0]).toContain('Em Análise')
     expect(screen.getAllByText(/1\.234,56/).length).toBeGreaterThan(0)
+    // A coluna 'total' não tem mais um check dedicado — ela é uma entrada
+    // incondicional do array de colunas, gated por
+    // `meta: { requires: { exposesMonetaryTotals: true } }` e filtrada pelo
+    // `DataTable` via `can()` (mesmo catálogo mockado acima).
+    expect(screen.getByRole('columnheader', { name: 'Total' })).toBeInTheDocument()
   })
 
-  it('oculta a coluna total sem permissão monetária', async () => {
+  it('oculta a coluna total sem permissão monetária (via `meta.requires: { exposesMonetaryTotals: true }`)', async () => {
     monetary = false
     vi.mocked(listStatements).mockResolvedValue(page(ALL))
     render()
@@ -282,5 +287,16 @@ describe('PartnerFinancialTab', () => {
     expect(vi.mocked(listStatements).mock.calls.map(([p]) => p?.offset)).toEqual([
       0, 200, 400, 600, 800,
     ])
+  })
+
+  it('seletor de colunas: "Período" é essencial (PP-468)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page(ALL))
+    render()
+    await screen.findByText('09/2026')
+    fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    const periodo = await screen.findByRole('checkbox', { name: 'Período' })
+    expect(periodo).toBeChecked()
+    expect(periodo).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Status' })).not.toBeDisabled()
   })
 })

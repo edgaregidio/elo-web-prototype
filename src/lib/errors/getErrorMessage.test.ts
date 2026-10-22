@@ -25,7 +25,9 @@ describe('getErrorMessage — cadeia de resolução', () => {
     })
     const message = getErrorMessage(normalizeError(source))
 
-    expect(message).toBe('Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.')
+    expect(message).toBe(
+      'Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.',
+    )
     expect(message).not.toContain('raw backend text')
   })
 
@@ -52,6 +54,17 @@ describe('getErrorMessage — cadeia de resolução', () => {
     const message = getErrorMessage(normalizeError(source))
 
     expect(message).toBe(STATUS_MESSAGES[404])
+  })
+
+  it('listPreferences.put (PP-468) sem código: cai no genérico do status, sem texto técnico', () => {
+    const source = httpError('listPreferences.put', 400, {
+      technicalMessage: 'Bad Request Exception: columnOrder must be an array',
+    })
+    const message = getErrorMessage(normalizeError(source))
+
+    expect(message).toBe(STATUS_MESSAGES[400])
+    expect(message).not.toContain('Exception')
+    expect(message).not.toContain('columnOrder')
   })
 
   it('erro totalmente desconhecido produz a mensagem genérica, nunca vazia', () => {

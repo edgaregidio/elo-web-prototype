@@ -5,6 +5,7 @@ import { Check, Copy, FileText, Mail, Plus, Ticket } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { LIST_IDS } from '../components/list/list-ids'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
@@ -309,7 +310,7 @@ export function Vouchers() {
       {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        meta: { align: 'right', essential: true },
         cell: ({ row }) => (
           <VoucherRowActions
             voucher={row.original}
@@ -421,6 +422,7 @@ export function Vouchers() {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.vouchers}
         data={vouchersQuery.data?.items ?? []}
         total={vouchersQuery.data?.total ?? 0}
         list={list}

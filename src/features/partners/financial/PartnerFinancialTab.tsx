@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
+import { LIST_IDS } from '../../../components/list/list-ids'
 import { useListState } from '../../../hooks/use-list-state'
 import { ApiError } from '../../../lib/api/api-error'
 import { formatCentsBRL, formatDate } from '../../../lib/format'
@@ -33,7 +34,7 @@ function formatPeriod(period: string): string {
 }
 
 export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
-  const { canViewMonetaryTotals, hasPermission } = usePermission()
+  const { hasPermission } = usePermission()
   // As ações do ciclo (iniciar análise, aprovar, rejeitar, confirmar
   // pagamento) saíram desta aba (PP-428 parte D) para a página do extrato —
   // a linha só leva para lá, e só para quem a rota aceita.
@@ -78,6 +79,9 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'period',
         header: 'Período',
+        // Identifica a linha: nunca pode ser ocultada, senão o seletor deixaria
+        // a tabela sem nenhuma coluna (PP-468).
+        meta: { essential: true },
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
             {formatPeriod(row.original.period)}
@@ -101,19 +105,14 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         header: 'Exceções',
         cell: ({ row }) => <span className="text-sm">{row.original.exceptionsApprovedCount}</span>,
       },
-      ...(canViewMonetaryTotals
-        ? [
-            {
-              id: 'total',
-              header: 'Total',
-              cell: ({ row }) => (
-                <span className="text-sm font-bold">
-                  {formatCentsBRL(row.original.totalDueCents)}
-                </span>
-              ),
-            } satisfies ColumnDef<StatementListItem, unknown>,
-          ]
-        : []),
+      {
+        id: 'total',
+        header: 'Total',
+        meta: { requires: { exposesMonetaryTotals: true } },
+        cell: ({ row }) => (
+          <span className="text-sm font-bold">{formatCentsBRL(row.original.totalDueCents)}</span>
+        ),
+      },
       {
         id: 'invoice',
         header: 'NF',
@@ -133,7 +132,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         ),
       },
     ],
-    [canViewMonetaryTotals],
+    [],
   )
 
   if (allQuery.error instanceof ApiError && allQuery.error.isForbidden) {
@@ -177,6 +176,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.partnerFinancial}
         data={rows.page}
         total={rows.sorted.length}
         list={list}

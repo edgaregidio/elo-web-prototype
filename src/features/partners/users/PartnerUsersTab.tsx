@@ -2,7 +2,9 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { TruncatedText } from '../../../components/list/TruncatedText'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
+import { LIST_IDS } from '../../../components/list/list-ids'
 import { StatusBadge } from '../../../components/list/StatusBadge'
 import { useListState } from '../../../hooks/use-list-state'
 import { ApiError } from '../../../lib/api/api-error'
@@ -32,10 +34,12 @@ export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
       {
         id: 'name',
         header: 'Nome',
-        meta: { sortKey: 'name' },
+        // Identifica a linha (sem coluna de ações própria nesta lista) —
+        // "essencial", como `name` em PartnerBenefitsTab (PP-468).
+        meta: { sortKey: 'name', essential: true },
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
-            {row.original.name ?? row.original.login}
+            <TruncatedText value={row.original.name ?? row.original.login} />
           </span>
         ),
       },
@@ -46,7 +50,7 @@ export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
         // e-mail não serve para entrar — a mesma regra da lista de usuários.
         cell: ({ row }) => (
           <span className="text-sm text-text-muted">
-            {row.original.email ?? 'Sem e-mail cadastrado'}
+            <TruncatedText value={row.original.email ?? 'Sem e-mail cadastrado'} />
           </span>
         ),
       },
@@ -93,6 +97,7 @@ export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
       </div>
       <DataTable
         columns={columns}
+        listId={LIST_IDS.partnerUsers}
         data={query.data?.items ?? []}
         total={query.data?.total ?? 0}
         list={list}

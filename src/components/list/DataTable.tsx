@@ -11,6 +11,10 @@ import type { ListState } from '../../hooks/use-list-state'
 import { PaginationControl } from '../common/PaginationControl'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
+import { type ListId } from './list-ids'
+import { useListPreferences } from '../../hooks/use-list-preferences'
+import { mergeColumnPreference } from './merge-column-preference'
+import { ColumnsPopover } from './ColumnsPopover'
 
 // Interactive descendants a row-link/row-click must ignore: their own
 // handler runs instead of the row's (e.g. the "desativar" button inside a
@@ -106,10 +110,19 @@ export interface ColumnMeta {
    * would also follow the link.
    */
   interactive?: boolean
+  /** Excluded from the column picker's checkboxes — always visible, PP-468. */
+  essential?: boolean
+  /**
+   * Rótulo no seletor "Colunas" (PP-468) quando o `header` não é um texto
+   * (ex.: o checkbox de "selecionar todos") — sem isto o seletor mostraria o
+   * `id` cru da coluna.
+   */
+  label?: string
 }
 
 export interface DataTableProps<T extends RowData> {
   columns: ColumnDef<T, unknown>[]
+  listId: ListId
   data: T[]
   total: number
   list: ListState
@@ -173,6 +186,7 @@ export interface DataTableProps<T extends RowData> {
 
 export function DataTable<T extends RowData>({
   columns,
+  listId,
   data,
   total,
   list,
@@ -250,6 +264,31 @@ export function DataTable<T extends RowData>({
       }),
     [columns, can],
   )
+
+  const {
+    columnOrder: savedOrder,
+    hiddenColumns: savedHidden,
+    setPreference,
+    resetToDefault,
+  } = useListPreferences(listId)
+  const essentialIds = useMemo(
+    () =>
+      allowedColumns
+        .filter((c) => (c.meta as ColumnMeta | undefined)?.essential)
+        .map((c) => c.id as string),
+    [allowedColumns],
+  )
+  const { columnOrder, columnVisibility } = useMemo(
+    () =>
+      mergeColumnPreference({
+        authoredIds: allowedColumns.map((c) => c.id as string),
+        essentialIds,
+        saved:
+          savedOrder !== undefined ? { columnOrder: savedOrder, hiddenColumns: savedHidden } : undefined,
+      }),
+    [allowedColumns, essentialIds, savedOrder, savedHidden],
+  )
+
   const table = useReactTable({
     data,
     columns: allowedColumns,
@@ -257,6 +296,7 @@ export function DataTable<T extends RowData>({
     manualPagination: true,
     manualSorting: true,
     manualFiltering: true,
+    state: { columnOrder, columnVisibility },
     // `tableMeta` é `unknown` de propósito (ver `DataTableProps.tableMeta`):
     // o shape é de quem chama, não de `DataTable`.
     meta: tableMeta as any,
@@ -306,6 +346,24 @@ export function DataTable<T extends RowData>({
         </div>
       ) : (
         <>
+          <div className="flex justify-end px-6 py-3">
+            <ColumnsPopover
+              columns={allowedColumns.map((c) => {
+                const meta = c.meta as ColumnMeta | undefined
+                return {
+                  id: c.id as string,
+                  label: meta?.label ?? (typeof c.header === 'string' ? c.header : (c.id as string)),
+                  essential: Boolean(meta?.essential),
+                }
+              })}
+              columnOrder={columnOrder}
+              hiddenColumns={Object.keys(columnVisibility).filter(
+                (id) => columnVisibility[id] === false,
+              )}
+              onChange={setPreference}
+              onReset={resetToDefault}
+            />
+          </div>
           <div className="overflow-x-auto">
             <table className={`w-full ${minWidth} text-left`}>
               <thead className="bg-page/60 border-b border-border">
@@ -343,11 +401,14 @@ export function DataTable<T extends RowData>({
                 {isPending
                   ? Array.from({ length: 6 }, (_, i) => (
                       <tr key={i} data-slot="skeleton-row">
-                        {allowedColumns.map((column, j) => {
-                          const meta = column.meta as ColumnMeta | undefined
+                        {/* As colunas visíveis (já ordenadas), não todas as
+                            permitidas: uma coluna oculta pelo seletor não
+                            pode ganhar célula no esqueleto. */}
+                        {table.getVisibleLeafColumns().map((column) => {
+                          const meta = column.columnDef.meta as ColumnMeta | undefined
                           return (
                             <td
-                              key={j}
+                              key={column.id}
                               className={`px-6 py-5 ${meta?.align === 'right' ? 'text-right' : ''}`}
                             >
                               <div className="h-4 rounded-lg bg-border/60 animate-pulse" />

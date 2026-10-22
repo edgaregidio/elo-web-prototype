@@ -8,6 +8,7 @@ import { notify } from '../../../components/@core/CustomToast'
 import { PageHeader } from '../../../components/@core/PageHeader'
 import { Dialog } from '../../../components/common/Dialog'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
+import { LIST_IDS, type ListId } from '../../../components/list/list-ids'
 import { ListToolbar } from '../../../components/list/ListToolbar'
 import { StatusBadge } from '../../../components/list/StatusBadge'
 import { TruncatedText } from '../../../components/list/TruncatedText'
@@ -50,6 +51,13 @@ const BRINDES_BREADCRUMB_LABELS: Record<BeneficiaryListPresetId, string> = {
   pj: 'PJ',
   casais: 'Casais',
   funcionarios: 'Funcionários',
+}
+
+/** Preferência de colunas por preset — cada página tem seu próprio conjunto de colunas (PP-468). */
+const LIST_ID_BY_PRESET: Record<BeneficiaryListPresetId, ListId> = {
+  pj: LIST_IDS.beneficiariesPj,
+  casais: LIST_IDS.beneficiariesCasais,
+  funcionarios: LIST_IDS.beneficiariesFuncionarios,
 }
 
 // 30s: rápido o bastante para o operador ver o "Sincronizando com o TSE"
@@ -481,7 +489,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         header: preset.documentHeader,
         cell: ({ row }) => (
           <span className="text-sm font-semibold text-text-muted">
-            {companyProfileOf(row.original)?.document ?? '—'}
+            <TruncatedText value={companyProfileOf(row.original)?.document ?? '—'} />
           </span>
         ),
       },
@@ -499,7 +507,9 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         id: 'phone',
         header: 'Telefone',
         cell: ({ row }) => (
-          <span className="text-sm font-semibold text-text-muted">{row.original.phone ?? '—'}</span>
+          <span className="text-sm font-semibold text-text-muted">
+            <TruncatedText value={row.original.phone ?? '—'} />
+          </span>
         ),
       },
       sync: {
@@ -542,7 +552,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       actions: {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        meta: { align: 'right', essential: true },
         cell: ({ row }) => {
           const beneficiary = row.original
           const { editavel, gate } = editPolicyOf(beneficiary)
@@ -681,6 +691,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
       <DataTable
         columns={columns}
+        listId={LIST_ID_BY_PRESET[preset.id]}
         data={beneficiariesList}
         total={total ?? 0}
         list={list}

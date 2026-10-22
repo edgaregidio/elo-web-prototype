@@ -102,6 +102,10 @@ export const API_OPERATIONS = [
   'syncOps.replayContext',
   'syncOps.replay',
   'syncOps.replayJob',
+  // preferências de colunas por lista (PP-468)
+  'listPreferences.getAll',
+  'listPreferences.put',
+  'listPreferences.delete',
 ] as const
 
 export type ApiOperation = (typeof API_OPERATIONS)[number]

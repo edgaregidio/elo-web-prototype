@@ -168,4 +168,10 @@ export const queryKeys = {
     replayContext: () => [...queryKeys.syncOps.all, 'replay', 'context'] as const,
     replayJob: (jobId: string) => [...queryKeys.syncOps.all, 'replay', 'job', jobId] as const,
   },
+  // Preferências de coluna por lista (PP-468) — um único registro com todas
+  // as listas, chaveado por `ListId` dentro do valor (ver
+  // `useListPreferences`), não uma query por lista.
+  listPreferences: {
+    all: ['list-preferences'] as const,
+  },
 } as const

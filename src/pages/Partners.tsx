@@ -9,6 +9,7 @@ import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { LIST_IDS } from '../components/list/list-ids'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
@@ -184,7 +185,9 @@ export function Partners() {
         id: 'segment',
         header: 'Segmento',
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">{row.original.segment || '—'}</span>
+          <span className="text-sm font-bold text-text-base">
+            <TruncatedText value={row.original.segment || '—'} />
+          </span>
         ),
       },
       {
@@ -206,7 +209,7 @@ export function Partners() {
         // revisão #88, achado 5 do round 2). Só quando `canToggleStatus`
         // (achado 4 do round 3): quem não vê o botão de ativar/desativar não
         // deve herdar uma faixa morta com cursor de mão na linha inteira.
-        meta: { align: 'right', interactive: canToggleStatus },
+        meta: { align: 'right', interactive: canToggleStatus, essential: true },
         cell: ({ row }) => (
           <div className="inline-flex items-center gap-2">
             <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
@@ -319,6 +322,7 @@ export function Partners() {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.partners}
         data={establishmentsQuery.data?.items ?? []}
         total={establishmentsQuery.data?.total ?? 0}
         list={list}

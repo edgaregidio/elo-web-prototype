@@ -89,6 +89,9 @@ export function ChangePasswordWizard({ onDone }: { onDone: () => void }) {
     onSuccess: () => {
       notify.success('Senha alterada')
       setStep('success')
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
     },
     onError: (error) => {
       const failure = classifyPasswordChangeError(error)

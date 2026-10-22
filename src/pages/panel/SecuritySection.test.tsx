@@ -258,6 +258,26 @@ describe('/meu-painel/seguranca (PP-45/PP-258)', () => {
     expect(screen.getByText('A nova senha precisa ser diferente da atual.')).toBeInTheDocument()
   })
 
+  it('valida localmente: nova senha curta demais bloqueia o envio, sem requisição', async () => {
+    const change = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
+    server.use(http.post('*/auth/change-password', change))
+    renderPanel()
+    await preencher('atual-1234', 'curta', 'curta')
+    expect(screen.getByText('A senha precisa ter pelo menos 8 caracteres.')).toBeInTheDocument()
+    expect(change).not.toHaveBeenCalled()
+    // Não avançou: ainda no passo 2, o próprio campo continua visível.
+    expect(screen.getByLabelText('Nova senha')).toBeInTheDocument()
+  })
+
+  it('valida localmente: confirmação diferente da nova senha bloqueia o envio, sem requisição', async () => {
+    const change = vi.fn(() => HttpResponse.json({ accessToken: ACCESS, refreshToken: 'r2' }))
+    server.use(http.post('*/auth/change-password', change))
+    renderPanel()
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-diferente')
+    expect(await screen.findByText('As senhas não conferem.')).toBeInTheDocument()
+    expect(change).not.toHaveBeenCalled()
+  })
+
   it('401 sem código com refresh recusado desloga com o aviso só no login, sem toast nem erro no campo', async () => {
     const refresh = vi.fn(() => new HttpResponse(null, { status: 401 }))
     server.use(

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ExternalLink, FileCheck, FileWarning } from 'lucide-react'
+import { AlertTriangle, ExternalLink, FileCheck, FileWarning, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
@@ -11,6 +11,8 @@ import {
   getEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
+import { useEscapeKey } from '../hooks/use-escape-key'
+import { useFocusTrap } from '../hooks/use-focus-trap'
 import {
   getStatementDetail,
   listStatements,
@@ -23,6 +25,7 @@ import {
   STATEMENT_BATCH_LIMIT,
   approvalBlockersFor,
   availabilityFor,
+  detailedStatementPath,
   formatCnpj,
   formatDaysSince,
   previousMonth,
@@ -36,15 +39,19 @@ import {
   BatchConfirmDialog,
   type ApprovalCandidate,
 } from '../features/statements/components/BatchConfirmDialog'
+import { StatementInvoicePanel } from '../features/statements/components/StatementInvoicePanel'
+import { statementDetailPatch } from '../features/statements/statement-mappers'
 import type {
   BatchStatementAction,
   BatchTransitionItem,
+  StatementDetail,
   StatementListItem,
   StatementStatus,
 } from '../features/statements/types/statement.types'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatCentsBRL } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
+import type { PageResult } from '../types/pagination.types'
 
 /**
  * A cor do `StatusBadge` da coluna Status — OPEN/CLOSED em vermelho, igual ao
@@ -82,8 +89,16 @@ function statusLabel(status: StatementStatus): string {
 /** O que a rota `/financeiro/detalhado` exige — lido de `ROUTE_PERMISSIONS`, não repetido. */
 const DETAILED_STATEMENT_REQUIREMENT = requirementForPath('/financeiro/detalhado')!
 
-const TH_CLASS = 'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
-const TD_CLASS = 'px-5 py-4 text-sm text-text-base'
+/**
+ * `whitespace-nowrap` em toda célula: nenhuma coluna quebra o próprio conteúdo
+ * ("há 3 dias", "Ver NF", o selo de status) para ceder espaço a outra. O que
+ * não couber rola na horizontal, dentro do `overflow-x-auto` da tabela.
+ */
+const TH_CLASS =
+  'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted whitespace-nowrap'
+const TD_CLASS = 'px-5 py-4 text-sm text-text-base whitespace-nowrap'
+/** A única coluna de texto livre — é ela que tem teto, e corta com reticências. */
+const PARTNER_CELL_CLASS = 'flex flex-col gap-1 min-w-[180px] max-w-[320px]'
 
 /** O recorte de `StatementListItem` que o modal de confirmação precisa. */
 function toApprovalCandidate(item: StatementListItem): ApprovalCandidate {
@@ -238,24 +253,54 @@ export function MonthlyClosing() {
 
   const [refusal, setRefusal] = useState<string | null>(null)
 
+  // O extrato cujo painel de NF está aberto (PP-67 embutido, PP-73). `null`
+  // quando nenhum está — um id, não o item inteiro, para que o painel sempre
+  // leia o `item` mais recente de `byId` (abaixo), já atualizado por
+  // `handleNfChanged` ou por um refetch.
+  const [nfRowId, setNfRowId] = useState<string | null>(null)
+
+  // O DETALHE do extrato aberto — nunca a linha da lista. `StatementListItem`
+  // documenta `hasAttachment` como "a lista não resolve o anexo": alimentar o
+  // painel com `item.attachment` fazia um extrato SUBMITTED/IN_REVIEW com NF
+  // perder "Ver NF"/"Baixar"/"Substituir"/"Excluir", e um PENDING_ATTACHMENT
+  // com chave oferecer "Enviar NF" para um `STATEMENT_ATTACHMENT_EXISTS`.
+  const nfDetailQuery = useQuery({
+    queryKey: queryKeys.statements.detail(nfRowId ?? ''),
+    queryFn: () => getStatementDetail(nfRowId as string),
+    enabled: !!nfRowId,
+  })
+  // Se o modal interno do `StatementInvoicePanel` (enviar/excluir/substituir)
+  // está aberto — suprime o Esc deste painel enquanto ele estiver, pelo mesmo
+  // motivo do Esc duplo em `PartnerDetails`.
+  const [nfModalOpen, setNfModalOpen] = useState(false)
+
+  const nfDialogRef = useFocusTrap(!!nfRowId)
+  useEscapeKey(() => setNfRowId(null), !!nfRowId && !nfModalOpen)
+
   /**
-   * Abre a NF de um extrato em nova aba.
-   *
-   * A lista não carrega a URL assinada (só `hasAttachment`, para não assinar
-   * uma URL por linha que ninguém vai abrir); o detalhe é buscado só no clique,
-   * igual ao mesmo atalho em `PartnerDetails`.
+   * Funde a resposta de uma ação do painel de NF de volta no cache do
+   * DETALHE (o que o painel lê) e no cache da LISTA (a linha e o resumo), sem
+   * esperar o refetch que a invalidação do próprio painel já dispara em
+   * paralelo.
    */
-  const openAttachment = async (statementId: string) => {
-    try {
-      const detail = await getStatementDetail(statementId)
-      if (detail.attachment?.url) {
-        window.open(detail.attachment.url, '_blank')
-      } else {
-        notify.error('Documento indisponível', 'A URL pré-assinada do documento não foi retornada.')
-      }
-    } catch {
-      notify.error('Erro ao obter documento do extrato')
-    }
+  const handleNfChanged = (detail: StatementDetail) => {
+    queryClient.setQueryData(queryKeys.statements.detail(detail.id), detail)
+    queryClient.setQueryData<PageResult<StatementListItem>>(
+      queryKeys.statements.list(listParams),
+      (prev) =>
+        prev && {
+          ...prev,
+          items: prev.items.map((it) =>
+            it.id === detail.id
+              ? {
+                  ...it,
+                  ...statementDetailPatch(detail),
+                  statusChangedAt: detail.statusChangedAt,
+                }
+              : it,
+          ),
+        },
+    )
   }
 
   const runBatch = async (input: {
@@ -313,6 +358,8 @@ export function MonthlyClosing() {
         fallback: 'Não foi possível carregar os extratos do mês.',
       })
     : null
+
+  const nfRow = nfRowId ? (byId.get(nfRowId) ?? null) : null
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
@@ -548,6 +595,7 @@ export function MonthlyClosing() {
                 ) : (
                   items.map((item) => {
                     const blockers = approvalBlockersFor(item)
+                    const detailedPath = detailedStatementPath(item)
                     return (
                       <tr key={item.id} data-slot="statement-row" className="hover:bg-primary/5">
                         <td className={TD_CLASS}>
@@ -559,16 +607,30 @@ export function MonthlyClosing() {
                           />
                         </td>
                         <td className={`${TD_CLASS} font-bold`}>
-                          {item.establishment?.name ?? '—'}
-                          {blockers.length > 0 && (
-                            <span
-                              data-slot="row-blocker"
-                              className="ml-2 inline-flex items-center gap-1 text-xs font-black text-amber-600"
-                            >
-                              <FileWarning size={14} aria-hidden="true" />
-                              {blockers.join(', ')}
+                          {/*
+                            O nome e o aviso em LINHAS próprias, com largura
+                            limitada. Lado a lado na mesma célula, "sem nota
+                            fiscal, sem CNPJ de faturamento" alargava a coluna
+                            do parceiro e espremia as outras até o conteúdo
+                            delas quebrar (PP-322). O nome cortado continua
+                            inteiro no `title`.
+                          */}
+                          <div className={PARTNER_CELL_CLASS}>
+                            <span className="truncate" title={item.establishment?.name}>
+                              {item.establishment?.name ?? '—'}
                             </span>
-                          )}
+                            {blockers.length > 0 && (
+                              <span
+                                data-slot="row-blocker"
+                                className="flex items-center gap-1 text-xs font-black text-amber-600"
+                              >
+                                <FileWarning size={14} className="shrink-0" aria-hidden="true" />
+                                <span className="truncate" title={blockers.join(', ')}>
+                                  {blockers.join(', ')}
+                                </span>
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className={TD_CLASS}>
                           <StatusBadge
@@ -581,19 +643,21 @@ export function MonthlyClosing() {
                           {formatCentsBRL(item.totalDueCents)}
                         </td>
                         <td className={TD_CLASS}>
-                          {item.hasAttachment === false ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-bold text-text-muted">
-                              <FileWarning size={14} aria-hidden="true" /> Sem NF
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => void openAttachment(item.id)}
-                              className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
-                            >
-                              <FileCheck size={14} aria-hidden="true" /> Ver NF
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => setNfRowId(item.id)}
+                            className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
+                          >
+                            {item.hasAttachment === false ? (
+                              <>
+                                <FileWarning size={14} aria-hidden="true" /> Sem NF
+                              </>
+                            ) : (
+                              <>
+                                <FileCheck size={14} aria-hidden="true" /> Ver NF
+                              </>
+                            )}
+                          </button>
                         </td>
                         <td className={`${TD_CLASS} text-text-muted`}>
                           {formatDaysSince(item.statusChangedAt)}
@@ -603,10 +667,8 @@ export function MonthlyClosing() {
                         </td>
                         <td className={TD_CLASS}>
                           {/*
-                            O atalho no lugar do painel de NF embutido (PP-67,
-                            bloqueado). Levar à página do extrato é o fallback
-                            que o próprio ticket prevê, e é honesto: a tela não
-                            finge ter o que não tem.
+                            Atalho pra página do extrato, separado do painel de
+                            NF (PP-67).
 
                             `status=CONSUMED` explícito: com `period` na URL o
                             Extrato Detalhado não aplica o próprio padrão
@@ -617,18 +679,26 @@ export function MonthlyClosing() {
                             Atrás do MESMO requisito da rota de destino (que não
                             é o desta tela): sem ele, o link levaria a um
                             redirect — um beco sem saída.
+
+                            Sem o parceiro na linha também não há link: um
+                            `establishment=undefined` na URL abre o destino com
+                            um filtro que não é de ninguém (PP-323).
                           */}
-                          <Can
-                            requirement={DETAILED_STATEMENT_REQUIREMENT}
-                            fallback={<span className="text-text-muted">—</span>}
-                          >
-                            <Link
-                              to={`/financeiro/detalhado?establishment=${item.establishmentId}&period=${item.period}&status=CONSUMED`}
-                              className="inline-flex items-center gap-1 text-sm font-black text-primary"
+                          {detailedPath ? (
+                            <Can
+                              requirement={DETAILED_STATEMENT_REQUIREMENT}
+                              fallback={<span className="text-text-muted">—</span>}
                             >
-                              Abrir <ExternalLink size={14} aria-hidden="true" />
-                            </Link>
-                          </Can>
+                              <Link
+                                to={detailedPath}
+                                className="inline-flex items-center gap-1 text-sm font-black text-primary"
+                              >
+                                Abrir <ExternalLink size={14} aria-hidden="true" />
+                              </Link>
+                            </Can>
+                          ) : (
+                            <span className="text-text-muted">—</span>
+                          )}
                         </td>
                       </tr>
                     )
@@ -657,6 +727,72 @@ export function MonthlyClosing() {
             void runBatch({ ...extra, action: pending.action, ids: pending.ids })
           }
         />
+      )}
+
+      {/* Painel lateral de NF (PP-67 embutido, PP-73) — mais atrás que os
+          modais do próprio `StatementInvoicePanel` (z-[100]), então um clique
+          num deles nunca alcança o backdrop daqui. */}
+      {nfRow && (
+        <div
+          className="fixed inset-0 z-40 flex justify-end bg-black/50 animate-in fade-in duration-150"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setNfRowId(null)
+          }}
+        >
+          <div
+            ref={nfDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Nota fiscal — ${nfRow.establishment?.name ?? 'Extrato'}`}
+            className="h-full w-full max-w-md overflow-y-auto bg-card border-l border-border p-6 shadow-2xl animate-in slide-in-from-right-8 duration-200"
+          >
+            <div className="flex items-start justify-between gap-4 mb-5">
+              <div>
+                <h3 className="text-lg font-black tracking-tight text-text-base">
+                  {nfRow.establishment?.name ?? 'Extrato'}
+                </h3>
+                <p className="text-sm text-text-muted font-medium">{nfRow.period}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNfRowId(null)}
+                aria-label="Fechar"
+                className="size-9 rounded-xl bg-page border border-border flex items-center justify-center text-text-muted hover:text-text-base transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {nfDetailQuery.data ? (
+              <StatementInvoicePanel
+                statement={{
+                  id: nfDetailQuery.data.id,
+                  status: nfDetailQuery.data.status,
+                  attachment: nfDetailQuery.data.attachment,
+                }}
+                establishmentName={nfRow.establishment?.name}
+                period={nfDetailQuery.data.period}
+                onChanged={handleNfChanged}
+                onModalOpenChange={setNfModalOpen}
+              />
+            ) : nfDetailQuery.isError ? (
+              <div className="rounded-2xl border border-red-400/60 bg-red-400/10 p-4 text-sm font-bold text-text-base">
+                Não foi possível carregar o detalhe deste extrato.
+                <button
+                  type="button"
+                  onClick={() => void nfDetailQuery.refetch()}
+                  className="ml-2 text-primary underline cursor-pointer"
+                >
+                  Tentar novamente
+                </button>
+              </div>
+            ) : (
+              <p className="text-sm font-bold text-text-muted">
+                {nfDetailQuery.isPending ? 'Carregando nota fiscal...' : null}
+              </p>
+            )}
+          </div>
+        </div>
       )}
     </div>
   )

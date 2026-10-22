@@ -40,6 +40,22 @@ export interface ApiErrorOptions {
   serverMessage?: string
   cause?: unknown
   responseBody?: unknown
+  /** Segundos do cabeçalho `Retry-After` de um 429. Ver `ApiError.retryAfterSeconds`. */
+  retryAfterSeconds?: number
+}
+
+/**
+ * Lê o `Retry-After` de uma resposta, em segundos.
+ *
+ * Só a forma em segundos inteiros, que é a que o voucher-api escreve
+ * (`RateLimitedFilter`). Ausente, vazio, zero, negativo ou em outra forma (a
+ * data HTTP que a RFC também admite) volta `undefined` — "não sei quanto
+ * esperar" — e nunca um número inventado.
+ */
+export function parseRetryAfter(header: string | null | undefined): number | undefined {
+  if (!header || !/^\s*\d+\s*$/.test(header)) return undefined
+  const seconds = Number(header)
+  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined
 }
 
 /**
@@ -78,6 +94,13 @@ export const AUTH_ERROR_CODES = {
   PASSWORD_UNCHANGED: 'PASSWORD_UNCHANGED',
   PASSWORD_CONFIRMATION_MISMATCH: 'PASSWORD_CONFIRMATION_MISMATCH',
   NO_ACTIVE_MEMBERSHIP: 'NO_ACTIVE_MEMBERSHIP',
+  /** 401 de `refuseSession`: o `tokenVersion` subiu ("Token has been revoked"). */
+  SESSION_REVOKED: 'SESSION_REVOKED',
+  /**
+   * 401 de `refuseSession`: conta inativa ou ausente, token restrito ou
+   * marcado para troca ("Token is no longer valid").
+   */
+  SESSION_INACTIVE: 'SESSION_INACTIVE',
 } as const
 
 export class ApiError extends Error {
@@ -101,6 +124,13 @@ export class ApiError extends Error {
    */
   readonly serverMessage?: string
   readonly responseBody?: unknown
+  /**
+   * Quanto esperar antes de tentar de novo, em segundos — o `Retry-After` que
+   * a API manda junto do 429. Ausente quando a resposta não trouxe o cabeçalho
+   * (ou o navegador não o entregou: ele precisa estar no
+   * `Access-Control-Expose-Headers` da API).
+   */
+  readonly retryAfterSeconds?: number
 
   constructor(options: ApiErrorOptions) {
     const userMessage = options.userMessage ?? options.message ?? 'Algo deu errado.'
@@ -118,6 +148,7 @@ export class ApiError extends Error {
     this.code = options.code ?? fromBody.code
     this.serverMessage = options.serverMessage ?? fromBody.serverMessage
     this.responseBody = options.responseBody
+    this.retryAfterSeconds = options.retryAfterSeconds
   }
 
   /** O texto exibível. Igual a `message`, com o nome que diz o que ele é. */
@@ -255,4 +286,14 @@ export class UploadError extends ApiError {
 export function isNoReliableAnswer(error: unknown): boolean {
   // Um erro que não é ApiError é bug de cliente, não falta de resposta.
   return error instanceof ApiError && (error.isNetworkError || error.isServerError)
+}
+
+/**
+ * Uma ESCRITA que falhou assim pode ter sido aplicada no servidor: sem
+ * resposta confiável (`isNoReliableAnswer`) ou um 2xx cujo corpo não se lê
+ * (`UnreadableResponseError` — o servidor respondeu sucesso, mas um proxy
+ * trocou o corpo). Um 4xx, ou um erro que nem é `ApiError`, não.
+ */
+export function isWriteOutcomeUnknown(error: unknown): boolean {
+  return isNoReliableAnswer(error) || error instanceof UnreadableResponseError
 }

@@ -14,17 +14,29 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { listRoles } from '../features/roles/api/roles-api'
 import { listUsers } from '../features/users/api/users-api'
-import type { ListUsersParams } from '../features/users/api/users-api'
+import type { ListUsersParams, PasswordStatusFilter } from '../features/users/api/users-api'
 import type { User } from '../features/users/types/user.types'
+import { PASSWORD_STATUS_FILTER_LABEL } from '../features/users/password-state'
+import { PasswordStateBadge } from '../features/users/PasswordStateBadge'
+import { usePageNowMs } from '../features/users/use-page-now-ms'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
+
+/**
+ * Referência estável para quando `usersQuery.data` ainda não chegou — um
+ * array literal `[]` direto no JSX/memo criaria uma referência nova a cada
+ * render e invalidaria o cache de `usePageNowMs` sem necessidade (revisão
+ * da PR #119, achado 1 — o mesmo cuidado documentado lá).
+ */
+const NO_USERS: User[] = []
+
+const PASSWORD_STATUS_VALUES = Object.keys(PASSWORD_STATUS_FILTER_LABEL) as PasswordStatusFilter[]
 
 export function Users() {
   const navigate = useNavigate()
   const { hasPermission } = usePermission()
-
   const list = useListState({
-    filters: ['active', 'role', 'establishment', 'pagana'],
+    filters: ['active', 'role', 'establishment', 'pagana', 'passwordStatus'],
     defaults: { active: 'true' },
     quickFilters: ['active'],
     defaultSort: 'name',
@@ -37,6 +49,17 @@ export function Users() {
   const apiParams = useMemo(() => {
     const params = { ...list.queryParams }
     if (params.active === 'ALL') delete params.active
+    // Um valor antigo (digitado à mão, de uma URL salva, ou de uma versão
+    // futura) vai direto pra API sem isso: o spec é `kind: 'enum'`, a API
+    // recusa com 400, e a lista cai no estado de erro pra sempre — com o
+    // chip ainda dizendo que o filtro está ativo (revisão da PR #119,
+    // achado 8).
+    if (
+      params.passwordStatus &&
+      !PASSWORD_STATUS_VALUES.includes(params.passwordStatus as PasswordStatusFilter)
+    ) {
+      delete params.passwordStatus
+    }
     return params
   }, [list.queryParams])
 
@@ -44,6 +67,14 @@ export function Users() {
     queryKey: queryKeys.users.list(apiParams),
     queryFn: () => listUsers(apiParams as ListUsersParams),
   })
+
+  // `nowMs` da PÁGINA (ver `usePageNowMs`) — um timer só, pro próximo
+  // vencimento entre os usuários desta página, não um por linha (revisão da
+  // PR #119, achado 1). Os vencimentos são contados a partir de quando a
+  // resposta chegou (`dataUpdatedAt`), com os segundos que a API mandou
+  // (PP-243), sem relógio do servidor.
+  const receivedAtMs = usersQuery.dataUpdatedAt
+  const nowMs = usePageNowMs(usersQuery.data?.items ?? NO_USERS, receivedAtMs)
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.list(),
@@ -77,10 +108,13 @@ export function Users() {
             </div>
             <div className="min-w-0">
               <p className="text-sm font-bold text-text-base truncate">
-                {row.original.name ?? row.original.login}
+                {row.original.name || row.original.email || row.original.login}
               </p>
+              {/* PP-250: o e-mail é a identidade (e o de entrar); o `login`
+                  não aparece mais. Conta legada sem e-mail: dito com todas as
+                  letras, em vez de um login que não serve para entrar. */}
               <p className="text-xs font-semibold text-text-muted truncate">
-                {row.original.email ?? row.original.login}
+                {row.original.email ?? 'Sem e-mail cadastrado'}
               </p>
             </div>
           </div>
@@ -121,10 +155,13 @@ export function Users() {
         id: 'status',
         header: 'Status',
         cell: ({ row }) => (
-          <StatusBadge
-            tone={row.original.active ? 'green' : 'red'}
-            label={row.original.active ? 'Ativo' : 'Inativo'}
-          />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge
+              tone={row.original.active ? 'green' : 'red'}
+              label={row.original.active ? 'Ativo' : 'Inativo'}
+            />
+            <PasswordStateBadge user={row.original} nowMs={nowMs} receivedAtMs={receivedAtMs} />
+          </div>
         ),
       },
       {
@@ -149,7 +186,7 @@ export function Users() {
         ),
       },
     ],
-    [handleEdit, roleLabelById],
+    [handleEdit, roleLabelById, nowMs, receivedAtMs],
   )
 
   return (
@@ -249,6 +286,15 @@ export function Users() {
               { value: 'true', label: 'Somente Pagana' },
               { value: 'false', label: 'Somente parceiros' },
             ],
+          },
+          {
+            type: 'select',
+            name: 'passwordStatus',
+            label: 'Senha',
+            options: PASSWORD_STATUS_VALUES.map((value) => ({
+              value,
+              label: PASSWORD_STATUS_FILTER_LABEL[value],
+            })),
           },
         ]}
       />

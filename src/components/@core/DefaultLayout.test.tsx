@@ -17,6 +17,7 @@ vi.mock('../../features/auth/hooks/use-permission', () => ({
     can: () => true,
     isPermissionsCatalogLoading: false,
     hasPermissionsCatalogError: false,
+    retryPermissionsCatalog: () => {},
   }),
 }))
 

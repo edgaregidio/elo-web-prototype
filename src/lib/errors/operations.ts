@@ -21,6 +21,9 @@ export const API_OPERATIONS = [
   'auth.changePassword',
   'auth.passwordResetRequest',
   'auth.passwordResetConfirm',
+  // validação do e-mail da própria conta (PP-247/PP-248)
+  'auth.emailVerificationRequest',
+  'auth.emailVerificationConfirm',
   'user.list',
   'user.get',
   'user.create',
@@ -29,6 +32,9 @@ export const API_OPERATIONS = [
   'user.requirePasswordChange',
   'user.issueTemporaryPassword',
   'user.passwordGenerator',
+  // concessões de permissão da conta (PP-288/PP-384/PP-385)
+  'user.listGrants',
+  'user.revokeGrant',
   'role.list',
   // voucher
   'voucher.list',
@@ -46,6 +52,7 @@ export const API_OPERATIONS = [
   'statement.get',
   'statement.transition',
   'statement.attach',
+  'statement.removeAttachment',
   'statement.batchTransition',
   // account (conta do parceiro)
   'account.summary',
@@ -72,9 +79,26 @@ export const API_OPERATIONS = [
   'upload.presign',
   /** O PUT direto no storage com a URL assinada — não passa pela API. */
   'upload.put',
+  // configuração global de sincronização (superadmin Pagana)
+  'syncConfig.get',
+  'syncConfig.status',
+  'syncConfig.saveDraft',
+  'syncConfig.process',
+  'syncConfig.options',
+  // PP-345 — estrutura (empresas/unidades) e política de sincronização
+  'company.list',
+  'company.listUnits',
+  'syncPolicy.status',
+  'syncPolicy.writeCompany',
+  'syncPolicy.writeUnit',
   // observabilidade
   'dashboard.summary',
   'health.get',
+  // reenvio do TSE por chave (PP-344) — só superadmin Pagana; a Web é a única
+  // cliente destas rotas.
+  'syncOps.replayContext',
+  'syncOps.replay',
+  'syncOps.replayJob',
 ] as const
 
 export type ApiOperation = (typeof API_OPERATIONS)[number]

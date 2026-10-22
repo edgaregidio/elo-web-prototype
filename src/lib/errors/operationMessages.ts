@@ -1,3 +1,4 @@
+import { EXPORT_RATE_LIMITED } from './exportRateLimit'
 import type { ApiOperation } from './operations'
 
 /**
@@ -25,6 +26,20 @@ export const OPERATION_MESSAGES = {
     401: 'E-mail ou senha incorretos.',
   },
 
+  // PP-248. O 429 do pedido de link de validação não traz `code` (é o limite
+  // por hora da conta): o texto genérico de "muitas tentativas" não diz que o
+  // que se esgotou foram os LINKS. A tela soma o `Retry-After` quando vem.
+  'auth.emailVerificationRequest': {
+    429: 'Você já pediu muitos links de validação na última hora. Aguarde um pouco e tente de novo.',
+  },
+
+  // PP-248. O 400 SEM `code` da confirmação é a validação do corpo (token
+  // vazio ou fora do formato): para quem abriu o link, é um link inválido —
+  // "alguns dados enviados não foram aceitos" não diria nada.
+  'auth.emailVerificationConfirm': {
+    400: 'Este link de validação não é válido. Confira se ele foi aberto inteiro, como veio no e-mail.',
+  },
+
   'user.get': {
     404: 'Não encontramos essa conta.',
   },
@@ -34,19 +49,30 @@ export const OPERATION_MESSAGES = {
     // Decisão 6: três 403 distintos (fora de escopo, bundle GAV-only, ator não
     // pagana). Em todos, a ação do usuário é a mesma — pedir acesso a quem tem.
     403: 'Você não pode criar contas com esse perfil ou nesse estabelecimento.',
-    409: 'Este login já está em uso por outra conta.',
+    // PP-250: o login é o e-mail; o conflito com `code` (`EMAIL_TAKEN`) já vem
+    // do catálogo compartilhado — este é o de um 409 sem código.
+    409: 'Este e-mail já está em uso por outra conta.',
   },
 
   'user.update': {
     400: 'Revise os dados da conta: algum campo não foi aceito.',
     403: 'Você não pode administrar contas com esse perfil ou estabelecimento.',
     404: 'Não encontramos essa conta.',
-    409: 'Este login já está em uso por outra conta.',
+    // PP-250: o login é o e-mail; o conflito com `code` (`EMAIL_TAKEN`) já vem
+    // do catálogo compartilhado — este é o de um 409 sem código.
+    409: 'Este e-mail já está em uso por outra conta.',
   },
 
   'user.deactivate': {
     403: 'Você não pode desativar contas com esse perfil ou estabelecimento.',
     404: 'Não encontramos essa conta.',
+  },
+
+  // PP-385. A revogação é lógica (PP-384): revogar de novo uma concessão já
+  // revogada — ou que outro administrador acabou de revogar — é 404. Para quem
+  // clicou, o que importa é que ela já não vale; a tela relê a lista.
+  'user.revokeGrant': {
+    404: 'Esta concessão já tinha sido revogada. A lista foi atualizada.',
   },
 
   'voucher.get': {
@@ -63,6 +89,16 @@ export const OPERATION_MESSAGES = {
 
   'voucher.sendEmail': {
     404: 'Voucher não encontrado.',
+  },
+
+  // O 429 genérico fala em "tentativas"; aqui o limite é de downloads, e a
+  // tela ainda acrescenta o tempo de espera (`describeExportRateLimit`).
+  'voucher.export': {
+    429: EXPORT_RATE_LIMITED,
+  },
+
+  'account.export': {
+    429: EXPORT_RATE_LIMITED,
   },
 
   'statement.list': {
@@ -122,5 +158,56 @@ export const OPERATION_MESSAGES = {
     403: 'Você não tem permissão para anexar esse tipo de arquivo.',
     413: 'O arquivo é grande demais. Envie um arquivo menor.',
     422: 'Formato de arquivo não aceito.',
+  },
+
+  // Reenvio do TSE por chave (PP-344). Os códigos `TSE_REPLAY_*` do voucher-api
+  // são desta tela só e NÃO moram em `sharedMessages.ts` (compartilhado com o
+  // App, que nunca chama estas rotas): cada um tem um status próprio por
+  // operação, então o par (operação, status) já os separa. O 403 cobre os dois
+  // casos — sem a flag (sem código) e `SUPERADMIN_REQUIRED` —, e a ação é a
+  // mesma. "Central": o servidor também recusa um `pagana` preso a um
+  // estabelecimento.
+  'syncOps.replayContext': {
+    403: 'Só um superadmin Pagana central com a permissão “Reenviar registros do TSE” pode usar esta tela.',
+  },
+
+  'syncOps.replay': {
+    400: 'Revise o recurso, as chaves e o motivo: o servidor não aceitou o pedido. Nada foi reenviado.',
+    403: 'Só um superadmin Pagana central com a permissão “Reenviar registros do TSE” pode reenviar.',
+    // TSE_REPLAY_REJECTED
+    502: 'O gav-tse recusou o reenvio. Nada foi reenviado. Confira o recurso e as chaves.',
+    // TSE_REPLAY_UNAVAILABLE — o gav-tse certamente não aceitou.
+    503: 'O gav-tse está indisponível agora. Nada foi reenviado; tente de novo em instantes.',
+    // TSE_REPLAY_UNCONFIRMED — timeout, 502/504 de intermediário ou 202
+    // ilegível: o gav-tse PODE ter aceito. Repetir abriria um segundo job.
+    504: 'O gav-tse não confirmou o reenvio: ele pode ter sido aceito e estar rodando. Não repita agora — peça a um responsável para conferir o log do gav-tse antes.',
+  },
+
+  'syncOps.replayJob': {
+    403: 'Só um superadmin Pagana central com a permissão “Reenviar registros do TSE” pode acompanhar reenvios.',
+    // TSE_REPLAY_JOB_NOT_FOUND
+    404: 'Não encontramos esse reenvio no gav-tse (o histórico guarda só os 100 mais recentes). Isso não quer dizer que ele não rodou.',
+    // TSE_REPLAY_REJECTED
+    502: 'O gav-tse recusou a consulta do andamento. O reenvio, se aceito, continua rodando.',
+    // TSE_REPLAY_UNAVAILABLE
+    503: 'Não foi possível atualizar o andamento agora — o reenvio continua.',
+  },
+
+  // PP-345 — escrita da política de sincronização. Os 422 desta rota são
+  // várias recusas de ESTADO (empresa sem data de início, unidade ativada sob
+  // empresa que não sincroniza, pausa que AMPLIARIA o escopo, documento que o
+  // gav-tse não aceitaria); a tela barra antes as que consegue ver, e esta
+  // frase cobre as demais sem repetir o texto técnico do servidor.
+  'syncPolicy.writeCompany': {
+    404: 'Não encontramos essa empresa entre as que você administra.',
+    422: 'Essa política não pode ser gravada assim: confira a data de início e se a mudança não deixaria alguma unidade sincronizando sem querer.',
+  },
+
+  'syncPolicy.writeUnit': {
+    404: 'Não encontramos essa unidade entre as que você administra.',
+    // `UNIT_NOT_ACTIVATABLE`: a unidade não está ativa no TSE. Por (op,
+    // status) e não em `sharedMessages.ts` (que tem paridade com o App).
+    409: 'Esta unidade não está ativa no TSE e não pode sincronizar. Ative-a lá primeiro.',
+    422: 'Essa política não pode ser gravada assim: a empresa precisa sincronizar antes da unidade, e pausar uma unidade não pode deixar a empresa sincronizando inteira.',
   },
 } satisfies Partial<Record<ApiOperation, Record<number, string>>>

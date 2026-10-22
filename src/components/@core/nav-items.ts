@@ -7,9 +7,11 @@ import {
   Gift,
   Heart,
   Home,
+  RefreshCw,
   ScrollText,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Store,
   Ticket,
   UserCog,
@@ -17,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
+import { requirementForPath } from '../../features/auth/permissions/route-permissions'
 
 export interface NavLeaf {
   kind: 'leaf'
@@ -24,6 +27,12 @@ export interface NavLeaf {
   to: string
   icon: LucideIcon
   requirement?: PermissionRequirement
+  /**
+   * Só para conta central (sem estabelecimento). Para flags compartilhadas
+   * com parceiro (ex.: `canManageUsers`) que abrem uma tela só fazem sentido
+   * do lado central — a lista viria sempre vazia para um parceiro.
+   */
+  centralOnly?: boolean
 }
 
 export interface NavGroup {
@@ -35,13 +44,35 @@ export interface NavGroup {
 
 export type NavEntry = NavLeaf | NavGroup
 
-// As duas flags que `EstablishmentsController` aceita nas leituras de
-// `/establishments`, de onde `Partners`/`PartnerDetails` leem.
-// `canViewPartnerStatementPage` NÃO entra: é flag de parceiro, e a API de
-// estabelecimentos não a aceita — abrir a rota levaria a um 403.
+/**
+ * Quem pode ler `/parceiros/:id` (PP-101, revisão #88, achado 1 do round 2):
+ * exatamente os dois flags que `GET /establishments/:id` aceita no backend
+ * (`ESTABLISHMENT_READERS`, `apps/voucher-api/src/identity/establishments.controller.ts`
+ * — a classe inteira guarda com `canManageMasterData`, e esse ÚNICO handler
+ * troca por `RequireAnyPermission('canManageMasterData', 'canReviewStatements')`).
+ * `canViewPartnerStatementPage` SAIU: não está nesse allow-list da API, então
+ * mantê-lo aqui só deixava uma conta `PARTNER_ADMIN` (que tem esse flag, e
+ * só ele, entre os três) entrar na rota pelo front e cair num 403 da API —
+ * pior ainda, sem nenhum outro ponto de entrada no menu/lista desde que
+ * "Benefícios" saiu (mesma PR). Esse flag parece existir para uma tela de
+ * extrato própria do parceiro que ainda não foi construída; alinhar a API
+ * para aceitá-lo aqui é mudança de outro repositório (pagana-catalog-apps),
+ * fora do escopo deste PR.
+ */
 export const PARTNERS_READ: PermissionRequirement = {
   any: ['canManageMasterData', 'canReviewStatements'],
 }
+
+/**
+ * Quem vê a lista de Parceiros (PP-101, revisão #88, achado 5 do round 3):
+ * `GET /establishments` exige `canManageMasterData` no nível da classe na
+ * API. O literal se repetia, digitado à mão, em quatro lugares (este menu,
+ * o gate da rota em `routes.tsx`, o breadcrumb condicional em
+ * `PartnerDetails.tsx` e a busca global) — um rename do gate na API exigiria
+ * lembrar de atualizar os quatro, e esquecer um deixava o breadcrumb ou o
+ * redirect pós-desativação apontando para uma rota que só redireciona.
+ */
+export const PARTNERS_LIST: PermissionRequirement = 'canManageMasterData'
 
 export const NAV_ITEMS: readonly NavEntry[] = [
   { kind: 'leaf', label: 'Início', to: '/', icon: Home },
@@ -99,19 +130,17 @@ export const NAV_ITEMS: readonly NavEntry[] = [
     label: 'Parceiros',
     icon: Store,
     children: [
+      // "Benefícios" saiu do menu (PP-101, decisão do dono do produto) e a
+      // tela antiga foi removida; os benefícios vivem na aba do parceiro
+      // (PP-102). GET /establishments exige canManageMasterData no
+      // nível da classe na API — a lista de parceiros segue a mesma regra
+      // aqui, em vez do PARTNERS_READ mais amplo que a tela de detalhe usa.
       {
         kind: 'leaf',
         label: 'Parceiros',
         to: '/parceiros',
         icon: Store,
-        requirement: PARTNERS_READ,
-      },
-      {
-        kind: 'leaf',
-        label: 'Benefícios',
-        to: '/parceiros/beneficios',
-        icon: Gift,
-        requirement: 'canManageMasterData',
+        requirement: PARTNERS_LIST,
       },
     ],
   },
@@ -161,6 +190,8 @@ export const NAV_ITEMS: readonly NavEntry[] = [
         to: '/solicitacoes',
         icon: ClipboardCheck,
         requirement: 'canManageUsers',
+        // Para quem é de um estabelecimento a lista viria sempre vazia.
+        centralOnly: true,
       },
       {
         kind: 'leaf',
@@ -169,18 +200,42 @@ export const NAV_ITEMS: readonly NavEntry[] = [
         icon: UserCog,
         requirement: { pagana: true },
       },
+      // PP-345: recorte global e política no mesmo item, com o mesmo
+      // requisito (`anyOf`) da guarda da rota — uma fonte só.
+      {
+        kind: 'leaf',
+        label: 'Sincronização com o TSE',
+        to: '/sync-config',
+        icon: SlidersHorizontal,
+        // `allOf: []` nunca libera: sem a entrada na tabela, o item some em
+        // vez de aparecer sem portão.
+        requirement: requirementForPath('/sync-config') ?? { allOf: [] },
+      },
+      // PP-344: superadmin Pagana COM a flag, como a guarda da rota e a API.
+      {
+        kind: 'leaf',
+        label: 'Reenviar do TSE',
+        to: '/sincronizacao/reenviar-tse',
+        icon: RefreshCw,
+        requirement: { allOf: [{ pagana: true }, 'canReplayTseRecords'] },
+      },
     ],
   },
 ]
 
-export function visibleNav(can: (r: PermissionRequirement) => boolean): NavEntry[] {
+export function visibleNav(
+  can: (r: PermissionRequirement) => boolean,
+  isCentral = false,
+): NavEntry[] {
+  const allowed = (leaf: NavLeaf) =>
+    (!leaf.requirement || can(leaf.requirement)) && (!leaf.centralOnly || isCentral)
   const entries: NavEntry[] = []
   for (const entry of NAV_ITEMS) {
     if (entry.kind === 'leaf') {
-      if (!entry.requirement || can(entry.requirement)) entries.push(entry)
+      if (allowed(entry)) entries.push(entry)
       continue
     }
-    const children = entry.children.filter((child) => !child.requirement || can(child.requirement))
+    const children = entry.children.filter(allowed)
     if (children.length > 0) entries.push({ ...entry, children })
   }
   return entries

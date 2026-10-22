@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { SidebarLeft } from './SidebarLeft'
 import { Navbar } from './Navbar'
 import { Outlet } from 'react-router-dom'
+import { EmailVerificationBanner } from '../../features/auth/components/EmailVerificationBanner'
 import { WorkContextProvider } from '../../features/context/WorkContextProvider'
 
 /**
@@ -66,6 +67,10 @@ export function DefaultLayout({ bare = false }: { bare?: boolean }) {
               toggleTheme={toggleTheme}
             />
           )}
+
+          {/* PP-248: em toda tela autenticada, inclusive no modo `bare` (`/conta`
+              sem vínculo) — o aviso é da conta, não do menu. */}
+          <EmailVerificationBanner />
 
           {/* Contém os elementos absolutos (inclusive sr-only) na área de rolagem. */}
           <main className="relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-6 md:p-10">

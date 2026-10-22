@@ -1,10 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryRouter, RouterProvider, useLocation, type Location } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider, type Location } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
+import { apiRequest } from './lib/api/api-client'
+import { createLocationTracker } from './test/renderWithProviders'
 import { getUser } from './features/users/api/users-api'
 import type { User as ApiUser } from './features/users/types/user.types'
 import { notify } from './components/@core/CustomToast'
@@ -12,6 +14,7 @@ import { NAV_ITEMS, visibleNav } from './components/@core/nav-items'
 import type { usePermission } from './features/auth/hooks/use-permission'
 import { AuthContext } from './features/auth/context/auth-context'
 import type { User } from './features/auth/types/auth.types'
+import type { Establishment } from './features/establishments/types/establishment.types'
 import {
   PERMISSION_FLAGS,
   type PermissionFlag,
@@ -43,12 +46,14 @@ const ALL_FLAGS: PermissionFlag[] = [...PERMISSION_FLAGS]
 const permState: {
   flags: PermissionFlag[]
   pagana: boolean
+  isCentral: boolean
   catalogLoading: boolean
   catalogError: boolean
   retry: () => void
 } = {
   flags: ALL_FLAGS,
   pagana: true,
+  isCentral: true,
   catalogLoading: false,
   catalogError: false,
   retry: vi.fn(),
@@ -65,8 +70,11 @@ vi.mock('./features/auth/hooks/use-permission', () => ({
   usePermission: (): ReturnType<typeof usePermission> => {
     const user = { permissions: permState.flags, pagana: permState.pagana }
     return {
-      user: null,
+      // Uma conta central (sem estabelecimento), como a do `TEST_USER`: o
+      // Início decide o bloco Operacional pela conta (`canIssueDirectly`).
+      user: { id: 'u-test', tenant: 'gav', establishmentId: null, ...user },
       isPagana: permState.pagana,
+      isCentral: permState.isCentral,
       permissions: permState.flags,
       hasPermission: (flag: PermissionFlag) => permState.flags.includes(flag),
       hasAnyPermission: (flags: PermissionFlag[]) => flags.some((f) => permState.flags.includes(f)),
@@ -120,23 +128,26 @@ function FakeAuthProvider({
         cancelPasswordChange: () => {},
         isSameAsCurrent: () => false,
         changeOwnPassword: async () => {},
+        writeOwnAccount: async (write) => ({
+          sessionEnded: false,
+          result: await write({
+            session: { tokens: null, generation: 0, owner: null },
+            save: () => {},
+            clear: () => {},
+          }),
+        }),
         sessionNotice: null,
         restoreFailed: false,
         retrySessionRestore: () => {},
         dismissRestoreNotice: () => {},
         logout: () => setUser(null),
+        refreshProfile: async () => {},
+        settleSessionAfterEmailConfirm: async () => user ? 'alive' as const : 'signedOut' as const,
       }}
     >
       {children}
     </AuthContext.Provider>
   )
-}
-
-/** Reports every location the router commits, so tests can read the URL. */
-function LocationProbe({ onLocation }: { onLocation: (location: Location) => void }) {
-  const location = useLocation()
-  useEffect(() => onLocation(location), [location, onLocation])
-  return null
 }
 
 function renderAt(
@@ -146,10 +157,7 @@ function renderAt(
     noActiveMembership = false,
   }: { authenticated?: boolean; noActiveMembership?: boolean } = {},
 ) {
-  let current: Location | undefined
-  const onLocation = (location: Location) => {
-    current = location
-  }
+  const tracker = createLocationTracker()
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -167,7 +175,7 @@ function renderAt(
             noActiveMembership={noActiveMembership}
           >
             <MainRoutes />
-            <LocationProbe onLocation={onLocation} />
+            {tracker.probe}
           </FakeAuthProvider>
         ),
       },
@@ -193,16 +201,13 @@ function renderAt(
         void router.navigate(`${pathname}${search}${hash}`, { replace: true, state })
       })
     },
-    location: () => {
-      if (!current) throw new Error('LocationProbe não montou')
-      return current
-    },
+    location: tracker.location,
   }
 }
 
 async function entrar() {
   const user = userEvent.setup()
-  await user.type(await screen.findByLabelText('E-mail ou login'), 'gav.central@example.com')
+  await user.type(await screen.findByLabelText('E-mail'), 'gav.central@example.com')
   await user.type(screen.getByLabelText('Senha'), '12345678')
   await user.click(screen.getByRole('button', { name: /entrar no sistema/i }))
 }
@@ -234,7 +239,11 @@ describe('rotas em pt-BR (PP-98)', () => {
     ['/dashboard', '/relatorios'],
     ['/partners', '/parceiros'],
     ['/partners/abc', '/parceiros/abc'],
-    ['/benefits', '/parceiros/beneficios'],
+    // "Benefícios" saiu do menu e da rota (PP-101, decisão do dono do
+    // produto): tanto o caminho antigo em inglês quanto o novo em pt-BR
+    // caem na lista de parceiros.
+    ['/benefits', '/parceiros'],
+    ['/parceiros/beneficios', '/parceiros'],
     ['/beneficiaries', '/brindes/pj'],
     ['/verification', '/consultar'],
     ['/users', '/usuarios'],
@@ -262,7 +271,25 @@ describe('rotas em pt-BR (PP-98)', () => {
     )
   })
 
+  it.each(['/benefits', '/parceiros/beneficios'])(
+    '%s redireciona para /parceiros SEM a query antiga (PP-101, revisão #88): são entidades diferentes, e os filtros de Benefícios colidem com os de Parceiros',
+    async (from) => {
+      const { location } = renderAt(`${from}?segment=ALIMENTACAO&q=pizza&page=3`)
+      await waitFor(() => expect(location().pathname).toBe('/parceiros'))
+      expect(location().search).toBe('')
+    },
+  )
+
   it('/ abre Início com atalhos para as páginas visíveis, sem atalho para /', async () => {
+    // Sem `canManageUsers`/`canReviewStatements`/`canIssueVouchers`: nenhum
+    // bloco por perfil (PP-98, Home.test.tsx) se aplica, então o Início cai
+    // no placeholder de atalhos — o que este teste verifica.
+    const PROFILE_BLOCK_FLAGS: PermissionFlag[] = [
+      'canManageUsers',
+      'canReviewStatements',
+      'canIssueVouchers',
+    ]
+    permState.flags = ALL_FLAGS.filter((flag) => !PROFILE_BLOCK_FLAGS.includes(flag))
     renderAt('/')
     expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
     const atalhos = screen.getByRole('navigation', { name: 'Atalhos' })
@@ -274,14 +301,20 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/brindes/casais',
       '/brindes/funcionarios',
       '/parceiros',
-      '/parceiros/beneficios',
       '/relatorios',
       '/financeiro/detalhado',
-      '/financeiro/fechamento',
-      '/usuarios',
-      '/solicitacoes',
       '/perfis',
+      '/sync-config',
+      '/sincronizacao/reenviar-tse',
     ])
+  })
+
+  it('/ com canManageUsers e canIssueVouchers mostra os blocos Administrativo e Operacional, não os atalhos (PP-98)', async () => {
+    renderAt('/')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Administrativo' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Operacional' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Atalhos' })).not.toBeInTheDocument()
   })
 
   it('Início só mostra atalhos das páginas que a conta pode abrir', async () => {
@@ -292,12 +325,6 @@ describe('rotas em pt-BR (PP-98)', () => {
     const atalhos = screen.getByRole('navigation', { name: 'Atalhos' })
     const hrefs = Array.from(atalhos.querySelectorAll('a')).map((a) => a.getAttribute('href'))
     expect(hrefs).toEqual(['/vouchers'])
-  })
-
-  it('/parceiros/beneficios abre Benefícios, não o detalhe do parceiro', async () => {
-    const { location } = renderAt('/parceiros/beneficios')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Benefícios' })).toBeInTheDocument()
-    expect(location().pathname).toBe('/parceiros/beneficios')
   })
 
   it('/parceiros abre a lista de parceiros', async () => {
@@ -399,16 +426,6 @@ describe('PageHeader: trilha e título por página (PP-98)', () => {
     expect(within(trilha()).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
     expect(within(trilha()).getByText('Parceiros')).toHaveAttribute('aria-current', 'page')
     expect(within(trilha()).queryByRole('link', { name: 'Parceiros' })).not.toBeInTheDocument()
-  })
-
-  it('/parceiros/beneficios mostra Início › Parceiros › Benefícios', async () => {
-    renderAt('/parceiros/beneficios')
-    await screen.findByRole('heading', { level: 1, name: 'Benefícios' })
-    expect(within(trilha()).getByRole('link', { name: 'Parceiros' })).toHaveAttribute(
-      'href',
-      '/parceiros',
-    )
-    expect(within(trilha()).getByText('Benefícios')).toHaveAttribute('aria-current', 'page')
   })
 
   it('/relatorios mostra Início › Relatórios (atual)', async () => {
@@ -624,10 +641,12 @@ describe('menu e guardas de rota concordam por perfil (PP-98)', () => {
     NAV_ITEMS.flatMap((entry) => (entry.kind === 'leaf' ? [entry] : entry.children))
 
   for (const [profileName, flags] of Object.entries(PROFILES)) {
+    // Só "parceiro" representa uma conta de estabelecimento neste fixture.
+    const isCentral = profileName !== 'parceiro'
     const canFn = (requirement: PermissionRequirement) =>
       canUseRequirement(requirement, { permissions: flags, pagana: true }, CATALOG)
     const visibleTo = new Set(
-      visibleNav(canFn).flatMap((entry) =>
+      visibleNav(canFn, isCentral).flatMap((entry) =>
         entry.kind === 'leaf' ? [entry.to] : entry.children.map((child) => child.to),
       ),
     )
@@ -636,6 +655,7 @@ describe('menu e guardas de rota concordam por perfil (PP-98)', () => {
       const isVisible = visibleTo.has(leaf.to)
       it(`${profileName}: ${leaf.to} ${isVisible ? 'renderiza a página' : 'redireciona para /'}`, async () => {
         permState.flags = flags
+        permState.isCentral = isCentral
         const { location } = renderAt(leaf.to)
         if (isVisible) {
           await waitFor(() => expect(location().pathname).toBe(leaf.to))
@@ -645,4 +665,87 @@ describe('menu e guardas de rota concordam por perfil (PP-98)', () => {
       })
     }
   }
+})
+
+describe('/parceiros/:partnerId segue PARTNERS_READ, independente de /parceiros (PP-101 review, I5)', () => {
+  // canReviewStatements basta para PARTNERS_READ (o detalhe do parceiro), e
+  // não é canManageMasterData (a lista, PP-101) — o extrato de um parceiro
+  // continua acessível a essa conta mesmo sem a lista.
+  it('com canReviewStatements: /parceiros/abc renderiza normalmente, /parceiros redireciona para /', async () => {
+    permState.flags = ['canReviewStatements']
+
+    const detail = renderAt('/parceiros/abc')
+    await waitFor(() => expect(detail.location().pathname).toBe('/parceiros/abc'))
+
+    const list = renderAt('/parceiros')
+    await waitFor(() => expect(list.location().pathname).toBe('/'))
+  })
+
+  // PP-101, revisão #88, achado 1 do round 2: `canViewPartnerStatementPage`
+  // SAIU de PARTNERS_READ — não está no allow-list que `GET
+  // /establishments/:id` aceita no backend (nav-items.ts), então deixá-lo
+  // aqui só deixava uma conta PARTNER_ADMIN entrar na rota e cair num 403.
+  it('com canViewPartnerStatementPage (e nenhum outro flag): /parceiros/abc redireciona para /', async () => {
+    permState.flags = ['canViewPartnerStatementPage']
+
+    const detail = renderAt('/parceiros/abc')
+    await waitFor(() => expect(detail.location().pathname).toBe('/'))
+  })
+})
+
+describe('/parceiros/:partnerId tem uma rota por aba (PP-102)', () => {
+  afterEach(() => {
+    // Volta ao padrão do arquivo: toda chamada fica pendente.
+    vi.mocked(apiRequest).mockImplementation(() => new Promise(() => {}))
+  })
+
+  // A API fica pendente: a PartnerPage mostra o cabeçalho provisório, o que
+  // prova que a URL caiu nela (e não no `*` → /login).
+  it.each([
+    '/parceiros/abc',
+    '/parceiros/abc/financeiro',
+    '/parceiros/abc/beneficios',
+    '/parceiros/abc/usuarios',
+    '/parceiros/abc/configuracoes',
+  ])('%s abre a PartnerPage', async (path) => {
+    const { location } = renderAt(`${path}?empresa=c1`)
+    expect(await screen.findByText('Carregando parceiro...')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Parceiro' })).toBeInTheDocument()
+    expect(location().pathname).toBe(path)
+    expect(location().search).toBe('?empresa=c1')
+  })
+
+  it('com o parceiro carregado: /usuarios sem canManageUsers volta para a Visão geral', async () => {
+    // `canViewCompanyStructure` deixa o `GET /companies` pendente: o
+    // `?empresa=c1` fica na URL sem ser validado nem recusado, e o teste
+    // olha só se o redirecionamento da aba o carrega.
+    permState.flags = ['canReviewStatements', 'canViewCompanyStructure']
+    const est: Establishment = {
+      id: 'abc',
+      name: 'LUGANO',
+      document: '12.345.678/0001-00',
+      city: 'Gramado - RS',
+      segment: 'RESTAURANT',
+      active: true,
+      invoicePaymentTermDays: 30,
+      companies: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    }
+    // `apiRequest<T>` é genérico: o cast fica só na fronteira do mock.
+    vi.mocked(apiRequest).mockImplementation((path: string) =>
+      path === '/establishments/abc' ? Promise.resolve(est as never) : new Promise(() => {}),
+    )
+
+    const { location } = renderAt('/parceiros/abc/usuarios?empresa=c1')
+
+    await waitFor(() => expect(location().pathname).toBe('/parceiros/abc'))
+    expect(location().search).toBe('?empresa=c1')
+    const abas = await screen.findByRole('navigation', { name: 'Abas do parceiro' })
+    expect(within(abas).queryByRole('link', { name: 'Usuários' })).toBeNull()
+    expect(within(abas).getByRole('link', { name: 'Visão geral' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
 })

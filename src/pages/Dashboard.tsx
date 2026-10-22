@@ -1,16 +1,12 @@
 import { useMemo, type ReactNode } from 'react'
 import { Users, Ticket, HandCoins, CheckCircle2, Percent, Calculator, Store } from 'lucide-react'
-// import { MOCK_DASHBOARD_DATA } from '../mocks/dashboardMock';
-import { useQuery } from '@tanstack/react-query'
-import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary'
+import { useMonthlySummary } from '../features/dashboard/hooks/use-monthly-summary'
 import { recentBillings } from '../features/dashboard/recent-billings'
-import { countEstablishments, inactiveNote } from '../features/dashboard/establishment-count'
+import { inactiveNote } from '../features/dashboard/establishment-count'
+import { summarizeDashboard } from '../features/dashboard/summarize-dashboard'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
-import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
-import { useWorkContext } from '../features/context/use-work-context'
-import { currentPeriod } from '../features/context/current-period'
 import { PageHeader } from '../components/@core/PageHeader'
 
 export function Dashboard() {
@@ -20,47 +16,17 @@ export function Dashboard() {
 
   // Período do contexto de trabalho (cabeçalho, PP-98): `?periodo=` é a
   // única fonte — sem estado local próprio. Sem período escolhido, o mês
-  // atual mantém o resumo útil ao entrar na tela pela primeira vez.
-  const { period } = useWorkContext()
-  const effectivePeriod = period ?? currentPeriod()
+  // atual mantém o resumo útil ao entrar na tela pela primeira vez. A mesma
+  // consulta do resumo do Início (`useMonthlySummary`).
+  const { summaryQuery } = useMonthlySummary()
 
-  // O backend (`DashboardQueryDto`) só aceita `YYYY-MM`, um mês calendário
-  // inteiro por vez — nunca `YYYY-MM-DD`. `from` e `to` são o mesmo mês.
-  const summaryQuery = useQuery({
-    queryKey: queryKeys.dashboard.summary(effectivePeriod),
-    queryFn: () => getDashboardSummary({ from: effectivePeriod, to: effectivePeriod }),
-  })
-
-  /* 
-    MOCK DATA DE GRÁFICOS DESATIVADO / COMENDED:
-    O backend atual não possui rota de série temporal diária/horária para o gráfico de fluxo de vouchers.
-    Mantido comentado para implementação futura quando a API disponibilizar a rota.
-
-  const currentChartData = useMemo(() => {
-    const data = MOCK_DASHBOARD_DATA.charts[period];
-    if (!startDate || !endDate) return data;
-
-    const diffTime = Math.abs(endDate.getTime() - startDate.getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-
-    return data.map(item => ({
-        ...item,
-        vouchers: Math.floor(item.vouchers * (diffDays * 0.5 + 0.5)),
-        repayment: item.repayment * (diffDays * 0.5 + 0.5)
-    }));
-  }, [period, startDate, endDate]);
-
-  const maxVal = Math.max(...currentChartData.map(d => d.vouchers));
-  */
-
-  const accumulatedRepayment = useMemo(() => {
-    const establishments = summaryQuery.data?.establishments ?? []
-    const totalCents = establishments.reduce((acc, est) => {
-      const estTotal = est.statements.reduce((sum, st) => sum + (st.totalDueCents ?? 0), 0)
-      return acc + estTotal
-    }, 0)
-    return totalCents / 100
-  }, [summaryQuery.data])
+  // Os mesmos totais do resumo do Início: a regra mora em
+  // `features/dashboard/summarize-dashboard`, para as duas telas não divergirem.
+  const summaryTotals = useMemo(
+    () => summarizeDashboard(summaryQuery.data?.establishments ?? []),
+    [summaryQuery.data],
+  )
+  const accumulatedRepayment = summaryTotals.totalDueCents / 100
 
   // Os cinco últimos parceiros a faturar. A regra mora em
   // `features/dashboard/recent-billings` porque é domínio, não tela — e
@@ -69,21 +35,6 @@ export function Dashboard() {
     () => recentBillings(summaryQuery.data?.establishments ?? []),
     [summaryQuery.data],
   )
-
-  const summaryTotals = useMemo(() => {
-    const establishments = summaryQuery.data?.establishments ?? []
-    const issuedCount = establishments.reduce((total, item) => total + item.issuedCount, 0)
-    const consumedCount = establishments.reduce((total, item) => total + item.consumedCount, 0)
-    const expiredCount = establishments.reduce((total, item) => total + item.expiredCount, 0)
-
-    return {
-      establishmentCount: countEstablishments(establishments),
-      issuedCount,
-      consumedCount,
-      expiredCount,
-      usageRate: issuedCount > 0 ? (consumedCount / issuedCount) * 100 : null,
-    }
-  }, [summaryQuery.data])
 
   const summaryValue = (value: string) => (summaryQuery.isPending ? '—' : value)
 
@@ -207,54 +158,6 @@ export function Dashboard() {
 
       {/* SEÇÃO DO GRÁFICO E REPASSE ACUMULADO */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 px-4 md:px-0 relative z-[5]">
-        {/* GRÁFICO MOCADO DESATIVADO E COMENTADO
-        <div className="lg:col-span-2 bg-card p-6 md:p-8 rounded-[32px] border border-border flex flex-col min-h-[450px] shadow-sm overflow-hidden">
-          <div className="flex justify-between items-center mb-10 text-left">
-            <div>
-                <h3 className="font-black text-lg text-text-base uppercase tracking-tighter text-left">Fluxo de Vouchers</h3>
-                <p className="text-[10px] text-text-muted font-black uppercase tracking-widest text-left">
-                    Escala: <span className="text-primary">{period}</span>
-                </p>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-x-auto scrollbar-hide flex items-end justify-between gap-1 md:gap-2 pb-2">
-            {currentChartData.map((item, i) => (
-              <div 
-                key={i} 
-                className="flex-1 flex flex-col items-center group relative h-full justify-end min-w-[24px] max-w-[45px]"
-                onClick={(e) => { e.stopPropagation(); setActiveIndex(activeIndex === i ? null : i); }}
-              >
-                <div className={`absolute -top-16 bg-slate-900 text-white text-[9px] p-3 rounded-xl transition-all duration-200 pointer-events-none shadow-2xl border border-slate-700 whitespace-nowrap
-                    ${(activeIndex === i) ? 'opacity-100 translate-y-0 visible z-[100]' : 'opacity-0 translate-y-2 invisible md:group-hover:opacity-100 md:group-hover:translate-y-0 md:group-hover:visible md:group-hover:z-[100]'}
-                `}>
-                    <div className="flex flex-col gap-1">
-                        <p className="font-black uppercase tracking-tighter border-b border-slate-700 pb-1 mb-1">{item.label}</p>
-                        <p className="font-bold text-[11px]">{item.vouchers} Vouchers</p>
-                        <p className="text-primary font-black">R$ {item.repayment.toFixed(2)}</p>
-                    </div>
-                    <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-slate-900 rotate-45 border-r border-b border-slate-700" />
-                </div>
-
-                <div 
-                  className={`w-full transition-all duration-500 rounded-t-lg relative overflow-hidden cursor-pointer
-                    ${activeIndex === i ? 'bg-primary' : 'bg-primary/10 md:group-hover:bg-primary'}
-                  `}
-                  style={{ height: `${(item.vouchers / maxVal) * 100}%` }}
-                >
-                    <div className="absolute inset-0 bg-gradient-to-t from-primary/20 to-transparent" />
-                </div>
-                <span className={`text-[8px] font-black mt-4 uppercase tracking-tighter whitespace-nowrap transition-colors text-left
-                    ${activeIndex === i ? 'text-primary' : 'text-text-muted'}
-                `}>
-                    {item.label}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-        */}
-
         {/* CARD ROXO DE REPASSE ACUMULADO (REAL VIA API) */}
         {canViewMonetaryTotals && (
           <div className="lg:col-span-3 flex flex-col gap-6 text-left relative z-[1]">

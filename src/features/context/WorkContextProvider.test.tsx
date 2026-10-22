@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { notify } from '../../components/@core/CustomToast'
 import { renderWithProviders } from '../../test/renderWithProviders'
@@ -26,8 +26,8 @@ vi.mock('./context-support', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./context-support')>()
   return {
     ...actual,
-    contextSupportFor: (pathname: string) => {
-      const real = actual.contextSupportFor(pathname)
+    contextSupportFor: (...args: Parameters<typeof actual.contextSupportFor>) => {
+      const real = actual.contextSupportFor(...args)
       return support.unit ? { ...real, unit: true } : real
     },
   }
@@ -145,7 +145,7 @@ function renderContext(u: User | null, route = '/') {
       />
       <NavigateAway />
     </WorkContextProvider>,
-    { user: u, route },
+    { user: u, initialEntries: [route] },
   )
 }
 
@@ -790,6 +790,92 @@ describe('WorkContextProvider: período', () => {
   })
 })
 
+// Um filho que limpa um parâmetro da URL ao montar, como o `BeneficiaryList`
+// tirando um `?classification=` inválido: o efeito dele roda ANTES do efeito
+// de correção do provider, na mesma passada.
+function ClearsOnMount({ param }: { param: string }) {
+  const [, setSearchParams] = useSearchParams()
+  // Só na montagem, como o efeito do `BeneficiaryList` (deps que não mudam):
+  // sem segunda tentativa, o que o provider desfizer fica desfeito.
+  useEffect(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete(param)
+        return next
+      },
+      { replace: true },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return null
+}
+
+describe('WorkContextProvider: correção da URL junto com a escrita de um filho (review do #86)', () => {
+  it('não desfaz o parâmetro que um filho limpou na mesma passada de efeitos', async () => {
+    renderWithProviders(
+      <WorkContextProvider>
+        <ClearsOnMount param="classification" />
+        <Probe onRender={() => {}} />
+      </WorkContextProvider>,
+      { user: user(), initialEntries: ['/vouchers?classification=INVALIDA&periodo=lixo'] },
+    )
+
+    await waitFor(() => expect(searchParams().has('periodo')).toBe(false))
+    await waitFor(() => expect(searchParams().has('classification')).toBe(false))
+  })
+})
+
+describe('WorkContextProvider: o que o provider escreve não vira escolha (review do #86)', () => {
+  it('o padrão gravado no lugar de um ?empresa recusado não é promovido a escolha da sessão', async () => {
+    renderContext(user({ memberships: [PAR, SUL] }), '/vouchers?empresa=c-sem-acesso')
+
+    // Recusado: a URL é corrigida para o padrão (a primeira empresa).
+    await waitFor(() => expect(searchParams().get('empresa')).toBe('c-par'))
+    expect(current.companyExplicit).toBe(false)
+
+    // Uma navegação sem ?empresa não ganha correção: ninguém escolheu c-par.
+    fireEvent.click(screen.getByRole('button', { name: 'nav-sem-empresa' }))
+    await waitFor(() => expect(text('search')).toBe(''))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(text('search')).toBe('')
+    expect(text('company')).toBe('c-par')
+  })
+
+  it('um ?empresa válido vindo de um link é escolha explícita', async () => {
+    renderContext(user({ memberships: [PAR, SUL] }), '/vouchers?empresa=c-sul')
+
+    await waitFor(() => expect(text('company')).toBe('c-sul'))
+    expect(current.companyExplicit).toBe(true)
+  })
+})
+
+describe('WorkContextProvider: ?period= legado em /vouchers (review do #86)', () => {
+  it('traduz para ?periodo= na mesma correção que limpa um ?periodo= inválido', async () => {
+    renderContext(user(), '/vouchers?period=2026-01&periodo=lixo')
+
+    await waitFor(() => expect(searchParams().get('periodo')).toBe('2026-01'))
+    expect(searchParams().has('period')).toBe(false)
+    expect(text('period')).toBe('2026-01')
+  })
+
+  it('um ?periodo= válido vence o legado, que só sai da URL', async () => {
+    renderContext(user(), '/vouchers?period=2026-01&periodo=2026-05')
+
+    await waitFor(() => expect(searchParams().has('period')).toBe(false))
+    expect(searchParams().get('periodo')).toBe('2026-05')
+  })
+
+  it('não toca o ?period= de outras telas, onde ele é o filtro da própria página', async () => {
+    renderContext(user(), '/financeiro/fechamento?period=2026-01')
+
+    await screen.findByTestId('search')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(searchParams().get('period')).toBe('2026-01')
+    expect(searchParams().has('periodo')).toBe(false)
+  })
+})
+
 describe('contextSupportFor', () => {
   it('vouchers e relatórios filtram por período; empresa e sala ainda em lugar nenhum', () => {
     expect(contextSupportFor('/vouchers')).toEqual({
@@ -812,8 +898,68 @@ describe('contextSupportFor', () => {
     })
   })
 
+  // I3 (decisão do dono, PP-98 PR3): o resumo do Início segue o período —
+  // mas só ele usa o período no Início, então o seletor só aparece para quem
+  // vê o resumo (canManageUsers + canViewMonthlyHistory, achado da PR #87).
+  it('"/" (Início, só a raiz exata) suporta período com mês atual por padrão para quem vê o resumo', () => {
+    const can = (r: unknown) =>
+      JSON.stringify(r) === JSON.stringify({ all: ['canManageUsers', 'canViewMonthlyHistory'] })
+    expect(contextSupportFor('/', can)).toEqual({
+      company: false,
+      unit: false,
+      period: true,
+      periodDefaultsToCurrentMonth: true,
+    })
+  })
+
+  it('"/" sem o resumo do mês (ou sem saber as permissões) não suporta período', () => {
+    const nothing = {
+      company: false,
+      unit: false,
+      period: false,
+      periodDefaultsToCurrentMonth: false,
+    }
+    expect(contextSupportFor('/', () => false)).toEqual(nothing)
+    expect(contextSupportFor('/')).toEqual(nothing)
+  })
+
+  // PP-102 (revisão #92): só a Visão geral do parceiro (a aba índice,
+  // `/parceiros/:id` sem mais nada depois) usa o período, para os KPIs do
+  // período (Repasse, Pendentes de pagamento, Uso/exceções). A LISTA
+  // (`/parceiros`) e as OUTRAS abas (financeiro/benefícios/usuários/
+  // configurações) não filtram por período — mostrar o seletor nelas violaria
+  // "na dúvida, não mostrar um filtro que não filtra" (revisão de 2ª rodada).
+  it('"/parceiros/:id" (Visão geral) suporta período com mês atual por padrão, igual a Relatórios', () => {
+    expect(contextSupportFor('/parceiros/est-1')).toEqual({
+      company: false,
+      unit: false,
+      period: true,
+      periodDefaultsToCurrentMonth: true,
+    })
+    expect(contextSupportFor('/parceiros/est-1/')).toEqual({
+      company: false,
+      unit: false,
+      period: true,
+      periodDefaultsToCurrentMonth: true,
+    })
+  })
+
+  it('"/parceiros" (lista) e as outras abas do parceiro não suportam período', () => {
+    const nothing = {
+      company: false,
+      unit: false,
+      period: false,
+      periodDefaultsToCurrentMonth: false,
+    }
+    expect(contextSupportFor('/parceiros')).toEqual(nothing)
+    expect(contextSupportFor('/parceiros/est-1/financeiro')).toEqual(nothing)
+    expect(contextSupportFor('/parceiros/est-1/beneficios')).toEqual(nothing)
+    expect(contextSupportFor('/parceiros/est-1/usuarios')).toEqual(nothing)
+    expect(contextSupportFor('/parceiros/est-1/configuracoes')).toEqual(nothing)
+  })
+
   it('o resto não suporta nada', () => {
-    for (const path of ['/', '/consultar', '/parceiros', '/brindes/pj', '/vouchersx']) {
+    for (const path of ['/consultar', '/brindes/pj', '/vouchersx', '/usuarios']) {
       expect(contextSupportFor(path)).toEqual({
         company: false,
         unit: false,

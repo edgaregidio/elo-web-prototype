@@ -28,6 +28,14 @@ export interface UseListStateConfig {
   initial?: Record<string, string>
   /** Filter names excluded from chips/activeFilterCount (quick filters). */
   quickFilters?: readonly string[]
+  /**
+   * Para um filtro em `filters`, os únicos valores que a URL pode escrever
+   * nele. Um valor fora da lista (link velho, navegação direta, URL editada
+   * à mão) é tratado como se o filtro não estivesse presente — nunca entra em
+   * `filters`/`queryParams`, nunca conta em `activeFilterCount` — sem a tela
+   * precisar de um efeito próprio para reescrever a URL.
+   */
+  filterOptions?: Partial<Record<string, readonly string[]>>
   defaultSort?: string
   defaultLimit?: number // 10
 }
@@ -121,6 +129,23 @@ export function useListState(config: UseListStateConfig): ListState {
   )
 
   /**
+   * Follow `q` changes that come from outside this hook (C1, PP-98): the
+   * global search navigates to the SAME route with a new `?q=` (e.g. from
+   * /vouchers to /vouchers?q=8583G2), the page does not remount, and the
+   * local echo would otherwise keep the old text and write it back over the
+   * URL. Our own writes always set `q` to `debouncedSearch`, so a new URL `q`
+   * that differs from it came from elsewhere and replaces the local text.
+   * Adjusted during render (the "previous value in state" pattern) rather
+   * than in an effect, so there is no frame showing the stale text.
+   */
+  const urlQ = effectiveSearchParams.get('q') ?? ''
+  const [lastSeenUrlQ, setLastSeenUrlQ] = useState(urlQ)
+  if (urlQ !== lastSeenUrlQ) {
+    setLastSeenUrlQ(urlQ)
+    if (urlQ !== debouncedSearch) setSearchInput({ storageKey, value: urlQ })
+  }
+
+  /**
    * Tracks the params our own writes intend to produce. React Router's
    * `setSearchParams` closes over the render-time `searchParams` snapshot
    * (not a live ref) and calls `navigate()` directly rather than queuing a
@@ -178,27 +203,50 @@ export function useListState(config: UseListStateConfig): ListState {
     [setSearchParams],
   )
 
+  /**
+   * `update` changes identity whenever react-router's `setSearchParams` does
+   * (on every location change), so without `handledDebouncedRef` the effect
+   * below would also re-run — and re-decide whether to write — on every
+   * navigation, including outside ones that must NOT be answered by writing
+   * the (still-debouncing) old text back (C1).
+   */
+  const handledDebouncedRef = useRef(debounced)
   useEffect(() => {
-    // Only write (and drop `page`) when the search actually changed — on
-    // mount, `debouncedSearch` already equals the URL's `q`, and writing
-    // unconditionally here would silently reset a deep-linked `page`.
-    const currentQ = effectiveSearchParams.get('q') ?? ''
+    // Gated on the `debounced` OBJECT identity, not on the `debouncedSearch`
+    // STRING: `useDebouncedValue` hands back a fresh object every time its
+    // timer actually fires, even when the settled text happens to repeat a
+    // value already seen (e.g. an outside `?q=` arrives, and the operator
+    // retypes the OLD text within the same debounce window — the timer
+    // restarts and settles back to it). Gating on the string would see that
+    // repeat as "nothing changed" and skip, leaving the URL on the outside
+    // value forever. `update` changing identity on every navigation (ours
+    // and outside ones alike) still only re-runs this effect; it does not by
+    // itself re-trigger the write below, since `debounced` has not moved.
+    if (handledDebouncedRef.current === debounced) return
+    handledDebouncedRef.current = debounced
+    // Only write (and drop `page`) when the search actually differs from the
+    // URL — on mount `debouncedSearch` already equals the URL's `q`, and
+    // writing unconditionally would silently reset a deep-linked `page`.
+    const currentQ = searchParamsRef.current.get('q') ?? ''
     if (currentQ === debouncedSearch) return
     update((next) => {
       if (debouncedSearch) next.set('q', debouncedSearch)
       else next.delete('q')
     })
-  }, [debouncedSearch, effectiveSearchParams, update])
+  }, [debounced, debouncedSearch, update])
 
+  const filterOptions = config.filterOptions
   const filters = useMemo(() => {
     const resolved: Record<string, string> = {}
     for (const name of filterNames) {
-      const value = effectiveSearchParams.get(name) ?? defaults[name]
+      const raw = effectiveSearchParams.get(name)
+      const allowed = filterOptions?.[name]
+      const value = raw !== null && (!allowed || allowed.includes(raw)) ? raw : defaults[name]
       if (value) resolved[name] = value
     }
     return resolved
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveSearchParams])
+  }, [effectiveSearchParams, filterOptions])
 
   const initial = config.initial
   /** Nenhum dos parâmetros de `initial` está na URL — o sinal de entrada nova. */
@@ -286,12 +334,13 @@ export function useListState(config: UseListStateConfig): ListState {
     })
   }, [update])
 
-  const activeFilterCount = filterNames.filter(
-    (name) =>
-      !quickFilters.includes(name) &&
-      effectiveSearchParams.get(name) &&
-      effectiveSearchParams.get(name) !== defaults[name],
-  ).length
+  const activeFilterCount = filterNames.filter((name) => {
+    if (quickFilters.includes(name)) return false
+    const value = effectiveSearchParams.get(name)
+    if (!value || value === defaults[name]) return false
+    const allowed = filterOptions?.[name]
+    return !allowed || allowed.includes(value)
+  }).length
 
   const sort = effectiveSearchParams.get('sort') ?? config.defaultSort
   const toggleSort = useCallback(
@@ -322,10 +371,14 @@ export function useListState(config: UseListStateConfig): ListState {
       offset: (page - 1) * limit,
       ...filters,
     }
-    if (debouncedSearch) params.search = debouncedSearch
+    // The URL's `q` (not the debounced echo) drives the query, so an outside
+    // navigation to `?q=X` queries X at once instead of after the debounce.
+    // Typing still reaches it debounced, because the URL follows debounced.
+    const search = urlQ.trim()
+    if (search) params.search = search
     if (sort) params.sort = sort
     return params
-  }, [limit, page, filters, debouncedSearch, sort])
+  }, [limit, page, filters, urlQ, sort])
 
   return {
     searchInput,

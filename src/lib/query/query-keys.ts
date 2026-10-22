@@ -24,7 +24,7 @@ export const queryKeys = {
     list: (params?: Record<string, unknown>) => [...queryKeys.users.lists(), params] as const,
     detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
     /**
-     * Só o rótulo (nome ou login) de um usuário, para exibir autores (PP-46).
+     * Só o rótulo (nome, e-mail ou login) de um usuário, para exibir autores (PP-46).
      * Chave própria: o `User` completo de `detail` é a base do PATCH da
      * página de edição e não pode ser semeado por quem só quer o nome.
      */
@@ -47,6 +47,10 @@ export const queryKeys = {
     all: ['vouchers'] as const,
     list: (params?: Record<string, unknown>) =>
       [...queryKeys.vouchers.all, 'list', params] as const,
+    // Consumidos do parceiro (com `totals` opcional, PP-58): chave própria
+    // para não colidir com a lista comum de vouchers.
+    totals: (params?: Record<string, unknown>) =>
+      [...queryKeys.vouchers.all, 'totals', params] as const,
     detail: (idOrCode: string) => [...queryKeys.vouchers.all, 'detail', idOrCode] as const,
     timeline: (id: string) => [...queryKeys.vouchers.all, 'timeline', id] as const,
     notifications: (id: string) => [...queryKeys.vouchers.all, 'notifications', id] as const,
@@ -74,9 +78,56 @@ export const queryKeys = {
   },
   statements: {
     all: ['statements'] as const,
-    list: (params?: { establishment?: string; period?: string; status?: string }) =>
-      [...queryKeys.statements.all, 'list', params] as const,
+    // Todo filtro entra na chave (intervalo, status como lista, offset...):
+    // consultas com filtros diferentes nunca compartilham cache.
+    list: (params?: {
+      establishment?: string
+      period?: string
+      periodFrom?: string
+      periodTo?: string
+      status?: string | string[]
+      limit?: number
+      offset?: number
+      [extra: string]: unknown
+    }) => [...queryKeys.statements.all, 'list', params] as const,
     detail: (id: string) => [...queryKeys.statements.all, 'detail', id] as const,
+    /**
+     * TODOS os extratos de um estabelecimento sob um filtro (`scope`),
+     * paginados e agregados no cliente (`fetchAllStatements`) — guarda
+     * `{ items, total }` de TODAS as páginas, não o `PageResult` de uma
+     * página só que `list()` guarda. `scope` distingue agregados diferentes
+     * do mesmo estabelecimento (ex.: "todos" vs "não pagos") — sem isso dois
+     * filtros diferentes compartilhariam a mesma chave e o mesmo cache.
+     * Chave própria pra não compartilhar formato com `list({ establishment
+     * })`, mas ainda sob `statements.all` para a invalidação.
+     */
+    allForEstablishment: (id: string, scope: string) =>
+      [...queryKeys.statements.all, 'all-for-establishment', id, scope] as const,
+  },
+  // PP-345 — o status do push da política (`GET /sync-policy/status`).
+  syncPolicy: {
+    all: ['sync-policy'] as const,
+    status: () => [...queryKeys.syncPolicy.all, 'status'] as const,
+    /** A versão que a tela acompanha depois de salvar (ver `use-sync-policy-status`). */
+    watch: () => [...queryKeys.syncPolicy.all, 'watch'] as const,
+  },
+  syncConfig: {
+    all: ['sync-config'] as const,
+    detail: () => [...queryKeys.syncConfig.all, 'detail'] as const,
+    /** A leitura ao vivo do gav-tse (`GET /sync-config/status`). */
+    status: () => [...queryKeys.syncConfig.all, 'status'] as const,
+    /** A busca dos nomes de um conjunto de ids (ver `useOptionNames`). */
+    names: (dimension: string, ids: readonly string[], partner?: string) =>
+      [...queryKeys.syncConfig.all, 'names', dimension, { ids, partner }] as const,
+    /** Desde quando a aba vê o push pendente atual, por usuário (ver `pending-watch-storage`). */
+    pendingWatch: (userId: string) =>
+      [...queryKeys.syncConfig.all, 'pending-watch', userId] as const,
+    /** id → nome de uma dimensão, gravado por quem o descobriu (ver `useOptionNames`). */
+    nameMap: (dimension: string, partner?: string) =>
+      [...queryKeys.syncConfig.all, 'name-map', dimension, partner ?? ''] as const,
+    /** Tentativas sem resposta conclusiva por id (ritmo e limite da busca de nomes). */
+    nameAttempts: (dimension: string, partner?: string) =>
+      [...queryKeys.syncConfig.all, 'name-attempts', dimension, partner ?? ''] as const,
   },
   audit: {
     all: ['audit'] as const,
@@ -94,5 +145,11 @@ export const queryKeys = {
       [...queryKeys.account.all(establishmentId), 'summary', period] as const,
     entries: (establishmentId: string, params?: Record<string, unknown>) =>
       [...queryKeys.account.all(establishmentId), 'entries', params] as const,
+  },
+  // Reenvio do TSE por chave (PP-344).
+  syncOps: {
+    all: ['syncOps'] as const,
+    replayContext: () => [...queryKeys.syncOps.all, 'replay', 'context'] as const,
+    replayJob: (jobId: string) => [...queryKeys.syncOps.all, 'replay', 'job', jobId] as const,
   },
 } as const

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Menu as MenuIcon, RefreshCw } from 'lucide-react'
 import { AccountMenu } from './AccountMenu'
+import { GlobalSearch } from './GlobalSearch'
 import { ContextBar } from '../../features/context/ContextBar'
 
 interface NavbarProps {
@@ -13,6 +14,9 @@ interface NavbarProps {
 export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
   const queryClient = useQueryClient()
   const [isRefreshing, setIsRefreshing] = useState(false)
+  // No celular a busca expandida toma a linha do cabeçalho e o ContextBar se
+  // esconde até ela recolher, em vez de ser espremido a 0 px (I2, PP-98).
+  const [isSearchExpanded, setIsSearchExpanded] = useState(false)
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
@@ -32,20 +36,28 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
   }
 
   return (
-    <nav className="h-20 bg-page/80 backdrop-blur-md border-b border-border px-6 md:px-10 flex items-center justify-between sticky top-0 z-30">
-      <div className="flex items-center gap-4 flex-1 min-w-0">
+    <nav className="h-20 bg-page/80 backdrop-blur-md border-b border-border px-4 sm:px-6 md:px-10 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30">
+      <div
+        className={`flex items-center gap-2 sm:gap-4 min-w-0 ${isSearchExpanded ? 'flex-none sm:flex-1' : 'flex-1'}`}
+      >
         <button onClick={toggleMobile} className="lg:hidden p-2 hover:bg-card rounded-lg">
           <MenuIcon size={24} />
         </button>
 
-        {/* Contexto de trabalho (empresa/sala/período — PR 2); a busca
-            global entra aqui na PR 3. */}
-        <div data-slot="context" className="flex-1 min-w-0">
+        {/* Contexto de trabalho (empresa/sala/período — PR 2). */}
+        <div
+          data-slot="context"
+          className={`flex-1 min-w-0 ${isSearchExpanded ? 'hidden sm:block' : ''}`}
+        >
           <ContextBar />
         </div>
       </div>
 
-      <div className="flex items-center gap-3 md:gap-6">
+      <div
+        className={`flex items-center gap-2 sm:gap-3 md:gap-6 ${isSearchExpanded ? 'flex-1 min-w-0 sm:flex-none' : ''}`}
+      >
+        <GlobalSearch onExpandedChange={setIsSearchExpanded} />
+
         {/* Botão de Refresh para recarregar as requisições ativas da tela atual */}
         <button
           type="button"

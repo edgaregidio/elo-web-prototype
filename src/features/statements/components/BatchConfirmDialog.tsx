@@ -146,8 +146,7 @@ export function BatchConfirmDialog({
                 onChange={(e) => setCheckedCnpj(e.target.checked)}
               />
               <span>
-                Conferi que o CNPJ faturado de cada NF é o CNPJ da GAV configurado para o
-                parceiro.
+                Conferi que o CNPJ faturado de cada NF é o CNPJ da GAV configurado para o parceiro.
               </span>
             </label>
 

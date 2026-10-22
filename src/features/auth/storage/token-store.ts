@@ -23,8 +23,34 @@ export interface SessionSnapshot {
  * Por que o par foi limpo — lido pelas outras abas e pela restauração.
  * `password_changed`: a troca voluntária foi aceita, mas o par devolvido não
  * serve (a troca revogou o antigo) — "a senha já foi alterada", não "expirou".
+ * `access_changed` / `deactivated`: o próprio usuário fez uma escrita sobre a
+ * sua conta que a API faz revogar a sessão (PP-180) — "seus acessos mudaram"
+ * ou "sua conta foi desativada", não "expirou". `access_may_have_changed`:
+ * a resposta dessa escrita se perdeu e a sessão caiu — ela pode ter valido.
+ * `email_changed` (PP-250): a confirmação de uma troca de e-mail pendente
+ * mudou a credencial e a API encerrou a sessão — "entre com o e-mail novo".
+ * `email_change_unconfirmed` (PP-250): havia uma troca pendente e a sessão
+ * foi revogada, mas sem prova de que foi a confirmação (o `tokenVersion` sobe
+ * também por acessos, vínculos, senha) — aviso neutro: "se você confirmou o
+ * e-mail novo, entre com ele; se não, use o atual".
  */
-export type SessionEndReason = 'expired' | 'logout' | 'password_changed'
+const END_REASONS = [
+  'expired',
+  'logout',
+  'password_changed',
+  'access_changed',
+  'deactivated',
+  'access_may_have_changed',
+  'email_changed',
+  'email_change_unconfirmed',
+] as const
+export type SessionEndReason = (typeof END_REASONS)[number]
+
+/** Os motivos de uma escrita do próprio usuário que encerra a sessão dele. */
+export type OwnSessionEndReason = Extract<
+  SessionEndReason,
+  'access_changed' | 'deactivated' | 'access_may_have_changed'
+>
 
 function readGeneration(): number {
   return Number(localStorage.getItem(GENERATION_KEY)) || 0
@@ -57,9 +83,7 @@ export function readSession(): SessionSnapshot {
 /** Motivo da última limpeza do par, se o storage estiver vazio por uma. */
 export function readEndReason(): SessionEndReason | null {
   const reason = localStorage.getItem(END_REASON_KEY)
-  return reason === 'expired' || reason === 'logout' || reason === 'password_changed'
-    ? reason
-    : null
+  return END_REASONS.find((known) => known === reason) ?? null
 }
 
 /**
@@ -150,10 +174,16 @@ let localQueue: Promise<unknown> = Promise.resolve()
  * inline, sem esperar por si mesmo).
  *
  * Reentrância só por `held`, explícita: dentro da trava, toda requisição leva
- * o `lock` (hoje, só a troca voluntária faz rede aqui dentro, via
- * `changePasswordApi(input, lock)`). Um flag de módulo "trava tomada nesta
- * aba" não serve: com `await`, requisições concorrentes de fora da troca o
- * veriam ligado e furariam a trava.
+ * o `lock`. Fazem rede aqui dentro:
+ * - o `POST /auth/refresh` de `refreshAccessToken`;
+ * - a troca voluntária (`changePasswordApi(input, lock)`);
+ * - a escrita da própria conta (`writeOwnAccount`: `updateUser(..., lock)`) e
+ *   a sondagem que vem depois dela — `GET /auth/me` com `skipRefresh` DE
+ *   PROPÓSITO (um refresh pelo api-client anunciaria "expirou" na recusa) e,
+ *   se der 401 sem prova de revogação, UM `refreshAccessToken` com a trava
+ *   já segura e `quiet` (não limpa nem anuncia: quem rotula é a sondagem).
+ * Um flag de módulo "trava tomada nesta aba" não serve: com `await`,
+ * requisições concorrentes de fora da trava o veriam ligado e a furariam.
  */
 export function withAuthLock<T>(run: (lock: AuthLock) => Promise<T>, held?: AuthLock): Promise<T> {
   if (held) return run(held)

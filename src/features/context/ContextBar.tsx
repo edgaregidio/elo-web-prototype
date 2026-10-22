@@ -1,14 +1,39 @@
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react'
+import clsx from 'clsx'
 import { Building2, Calendar, ChevronDown, Store } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { currentPeriod, isValidPeriod } from './current-period'
 import { useWorkContext } from './use-work-context'
 
-const TRIGGER_CLASS =
-  'inline-flex items-center gap-1.5 rounded-xl border border-border bg-card/50 px-3 py-2 ' +
+/**
+ * Os gatilhos do cabeçalho em três partes — exibição, padding e o resto —
+ * para as variantes trocarem uma parte inteira em vez de editar a string.
+ * Trocar (não somar) importa: no Tailwind v4 duas classes da mesma
+ * propriedade disputam pela ordem do CSS gerado, não pela ordem no atributo.
+ */
+const TRIGGER_DISPLAY = 'inline-flex'
+const TRIGGER_PADDING = 'px-3'
+const TRIGGER_BASE =
+  'items-center gap-1.5 rounded-xl border border-border bg-card/50 py-2 ' +
   'text-xs font-bold text-text-base outline-none transition-colors hover:border-primary/40 ' +
   'cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-border'
+
+const TRIGGER_CLASS = clsx(TRIGGER_DISPLAY, TRIGGER_PADDING, TRIGGER_BASE)
+
+/**
+ * O aviso desabilitado "Filtro de sala em breve" não filtra nada até a
+ * PP-105; abaixo de sm ele some para o cabeçalho caber em 360 px. `hidden` e
+ * `sm:inline-flex` no lugar do `inline-flex` base, que no Tailwind v4
+ * venceria o `hidden`.
+ */
+const UNIT_PLACEHOLDER_CLASS = clsx('hidden sm:inline-flex', TRIGGER_PADDING, TRIGGER_BASE)
+
+/**
+ * Empresa (seletor) e período: padding menor abaixo de sm, para caberem ao
+ * lado da busca a 360 px — no lugar do `px-3`, não somado a ele.
+ */
+const COMPACT_TRIGGER_CLASS = clsx(TRIGGER_DISPLAY, 'px-2 sm:px-3', TRIGGER_BASE)
 
 const OPTIONS_CLASS =
   'z-50 mt-1 max-h-60 w-max min-w-[12rem] overflow-y-auto rounded-xl border border-border ' +
@@ -61,26 +86,32 @@ function CompanySelector() {
   // Nenhuma API aceita empresa até a PP-105: mostra a empresa atual, mas
   // desabilitado (como a sala), para não fingir que filtra.
   if (!supports.company) {
+    // Mesmo invólucro `min-w-0 max-w-full` do seletor habilitado: a 360 px o
+    // nome trunca numa linha dentro do slot do contexto.
     return (
-      <button
-        type="button"
-        disabled
-        aria-label="Empresa"
-        title="Filtro de empresa em breve"
-        className={TRIGGER_CLASS}
-      >
-        <Building2 size={14} aria-hidden="true" className="shrink-0" />
-        <span className="max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
-      </button>
+      <div className="min-w-0 max-w-full">
+        <button
+          type="button"
+          disabled
+          aria-label="Empresa"
+          title="Filtro de empresa em breve"
+          className={clsx(COMPACT_TRIGGER_CLASS, 'max-w-full')}
+        >
+          <Building2 size={14} aria-hidden="true" className="shrink-0" />
+          <span className="min-w-0 max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
+        </button>
+      </div>
     )
   }
 
   return (
     <Listbox value={companyId} onChange={setCompanyId}>
-      <div className="relative">
-        <ListboxButton aria-label="Empresa" className={TRIGGER_CLASS}>
+      {/* `min-w-0 max-w-full` até o texto: no celular o nome trunca numa linha
+          dentro do slot do contexto, em vez de passar por cima da busca. */}
+      <div className="relative min-w-0 max-w-full">
+        <ListboxButton aria-label="Empresa" className={clsx(COMPACT_TRIGGER_CLASS, 'max-w-full')}>
           <Building2 size={14} aria-hidden="true" className="shrink-0" />
-          <span className="max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
+          <span className="min-w-0 max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
           <ChevronDown size={14} aria-hidden="true" className="shrink-0" />
         </ListboxButton>
         <ListboxOptions anchor="bottom start" className={OPTIONS_CLASS}>
@@ -106,7 +137,12 @@ function UnitSelector() {
   // não fingir que filtra.
   if (!supports.unit) {
     return (
-      <button type="button" disabled title="Filtro de sala em breve" className={TRIGGER_CLASS}>
+      <button
+        type="button"
+        disabled
+        title="Filtro de sala em breve"
+        className={UNIT_PLACEHOLDER_CLASS}
+      >
         <Store size={14} aria-hidden="true" className="shrink-0" />
         <span className="whitespace-nowrap">Filtro de sala em breve</span>
       </button>
@@ -144,6 +180,13 @@ function UnitSelector() {
   )
 }
 
+/**
+ * A pausa depois de um mês plausível no campo antes de aplicá-lo sem blur:
+ * curta o bastante para a escolha no calendário parecer imediata, longa o
+ * bastante para não aplicar um mês no meio da digitação.
+ */
+const PICK_APPLY_DELAY_MS = 400
+
 function PeriodSelector() {
   const { period, setPeriod, supports } = useWorkContext()
 
@@ -152,10 +195,14 @@ function PeriodSelector() {
   // nada na URL até o usuário de fato escolher um período.
   const displayValue = period ?? (supports.periodDefaultsToCurrentMonth ? currentPeriod() : '')
 
-  // O campo edita um rascunho e só aplica ao sair dele (blur) ou com Enter:
-  // digitando o ano, o `<input type="month">` passa por `0002-03`, `0020-03`,
-  // `0202-03`... e cada um viraria uma navegação e uma consulta. Quando o
-  // período muda por fora (URL, voltar), o rascunho acompanha.
+  // O campo edita um rascunho: digitando o ano, o `<input type="month">`
+  // passa por `0002-03`, `0020-03`, `0202-03`... e cada um viraria uma
+  // navegação e uma consulta. Aplica ao sair do campo (blur), com Enter, ou
+  // sozinho depois de uma pausa curta quando o rascunho já é um mês
+  // plausível — que é o que o calendário nativo produz: no Chrome/Edge,
+  // escolher um mês nele só dispara `onChange`, o foco volta ao campo e o
+  // blur não acontece (review do #86). Quando o período muda por fora (URL,
+  // voltar), o rascunho acompanha.
   const [draft, setDraft] = useState(displayValue)
   const [syncedValue, setSyncedValue] = useState(displayValue)
   if (displayValue !== syncedValue) {
@@ -163,10 +210,25 @@ function PeriodSelector() {
     setDraft(displayValue)
   }
 
+  // O `setPeriod`/`period` da ÚLTIMA renderização: o adiado roda depois de
+  // outras navegações, e o `setPeriod` antigo montaria a URL a partir do
+  // snapshot da sua renderização.
+  const latest = useRef({ period, setPeriod })
+  useEffect(() => {
+    latest.current = { period, setPeriod }
+  })
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelPending = () => {
+    if (pending.current) clearTimeout(pending.current)
+    pending.current = null
+  }
+  useEffect(() => cancelPending, [])
+
   // Sem tela que saiba usar período: some, para não parecer que filtra.
   if (!supports.period) return null
 
   const commit = (input: HTMLInputElement) => {
+    cancelPending()
     const value = input.value
     // Vazio de verdade é limpar o filtro; vazio com `badInput` é um mês pela
     // metade (um segmento apagado), que não deve limpar nada.
@@ -197,14 +259,26 @@ function PeriodSelector() {
   }
 
   return (
-    <label className={`${TRIGGER_CLASS} cursor-text`}>
-      <Calendar size={14} aria-hidden="true" className="shrink-0" />
+    // Abaixo de sm o campo fica mais compacto (sem o ícone, padding menor) para
+    // caber ao lado da busca a 360 px; o próprio seletor de mês já mostra o
+    // ícone de calendário do navegador.
+    <label className={clsx(COMPACT_TRIGGER_CLASS, 'max-w-full cursor-text')}>
+      <Calendar size={14} aria-hidden="true" className="hidden shrink-0 sm:block" />
       <span className="sr-only">Período</span>
       <input
         type="month"
         aria-label="Período"
         value={draft}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          const value = event.target.value
+          setDraft(value)
+          cancelPending()
+          if (!isValidPeriod(value)) return
+          pending.current = setTimeout(() => {
+            pending.current = null
+            if (value !== latest.current.period) latest.current.setPeriod(value)
+          }, PICK_APPLY_DELAY_MS)
+        }}
         onBlur={(event) => commit(event.currentTarget)}
         onKeyDown={handleKeyDown}
         className="w-[7.5rem] cursor-pointer border-none bg-transparent p-0 text-xs font-bold text-text-base outline-none"
@@ -215,9 +289,13 @@ function PeriodSelector() {
 
 /**
  * Os três seletores do contexto de trabalho (empresa, sala, período) no
- * slot reservado do `Navbar`. `flex-wrap` é a resposta a telas estreitas:
- * em vez de um botão compacto com painel próprio, os seletores que não
- * cabem numa linha caem para a seguinte, sem quebrar a altura do cabeçalho.
+ * slot reservado do `Navbar`. `flex-wrap` deixa os seletores que não cabem
+ * numa linha caírem para a seguinte — mas o cabeçalho tem altura fixa (h-20),
+ * então só cabem DUAS linhas (medido a 360 px: empresa + período ocupam
+ * ~76 px de 80). Com os três seletores empilhados o conteúdo vazava do
+ * cabeçalho; por isso, abaixo de sm, o aviso desabilitado de sala some, a
+ * empresa trunca numa linha e os gatilhos ficam mais compactos. Um seletor a
+ * mais no celular precisa de outro desenho (ex.: botão compacto com painel).
  */
 export function ContextBar() {
   return (

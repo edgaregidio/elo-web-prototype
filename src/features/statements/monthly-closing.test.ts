@@ -7,6 +7,7 @@ import {
   approvalBlockersFor,
   availabilityFor,
   daysSince,
+  detailedStatementPath,
   formatCnpj,
   formatDaysSince,
   previousMonth,
@@ -17,7 +18,6 @@ import type { StatementListItem } from './types/statement.types'
 function statement(overrides: Partial<StatementListItem> = {}): StatementListItem {
   return {
     id: overrides.id ?? 'st-1',
-    establishmentId: 'est-1',
     establishment: { id: 'est-1', name: 'Padaria', city: 'Goiânia' },
     period: '2026-08',
     status: 'IN_REVIEW',
@@ -222,5 +222,17 @@ describe('formatCnpj', () => {
 
   it('devolve intacto o que não tem 14 dígitos, em vez de inventar máscara', () => {
     expect(formatCnpj('123')).toBe('123')
+  })
+})
+
+describe('detailedStatementPath', () => {
+  it('filtra o destino pelo parceiro da linha, pelo mês e só pelos consumidos', () => {
+    expect(detailedStatementPath(statement())).toBe(
+      '/financeiro/detalhado?establishment=est-1&period=2026-08&status=CONSUMED',
+    )
+  })
+
+  it('sem o parceiro na linha não há endereço — nunca um `establishment=undefined`', () => {
+    expect(detailedStatementPath(statement({ establishment: undefined }))).toBeNull()
   })
 })

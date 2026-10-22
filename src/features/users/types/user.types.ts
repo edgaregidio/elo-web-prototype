@@ -3,9 +3,21 @@ import type { Role } from '../../roles/types/role.types'
 
 export interface User {
   id: string
+  /**
+   * DEPRECATED (PP-250): uma cópia do `email` desde que o e-mail virou a
+   * credencial; um valor legado numa conta antiga sem e-mail. A identidade é
+   * o `email` — a tela não mostra mais o `login`.
+   */
   login: string
   name: string | null
+  /** O e-mail da conta — o que se digita para entrar (PP-250). `null` só numa conta legada. */
   email: string | null
+  /**
+   * PP-250: o e-mail novo pedido por um administrador, à espera da confirmação
+   * pelo link enviado a ele; `null` sem troca pendente. Até lá, `email`
+   * continua sendo o de entrar. Ausente numa API anterior à PP-250.
+   */
+  pendingEmail?: string | null
   phone?: string | null
   avatarKey?: string | null
   roleId?: string
@@ -24,16 +36,43 @@ export interface User {
   mustChangePassword?: boolean
   /** Até quando vale a senha temporária gerada pelo administrador; null sem uma (PP-42). */
   temporaryPasswordExpiresAt?: string | null
+  /**
+   * Segundos inteiros restantes até a validade acima, já calculados pelo
+   * servidor no instante da resposta (PP-243); null exatamente quando
+   * `temporaryPasswordExpiresAt` é null. A tela cronometra localmente a
+   * partir deste número em vez de comparar relógios.
+   */
+  temporaryPasswordExpiresInSeconds?: number | null
+  /**
+   * PP-247: o e-mail ATUAL foi confirmado pelo link? `false` também sem
+   * e-mail. Opcional: uma API anterior à PP-247 não o devolve, e aí a tela
+   * não indica nada.
+   */
+  emailVerified?: boolean
+  /** Quando o e-mail atual foi confirmado; `null` sempre que `emailVerified` é `false`. */
+  emailVerifiedAt?: string | null
   createdAt: string
   updatedAt: string
+  /**
+   * Concorrência otimista (PP-240): a versão da conta, devolvida de volta como
+   * `version` no `PATCH /users/{id}`. Avança só num PATCH bem-sucedido desta
+   * conta — ao contrário de `updatedAt`, uma concessão, um vínculo ou uma
+   * troca de senha não a movem. Opcional enquanto a API sem o campo estiver no
+   * ar: sem ele, o PATCH sai sem a precondição, como antes.
+   */
+  version?: number
 }
 
+/**
+ * `POST /users`. PP-250: `email` é obrigatório e é a credencial; o `login` não
+ * é mais mandado (a API o copia do e-mail, e um `login` diferente seria 400
+ * `LOGIN_EMAIL_MISMATCH`).
+ */
 export interface CreateUserInput {
-  login: string
   password: string
   roleId: string
   name?: string | null
-  email?: string | null
+  email: string
   phone?: string | null
   establishmentId?: string | null
   pagana?: boolean
@@ -42,22 +81,41 @@ export interface CreateUserInput {
   appAccessEnabled?: boolean
 }
 
+/**
+ * `PATCH /users/{id}`. PP-250: sem `login` (só a confirmação de uma troca de
+ * e-mail o move; mandá-lo diferente seria 400 `LOGIN_IMMUTABLE`). Um `email`
+ * novo NÃO vale na hora: vira `pendingEmail` até o endereço novo confirmar
+ * pelo link. Nunca `null` — a credencial não se apaga.
+ */
 export interface UpdateUserInput {
   appAccessEnabled?: boolean
-  login?: string
   password?: string
   roleId?: string
   name?: string | null
-  email?: string | null
+  email?: string
   phone?: string | null
   establishmentId?: string | null
   pagana?: boolean
   active?: boolean
+  /**
+   * PP-250: `true` RETIRA a troca de e-mail pendente — limpa o `pendingEmail`
+   * e o link já enviado ao endereço novo deixa de valer. O e-mail atual fica.
+   * Mandar o e-mail atual de volta em `email` é um no-op, não um cancelamento.
+   */
+  cancelPendingEmail?: boolean
+  /**
+   * Concorrência otimista (PP-240): a `version` lida num `GET` anterior.
+   * Ausente pula a checagem no backend. Presente e desatualizada responde
+   * 409 `USER_VERSION_CONFLICT`. Nunca `null` (a API responde 400).
+   */
+  version?: number
 }
 
 export interface TemporaryPasswordResponse {
   temporaryPassword: string
   expiresAt: string
+  /** Segundos inteiros até `expiresAt`, já calculados pelo servidor (PP-243). */
+  expiresInSeconds: number
 }
 
 export interface PasswordGeneratorResponse {
@@ -65,6 +123,14 @@ export interface PasswordGeneratorResponse {
   /** Mínimo vigente da senha temporária (backend novo; pode faltar). */
   minLength?: number
 }
+
+/**
+ * A situação de uma concessão, derivada pelo servidor na hora da leitura
+ * (PP-288/PP-384). As três particionam as concessões da conta: `REVOKED`
+ * vence o vencimento (a revogação é o ato posterior e deliberado), e só
+ * `ACTIVE` entra nos tokens.
+ */
+export type PermissionGrantStatus = 'ACTIVE' | 'EXPIRED' | 'REVOKED'
 
 export interface PermissionGrant {
   /** Older API releases omit the grant id and channel metadata. */
@@ -74,5 +140,13 @@ export interface PermissionGrant {
   effective?: boolean
   expiresAt: string | null
   grantedVia: string | null
+  /** Id de quem conferiu a concessão por último (re-conceder move). */
   grantedBy: string | null
+  /** Quando a concessão foi conferida pela PRIMEIRA vez (PP-288). */
+  createdAt?: string
+  /** Derivada pelo servidor; uma API anterior ao PP-288 não manda. */
+  status?: PermissionGrantStatus
+  /** PP-384: a revogação é lógica — a linha fica, com data e autor. */
+  revokedAt?: string | null
+  revokedBy?: string | null
 }

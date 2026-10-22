@@ -50,6 +50,8 @@ import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
 import { GrantRequestForm } from '../features/users/components/GrantRequestForm'
 import { UserGrantsHistory } from '../features/users/components/UserGrantsHistory'
+import { useLiveGrants } from '../features/users/live-grants'
+import { grantStatusOf } from '../features/users/user-grants'
 import { AdditionalPermissionsSection } from '../features/users/components/AdditionalPermissionsSection'
 import { profileSwitchErrorMessages } from '../features/users/grant-errors'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -206,18 +208,36 @@ function GavUserForm({ userId }: { userId?: string }) {
   const isCentralAccount =
     userQuery.isSuccess && !(userQuery.data.establishmentId || userQuery.data.establishment)
   // As permissões do perfil atual. Fora da lista (perfil arquivado, ou quem
-  // não vê o pacote em `/profiles`), vale o `permissions` da própria conta:
-  // em `GET /users/{id}` ele é o PACOTE DO PERFIL (`user.role.permissions`),
-  // nunca as efetivas — só o `/auth/me` troca pelas efetivas. Adicional não
-  // entra aqui, então a cobertura por validade segue valendo.
-  const profileFlags = useMemo(
-    () =>
-      (currentRoleId ? profiles.find((profile) => profile.id === currentRoleId) : undefined)
-        ?.permissions ??
-      (userQuery.data?.permissions as PermissionFlag[] | undefined) ??
-      [],
-    [currentRoleId, profiles, userQuery.data?.permissions],
+  // não vê o pacote em `/profiles`), deduz da própria conta: em
+  // `GET /users/{id}` o `permissions` são as EFETIVAS (perfil ∪ adicionais em
+  // vigor, PP-359) e `additionalPermissions` só as adicionais em vigor — o
+  // perfil é a diferença. Adicional não pode entrar aqui, ou a cobertura por
+  // validade do seletor deixa de valer. (Limite: uma flag que o perfil também
+  // dá E tem concessão em vigor) está nas duas listas e a diferença a perderia:
+  // soma de volta as adicionais em vigor que a API marca `coveredByProfile`
+  // (a mesma leitura de concessões da seção, no mesmo cache).
+  const userPermissions = userQuery.data?.permissions
+  const userAdditional = userQuery.data?.additionalPermissions
+  const listedProfile = currentRoleId
+    ? profiles.find((profile) => profile.id === currentRoleId)
+    : undefined
+  const liveGrants = useLiveGrants(
+    userId ?? '',
+    Boolean(userId) && isCentralAccount && !listedProfile?.permissions,
   )
+  const liveGrantRows = liveGrants.data
+  const profileFlags = useMemo(() => {
+    const listed = listedProfile?.permissions
+    if (listed) return listed
+    const additional = new Set(userAdditional ?? [])
+    const deduced = ((userPermissions ?? []) as PermissionFlag[]).filter(
+      (flag) => !additional.has(flag),
+    )
+    const covered = (liveGrantRows ?? [])
+      .filter((grant) => grant.coveredByProfile && grantStatusOf(grant) === 'ACTIVE')
+      .map((grant) => grant.permission)
+    return [...new Set([...deduced, ...covered])]
+  }, [listedProfile, userPermissions, userAdditional, liveGrantRows])
   // PP-250: o e-mail é a credencial e volta a ser editável por quem
   // administra usuários (esta página já exige `canManageUsers`) — a troca não
   // vale na hora: fica pendente (`pendingEmail`) até o endereço novo

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
@@ -7,6 +7,8 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
+import { usePermissionChannel } from '../../profiles/permission-channel'
+import { PermissionChannelBadge } from '../../profiles/components/PermissionChannelBadge'
 import { grantUserPermissions } from '../api/user-access-api'
 import { additionalGrantErrorMessages } from '../grant-errors'
 import { isReservedForSuperadmin, missingPrerequisites } from '../grant-rules'
@@ -52,6 +54,8 @@ export function AddAdditionalPermissionForm({
 }: AddAdditionalPermissionFormProps) {
   const queryClient = useQueryClient()
   const catalog = usePermissionsCatalog(true)
+  const channelOf = usePermissionChannel()
+  const idPrefix = useId()
   const [selected, setSelected] = useState<PermissionFlag[]>([])
   const [expiresAt, setExpiresAt] = useState('')
   // "Futuro" é decidido no evento: `Date.now()` não pode rodar no render.
@@ -142,17 +146,27 @@ export function AddAdditionalPermissionForm({
         {options.map(({ name }) => {
           const requiredBy = suggested.get(name)
           const reserved = blocked(name)
+          const channel = channelOf(name)
+          const nameId = `${idPrefix}-${name}`
           return (
             <label key={name} className="flex items-start gap-2 text-xs font-bold text-text-muted">
               <input
                 type="checkbox"
                 className="mt-0.5"
+                // O nome acessível é só o da permissão: o chip de canal e as
+                // notas ficam dentro do label (clicáveis), mas fora do nome.
+                aria-labelledby={nameId}
                 checked={chosen.includes(name) || requiredBy !== undefined}
                 disabled={requiredBy !== undefined || reserved}
                 onChange={() => toggle(name)}
               />
-              <span>
-                {labelOf(name)}
+              <span className="min-w-0">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span id={nameId} className="break-words">
+                    {labelOf(name)}
+                  </span>
+                  {channel && <PermissionChannelBadge channel={channel} />}
+                </span>
                 {requiredBy !== undefined && (
                   <span className="block text-[11px] font-semibold text-text-muted">
                     {`Exigida por ${labelOf(requiredBy)}.`}

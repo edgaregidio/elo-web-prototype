@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { renderWithProviders } from '../../../test/renderWithProviders'
 import type { PermissionProfile } from '../types/profile.types'
 import { ProfilePicker } from './ProfilePicker'
 
@@ -45,7 +46,7 @@ const profiles: PermissionProfile[] = [
 
 function setup(props: Partial<React.ComponentProps<typeof ProfilePicker>> = {}) {
   const onChange = vi.fn()
-  render(
+  renderWithProviders(
     <ProfilePicker
       profiles={profiles}
       kind="gav"
@@ -54,6 +55,8 @@ function setup(props: Partial<React.ComponentProps<typeof ProfilePicker>> = {}) 
       isPagana={false}
       {...props}
     />,
+    // Catálogo vazio: o canal cai na apresentação local.
+    { permissionsCatalog: [] },
   )
   return { onChange }
 }

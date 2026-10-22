@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Ban, Clock, ShieldCheck } from 'lucide-react'
 import { Dialog } from '../../../components/common/Dialog'
 import { notify } from '../../../components/@core/CustomToast'
@@ -9,11 +9,14 @@ import { normalizeError } from '../../../lib/errors'
 import { queryKeys } from '../../../lib/query/query-keys'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
-import { listUserGrants, revokeUserPermission } from '../api/user-access-api'
-import { revokeGrantErrorMessages } from '../grant-errors'
+import { usePermissionChannel } from '../../profiles/permission-channel'
+import { PermissionChannelBadge } from '../../profiles/components/PermissionChannelBadge'
+import { revokeUserPermission } from '../api/user-access-api'
 import type { PermissionGrant } from '../types/user.types'
+import { revokeGrantErrorMessages } from '../grant-errors'
 import { firstGrantedText, formatGrantDate, grantOriginText } from '../grant-display'
 import { grantStatusOf, userGrantsKey } from '../user-grants'
+import { additionalGrantsKey, listLiveGrants, useLiveGrants } from '../live-grants'
 import { AddAdditionalPermissionForm } from './AddAdditionalPermissionForm'
 
 interface AdditionalPermissionsSectionProps {
@@ -30,40 +33,6 @@ interface AdditionalPermissionsSectionProps {
 }
 
 const MAX_REASON = 200
-const GRANTS_BATCH = 200
-
-/**
- * As adicionais que ainda contam (vigentes e vencidas), pelo filtro `status` da
- * API e página a página até esgotar: as revogadas não entram, então um
- * histórico longo de concessões e revogações nunca empurra uma vigente para
- * fora da leitura.
- */
-async function listLiveGrants(userId: string): Promise<PermissionGrant[]> {
-  // Os dois status em paralelo; a falha de um falha a leitura toda: meia
-  // lista esconderia, sem aviso, vigentes ou vencidas revogáveis.
-  const [active, expired] = await Promise.all([
-    listAllWithStatus(userId, 'ACTIVE'),
-    listAllWithStatus(userId, 'EXPIRED'),
-  ])
-  return [...active, ...expired]
-}
-
-async function listAllWithStatus(
-  userId: string,
-  status: 'ACTIVE' | 'EXPIRED',
-): Promise<PermissionGrant[]> {
-  const all: PermissionGrant[] = []
-  let offset = 0
-  while (true) {
-    const page = await listUserGrants(userId, { status, limit: GRANTS_BATCH, offset })
-    all.push(...page.items)
-    offset += page.items.length
-    if (page.items.length === 0 || offset >= page.total) break
-  }
-  return all
-}
-
-const additionalGrantsKey = (userId: string) => [...userGrantsKey(userId), 'additional'] as const
 
 const buttonBase =
   'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50'
@@ -90,10 +59,7 @@ export function AdditionalPermissionsSection({
   } | null>(null)
   const [reason, setReason] = useState('')
 
-  const grantsQuery = useQuery({
-    queryKey: additionalGrantsKey(userId),
-    queryFn: () => listLiveGrants(userId),
-  })
+  const grantsQuery = useLiveGrants(userId)
   const rows = useMemo(() => grantsQuery.data ?? [], [grantsQuery.data])
   // Estável entre renders: o formulário memoriza o que já é tido sobre ela.
   const activeGrants = useMemo(
@@ -320,6 +286,7 @@ function AdditionalRow({
   const status = grantStatusOf(grant)
   const expired = status === 'EXPIRED'
   const label = PERMISSION_PRESENTATION[grant.permission]?.label ?? 'Permissão do sistema'
+  const channel = usePermissionChannel()(grant.permission, grant.channel)
   const expiresAt = formatGrantDate(grant.expiresAt)
   const origin = grantOriginText(grant)
   const first = firstGrantedText(grant)
@@ -352,6 +319,7 @@ function AdditionalRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="break-words text-sm font-bold text-text-base">{label}</h4>
+            {channel && <PermissionChannelBadge channel={channel} />}
             {grant.coveredByProfile && (
               <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400">
                 Coberta pelo perfil

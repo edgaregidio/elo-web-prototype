@@ -1,8 +1,10 @@
 import { useId } from 'react'
 import { diffProfilePermissions } from '../profile-diff'
-import { PERMISSION_CHANNEL_LABEL, PERMISSION_PRESENTATION } from '../permission-presentation'
+import { PERMISSION_PRESENTATION } from '../permission-presentation'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import type { PermissionProfile } from '../types/profile.types'
+import { usePermissionChannel } from '../permission-channel'
+import { PermissionChannelBadge } from './PermissionChannelBadge'
 
 interface ProfilePickerProps {
   profiles: readonly PermissionProfile[]
@@ -29,14 +31,11 @@ export const SESSIONS_ENDED_NOTICE = 'As sessões deste usuário serão encerrad
 
 function PermissionRow({ flag }: { flag: PermissionFlag }) {
   const presentation = PERMISSION_PRESENTATION[flag]
+  const channel = usePermissionChannel()(flag)
   return (
     <li className="flex items-center justify-between gap-3 text-sm text-text-base">
       <span className="min-w-0 break-words">{presentation?.label ?? flag}</span>
-      {presentation && (
-        <span className="shrink-0 rounded-full border border-border bg-input px-2 py-0.5 text-[10px] font-bold text-text-muted">
-          {PERMISSION_CHANNEL_LABEL[presentation.channel]}
-        </span>
-      )}
+      {channel && <PermissionChannelBadge channel={channel} />}
     </li>
   )
 }

@@ -90,7 +90,6 @@ export function ProfileForm() {
   /*
    * Hydrate the editable draft only when its remote profile changes.
    */
-  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (profile.data && hydratedFor.current !== profile.data.id) {
       hydratedFor.current = profile.data.id
@@ -102,7 +101,6 @@ export function ProfileForm() {
       setPermissions(profile.data.permissions ?? [])
     }
   }, [profile.data])
-  /* eslint-enable react-hooks/set-state-in-effect */
   const save = useMutation({
     mutationFn: () =>
       editing

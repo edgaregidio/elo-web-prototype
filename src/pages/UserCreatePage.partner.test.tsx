@@ -103,6 +103,7 @@ function loadedPartnerUser(roleId = 'role-operator', overrides = {}) {
     roleId,
     role: { id: roleId, name: roleName, label: roleLabel },
     permissions: [],
+    additionalPermissions: [],
     establishmentId: 'est-1',
     establishment: { id: 'est-1', name: 'Parceiro Um' },
     active: true,

@@ -76,6 +76,31 @@ describe('AddAdditionalPermissionForm — o que se oferece', () => {
   })
 })
 
+describe('AddAdditionalPermissionForm — canal (PP-370)', () => {
+  it('cada opção mostra o canal da permissão, pelo catálogo da API', async () => {
+    // O catálogo da API manda sobre a apresentação local (que diz "web").
+    const permissionsCatalog = catalog().map((item) =>
+      item.name === 'canIssueVouchers' ? { ...item, channel: 'both' as const } : item,
+    )
+    renderForm({}, permissionsCatalog)
+    const issue = await screen.findByRole('checkbox', { name: /Emitir vouchers/ })
+    expect(within(issue.parentElement!).getByText('Aplicativo e portal web')).toBeInTheDocument()
+    const audit = box('Ver trilha de auditoria')
+    expect(within(audit.parentElement!).getByText('Portal web')).toBeInTheDocument()
+  })
+
+  it('o nome acessível do checkbox é só o da permissão; o chip fica ao lado, e clicável', async () => {
+    renderForm()
+    const issue = await screen.findByRole('checkbox', { name: 'Emitir vouchers' })
+    const chip = within(issue.parentElement!).getByText('Portal web')
+    expect(chip).toBeVisible()
+    // O chip segue clicável como antes (o clique no label marca o checkbox).
+    expect(issue).not.toBeChecked()
+    fireEvent.click(chip)
+    expect(issue).toBeChecked()
+  })
+})
+
 describe('AddAdditionalPermissionForm — dependências (PP-170)', () => {
   const withDeps = () => catalog({ canIssueVouchers: ['canReadQrCodeAndCode'] })
 

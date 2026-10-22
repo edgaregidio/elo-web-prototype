@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
 import { notify } from '../../../components/@core/CustomToast'
 import { httpError } from '../../../lib/errors/factory'
+import type { RemotePermissionDefinition } from '../../auth/permissions/permission-requirement'
 import type { PermissionGrant } from '../types/user.types'
 import { listUserGrants, revokeUserPermission } from '../api/user-access-api'
 import { AdditionalPermissionsSection } from './AdditionalPermissionsSection'
@@ -55,6 +56,7 @@ function listOf(items: PermissionGrant[]) {
 
 function renderSection(
   props: Partial<React.ComponentProps<typeof AdditionalPermissionsSection>> = {},
+  permissionsCatalog?: RemotePermissionDefinition[],
 ) {
   return renderWithProviders(
     <AdditionalPermissionsSection
@@ -65,7 +67,7 @@ function renderSection(
       isPagana
       {...props}
     />,
-    { user: paganaUser({ permissions: ['canManageUsers'] }) },
+    { user: paganaUser({ permissions: ['canManageUsers'] }), permissionsCatalog },
   )
 }
 
@@ -86,6 +88,25 @@ describe('AdditionalPermissionsSection — lista', () => {
     expect(within(row).getByText('Concedida por Ana Admin')).toBeInTheDocument()
     expect(within(row).getByText('Primeira concessão em 10/08/2026')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Permissões adicionais' })).toBeInTheDocument()
+  })
+
+  it('PP-370: mostra o canal da permissão (o da concessão; sem ele, o da apresentação)', async () => {
+    vi.mocked(listUserGrants).mockImplementation(
+      listOf([
+        grant({ id: 'g-web', permission: 'canViewAudit' }),
+        grant({ id: 'g-app', permission: 'canAttachFilesToGav', channel: 'app' }),
+        grant({ id: 'g-both', permission: 'canReadQrCodeAndCode', channel: undefined }),
+      ]),
+    )
+    // Catálogo vazio: o canal vem da concessão e, sem ele, da apresentação local.
+    renderSection({}, [])
+    const rows = await screen.findAllByTestId('additional-row')
+    const rowOf = (label: string) => rows.find((row) => within(row).queryByText(label))!
+    expect(within(rowOf('Ver trilha de auditoria')).getByText('Portal web')).toBeInTheDocument()
+    expect(within(rowOf('Anexar arquivos para GAV')).getByText('Aplicativo')).toBeInTheDocument()
+    expect(
+      within(rowOf('Ler QR Code e código')).getByText('Aplicativo e portal web'),
+    ).toBeInTheDocument()
   })
 
   it('mostra "válida até" para a que tem prazo e "vencida" em cinza (revogável para limpar)', async () => {

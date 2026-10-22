@@ -257,4 +257,131 @@ describe('Structure', () => {
     fireEvent.click(screen.getByRole('button', { name: /Recolher tudo/ }))
     expect(screen.queryByText('GRAMADO - DIA')).toBeNull()
   })
+
+  it('erro ao carregar empresas mostra "Tentar novamente" e refaz a busca ao clicar', async () => {
+    // `mockRejectedValueOnce`, não `mockRejectedValue` (mesmo motivo do
+    // Users.test.tsx): `afterEach` só zera chamadas, nunca a implementação.
+    vi.mocked(listCompanies).mockRejectedValueOnce(new Error('falhou'))
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+
+    expect(
+      await screen.findByText('Não foi possível carregar as empresas.'),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+
+    expect(await screen.findByText('PAR')).toBeInTheDocument()
+    expect(listCompanies).toHaveBeenCalledTimes(2)
+  })
+
+  it('lista de empresas vazia mostra "Nenhuma empresa encontrada"', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+
+    expect(await screen.findByText('Nenhuma empresa encontrada.')).toBeInTheDocument()
+  })
+
+  it('empresa sem salas mostra "Nenhuma sala cadastrada" ao expandir', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listCompanyUnits).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+    fireEvent.click(await screen.findByRole('button', { name: /PAR/ }))
+
+    expect(await screen.findByText('Nenhuma sala cadastrada.')).toBeInTheDocument()
+  })
+
+  it('aba Pendências vazia mostra "Nenhuma pendência"', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+    fireEvent.click(await screen.findByRole('button', { name: /Pendências/ }))
+
+    expect(await screen.findByText('Nenhuma pendência.')).toBeInTheDocument()
+  })
+
+  it('pendência UNIT_ACTIVE_UNKNOWN mostra o texto, sem botão de confirmar', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [
+        pendingItem({
+          reason: 'UNIT_ACTIVE_UNKNOWN',
+          subject: {
+            id: 'unit-sem-decisao',
+            name: 'SALA SEM DECISAO',
+            companyId: 'company-par',
+            cityText: null,
+          },
+        }),
+      ],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+    fireEvent.click(await screen.findByRole('button', { name: /Pendências/ }))
+
+    expect(await screen.findByText('SALA SEM DECISAO')).toBeInTheDocument()
+    expect(
+      screen.getByText('Ninguém decidiu ainda se esta sala está ativa.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Confirmar sugestão/ })).toBeNull()
+  })
 })

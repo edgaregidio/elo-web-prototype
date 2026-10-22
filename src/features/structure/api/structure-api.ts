@@ -18,6 +18,7 @@ export async function listStructurePending(
   const queryStr = searchParams.toString()
   const response = await apiRequest<PageResult<StructurePendingItem> | undefined>(
     `/structure/pending${queryStr ? `?${queryStr}` : ''}`,
+    { op: 'structure.pending' },
   )
   return (
     response ?? { items: [], total: 0, limit: params.limit ?? 50, offset: params.offset ?? 0 }

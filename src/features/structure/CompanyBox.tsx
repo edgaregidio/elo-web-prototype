@@ -73,9 +73,18 @@ export function CompanyBox({ company, expanded, onToggle }: CompanyBoxProps) {
             </p>
           )}
           {unitsQuery.isError && (
-            <p role="alert" className="text-xs font-bold text-red-500">
-              Não foi possível carregar as salas.
-            </p>
+            <div>
+              <p role="alert" className="text-xs font-bold text-red-500">
+                Não foi possível carregar as salas.
+              </p>
+              <button
+                type="button"
+                onClick={() => void unitsQuery.refetch()}
+                className="mt-2 text-xs font-black text-primary cursor-pointer"
+              >
+                Tentar novamente
+              </button>
+            </div>
           )}
           {unitsQuery.isSuccess && unitsQuery.data.items.length === 0 && (
             <p className="text-xs text-text-muted">Nenhuma sala cadastrada.</p>

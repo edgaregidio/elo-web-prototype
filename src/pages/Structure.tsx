@@ -152,9 +152,18 @@ export function Structure() {
             </p>
           )}
           {companiesQuery.isError && (
-            <p role="alert" className="text-sm font-bold text-red-500">
-              Não foi possível carregar as empresas.
-            </p>
+            <div className="text-center py-6">
+              <p role="alert" className="text-sm font-bold text-red-500">
+                Não foi possível carregar as empresas.
+              </p>
+              <button
+                type="button"
+                onClick={() => void companiesQuery.refetch()}
+                className="mt-3 text-sm font-black text-primary cursor-pointer"
+              >
+                Tentar novamente
+              </button>
+            </div>
           )}
           {companiesQuery.isSuccess && visibleCompanies.length === 0 && (
             <p className="text-sm text-text-muted">Nenhuma empresa encontrada.</p>
@@ -176,9 +185,18 @@ export function Structure() {
             </p>
           )}
           {pendingQuery.isError && (
-            <p role="alert" className="text-sm font-bold text-red-500">
-              Não foi possível carregar as pendências.
-            </p>
+            <div className="text-center py-6">
+              <p role="alert" className="text-sm font-bold text-red-500">
+                Não foi possível carregar as pendências.
+              </p>
+              <button
+                type="button"
+                onClick={() => void pendingQuery.refetch()}
+                className="mt-3 text-sm font-black text-primary cursor-pointer"
+              >
+                Tentar novamente
+              </button>
+            </div>
           )}
           {pendingQuery.isSuccess && (
             <PendingPanel

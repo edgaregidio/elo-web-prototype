@@ -211,7 +211,7 @@ export function FinanceQueue() {
         header: 'Parceiro',
         // Identifica a linha (e hospeda o Link dela): nunca pode ser ocultada,
         // senão o seletor deixaria a tabela sem nenhuma coluna (PP-468).
-        meta: { essential: true },
+        meta: { essential: true, cardRole: 'title' },
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
             <TruncatedText value={row.original.establishment?.name ?? '—'} />
@@ -227,6 +227,7 @@ export function FinanceQueue() {
       {
         id: 'status',
         header: 'Status',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => <InvoiceStatus status={row.original.status} />,
       },
       {
@@ -242,7 +243,7 @@ export function FinanceQueue() {
       {
         id: 'total',
         header: 'Total',
-        meta: { align: 'right', requires: { exposesMonetaryTotals: true } },
+        meta: { align: 'right', requires: { exposesMonetaryTotals: true }, cardRole: 'highlight' },
         cell: ({ row }) => (
           <span className="text-sm font-bold">{formatCentsBRL(row.original.totalDueCents)}</span>
         ),

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { Partners } from './Partners'
@@ -10,6 +10,21 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { useListPreferences } from '../hooks/use-list-preferences'
+
+// Mesma razão do Vouchers.test.tsx: mocka o hook inteiro (default 'table',
+// igual ao que a consulta real já resolve no jsdom sem servidor) pra ter um
+// ponto único de onde forçar 'cards' no teste de card abaixo.
+vi.mock('../hooks/use-list-preferences', () => ({
+  useListPreferences: vi.fn(() => ({
+    columnOrder: undefined,
+    hiddenColumns: [],
+    viewMode: 'table',
+    setPreference: vi.fn(),
+    resetToDefault: vi.fn(),
+    isLoading: false,
+  })),
+}))
 
 const navigateMock = vi.fn()
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -315,5 +330,50 @@ describe('Partners: filtros na URL (PP-101)', () => {
     expect(listEstablishments).toHaveBeenLastCalledWith(
       expect.objectContaining({ segment: 'RESTAURANT' }),
     )
+  })
+})
+
+// PP-469 (Task 8): `partner` é `cardRole: 'title'`, `status` é `'highlight'`
+// e `actions` (ativar/desativar) é `'actions'`.
+describe('Partners — modo cards (PP-469)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('cartão mostra o nome do parceiro como título, o status em destaque e o botão de ação', async () => {
+    // `mockReturnValue` persistente (não `Once`): o `DataTable` re-renderiza
+    // conforme a consulta sai de pending, e uma 2ª chamada a
+    // `useListPreferences` cairia no mock padrão 'table' do topo do arquivo
+    // (mesmo cuidado de `DataTable.test.tsx`).
+    vi.mocked(useListPreferences).mockReturnValue({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'cards',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    try {
+      renderWithProviders(<Partners />, {
+        user: paganaUser({ capabilities: withCapabilities('establishmentWrites') }),
+      })
+
+      const title = await screen.findByText(establishment.name)
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      // `getByText('Ativo')` sozinho bateria também na aba de filtro rápido
+      // "Ativo" (ListToolbar) — escopando ao próprio card.
+      const card = title.closest('.rounded-2xl') as HTMLElement
+      expect(within(card).getByText('Ativo')).toBeInTheDocument()
+      expect(within(card).getByRole('button', { name: /desativar parceiro/i })).toBeInTheDocument()
+    } finally {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    }
   })
 })

@@ -146,6 +146,40 @@ describe('useListPreferences (PP-468)', () => {
     await waitFor(() => expect(result.current.columnOrder).toEqual(['outra-aba']))
   })
 
+  it('viewMode é "table" quando não há preferência salva', async () => {
+    const { result } = renderHook(() => useListPreferences('vouchers'), { wrapper })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.viewMode).toBe('table')
+  })
+
+  it('viewMode reflete o valor salvo quando presente', async () => {
+    vi.mocked(api.fetchListPreferencesApi).mockResolvedValue({
+      vouchers: { columnOrder: ['name'], hiddenColumns: [], viewMode: 'cards' },
+    })
+    const { result } = renderHook(() => useListPreferences('vouchers'), { wrapper })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.viewMode).toBe('cards')
+  })
+
+  it('setPreference com viewMode novo persiste depois do debounce', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { result } = renderHook(() => useListPreferences('vouchers'), { wrapper })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    act(() =>
+      result.current.setPreference({ columnOrder: ['name'], hiddenColumns: [], viewMode: 'cards' }),
+    )
+    expect(result.current.viewMode).toBe('cards')
+    await act(async () => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(api.putListPreferenceApi).toHaveBeenCalledWith('vouchers', {
+      columnOrder: ['name'],
+      hiddenColumns: [],
+      viewMode: 'cards',
+    })
+    vi.useRealTimers()
+  })
+
   it('PUT falhando mantém o estado otimista local', async () => {
     vi.mocked(api.putListPreferenceApi).mockRejectedValueOnce(new Error('network'))
     vi.useFakeTimers({ shouldAdvanceTime: true })

@@ -7,9 +7,23 @@ import { WorkContextProvider } from '../features/context/WorkContextProvider'
 import { FinanceQueue } from './FinanceQueue'
 import { listStatements } from '../features/statements/api/statements-api'
 import type { StatementListItem, StatementStatus } from '../features/statements/types/statement.types'
+import { useListPreferences } from '../hooks/use-list-preferences'
 
 vi.mock('../features/statements/api/statements-api', () => ({
   listStatements: vi.fn(),
+}))
+
+// Mesma razão dos outros `pages/*.test.tsx` (PP-469, Task 8): mocka o hook
+// inteiro (default 'table') pra ter um ponto único de onde forçar 'cards'.
+vi.mock('../hooks/use-list-preferences', () => ({
+  useListPreferences: vi.fn(() => ({
+    columnOrder: undefined,
+    hiddenColumns: [],
+    viewMode: 'table',
+    setPreference: vi.fn(),
+    resetToDefault: vi.fn(),
+    isLoading: false,
+  })),
 }))
 
 vi.mock('../features/establishments/api/establishments-api', () => ({
@@ -246,5 +260,48 @@ describe('FinanceQueue', () => {
     expect(parceiro).toBeDisabled()
     expect(screen.getByRole('checkbox', { name: 'Seleção' })).not.toBeDisabled()
     expect(screen.queryByRole('checkbox', { name: 'select' })).not.toBeInTheDocument()
+  })
+
+  // PP-469 (Task 8): `partner` é `cardRole: 'title'`, `status` e `total` são
+  // `'highlight'` — a fila não tem coluna de ações distinta da linha (o
+  // clique na própria linha/título já leva ao extrato).
+  describe('modo cards (PP-469)', () => {
+    afterEach(() => {
+      vi.mocked(listStatements).mockReset()
+      vi.clearAllMocks()
+    })
+
+    it('cartão mostra o parceiro como título e status/total em destaque', async () => {
+      // `mockReturnValue` persistente (não `Once`): o `DataTable` re-renderiza
+      // conforme a consulta sai de pending, e uma 2ª chamada a
+      // `useListPreferences` cairia no mock padrão 'table' do topo do arquivo
+      // (mesmo cuidado de `DataTable.test.tsx`).
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'cards',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+      try {
+        mockByStatus({ SUBMITTED: [item({ id: 's1', totalDueCents: 500000 })] })
+        render({ permissionsCatalog: MONETARY_CATALOG })
+
+        expect(await screen.findByText('LUGANO')).toBeInTheDocument()
+        expect(screen.queryByRole('table')).not.toBeInTheDocument()
+        expect(screen.getByText('Em Análise')).toBeInTheDocument()
+        expect(screen.getByText(/R\$\s*5\.000,00/)).toBeInTheDocument()
+      } finally {
+        vi.mocked(useListPreferences).mockReturnValue({
+          columnOrder: undefined,
+          hiddenColumns: [],
+          viewMode: 'table',
+          setPreference: vi.fn(),
+          resetToDefault: vi.fn(),
+          isLoading: false,
+        })
+      }
+    })
   })
 })

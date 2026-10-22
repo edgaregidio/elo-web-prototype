@@ -30,7 +30,7 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
         // Única coluna que identifica a linha nesta lista de 3 colunas (sem
         // coluna de ações) — tratada como o "essencial" desta lista, no
         // mesmo espírito do que a coluna de ações é nas demais.
-        meta: { sortKey: 'name', essential: true },
+        meta: { sortKey: 'name', essential: true, cardRole: 'title' },
         cell: ({ row }) => (
           <TruncatedText value={row.original.name} className="text-sm font-bold text-text-base" />
         ),

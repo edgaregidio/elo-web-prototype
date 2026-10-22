@@ -7,8 +7,22 @@ import { PartnerFinancialTab } from './PartnerFinancialTab'
 import { ApiError } from '../../../lib/api/api-error'
 import { listStatements } from '../../statements/api/statements-api'
 import type { StatementListItem } from '../../statements/types/statement.types'
+import { useListPreferences } from '../../../hooks/use-list-preferences'
 
 vi.mock('../../statements/api/statements-api', () => ({ listStatements: vi.fn() }))
+
+// Mesma razão dos `pages/*.test.tsx` (PP-469, Task 8): mocka o hook inteiro
+// (default 'table') pra ter um ponto único de onde forçar 'cards'.
+vi.mock('../../../hooks/use-list-preferences', () => ({
+  useListPreferences: vi.fn(() => ({
+    columnOrder: undefined,
+    hiddenColumns: [],
+    viewMode: 'table',
+    setPreference: vi.fn(),
+    resetToDefault: vi.fn(),
+    isLoading: false,
+  })),
+}))
 
 let monetary = true
 vi.mock('../../auth/hooks/use-permissions-catalog', () => {
@@ -298,5 +312,41 @@ describe('PartnerFinancialTab', () => {
     expect(periodo).toBeChecked()
     expect(periodo).toBeDisabled()
     expect(screen.getByRole('checkbox', { name: 'Status' })).not.toBeDisabled()
+  })
+
+  // PP-469 (Task 9): `period` é `cardRole: 'title'`, `status` e `total` são
+  // `'highlight'` — esta lista não tem coluna de ações distinta da linha (o
+  // clique no próprio período já leva ao extrato, quando `canReviewStatements`).
+  describe('modo cards (PP-469)', () => {
+    afterEach(() => {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    })
+
+    it('cartão mostra o período como título e status/total em destaque', async () => {
+      // `mockReturnValue` persistente (não `Once`): o `DataTable` re-renderiza
+      // conforme a consulta sai de pending, e uma 2ª chamada a
+      // `useListPreferences` cairia no mock padrão 'table' do topo do arquivo.
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'cards',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+      vi.mocked(listStatements).mockResolvedValue(page(ALL))
+      render()
+      expect(await screen.findByText('09/2026')).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('Em Análise')).toBeInTheDocument()
+      expect(screen.getAllByText(/1\.234,56/).length).toBeGreaterThan(0)
+    })
   })
 })

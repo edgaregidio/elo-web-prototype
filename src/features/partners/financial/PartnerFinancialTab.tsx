@@ -81,7 +81,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         header: 'Período',
         // Identifica a linha: nunca pode ser ocultada, senão o seletor deixaria
         // a tabela sem nenhuma coluna (PP-468).
-        meta: { essential: true },
+        meta: { essential: true, cardRole: 'title' },
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
             {formatPeriod(row.original.period)}
@@ -91,6 +91,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'status',
         header: 'Status',
+        meta: { cardRole: 'highlight' },
         // O mesmo componente da página do extrato, para o status nunca
         // aparecer com cor/rótulo diferente entre as duas telas.
         cell: ({ row }) => <InvoiceStatus status={row.original.status} />,
@@ -108,7 +109,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'total',
         header: 'Total',
-        meta: { requires: { exposesMonetaryTotals: true } },
+        meta: { requires: { exposesMonetaryTotals: true }, cardRole: 'highlight' },
         cell: ({ row }) => (
           <span className="text-sm font-bold">{formatCentsBRL(row.original.totalDueCents)}</span>
         ),

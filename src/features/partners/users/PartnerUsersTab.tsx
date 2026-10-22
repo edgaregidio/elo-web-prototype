@@ -36,7 +36,7 @@ export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
         header: 'Nome',
         // Identifica a linha (sem coluna de ações própria nesta lista) —
         // "essencial", como `name` em PartnerBenefitsTab (PP-468).
-        meta: { sortKey: 'name', essential: true },
+        meta: { sortKey: 'name', essential: true, cardRole: 'title' },
         cell: ({ row }) => (
           <span className="text-sm font-bold text-text-base">
             <TruncatedText value={row.original.name ?? row.original.login} />
@@ -68,6 +68,7 @@ export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
       {
         id: 'active',
         header: 'Ativo',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => (
           <StatusBadge
             tone={row.original.active ? 'green' : 'red'}

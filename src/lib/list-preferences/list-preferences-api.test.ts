@@ -31,6 +31,17 @@ describe('list-preferences-api (PP-468)', () => {
     })
   })
 
+  it('putListPreferenceApi inclui viewMode quando presente', () => {
+    const pref = { columnOrder: ['a'], hiddenColumns: [], viewMode: 'cards' as const }
+    void putListPreferenceApi('vouchers', pref)
+    expect(apiRequest).toHaveBeenCalledWith('/auth/me/list-preferences/vouchers', {
+      op: 'listPreferences.put',
+      method: 'PUT',
+      body: pref,
+      skipHealthNotification: true,
+    })
+  })
+
   it('deleteListPreferenceApi restaura o padrão', () => {
     void deleteListPreferenceApi('vouchers')
     expect(apiRequest).toHaveBeenCalledWith('/auth/me/list-preferences/vouchers', {

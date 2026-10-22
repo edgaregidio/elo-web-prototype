@@ -474,14 +474,14 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       beneficiary: {
         id: 'beneficiary',
         header: 'Nome',
-        meta: { sortKey: 'name' },
+        meta: { sortKey: 'name', cardRole: 'title' },
         cell: ({ row }) => nomeEEmail(row.original),
       },
       // `name` do casal já é o derivado "nome1 e nome2".
       couple: {
         id: 'couple',
         header: 'Casal',
-        meta: { sortKey: 'name' },
+        meta: { sortKey: 'name', cardRole: 'title' },
         cell: ({ row }) => nomeEEmail(row.original),
       },
       document: {
@@ -496,6 +496,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       classification: {
         id: 'classification',
         header: 'Classificação',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => {
           const classification = companyProfileOf(row.original)?.classification
           if (!classification) return <span className="text-sm text-text-muted">—</span>
@@ -515,6 +516,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       sync: {
         id: 'sync',
         header: 'Sincronização',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => {
           const beneficiary = row.original
           const badge = syncBadgeOf(beneficiary)
@@ -552,7 +554,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       actions: {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right', essential: true },
+        meta: { align: 'right', essential: true, cardRole: 'actions' },
         cell: ({ row }) => {
           const beneficiary = row.original
           const { editavel, gate } = editPolicyOf(beneficiary)

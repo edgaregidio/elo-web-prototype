@@ -1986,6 +1986,53 @@ describe('GavUserPage — permissões adicionais e troca de perfil (PP-370, PP-5
       const group = screen.getByRole('group', { name: 'Permissões a adicionar' })
       expect(within(group).queryByRole('checkbox', { name: /Ver trilha de auditoria/ })).toBeNull()
     })
+
+    it('flag do perfil que também tem concessão em vigor (coveredByProfile) não é oferecida', async () => {
+      // O perfil dá `canIssueVouchers` E há concessão em vigor: a flag está nas
+      // duas listas da conta e a subtração a perderia.
+      vi.mocked(getUser).mockResolvedValue(
+        loadedUser({
+          roleId: 'role-old',
+          role: { id: 'role-old', name: 'GAV_ANTIGO', label: 'Perfil Antigo' },
+          permissions: ['canViewAudit', 'canIssueVouchers', 'canReviewStatements'],
+          additionalPermissions: ['canIssueVouchers', 'canReviewStatements'],
+        }),
+      )
+      const future = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      vi.mocked(listUserGrants).mockImplementation(
+        grantsServer([
+          {
+            id: 'g-issue',
+            permission: 'canIssueVouchers',
+            expiresAt: future,
+            grantedVia: 'manual',
+            grantedBy: null,
+            status: 'ACTIVE',
+            origin: { kind: 'manual' },
+            coveredByProfile: true,
+          },
+          {
+            id: 'g-review',
+            permission: 'canReviewStatements',
+            expiresAt: future,
+            grantedVia: 'manual',
+            grantedBy: null,
+            status: 'ACTIVE',
+            origin: { kind: 'manual' },
+          },
+        ]),
+      )
+      renderPage()
+      await waitFor(() => expect(screen.getAllByTestId('additional-row')).toHaveLength(2))
+      fireEvent.change(screen.getByLabelText('Válida até'), {
+        target: { value: '2099-01-01T00:00' },
+      })
+      // Só adicional (vence antes do prazo): segue oferecida.
+      expect(await additionalBox(/Revisar extratos/)).toBeEnabled()
+      const group = screen.getByRole('group', { name: 'Permissões a adicionar' })
+      // Dada pelo perfil: nunca oferecida, mesmo vencendo antes do prazo.
+      expect(within(group).queryByRole('checkbox', { name: /Emitir vouchers/ })).toBeNull()
+    })
   })
 
   it('trocar o perfil leva roleId no PATCH', async () => {

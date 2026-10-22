@@ -50,6 +50,8 @@ import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
 import { GrantRequestForm } from '../features/users/components/GrantRequestForm'
 import { UserGrantsHistory } from '../features/users/components/UserGrantsHistory'
+import { useLiveGrants } from '../features/users/live-grants'
+import { grantStatusOf } from '../features/users/user-grants'
 import { AdditionalPermissionsSection } from '../features/users/components/AdditionalPermissionsSection'
 import { profileSwitchErrorMessages } from '../features/users/grant-errors'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -211,18 +213,31 @@ function GavUserForm({ userId }: { userId?: string }) {
   // vigor, PP-359) e `additionalPermissions` só as adicionais em vigor — o
   // perfil é a diferença. Adicional não pode entrar aqui, ou a cobertura por
   // validade do seletor deixa de valer. (Limite: uma flag que o perfil também
-  // dá E tem concessão em vigor sai da diferença; no pior caso o seletor a
-  // oferece e a API recusa com `PERMISSION_COVERED_BY_PROFILE`.)
+  // dá E tem concessão em vigor) está nas duas listas e a diferença a perderia:
+  // soma de volta as adicionais em vigor que a API marca `coveredByProfile`
+  // (a mesma leitura de concessões da seção, no mesmo cache).
   const userPermissions = userQuery.data?.permissions
   const userAdditional = userQuery.data?.additionalPermissions
+  const listedProfile = currentRoleId
+    ? profiles.find((profile) => profile.id === currentRoleId)
+    : undefined
+  const liveGrants = useLiveGrants(
+    userId ?? '',
+    Boolean(userId) && isCentralAccount && !listedProfile?.permissions,
+  )
+  const liveGrantRows = liveGrants.data
   const profileFlags = useMemo(() => {
-    const listed = (
-      currentRoleId ? profiles.find((profile) => profile.id === currentRoleId) : undefined
-    )?.permissions
+    const listed = listedProfile?.permissions
     if (listed) return listed
     const additional = new Set(userAdditional ?? [])
-    return ((userPermissions ?? []) as PermissionFlag[]).filter((flag) => !additional.has(flag))
-  }, [currentRoleId, profiles, userPermissions, userAdditional])
+    const deduced = ((userPermissions ?? []) as PermissionFlag[]).filter(
+      (flag) => !additional.has(flag),
+    )
+    const covered = (liveGrantRows ?? [])
+      .filter((grant) => grant.coveredByProfile && grantStatusOf(grant) === 'ACTIVE')
+      .map((grant) => grant.permission)
+    return [...new Set([...deduced, ...covered])]
+  }, [listedProfile, userPermissions, userAdditional, liveGrantRows])
   // PP-250: o e-mail é a credencial e volta a ser editável por quem
   // administra usuários (esta página já exige `canManageUsers`) — a troca não
   // vale na hora: fica pendente (`pendingEmail`) até o endereço novo

@@ -7,6 +7,7 @@ import { usePermission } from '../../auth/hooks/use-permission'
 import { useWorkContext } from '../../context/use-work-context'
 import { withCompany } from '../../context/with-company'
 import { StatusBadge } from '../../../components/list/StatusBadge'
+import { TruncatedText } from '../../../components/list/TruncatedText'
 import { PENDENCY_DAYS_THRESHOLD, type Pendency } from '../partner-kpis'
 import { partnerBasePath } from '../partner-paths'
 import { usePartnerOverview } from './use-partner-overview'
@@ -170,15 +171,23 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
         )}
         <ul className="flex flex-col gap-2">
           {pendencies.data?.map((p) => (
-            <li key={p.statementId}>
+            <li key={p.statementId} className="min-w-0">
+              {/* `pendencyText` embute o motivo de rejeição (texto livre digitado
+                  por um revisor, sem tratamento nenhum) — mesmo risco do antigo
+                  PartnerDetails.tsx, mesma regra de truncamento (PP-331). */}
               <Link
                 to={pendencyHref(p)}
-                className="flex items-center justify-between gap-3 text-sm hover:underline"
+                className="flex items-center justify-between gap-3 text-sm hover:underline min-w-0"
               >
-                <span>
-                  {p.period} · {pendencyText(p)}
+                <span className="min-w-0">
+                  <TruncatedText
+                    value={`${p.period} · ${pendencyText(p)}`}
+                    maxWidthClass="max-w-full"
+                  />
                 </span>
-                <StatusBadge tone={PENDENCY_TONE[p.kind]} label={PENDENCY_LABEL[p.kind]} />
+                <span className="shrink-0">
+                  <StatusBadge tone={PENDENCY_TONE[p.kind]} label={PENDENCY_LABEL[p.kind]} />
+                </span>
               </Link>
             </li>
           ))}

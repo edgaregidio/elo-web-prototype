@@ -1,0 +1,27 @@
+import type { EffectiveSyncPolicy } from '../companies/types/company.types'
+import type { BadgeTone } from '../../components/list/StatusBadge'
+import { formatDate } from '../../lib/format'
+
+/**
+ * Tom e rótulo pro chip de política efetiva. `status` já vem resolvido pela
+ * API (`EffectiveSyncPolicy`), nunca recalculado aqui — este arquivo só
+ * escolhe como mostrar o que a API decidiu, igual ao chip "Sincronizado do
+ * TSE" que `PartnerSettingsPanel` já usa pra outra coisa.
+ */
+export function policyStatusBadge(policy: EffectiveSyncPolicy): { tone: BadgeTone; label: string } {
+  switch (policy.status) {
+    case 'ACTIVE':
+      return {
+        tone: 'green',
+        label: policy.syncFrom ? `Ativa desde ${formatDate(policy.syncFrom)}` : 'Ativa',
+      }
+    case 'PAUSED':
+      return { tone: 'amber', label: 'Pausada' }
+    case 'INACTIVE':
+      return { tone: 'slate', label: 'Inativa' }
+    default:
+      // A API documenta só os três status acima; um quarto valor aparece
+      // como está, em vez de um rótulo inventado que mentiria sobre ele.
+      return { tone: 'slate', label: policy.status }
+  }
+}

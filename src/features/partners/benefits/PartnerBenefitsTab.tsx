@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { TruncatedText } from '../../../components/common/TruncatedText'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
 import { LIST_IDS } from '../../../components/list/list-ids'
 import { ListToolbar } from '../../../components/list/ListToolbar'
+import { TruncatedText } from '../../../components/list/TruncatedText'
 import { useListState } from '../../../hooks/use-list-state'
 import { ApiError } from '../../../lib/api/api-error'
 import { formatCentsBRL } from '../../../lib/format'
@@ -32,9 +32,7 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
         // mesmo espírito do que a coluna de ações é nas demais.
         meta: { sortKey: 'name', essential: true },
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">
-            <TruncatedText value={row.original.name} />
-          </span>
+          <TruncatedText value={row.original.name} className="text-sm font-bold text-text-base" />
         ),
       },
       {

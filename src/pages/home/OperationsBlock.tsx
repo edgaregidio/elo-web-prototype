@@ -9,7 +9,7 @@ import type { Beneficiary } from '../../features/beneficiaries/types/beneficiary
 import { IssueVoucherModal } from '../../features/vouchers/components/IssueVoucherModal'
 import { listVouchers } from '../../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../../features/vouchers/types/voucher.types'
-import { VOUCHER_STATUS_BADGE } from '../../features/vouchers/voucher-status-badge'
+import { VOUCHER_STATUS_BADGE } from '../../features/vouchers/voucher-status'
 import { formatDate } from '../../lib/format'
 import { queryKeys } from '../../lib/query/query-keys'
 

@@ -286,6 +286,68 @@ describe('Structure', () => {
     expect(listCompanies).toHaveBeenCalledTimes(2)
   })
 
+  it('erro ao carregar salas mostra "Tentar novamente" e refaz a busca ao clicar', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 200,
+      offset: 0,
+    })
+    // `mockRejectedValueOnce`, não `mockRejectedValue` (mesmo motivo do
+    // Users.test.tsx): `afterEach` só zera chamadas, nunca a implementação.
+    vi.mocked(listCompanyUnits).mockRejectedValueOnce(new Error('falhou'))
+    vi.mocked(listCompanyUnits).mockResolvedValue({
+      items: [unit()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+    fireEvent.click(await screen.findByRole('button', { name: /PAR/ }))
+
+    expect(await screen.findByText('Não foi possível carregar as salas.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+
+    expect(await screen.findByText('GRAMADO - DIA')).toBeInTheDocument()
+    expect(listCompanyUnits).toHaveBeenCalledTimes(2)
+  })
+
+  it('erro ao carregar pendências mostra "Tentar novamente" e refaz a busca ao clicar', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    // `mockRejectedValueOnce`, não `mockRejectedValue` (mesmo motivo do
+    // Users.test.tsx): `afterEach` só zera chamadas, nunca a implementação.
+    vi.mocked(listStructurePending).mockRejectedValueOnce(new Error('falhou'))
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [pendingItem()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+
+    renderWithProviders(<Structure />)
+    fireEvent.click(await screen.findByRole('button', { name: /Pendências/ }))
+
+    expect(
+      await screen.findByText('Não foi possível carregar as pendências.'),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+
+    expect(await screen.findByText('GRAMADO - NOITE')).toBeInTheDocument()
+    expect(listStructurePending).toHaveBeenCalledTimes(2)
+  })
+
   it('lista de empresas vazia mostra "Nenhuma empresa encontrada"', async () => {
     vi.mocked(listCompanies).mockResolvedValue({
       items: [],

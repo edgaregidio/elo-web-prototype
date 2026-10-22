@@ -41,6 +41,7 @@ export const API_OPERATIONS = [
   'voucher.get',
   'voucher.timeline',
   'voucher.notifications',
+  'voucher.validations',
   'voucher.tse',
   'voucher.issue',
   'voucher.sendEmail',

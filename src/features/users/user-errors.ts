@@ -34,7 +34,8 @@ export const USER_EMAIL_CODE_MESSAGES = {
 /**
  * PP-358/PP-367 — as recusas de atribuir um perfil (`POST /users`,
  * `PATCH /users/{id}` com `roleId`): arquivado (409), de outro tipo que o
- * da conta (400) ou com flag exclusiva da GAV numa conta de parceiro (403). `SUPERADMIN_REQUIRED` (perfil restrito) já vem de
+ * da conta (400) ou com flag exclusiva da GAV numa conta de parceiro (403).
+ * `SUPERADMIN_REQUIRED` (perfil restrito) já vem de
  * `COMMON_API_ERROR_MESSAGES`. Antes do `byStatus`, para não cair no 409 de
  * "e-mail em uso".
  */

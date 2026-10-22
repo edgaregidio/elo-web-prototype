@@ -1134,6 +1134,74 @@ describe('Vouchers — "Utilizado em"', () => {
   })
 })
 
+// PP-415: a aba "Bloqueados" mandava `status=BLOCKED`, um status que o
+// sistema nunca grava (sem chamador de `block()`) — a resposta vinha sempre
+// vazia. Cada teste abaixo confere o status exato que a aba em questão pede.
+describe('Vouchers — abas de status (PP-415)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const renderComStatusNaUrl = (status?: string) => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: [status ? `/vouchers?status=${status}` : '/vouchers'],
+    })
+  }
+
+  it('sem status na URL (o default): "Disponíveis" pede ISSUED e AVAILABLE, não só AVAILABLE', async () => {
+    renderComStatusNaUrl()
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({
+      status: ['ISSUED', 'AVAILABLE'],
+    })
+    expect(screen.getByRole('button', { name: 'Disponíveis' })).toHaveClass('bg-primary')
+  })
+
+  it('"Reservados" (VALIDATED) pede só VALIDATED', async () => {
+    renderComStatusNaUrl('VALIDATED')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({ status: 'VALIDATED' })
+    expect(screen.getByRole('button', { name: 'Reservados' })).toHaveClass('bg-primary')
+  })
+
+  it('"Consumidos" pede só CONSUMED', async () => {
+    renderComStatusNaUrl('CONSUMED')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({ status: 'CONSUMED' })
+  })
+
+  it('"Expirados" pede só EXPIRED', async () => {
+    renderComStatusNaUrl('EXPIRED')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({ status: 'EXPIRED' })
+  })
+
+  it('"Cancelados" (CANCELLED) substitui a antiga "Bloqueados": pede CANCELLED, e a aba velha não existe mais', async () => {
+    renderComStatusNaUrl('CANCELLED')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({ status: 'CANCELLED' })
+    expect(screen.getByRole('button', { name: 'Cancelados' })).toHaveClass('bg-primary')
+    expect(screen.queryByRole('button', { name: 'Bloqueados' })).not.toBeInTheDocument()
+  })
+
+  it('"Todos" (status=ALL) não manda status nenhum pra API', async () => {
+    renderComStatusNaUrl('ALL')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('status')
+  })
+
+  // PP-207: BLOCKED nunca foi gravado pelo sistema — um filtro persistido ou
+  // um link antigo com `?status=BLOCKED` cai no default em vez de travar a
+  // tela numa aba que sempre volta vazia.
+  it('status=BLOCKED na URL (filtro persistido antigo) cai no default: pede ISSUED e AVAILABLE', async () => {
+    renderComStatusNaUrl('BLOCKED')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({
+      status: ['ISSUED', 'AVAILABLE'],
+    })
+    expect(screen.getByRole('button', { name: 'Disponíveis' })).toHaveClass('bg-primary')
+  })
+})
+
 // PP-469 (Task 8): `voucher` é `cardRole: 'title'`, `status` é `'highlight'`
 // e `actions` é `'actions'` — confirma que o modo cards usa esse recorte,
 // não só que a tabela continua igual (já coberto pelos testes acima).

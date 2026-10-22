@@ -63,7 +63,7 @@ export function BatchConfirmDialog({
 }) {
   const [password, setPassword] = useState('')
   const [reason, setReason] = useState('')
-  // Dois checkboxes, e não um só: o ticket pede duas conferências distintas
+  // Dois switches, e não um só: o ticket pede duas conferências distintas
   // (CNPJ e valor), e um único "confirmo que conferi os dois" deixaria quem
   // assina a aprovação declarar ter feito a metade que não fez.
   const [checkedCnpj, setCheckedCnpj] = useState(false)

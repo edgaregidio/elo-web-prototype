@@ -17,6 +17,7 @@ export const API_OPERATIONS = [
   // access
   'auth.login',
   'auth.refresh',
+  'auth.logout',
   'auth.me',
   'auth.changePassword',
   'auth.passwordResetRequest',
@@ -41,6 +42,7 @@ export const API_OPERATIONS = [
   'voucher.get',
   'voucher.timeline',
   'voucher.notifications',
+  'voucher.validations',
   'voucher.tse',
   'voucher.issue',
   'voucher.sendEmail',
@@ -90,6 +92,8 @@ export const API_OPERATIONS = [
   'syncPolicy.status',
   'syncPolicy.writeCompany',
   'syncPolicy.writeUnit',
+  // PP-107 — fila de pendências da árvore de estrutura
+  'structure.pending',
   // observabilidade
   'dashboard.summary',
   'health.get',

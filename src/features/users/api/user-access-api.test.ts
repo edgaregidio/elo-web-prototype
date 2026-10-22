@@ -7,6 +7,7 @@ import {
   listUserGrants,
   listUserMemberships,
   removeUserMembership,
+  revokeUserPermission,
   setUserCities,
   setUserMembership,
 } from './user-access-api'
@@ -38,13 +39,47 @@ describe('user-access-api', () => {
     })
   })
 
-  it('desempacota as páginas das leituras de acesso', async () => {
-    vi.mocked(apiRequest).mockResolvedValueOnce({
-      items: [{ permission: 'canManageUsers' }],
-      total: 1,
-      limit: 1,
-      offset: 0,
+  it('PP-385: concessões são UMA página do servidor, com os filtros do PP-288', async () => {
+    const response = { items: [{ permission: 'canManageUsers' }], total: 31, limit: 20, offset: 20 }
+    vi.mocked(apiRequest).mockResolvedValueOnce(response)
+    await expect(
+      listUserGrants('user-1', {
+        status: 'REVOKED',
+        createdFrom: '2026-08-01T03:00:00.000Z',
+        createdTo: '2026-09-01T03:00:00.000Z',
+        limit: 20,
+        offset: 20,
+      }),
+    ).resolves.toEqual(response)
+    expect(apiRequest).toHaveBeenCalledTimes(1)
+    const [path, options] = vi.mocked(apiRequest).mock.calls[0]
+    expect(options).toEqual({ op: 'user.listGrants' })
+    const url = new URL(path as string, 'https://x.invalid')
+    expect(url.pathname).toBe('/users/user-1/grants')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      status: 'REVOKED',
+      createdFrom: '2026-08-01T03:00:00.000Z',
+      createdTo: '2026-09-01T03:00:00.000Z',
+      limit: '20',
+      offset: '20',
     })
+  })
+
+  it('PP-385: sem filtros, não manda query (padrão da API: todas, -createdAt, 50)', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({ items: [], total: 0, limit: 50, offset: 0 })
+    await listUserGrants('user-1')
+    expect(apiRequest).toHaveBeenCalledWith('/users/user-1/grants', { op: 'user.listGrants' })
+  })
+
+  it('PP-384: revogar é DELETE com a operação própria (404 = já revogada)', () => {
+    void revokeUserPermission('user-1', 'canManageUsers')
+    expect(apiRequest).toHaveBeenCalledWith('/users/user-1/grants/canManageUsers', {
+      op: 'user.revokeGrant',
+      method: 'DELETE',
+    })
+  })
+
+  it('desempacota as páginas das leituras de acesso', async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({
       items: [{ companyId: 'company-1' }],
       total: 1,
@@ -58,7 +93,6 @@ describe('user-access-api', () => {
       offset: 0,
     })
 
-    await expect(listUserGrants('user-1')).resolves.toEqual([{ permission: 'canManageUsers' }])
     await expect(listUserMemberships('user-1')).resolves.toEqual([{ companyId: 'company-1' }])
     await expect(listUserCities('user-1')).resolves.toEqual([{ id: 'city-1' }])
   })
@@ -72,7 +106,6 @@ it.each([
   ],
   ['/users/user-1/cities', () => listUserCities('user-1')],
   ['/users/user-1/memberships', () => listUserMemberships('user-1')],
-  ['/users/user-1/grants', () => listUserGrants('user-1')],
 ])('carrega todas as páginas de %s', async (path, load) => {
   vi.mocked(apiRequest).mockReset()
   vi.mocked(apiRequest).mockResolvedValueOnce({

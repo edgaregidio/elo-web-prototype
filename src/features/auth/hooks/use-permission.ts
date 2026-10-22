@@ -5,43 +5,52 @@ import type { CapabilityName } from '../types/auth.types'
 import {
   canUseRequirement,
   type PermissionRequirement,
+  type RemotePermissionDefinition,
 } from '../permissions/permission-requirement'
 import { usePermissionsCatalog } from './use-permissions-catalog'
 
 const EMPTY_PERMISSIONS: string[] = []
-const EMPTY_DEFINITIONS: never[] = []
+const EMPTY_DEFINITIONS: RemotePermissionDefinition[] = []
 
 export function usePermission() {
-  const { user } = useAuth()
+  const { user, noActiveMembership } = useAuth()
   const userPermissions = user?.permissions ?? EMPTY_PERMISSIONS
+  // Sem vínculo, `GET /permissions` responde 403 NO_ACTIVE_MEMBERSHIP: não
+  // adianta pedir, e quem decide a tela é o `noActiveMembership`.
   const {
     data,
     isPending: isPermissionsCatalogLoading,
     isError: isPermissionsCatalogError,
     refetch: refetchPermissionsCatalog,
-  } = usePermissionsCatalog(Boolean(user))
+  } = usePermissionsCatalog(Boolean(user) && !noActiveMembership)
   const definitions = data ?? EMPTY_DEFINITIONS
   const catalog = useMemo(
     () => new Map(definitions.map((definition) => [definition.name, definition])),
     [definitions],
   )
 
-  const hasPermission = useCallback(
-    (flag: PermissionFlag): boolean => canUseRequirement(flag, user, catalog),
+  const can = useCallback(
+    (requirement: PermissionRequirement): boolean => canUseRequirement(requirement, user, catalog),
     [catalog, user],
   )
 
+  const hasPermission = useCallback((flag: PermissionFlag): boolean => can(flag), [can])
+
   const hasAnyPermission = useCallback(
-    (flags: PermissionFlag[]): boolean => canUseRequirement({ any: flags }, user, catalog),
-    [catalog, user],
+    (flags: PermissionFlag[]): boolean => can({ any: flags }),
+    [can],
   )
 
   const hasAllPermissions = useCallback(
-    (flags: PermissionFlag[]): boolean => canUseRequirement({ all: flags }, user, catalog),
-    [catalog, user],
+    (flags: PermissionFlag[]): boolean => can({ all: flags }),
+    [can],
   )
 
   const isPagana = Boolean(user?.pagana)
+  // Conta central (não vinculada a um estabelecimento) × conta de parceiro.
+  // Algumas flags (`canManageUsers`...) são compartilhadas pelos dois lados;
+  // um item de menu/rota só da central precisa deste sinal à parte.
+  const isCentral = Boolean(user) && !(user?.establishment?.id ?? user?.establishmentId)
 
   // Sem o bloco `capabilities` (entre o restore do JWT e a resposta do
   // /auth/me), a resposta é FALSE: assumir true mostraria botões que a API
@@ -49,11 +58,6 @@ export function usePermission() {
   const hasCapability = useCallback(
     (name: CapabilityName): boolean => user?.capabilities?.[name] ?? false,
     [user],
-  )
-
-  const can = useCallback(
-    (requirement: PermissionRequirement): boolean => canUseRequirement(requirement, user, catalog),
-    [catalog, user],
   )
 
   const canViewMonetaryTotals = useMemo(
@@ -65,9 +69,14 @@ export function usePermission() {
     [definitions, userPermissions],
   )
 
+  const retryPermissionsCatalog = useCallback(() => {
+    void refetchPermissionsCatalog()
+  }, [refetchPermissionsCatalog])
+
   return {
     user,
     isPagana,
+    isCentral,
     permissions: userPermissions,
     hasPermission,
     hasAnyPermission,
@@ -76,7 +85,9 @@ export function usePermission() {
     can,
     canViewMonetaryTotals,
     isPermissionsCatalogLoading,
+    // Um refetch em segundo plano que falhe mantém o catálogo em cache: só é
+    // fatal quando não há catálogo nenhum.
     hasPermissionsCatalogError: isPermissionsCatalogError && !data,
-    retryPermissionsCatalog: refetchPermissionsCatalog,
+    retryPermissionsCatalog,
   }
 }

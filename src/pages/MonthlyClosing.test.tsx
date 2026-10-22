@@ -7,6 +7,7 @@ import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { MonthlyClosing } from './MonthlyClosing'
 import { RequirePermission } from '../routes'
 import { SidebarLeft } from '../components/@core/SidebarLeft'
+import { WorkContextProvider } from '../features/context/WorkContextProvider'
 import {
   attachStatementDocument,
   getStatementDetail,
@@ -55,7 +56,9 @@ vi.mock('../features/establishments/api/establishments-api', () => ({
       offset: 0,
     }),
   ),
-  getEstablishment: vi.fn(() => Promise.resolve({ id: 'est-a', name: 'Parceiro a', city: 'Goiânia' })),
+  getEstablishment: vi.fn(() =>
+    Promise.resolve({ id: 'est-a', name: 'Parceiro a', city: 'Goiânia' }),
+  ),
 }))
 
 vi.mock('../components/@core/CustomToast', () => ({
@@ -130,10 +133,10 @@ function renderScreen(
 ) {
   return renderWithProviders(
     <Routes>
-      <Route element={<RequirePermission permission="canReviewStatements" />}>
+      <Route element={<RequirePermission requirement="canReviewStatements" />}>
         <Route path="/financeiro/fechamento" element={<MonthlyClosing />} />
       </Route>
-      <Route path="/vouchers" element={<div>fora do fechamento</div>} />
+      <Route path="/" element={<div>fora do fechamento</div>} />
     </Routes>,
     { user, initialEntries: [entry], queryClient },
   )
@@ -195,7 +198,8 @@ describe('MonthlyClosing — gate de permissão (3.1, 3.2)', () => {
     expect(mockList).not.toHaveBeenCalled()
   })
 
-  it('o item de menu some para quem não tem a flag', () => {
+  it('o item de menu some para quem não tem a flag', async () => {
+    const user = userEvent.setup()
     const props = {
       isOpen: true,
       isRetracted: false,
@@ -203,11 +207,25 @@ describe('MonthlyClosing — gate de permissão (3.1, 3.2)', () => {
       toggleRetract: () => {},
     }
 
-    const withFlag = renderWithProviders(<SidebarLeft {...props} />, { user: COM_FLAG })
+    const withFlag = renderWithProviders(
+      <WorkContextProvider>
+        <SidebarLeft {...props} />
+      </WorkContextProvider>,
+      { user: COM_FLAG },
+    )
+    // "Fechamento Mensal" mora dentro do grupo "Financeiro", que começa
+    // fechado (nenhuma rota do grupo está ativa nesta tela isolada).
+    await user.click(screen.getByRole('button', { name: /Financeiro/ }))
     expect(screen.getByText('Fechamento Mensal')).toBeInTheDocument()
     withFlag.unmount()
 
-    renderWithProviders(<SidebarLeft {...props} />, { user: SEM_FLAG })
+    renderWithProviders(
+      <WorkContextProvider>
+        <SidebarLeft {...props} />
+      </WorkContextProvider>,
+      { user: SEM_FLAG },
+    )
+    expect(screen.queryByRole('button', { name: /Financeiro/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Fechamento Mensal')).not.toBeInTheDocument()
   })
 })
@@ -394,9 +412,7 @@ describe('MonthlyClosing — seleção e ações (3.5, 3.6)', () => {
     expect(slot('selection-count')).toHaveTextContent('0 selecionado(s)')
 
     await user.click(screen.getByRole('button', { name: /pagos/i }))
-    expect(
-      await screen.findByRole('checkbox', { name: 'Selecionar Parceiro a' }),
-    ).not.toBeChecked()
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar Parceiro a' })).not.toBeChecked()
   })
 
   it('trocar de MÊS limpa a seleção — os ids não existem no novo recorte', async () => {
@@ -798,7 +814,9 @@ describe('MonthlyClosing — o atalho para a página do extrato (3.16)', () => {
     mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))
     renderScreen()
 
-    expect(await screen.findByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('checkbox', { name: 'Selecionar Parceiro a' }),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /abrir/i })).toBeNull()
   })
 })

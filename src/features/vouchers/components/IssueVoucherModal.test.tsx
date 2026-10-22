@@ -191,6 +191,8 @@ describe('IssueVoucherModal', () => {
     const renderFixo = () =>
       renderWithProviders(
         <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        // PJ é COMPANY: precisa de `canGenerateCorporateGifts` além de
+        // `canIssueVouchers`, senão o botão nunca habilita (canSubmit).
         { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
       )
 

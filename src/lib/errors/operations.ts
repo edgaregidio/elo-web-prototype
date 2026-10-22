@@ -91,6 +91,8 @@ export const API_OPERATIONS = [
   'syncPolicy.status',
   'syncPolicy.writeCompany',
   'syncPolicy.writeUnit',
+  // PP-107 — fila de pendências da árvore de estrutura
+  'structure.pending',
   // observabilidade
   'dashboard.summary',
   'health.get',

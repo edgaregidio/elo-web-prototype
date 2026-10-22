@@ -35,6 +35,18 @@ const PERIOD_ONLY: ContextSupport = {
   period: true,
   periodDefaultsToCurrentMonth: false,
 }
+/**
+ * A fila financeira (PP-428) filtra por empresa de verdade — `GET /statements`
+ * aceita `?company=` desde a PP-428 parte A. Sem período aqui: a tela já tem
+ * seu próprio filtro de competência (`useListState`), e mostrar os dois
+ * selecionores de período (cabeçalho + tela) confundiria qual deles vale.
+ */
+const COMPANY_ONLY: ContextSupport = {
+  company: true,
+  unit: false,
+  period: false,
+  periodDefaultsToCurrentMonth: false,
+}
 const RELATORIOS_PERIOD: ContextSupport = {
   company: false,
   unit: false,
@@ -78,6 +90,12 @@ const SUPPORT_BY_ROUTE: {
   // dúvida, não mostrar um filtro que não filtra"). O padrão casa só
   // `/parceiros/<id>`, sem segmento depois.
   { pattern: /^\/parceiros\/[^/]+\/?$/, support: RELATORIOS_PERIOD },
+  {
+    path: '/financeiro',
+    support: COMPANY_ONLY,
+    exact: true,
+    requires: 'canReviewStatements',
+  },
 ]
 
 /**

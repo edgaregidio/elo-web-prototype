@@ -159,6 +159,13 @@ export const NAV_ITEMS: readonly NavEntry[] = [
     children: [
       {
         kind: 'leaf',
+        label: 'Fila de Extratos',
+        to: '/financeiro',
+        icon: ClipboardCheck,
+        requirement: 'canReviewStatements',
+      },
+      {
+        kind: 'leaf',
         label: 'Extrato Detalhado',
         to: '/financeiro/detalhado',
         icon: ScrollText,

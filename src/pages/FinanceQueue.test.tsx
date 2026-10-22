@@ -1,0 +1,224 @@
+import type { ReactElement } from 'react'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { WorkContextProvider } from '../features/context/WorkContextProvider'
+import { FinanceQueue } from './FinanceQueue'
+import { listStatements } from '../features/statements/api/statements-api'
+import type { StatementListItem, StatementStatus } from '../features/statements/types/statement.types'
+
+vi.mock('../features/statements/api/statements-api', () => ({
+  listStatements: vi.fn(),
+}))
+
+vi.mock('../features/establishments/api/establishments-api', () => ({
+  listEstablishments: vi.fn(() =>
+    Promise.resolve({ items: [{ id: 'est-1', name: 'LUGANO', city: 'Gramado' }], total: 1, limit: 20, offset: 0 }),
+  ),
+  getEstablishment: vi.fn(() => Promise.resolve({ id: 'est-1', name: 'LUGANO', city: 'Gramado' })),
+}))
+
+function renderQueue(ui: ReactElement, options?: Parameters<typeof renderWithProviders>[1]) {
+  return renderWithProviders(<WorkContextProvider>{ui}</WorkContextProvider>, options)
+}
+
+function item(over: Partial<StatementListItem>): StatementListItem {
+  return {
+    id: 's1',
+    establishment: { id: 'est-1', name: 'LUGANO', city: 'Gramado' },
+    period: '2026-09',
+    status: 'SUBMITTED',
+    consumedCount: 10,
+    exceptionsApprovedCount: 1,
+    totalDueCents: 500000,
+    statusChangedAt: '2026-09-15T12:00:00.000Z',
+    hasAttachment: true,
+    ...over,
+  }
+}
+
+const page = (items: StatementListItem[], total = items.length) => ({
+  items,
+  total,
+  limit: 10,
+  offset: 0,
+})
+
+function mockByStatus(byStatus: Partial<Record<StatementStatus, StatementListItem[]>>) {
+  vi.mocked(listStatements).mockImplementation((params) => {
+    const status = params?.status
+    const statuses = Array.isArray(status) ? status : status ? [status] : []
+    const items = statuses.flatMap((s) => byStatus[s] ?? [])
+    return Promise.resolve(page(items))
+  })
+}
+
+function render(options?: Parameters<typeof renderWithProviders>[1]) {
+  return renderQueue(<FinanceQueue />, {
+    user: paganaUser({ establishmentId: 'est-x', permissions: ['canReviewStatements'] }),
+    ...options,
+  })
+}
+
+const MONETARY_CATALOG = [
+  {
+    name: 'canReviewStatements' as const,
+    scope: 'gav' as const,
+    channel: 'web' as const,
+    exposesMonetaryTotals: true,
+    description: '',
+  },
+]
+
+afterEach(() => {
+  vi.mocked(listStatements).mockReset()
+})
+
+describe('FinanceQueue', () => {
+  it('abre na aba "NF recebida" e lista os extratos SUBMITTED', async () => {
+    mockByStatus({ SUBMITTED: [item({ id: 's1' })] })
+    render()
+
+    expect(await screen.findByText('LUGANO')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(listStatements).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'SUBMITTED' }),
+      ),
+    )
+  })
+
+  it('mostra o contador de cada aba', async () => {
+    mockByStatus({
+      SUBMITTED: [item({ id: 's1' })],
+      IN_REVIEW: [item({ id: 's2' }), item({ id: 's3' })],
+    })
+    render()
+
+    const emAnalise = await screen.findByRole('button', { name: /Em análise/ })
+    await waitFor(() => expect(within(emAnalise).getByText('(2)')).toBeInTheDocument())
+    const nfRecebida = screen.getByRole('button', { name: /NF recebida/ })
+    await waitFor(() => expect(within(nfRecebida).getByText('(1)')).toBeInTheDocument())
+  })
+
+  it('trocar de aba refaz a consulta com o novo status', async () => {
+    const user = userEvent.setup()
+    mockByStatus({
+      SUBMITTED: [item({ id: 's1' })],
+      APPROVED: [item({ id: 's2', status: 'APPROVED' })],
+    })
+    render()
+
+    await screen.findByText('LUGANO')
+    await user.click(screen.getByRole('button', { name: /Aprovadas/ }))
+
+    await waitFor(() =>
+      expect(listStatements).toHaveBeenCalledWith(expect.objectContaining({ status: 'APPROVED' })),
+    )
+  })
+
+  it('aba "A fechar" pede OPEN e CLOSED juntos', async () => {
+    const user = userEvent.setup()
+    mockByStatus({ SUBMITTED: [item({ id: 's1' })] })
+    render()
+
+    await screen.findByText('LUGANO')
+    await user.click(screen.getByRole('button', { name: /A fechar/ }))
+
+    await waitFor(() =>
+      expect(listStatements).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ['OPEN', 'CLOSED'] }),
+      ),
+    )
+  })
+
+  it('filtro de período envia period para a API', async () => {
+    const user = userEvent.setup()
+    mockByStatus({ SUBMITTED: [item({ id: 's1' })] })
+    render()
+
+    await screen.findByText('LUGANO')
+    const periodo = screen.getByLabelText('Período')
+    await user.type(periodo, '2026-08')
+
+    await waitFor(() =>
+      expect(listStatements).toHaveBeenCalledWith(expect.objectContaining({ period: '2026-08' })),
+    )
+  })
+
+  it('selecionar extratos mostra a contagem e a soma em R$; limpar some com o resumo', async () => {
+    const user = userEvent.setup()
+    mockByStatus({
+      SUBMITTED: [
+        item({ id: 's1', totalDueCents: 100000 }),
+        item({
+          id: 's2',
+          totalDueCents: 250000,
+          establishment: { id: 'est-2', name: 'GRAMADO SUL', city: 'Gramado' },
+        }),
+      ],
+    })
+    render({ permissionsCatalog: MONETARY_CATALOG })
+
+    await screen.findByText('GRAMADO SUL')
+    const checkboxes = screen.getAllByRole('checkbox')
+    // [0] é o cabeçalho "selecionar todos"; as linhas vêm depois.
+    await user.click(checkboxes[1])
+    await user.click(checkboxes[2])
+
+    expect(await screen.findByText(/^2 selecionados/)).toBeInTheDocument()
+    expect(screen.getByText(/R\$\s*3\.500,00/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Limpar seleção/ }))
+    expect(screen.queryByText(/selecionado/)).toBeNull()
+  })
+
+  it('trocar de página preserva a seleção; trocar de aba (filtro) limpa', async () => {
+    const user = userEvent.setup()
+    const page1Item = item({ id: 's1', totalDueCents: 100000 })
+    const page2Item = item({
+      id: 's2',
+      totalDueCents: 250000,
+      establishment: { id: 'est-2', name: 'GRAMADO SUL', city: 'Gramado' },
+    })
+    vi.mocked(listStatements).mockImplementation((params) => {
+      const onPage2 = (params?.offset ?? 0) > 0
+      return Promise.resolve({
+        items: [onPage2 ? page2Item : page1Item],
+        total: 11, // > limit padrão (10): garante uma segunda página real
+        limit: 10,
+        offset: params?.offset ?? 0,
+      })
+    })
+    render({ permissionsCatalog: MONETARY_CATALOG })
+
+    await screen.findByText('LUGANO')
+    const checkboxes = screen.getAllByRole('checkbox')
+    await user.click(checkboxes[1])
+    expect(await screen.findByText(/^1 selecionado/)).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('button', { name: /Próxima página/ }))
+    await screen.findByText('GRAMADO SUL')
+    expect(screen.getByText(/^1 selecionado/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /A fechar/ }))
+    expect(screen.queryByText(/selecionado/)).toBeNull()
+  })
+
+  it('clique na linha navega para a página do extrato', async () => {
+    const user = userEvent.setup()
+    mockByStatus({ SUBMITTED: [item({ id: 's1', period: '2026-09' })] })
+    render()
+
+    const link = await screen.findByRole('link', { name: /LUGANO/ })
+    expect(link).toHaveAttribute('href', '/financeiro/extratos/est-1/2026-09')
+    void user
+  })
+
+  it('erro de leitura mostra "Tentar novamente"', async () => {
+    vi.mocked(listStatements).mockRejectedValue(new Error('boom'))
+    render()
+
+    expect(await screen.findByText('Não foi possível carregar a lista.')).toBeInTheDocument()
+  })
+})

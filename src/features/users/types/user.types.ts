@@ -89,12 +89,6 @@ export interface CreateUserInput {
 }
 
 /**
- * `PATCH /users/{id}`. PP-250: sem `login` (só a confirmação de uma troca de
- * e-mail o move; mandá-lo diferente seria 400 `LOGIN_IMMUTABLE`). Um `email`
- * novo NÃO vale na hora: vira `pendingEmail` até o endereço novo confirmar
- * pelo link. Nunca `null` — a credencial não se apaga.
- */
-/**
  * PP-378 — `POST /users/{id}/conversion`: o destino e o perfil que a conta
  * passa a ter, numa só escrita. `establishmentId: null` converte para GAV.
  */
@@ -106,6 +100,12 @@ export interface ConvertUserInput {
   version?: number
 }
 
+/**
+ * `PATCH /users/{id}`. PP-250: sem `login` (só a confirmação de uma troca de
+ * e-mail o move; mandá-lo diferente seria 400 `LOGIN_IMMUTABLE`). Um `email`
+ * novo NÃO vale na hora: vira `pendingEmail` até o endereço novo confirmar
+ * pelo link. Nunca `null` — a credencial não se apaga.
+ */
 export interface UpdateUserInput {
   appAccessEnabled?: boolean
   password?: string

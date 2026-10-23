@@ -95,7 +95,10 @@ export function updateUser(id: string, input: UpdateUserInput, lock?: AuthLock):
   })
 }
 
-/** PP-378: troca o tipo da conta (GAV ⇄ parceiro) e o perfil, numa transação. Encerra as sessões do usuário. */
+/**
+ * PP-378: troca o tipo da conta (GAV ⇄ parceiro) e o perfil, numa transação.
+ * Encerra as sessões do usuário.
+ */
 export function convertUser(id: string, input: ConvertUserInput): Promise<User> {
   return apiRequest<User>(`/users/${id}/conversion`, {
     op: 'user.convert',

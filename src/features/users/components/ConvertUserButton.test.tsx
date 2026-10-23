@@ -137,12 +137,15 @@ describe('ConvertUserButton (PP-378)', () => {
     expect(confirm).toBeEnabled()
     expect(within(dialog).getByText(/permissões adicionais, os vínculos/)).toBeInTheDocument()
     expect(within(dialog).getByText(/sessões do usuário são encerradas/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/não salvas no formulário/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: 'Permitir acesso ao app' })).toBeChecked()
 
     fireEvent.click(confirm)
     await waitFor(() =>
       expect(convertUser).toHaveBeenCalledWith('target-1', {
         establishmentId: 'est-lugano',
         roleId: 'par-op',
+        appAccessEnabled: true,
         version: 7,
       }),
     )
@@ -160,6 +163,8 @@ describe('ConvertUserButton (PP-378)', () => {
     const select = await within(dialog).findByRole('combobox')
     expect(within(select).queryByText('Perfil par-op')).toBeNull()
     fireEvent.change(select, { target: { value: 'gav-fin' } })
+    expect(within(dialog).queryByRole('checkbox')).toBeNull()
+    expect(within(dialog).getByText(/sem vínculos com empresas/)).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Converter' }))
     await waitFor(() =>
       expect(convertUser).toHaveBeenCalledWith('target-1', {
@@ -296,5 +301,26 @@ describe('ConvertUserButton (PP-378)', () => {
       queryKeys.profiles.list(),
     )
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('desmarcar "Permitir acesso ao app" envia appAccessEnabled false (só para parceiro)', async () => {
+    vi.mocked(convertUser).mockResolvedValueOnce(account())
+    renderWithProviders(<ConvertUserButton user={account()} />, {
+      user: asCaller(['canManageMasterData']),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Converter para usuário parceiro' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Permitir acesso ao app' }))
+    fireEvent.click(within(dialog).getByText('escolher estabelecimento'))
+    fireEvent.change(await within(dialog).findByRole('combobox'), { target: { value: 'par-op' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Converter' }))
+    await waitFor(() =>
+      expect(convertUser).toHaveBeenCalledWith('target-1', {
+        establishmentId: 'est-lugano',
+        roleId: 'par-op',
+        appAccessEnabled: false,
+        version: 7,
+      }),
+    )
   })
 })

@@ -83,6 +83,8 @@ function ConvertUserDialog({
   const queryClient = useQueryClient()
   const [establishmentId, setEstablishmentId] = useState<string | null>(null)
   const [roleId, setRoleId] = useState('')
+  // Padrão da API na ida para parceiro; só é enviado nela.
+  const [appAccessEnabled, setAppAccessEnabled] = useState(true)
   const profilesQuery = useQuery({ queryKey: queryKeys.profiles.list(), queryFn: listProfiles })
   const toPartner = target === 'partner'
   const ready = roleId !== '' && (!toPartner || !!establishmentId)
@@ -101,6 +103,7 @@ function ConvertUserDialog({
       convertUser(user.id, {
         establishmentId: toPartner ? establishmentId : null,
         roleId,
+        ...(toPartner && { appAccessEnabled }),
         ...(user.version !== undefined && { version: user.version }),
       }),
     // Trata o próprio erro (toast com o texto da tela).
@@ -200,6 +203,17 @@ function ConvertUserDialog({
             />
           </div>
         )}
+        {toPartner && (
+          <label className="flex items-center gap-2 text-sm font-bold">
+            <input
+              type="checkbox"
+              checked={appAccessEnabled}
+              onChange={(event) => setAppAccessEnabled(event.target.checked)}
+              disabled={convert.isPending}
+            />
+            Permitir acesso ao app
+          </label>
+        )}
         {profilesQuery.isError && (
           <p className="text-sm font-bold text-red-500">Não foi possível carregar os perfis.</p>
         )}
@@ -224,11 +238,18 @@ function ConvertUserDialog({
                 <li>O usuário fica só com o perfil escolhido, no estabelecimento escolhido.</li>
               </>
             ) : (
-              <li>
-                O acesso ao app é desligado; o usuário passa a ser GAV com o perfil escolhido.
-              </li>
+              <>
+                <li>
+                  O acesso ao app é desligado; o usuário passa a ser GAV com o perfil escolhido.
+                </li>
+                <li>
+                  A conta fica sem vínculos com empresas; um superadmin Pagana vincula depois. A
+                  conversão não é desfeita automaticamente.
+                </li>
+              </>
             )}
             <li>As sessões do usuário são encerradas.</li>
+            <li>Alterações não salvas no formulário desta página serão descartadas.</li>
           </ul>
         </div>
       </div>

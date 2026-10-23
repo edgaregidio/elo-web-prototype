@@ -224,7 +224,10 @@ describe('rejectionOf', () => {
     statement({ status: 'REJECTED', reason: 'nota ilegível', ...overrides })
 
   it('devolve o motivo de um extrato rejeitado', () => {
-    expect(rejectionOf(rejeitado())).toEqual({ reason: 'nota ilegível' })
+    expect(rejectionOf(rejeitado())).toEqual({
+      reason: 'nota ilegível',
+      rejectedAt: '2026-09-01T12:00:00.000Z',
+    })
   })
 
   it('segue a precedência de rejectionReasonOf: reason antes de rejectionReason', () => {
@@ -249,32 +252,11 @@ describe('rejectionOf', () => {
     }
   })
 
-  it('quem rejeitou e quando acompanham o motivo quando a API os informa', () => {
-    expect(
-      rejectionOf(
-        rejeitado({
-          rejectedAt: '2026-09-02T12:00:00.000Z',
-          rejectedBy: { id: 'u-1', name: 'Ana Financeiro' },
-        }),
-      ),
-    ).toEqual({
+  it('a data da rejeição é o statusChangedAt da linha rejeitada (a API não registra quem rejeitou)', () => {
+    expect(rejectionOf(rejeitado({ statusChangedAt: '2026-09-02T12:00:00.000Z' }))).toEqual({
       reason: 'nota ilegível',
       rejectedAt: '2026-09-02T12:00:00.000Z',
-      rejectedByName: 'Ana Financeiro',
     })
-    // Quem rejeitou sem nome não vira um id na tela.
-    expect(rejectionOf(rejeitado({ rejectedBy: { id: 'u-1' } }))).toEqual({
-      reason: 'nota ilegível',
-    })
-  })
-
-  it('`reason` vence o campo legado, como na página do parceiro', () => {
-    expect(rejectionOf(rejeitado({ reason: 'novo', rejectionReason: 'antigo' }))?.reason).toBe(
-      'novo',
-    )
-    expect(rejectionOf(rejeitado({ reason: undefined, rejectionReason: 'antigo' }))?.reason).toBe(
-      'antigo',
-    )
   })
 })
 

@@ -400,7 +400,11 @@ export function MonthlyClosing() {
         )
       }
     } catch (err) {
-      const described = describeBatchRequestRefusal(err, input.action)
+      const described = describeBatchRequestRefusal(
+        err,
+        input.action,
+        input.scope === 'row' ? 'single' : 'batch',
+      )
       // A recusa da senha mantém o modal ABERTO e a seleção intacta — fechá-lo
       // obrigaria o operador a refazer a conferência inteira por um erro de
       // digitação. Qualquer outra recusa fecha, porque não há o que corrigir

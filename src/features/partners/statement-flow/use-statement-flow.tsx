@@ -200,7 +200,8 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
       // deixava uma janela em que o operador clicava "Aprovar" de novo.
       setStatementToApprove(null)
       if (item?.outcome === 'REFUSED') {
-        notify.error('Fatura não aprovada', describeBatchItemFailure(item))
+        // `'single'`: o pedido levou só esta fatura, não há "demais" (PP-324).
+        notify.error('Fatura não aprovada', describeBatchItemFailure(item, 'single'))
         // Transição ilegal (409) ou fatura sumida (404): a linha ficou velha
         // (outra aba já mudou o status). Fecha também o detalhe e o pagamento
         // desta mesma fatura, igual ao `onError` do `transitionMutation`.
@@ -213,12 +214,19 @@ export function useStatementFlow({ establishmentId }: { establishmentId: string 
           setActiveStatementDetail(closeIfSame)
           setInvoiceToConfirm(closeIfSame)
         }
-      } else {
+      } else if (item?.outcome === 'APPLIED') {
         notify.success('Fatura aprovada')
+      } else {
+        // Uma resposta sem o item não confirma a aprovação — a mesma regra do
+        // menu da linha do Fechamento.
+        notify.error(
+          'Fatura não aprovada',
+          'A resposta não confirmou a aprovação desta fatura. Confira o status na lista.',
+        )
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
     } catch (err) {
-      const described = describeBatchRequestRefusal(err, 'APPROVE')
+      const described = describeBatchRequestRefusal(err, 'APPROVE', 'single')
       // A recusa da senha mantém o modal ABERTO e a seleção intacta — fechá-lo
       // obrigaria a refazer a conferência inteira por um erro de digitação.
       if (described.password) {

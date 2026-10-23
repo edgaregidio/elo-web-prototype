@@ -22,11 +22,6 @@ export function RejectionReasonPopover({
   /** De quem é o extrato — entra no nome acessível do botão, um por linha. */
   subject: string
 }) {
-  const author = [
-    rejection.rejectedByName ? `por ${rejection.rejectedByName}` : null,
-    rejection.rejectedAt ? `em ${formatDateTime(rejection.rejectedAt)}` : null,
-  ].filter(Boolean)
-
   return (
     <Popover className="inline-flex">
       <PopoverButton
@@ -47,11 +42,9 @@ export function RejectionReasonPopover({
         <p className="mt-2 text-sm text-text-base whitespace-pre-wrap break-words">
           {rejection.reason}
         </p>
-        {author.length > 0 && (
-          <p data-slot="rejection-author" className="mt-3 text-xs font-bold text-text-muted">
-            Rejeitado {author.join(' ')}
-          </p>
-        )}
+        <p data-slot="rejection-date" className="mt-3 text-xs font-bold text-text-muted">
+          Rejeitado em {formatDateTime(rejection.rejectedAt)}
+        </p>
       </PopoverPanel>
     </Popover>
   )

@@ -1089,6 +1089,29 @@ describe('MonthlyClosing — menu de ações por linha (PP-324)', () => {
     expect(description).not.toMatch(/demais/)
   })
 
+  it('pelo menu, um 400 do pedido não manda revisar a seleção — ela não entrou no pedido', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockList.mockResolvedValue(
+      page([statement({ id: 'a' }), statement({ id: 'b', status: 'SUBMITTED' })]),
+    )
+    mockBatch.mockRejectedValue(
+      new ApiError({ message: 'A API respondeu com status 400', status: 400 }),
+    )
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    const menu = await openRowMenu(user, 'Parceiro b')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Iniciar análise' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(description).not.toMatch(/seleção/)
+    expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
+  })
+
   it('pelo menu, uma resposta sem o item da linha não é anunciada como sucesso', async () => {
     const user = userEvent.setup()
     const { notify } = await import('../components/@core/CustomToast')
@@ -1288,34 +1311,16 @@ describe('MonthlyClosing — motivo da rejeição na lista (PP-339)', () => {
     expect(panel).not.toHaveTextContent('CNPJ divergente')
   })
 
-  it('quem rejeitou e quando acompanham o motivo quando a API os informa', async () => {
+  it('o painel diz quando o extrato foi rejeitado, pelo statusChangedAt — e não inventa autor', async () => {
     const user = userEvent.setup()
-    mockList.mockResolvedValue(
-      page([
-        rejected({
-          rejectedAt: '2026-09-02T15:30:00.000Z',
-          rejectedBy: { id: 'u-1', name: 'Ana Financeiro' },
-        }),
-      ]),
-    )
+    mockList.mockResolvedValue(page([rejected({ statusChangedAt: '2026-09-02T15:30:00.000Z' })]))
     renderScreen()
 
     await user.click(await indicator())
 
-    expect(await findSlot('rejection-author')).toHaveTextContent(
-      'Rejeitado por Ana Financeiro em 02/09/2026 - 12:30',
-    )
-  })
-
-  it('sem quem e quando na resposta, o painel traz só o motivo', async () => {
-    const user = userEvent.setup()
-    mockList.mockResolvedValue(page([rejected()]))
-    renderScreen()
-
-    await user.click(await indicator())
-
-    await findSlot('rejection-reason')
-    expect(slots('rejection-author')).toHaveLength(0)
+    const date = await findSlot('rejection-date')
+    expect(date).toHaveTextContent(/^Rejeitado em 02\/09\/2026 - 12:30$/)
+    expect(date).not.toHaveTextContent(/por /)
   })
 })
 

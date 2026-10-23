@@ -436,6 +436,37 @@ describe('useStatementFlow / StatementFlowModals', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 
+    it('um 500 do item não fala de "demais": o pedido só levou esta fatura', async () => {
+      const user = userEvent.setup()
+      vi.mocked(transitionStatementsBatch).mockResolvedValue(
+        batchResult([{ statementId: 'statement-1', outcome: 'REFUSED', status: 500 }]),
+      )
+      const dialog = await openApproveDialog()
+
+      await checkChecklist(user, dialog)
+      await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+      await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+      await waitFor(() => expect(notify.error).toHaveBeenCalled())
+      const [title, description] = vi.mocked(notify.error).mock.calls[0]
+      expect(title).toBe('Fatura não aprovada')
+      expect(description).not.toMatch(/demais/)
+    })
+
+    it('uma resposta sem o item da fatura não é anunciada como aprovação', async () => {
+      const user = userEvent.setup()
+      vi.mocked(transitionStatementsBatch).mockResolvedValue(batchResult([]))
+      const dialog = await openApproveDialog()
+
+      await checkChecklist(user, dialog)
+      await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+      await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+      await waitFor(() => expect(notify.error).toHaveBeenCalled())
+      expect(vi.mocked(notify.error).mock.calls[0][0]).toBe('Fatura não aprovada')
+      expect(notify.success).not.toHaveBeenCalled()
+    })
+
     it('pelo detalhe, `attachment: null` bloqueia a aprovação por falta de NF', async () => {
       // O detalhe RESOLVE o anexo: `null` é "não há NF". Mapeado como
       // `attachment?.present`, virava `undefined` ("não sei") e o modal deixava

@@ -62,10 +62,15 @@ export interface BatchRequestRefusal {
  * `action` entra porque o 422 de nível de requisição não tem um único
  * significado: "informe o motivo da rejeição" só faz sentido para `REJECT` —
  * nas demais ações cai no fallback genérico.
+ *
+ * `scope: 'single'` é o pedido de UM extrato (o menu da linha do Fechamento,
+ * a aprovação unitária do parceiro), como em `describeBatchItemFailure`: ali
+ * não há seleção a revisar, e o 400 não pode mandar o operador revisá-la.
  */
 export function describeBatchRequestRefusal(
   err: unknown,
   action: BatchStatementAction,
+  scope: 'batch' | 'single' = 'batch',
 ): BatchRequestRefusal {
   const code = err instanceof ApiError ? err.code : undefined
 
@@ -97,14 +102,20 @@ export function describeBatchRequestRefusal(
     description: describeApiError(err, {
       byCode: { ...COMMON_API_ERROR_MESSAGES },
       byStatus: {
-        400: 'O pedido não foi aceito — revise a seleção e tente de novo.',
+        400:
+          scope === 'single'
+            ? 'O pedido não foi aceito. Atualize a lista e tente de novo.'
+            : 'O pedido não foi aceito — revise a seleção e tente de novo.',
         403: 'Seu perfil não tem permissão para revisar extratos.',
         ...(action === 'REJECT'
           ? {
               // PP-471: na rejeição o 400 pode ser também o motivo acima do
               // limite — pela tela não acontece (o campo já limita), mas cobre
               // a divergência com a API. A frase cobre as duas causas.
-              400: `O pedido não foi aceito — confira se o motivo tem no máximo ${STATEMENT_REJECTION_REASON_MAX_LENGTH} caracteres e revise a seleção.`,
+              400:
+                scope === 'single'
+                  ? `O pedido não foi aceito — confira se o motivo tem no máximo ${STATEMENT_REJECTION_REASON_MAX_LENGTH} caracteres e tente de novo.`
+                  : `O pedido não foi aceito — confira se o motivo tem no máximo ${STATEMENT_REJECTION_REASON_MAX_LENGTH} caracteres e revise a seleção.`,
               422: 'Informe o motivo da rejeição.',
             }
           : {}),

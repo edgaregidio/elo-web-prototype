@@ -269,10 +269,10 @@ export type VoucherExportFormat = 'pdf' | 'xlsx'
  * (ver o comentário de `ExportVouchersService` no backend).
  *
  * `params` aceita os mesmos filtros de `ListVouchersParams`, exceto
- * `limit`/`offset`/`sort`/`withTotals`/`view` — o export não pagina, não
- * ordena (o arquivo cobre o recorte inteiro, não uma página), sempre inclui o
- * total e registra o próprio pedido no log, então esses cinco não fazem
- * sentido aqui (a API responde 400 a eles).
+ * `limit`/`offset`/`withTotals`/`view` e `sort`. Os quatro primeiros a API
+ * recusa com 400: o export não pagina (o arquivo cobre o recorte inteiro),
+ * sempre inclui o total e registra o próprio pedido no log. `sort` a API
+ * aceita; é a Web que não o manda, e o arquivo sai na ordem padrão do servidor.
  */
 export type VoucherExportParams = Omit<
   ListVouchersParams,

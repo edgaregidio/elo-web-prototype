@@ -282,10 +282,13 @@ export function approvalBlockersFor(item: ApprovalBlockerInput): string[] {
 /** A rejeição de um extrato, como a lista a apresenta (PP-339). */
 export interface StatementRejection {
   reason: string
-  /** ISO de quando foi rejeitado — só quando a API informa. */
-  rejectedAt?: string
-  /** O nome de quem rejeitou — só quando a API informa. */
-  rejectedByName?: string
+  /**
+   * ISO de quando foi rejeitado: o `statusChangedAt` da linha, que num
+   * `REJECTED` é o momento da rejeição. A API não registra QUEM rejeitou
+   * (contrato de `reason` em `StatementListItemDto`, catalog-apps#473), então
+   * não há autor para mostrar.
+   */
+  rejectedAt: string
 }
 
 /**
@@ -303,19 +306,12 @@ export interface StatementRejection {
  * mostrar textos diferentes para o mesmo extrato.
  */
 export function rejectionOf(
-  item: Pick<
-    StatementListItem,
-    'status' | 'reason' | 'rejectionReason' | 'rejectedAt' | 'rejectedBy'
-  >,
+  item: Pick<StatementListItem, 'status' | 'reason' | 'rejectionReason' | 'statusChangedAt'>,
 ): StatementRejection | null {
   if (item.status !== 'REJECTED') return null
   const reason = (rejectionReasonOf(item) ?? '').trim()
   if (!reason) return null
-  return {
-    reason,
-    rejectedAt: item.rejectedAt ?? undefined,
-    rejectedByName: item.rejectedBy?.name?.trim() || undefined,
-  }
+  return { reason, rejectedAt: item.statusChangedAt }
 }
 
 /**

@@ -39,6 +39,18 @@ describe('describeBatchRequestRefusal', () => {
     }
   })
 
+  it('no pedido de um extrato só (PP-324), o 400 não manda revisar a seleção', () => {
+    for (const action of ['START_REVIEW', 'APPROVE', 'REJECT', 'MARK_PAID'] as const) {
+      expect(describeBatchRequestRefusal(apiError(400), action).description).toMatch(/seleção/)
+      const { description } = describeBatchRequestRefusal(apiError(400), action, 'single')
+      expect(description).not.toMatch(/seleção/)
+      expect(description).not.toMatch(/A API respondeu/)
+    }
+    expect(describeBatchRequestRefusal(apiError(400), 'REJECT', 'single').description).toMatch(
+      /no máximo 1000 caracteres/,
+    )
+  })
+
   it('senha ausente mantém o modal aberto independente da ação', () => {
     const { password, title } = describeBatchRequestRefusal(
       apiError(403, 'APPROVAL_PASSWORD_REQUIRED'),

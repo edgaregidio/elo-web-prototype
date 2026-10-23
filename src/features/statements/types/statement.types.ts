@@ -64,21 +64,11 @@ export interface StatementListItem {
    */
   reason?: string | null
   rejectionReason?: string | null
-  /** Quando a rejeição aconteceu, se a API informar (PP-339). */
-  rejectedAt?: string | null
-  /** Quem rejeitou, se a API informar (PP-339). */
-  rejectedBy?: StatementRejectedBy | null
   closedAt?: string | null
   statusChangedAt: string
   /** A empresa faturada (PP-66). `null` quando não há como resolvê-la. */
   billedTo?: BilledTo | null
   billedToSource?: BilledToSource | null
-}
-
-/** Quem rejeitou o extrato (PP-339) — a mesma forma de `StatementAttachedBy`, sem a origem. */
-export interface StatementRejectedBy {
-  id: string
-  name?: string | null
 }
 
 /** Quem anexou a NF (PP-64/PP-67) — a central da GAV ou o próprio parceiro. */

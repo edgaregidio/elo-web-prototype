@@ -30,7 +30,13 @@ export interface User {
    * `permissions` − `additionalPermissions`.
    */
   additionalPermissions: string[]
-  establishmentId: string | null
+  /**
+   * Legado: `UserResponseDto` da API NÃO envia este campo — o parceiro vem em
+   * `establishment` (id, nome e cidade). Quem precisa saber se a conta é de
+   * parceiro lê `establishment?.id`; este só sobra para respostas antigas e
+   * fixtures.
+   */
+  establishmentId?: string | null
   establishment?: {
     id: string
     name: string
@@ -86,6 +92,18 @@ export interface CreateUserInput {
   /** Marca a senha acima como temporária já na criação (PP-204). Opcional. */
   temporaryPassword?: boolean
   appAccessEnabled?: boolean
+}
+
+/**
+ * PP-378 — `POST /users/{id}/conversion`: o destino e o perfil que a conta
+ * passa a ter, numa só escrita. `establishmentId: null` converte para GAV.
+ */
+export interface ConvertUserInput {
+  establishmentId: string | null
+  roleId: string
+  /** Só para parceiro (padrão da API: `true`). */
+  appAccessEnabled?: boolean
+  version?: number
 }
 
 /**

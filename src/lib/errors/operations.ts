@@ -29,6 +29,7 @@ export const API_OPERATIONS = [
   'user.create',
   'user.update',
   'user.deactivate',
+  'user.convert',
   'user.requirePasswordChange',
   'user.issueTemporaryPassword',
   'user.passwordGenerator',

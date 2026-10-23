@@ -11,6 +11,7 @@ import { handleOwnWriteError } from '../features/users/own-write-error'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
 import type { PermissionFlag } from '../features/auth/permissions/permissions.catalog'
 import { listProfiles } from '../features/profiles/api/profiles-api'
+import { ConvertUserButton } from '../features/users/components/ConvertUserButton'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
 import { CancelPendingEmailChange } from '../features/users/components/CancelPendingEmailChange'
@@ -1144,6 +1145,9 @@ function GavUserForm({ userId }: { userId?: string }) {
             user={userQuery.data}
             temporaryPasswordReceivedAt={userQuery.dataUpdatedAt}
           />
+        )}
+        {editing && userQuery.data && (
+          <ConvertUserButton key={`convert-${userQuery.data.id}`} user={userQuery.data} />
         )}
         <div className="flex justify-end">
           <button

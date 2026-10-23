@@ -31,10 +31,6 @@ export const queryKeys = {
     // Fora de `users.all`: invalidar os usuários não refaz os rótulos de autor.
     label: (id: string) => ['userLabels', id] as const,
   },
-  roles: {
-    all: ['roles'] as const,
-    list: () => [...queryKeys.roles.all, 'list'] as const,
-  },
   profiles: {
     all: ['profiles'] as const,
     list: () => [...queryKeys.profiles.all, 'list'] as const,

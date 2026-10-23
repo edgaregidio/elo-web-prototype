@@ -35,7 +35,6 @@ export const API_OPERATIONS = [
   // concessões de permissão da conta (PP-288/PP-384/PP-385)
   'user.listGrants',
   'user.revokeGrant',
-  'role.list',
   // voucher
   'voucher.list',
   'voucher.get',

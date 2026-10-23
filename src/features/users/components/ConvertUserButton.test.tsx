@@ -323,4 +323,16 @@ describe('ConvertUserButton (PP-378)', () => {
       }),
     )
   })
+
+  it('a11y: gatilho anuncia o diálogo e o modal indica o carregamento dos perfis', async () => {
+    vi.mocked(listProfiles).mockReturnValueOnce(new Promise(() => {}))
+    renderWithProviders(<ConvertUserButton user={account()} />, {
+      user: asCaller(['canManageMasterData']),
+    })
+    const trigger = screen.getByRole('button', { name: 'Converter para usuário parceiro' })
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog')
+    fireEvent.click(trigger)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Carregando perfis...')).toBeInTheDocument()
+  })
 })

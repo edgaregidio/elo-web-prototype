@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog } from '../../../components/common/Dialog'
 import { Combobox, PICKER_PAGE_SIZE } from '../../../components/common/Combobox'
@@ -20,6 +20,20 @@ import { handleUserVersionConflict, USER_WRITE_CODE_MESSAGES } from '../user-ver
 
 const buttonBase =
   'cursor-pointer rounded-xl px-4 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60'
+
+/**
+ * Depois do sucesso o formulário da página troca e o gatilho some, então o
+ * foco cairia no `body`. O fallback do `Dialog` leva o foco ao título da página
+ * (lido só no momento de focar, quando o formulário novo já montou).
+ */
+const pageHeadingFallback: RefObject<HTMLElement | null> = {
+  get current() {
+    const heading = document.querySelector<HTMLElement>('h1')
+    heading?.setAttribute('tabindex', '-1')
+    return heading
+  },
+  set current(_value) {},
+}
 
 /** Para onde a conta vai: uma conta com estabelecimento vira GAV, e vice-versa. */
 function conversionTarget(user: Pick<User, 'establishmentId' | 'establishment'>) {
@@ -51,6 +65,7 @@ export function ConvertUserButton({ user }: { user: User }) {
     <>
       <button
         type="button"
+        aria-haspopup="dialog"
         onClick={() => setOpen(true)}
         className={`${buttonBase} self-start border border-amber-500/40 text-amber-800 hover:bg-amber-500/10 dark:text-amber-300`}
       >
@@ -160,6 +175,7 @@ function ConvertUserDialog({
       title={toPartner ? 'Converter para usuário parceiro?' : 'Converter para usuário GAV?'}
       dismissible={!convert.isPending}
       onClose={onClose}
+      returnFocusFallback={pageHeadingFallback}
       actions={
         <>
           <button
@@ -213,6 +229,11 @@ function ConvertUserDialog({
             />
             Permitir acesso ao app
           </label>
+        )}
+        {profilesQuery.isPending && (
+          <p role="status" className="text-sm text-text-muted">
+            Carregando perfis...
+          </p>
         )}
         {profilesQuery.isError && (
           <p className="text-sm font-bold text-red-500">Não foi possível carregar os perfis.</p>

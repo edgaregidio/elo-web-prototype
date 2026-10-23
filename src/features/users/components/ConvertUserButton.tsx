@@ -14,6 +14,7 @@ import { listProfiles } from '../../profiles/api/profiles-api'
 import { ProfilePicker } from '../../profiles/components/ProfilePicker'
 import { convertUser } from '../api/users-api'
 import { sameUserId } from '../same-user-id'
+import { userGrantsKey } from '../user-grants'
 import type { User } from '../types/user.types'
 import { USER_CONVERSION_CODE_MESSAGES, USER_CONVERSION_STATUS_MESSAGES } from '../user-errors'
 import { handleUserVersionConflict, USER_WRITE_CODE_MESSAGES } from '../user-version-conflict'
@@ -88,6 +89,15 @@ function ConvertUserDialog({
   const toPartner = target === 'partner'
   const ready = roleId !== '' && (!toPartner || !!establishmentId)
 
+  // O que a conversão mexe além do detalhe: listas, vínculos, cidades e as
+  // concessões (as adicionais são revogadas).
+  const refreshAccountSideData = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+    void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'memberships'] })
+    void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'cities'] })
+    void queryClient.invalidateQueries({ queryKey: userGrantsKey(user.id) })
+  }
+
   const convert = useMutation({
     mutationFn: () =>
       convertUser(user.id, {
@@ -101,9 +111,7 @@ function ConvertUserDialog({
       onClose()
       await queryClient.cancelQueries({ queryKey: queryKeys.users.detail(user.id), exact: true })
       queryClient.setQueryData(queryKeys.users.detail(user.id), converted)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
-      void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'memberships'] })
-      void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'cities'] })
+      refreshAccountSideData()
       notify.success(
         toPartner ? 'Usuário convertido para parceiro' : 'Usuário convertido para GAV',
         'As sessões do usuário foram encerradas; no próximo acesso ele vê só o que o novo perfil dá.',
@@ -115,6 +123,7 @@ function ConvertUserDialog({
       // Sem resposta confiável a conversão pode ter valido: relê a conta.
       if (isWriteOutcomeUnknown(error)) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
+        refreshAccountSideData()
       }
       handleUserVersionConflict(queryClient, user.id, error)
       notify.error(

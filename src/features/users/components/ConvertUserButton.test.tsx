@@ -1,11 +1,17 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
+import {
+  createTestQueryClient,
+  paganaUser,
+  renderWithProviders,
+} from '../../../test/renderWithProviders'
 import { ConvertUserButton } from './ConvertUserButton'
 import { convertUser } from '../api/users-api'
 import { listProfiles } from '../../profiles/api/profiles-api'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
+import { queryKeys } from '../../../lib/query/query-keys'
+import { userGrantsKey } from '../user-grants'
 import type { User } from '../types/user.types'
 import type { PermissionProfile } from '../../profiles/types/profile.types'
 
@@ -218,5 +224,30 @@ describe('ConvertUserButton (PP-378)', () => {
       ),
     )
     expect(vi.mocked(notify.error).mock.calls[0][1]).not.toMatch(/tente/i)
+  })
+
+  it('sucesso: grava a conta nova no cache e invalida listas, vínculos, cidades e concessões', async () => {
+    const converted = account({ establishment: { id: 'est-lugano', name: 'Lugano' } })
+    vi.mocked(convertUser).mockResolvedValueOnce(converted)
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.users.detail('target-1'), account())
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    renderWithProviders(<ConvertUserButton user={account()} />, {
+      user: asCaller(['canManageMasterData']),
+      queryClient,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Converter para usuário parceiro' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByText('escolher estabelecimento'))
+    fireEvent.change(await within(dialog).findByRole('combobox'), { target: { value: 'par-op' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Converter' }))
+    await waitFor(() =>
+      expect(queryClient.getQueryData(queryKeys.users.detail('target-1'))).toEqual(converted),
+    )
+    const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey)
+    expect(keys).toContainEqual(userGrantsKey('target-1'))
+    expect(keys).toContainEqual(queryKeys.users.lists())
+    expect(keys).toContainEqual(['users', 'target-1', 'memberships'])
+    expect(keys).toContainEqual(['users', 'target-1', 'cities'])
   })
 })

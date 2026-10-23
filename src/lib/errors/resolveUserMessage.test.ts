@@ -41,7 +41,7 @@ describe('camada 2 — (operação, status)', () => {
 
   it('deve ter precedência sobre a mensagem de status', () => {
     expect(resolveUserMessage({ op: 'voucher.get', status: 404 })).not.toBe(STATUS_MESSAGES[404])
-    expect(resolveUserMessage({ op: 'role.list', status: 404 })).toBe(STATUS_MESSAGES[404])
+    expect(resolveUserMessage({ op: 'user.list', status: 404 })).toBe(STATUS_MESSAGES[404])
   })
 
   it('deve separar dois 409 de mesmo domínio pela operação', () => {
@@ -73,8 +73,8 @@ describe('camada 2 — (operação, status)', () => {
 
 describe('camada 3 — status', () => {
   it.each(Object.entries(STATUS_MESSAGES))('deve resolver status %s', (status, expected) => {
-    // `role.list` não tem entrada de camada 2, então cai direto na 3.
-    expect(resolveUserMessage({ op: 'role.list', status: Number(status) })).toBe(expected)
+    // `user.list` não tem entrada de camada 2, então cai direto na 3.
+    expect(resolveUserMessage({ op: 'user.list', status: Number(status) })).toBe(expected)
   })
 
   it('401 de auth.login deve dizer credencial, não sessão expirada', () => {

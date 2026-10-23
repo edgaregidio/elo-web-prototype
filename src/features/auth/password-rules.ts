@@ -22,6 +22,7 @@ export const PASSWORD_MESSAGES = {
   restrictedExpired: CLIENT_CODE_MESSAGES.PASSWORD_CHANGE_TOKEN_EXPIRED,
   temporaryExpired: 'Sua senha temporária expirou. Peça uma nova ao administrador.',
   sessionExpired: CLIENT_CODE_MESSAGES.SESSION_ENDED,
+  sessionRevoked: CLIENT_CODE_MESSAGES.SESSION_REVOKED,
   otherAccountSignedIn: 'Outra conta entrou neste navegador. Entre novamente.',
   sessionUnconfirmed:
     'Não foi possível confirmar sua sessão agora. Tente novamente em instantes ou entre de novo.',

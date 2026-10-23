@@ -225,6 +225,9 @@ export const CLIENT_CODE_MESSAGES = {
    * sessão sumiu no meio de uma operação.
    */
   SESSION_ENDED: 'Sua sessão expirou. Entre novamente.',
+  /** A API recusou a sessão com `SESSION_REVOKED` fora de uma escrita própria (PP-295). */
+  SESSION_REVOKED:
+    'Suas permissões ou os dados da sua conta mudaram. Entre novamente para continuar.',
   /** A troca de senha foi aceita, mas a sessão não pôde continuar. */
   PASSWORD_CHANGED_SESSION_GONE: 'Senha alterada. Entre com a nova senha.',
   /**

@@ -43,6 +43,9 @@ const END_REASONS = [
   'access_may_have_changed',
   'email_changed',
   'email_change_unconfirmed',
+  // PP-295: a sessão foi recusada pelo servidor com `SESSION_REVOKED` sem
+  // contexto de escrita própria; aviso neutro, o código também sai da troca de senha.
+  'session_revoked',
 ] as const
 export type SessionEndReason = (typeof END_REASONS)[number]
 

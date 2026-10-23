@@ -8,7 +8,6 @@ import { isSessionEndError } from '../../../lib/api/api-client'
 import { isWriteOutcomeUnknown } from '../../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import { queryKeys } from '../../../lib/query/query-keys'
-import { API_CODE_MESSAGES } from '../../../lib/errors/sharedMessages'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { getEstablishment, listEstablishments } from '../../establishments/api/establishments-api'
 import { listProfiles } from '../../profiles/api/profiles-api'
@@ -16,7 +15,7 @@ import { ProfilePicker } from '../../profiles/components/ProfilePicker'
 import { convertUser } from '../api/users-api'
 import { sameUserId } from '../same-user-id'
 import type { User } from '../types/user.types'
-import { USER_ACCESS_STATUS_MESSAGES, USER_CONVERSION_CODE_MESSAGES } from '../user-errors'
+import { USER_CONVERSION_CODE_MESSAGES, USER_CONVERSION_STATUS_MESSAGES } from '../user-errors'
 import { handleUserVersionConflict, USER_WRITE_CODE_MESSAGES } from '../user-version-conflict'
 
 const buttonBase =
@@ -125,11 +124,10 @@ function ConvertUserDialog({
             ...COMMON_API_ERROR_MESSAGES,
             ...USER_WRITE_CODE_MESSAGES,
             ...USER_CONVERSION_CODE_MESSAGES,
-            PROFILE_ARCHIVED: API_CODE_MESSAGES.PROFILE_ARCHIVED,
-            PROFILE_KIND_MISMATCH: API_CODE_MESSAGES.PROFILE_KIND_MISMATCH,
           },
-          byStatus: USER_ACCESS_STATUS_MESSAGES,
-          fallback: 'Tente novamente em instantes.',
+          byStatus: USER_CONVERSION_STATUS_MESSAGES,
+          serverError: 'O servidor falhou ao converter. Tente novamente em instantes.',
+          fallback: 'A conversão não foi feita. Nada foi alterado.',
         }),
       )
     },

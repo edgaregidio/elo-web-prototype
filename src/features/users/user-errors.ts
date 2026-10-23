@@ -241,14 +241,38 @@ export function emailSaveNotice(
 
 /**
  * PP-378 — as recusas de `POST /users/{id}/conversion`. Locais da web (o app
- * não converte contas), por isso fora do catálogo compartilhado.
- * `PROFILE_ARCHIVED`, `PROFILE_KIND_MISMATCH` e `SUPERADMIN_REQUIRED` vêm do
- * catálogo; `USER_VERSION_CONFLICT` de `USER_WRITE_CODE_MESSAGES`.
+ * não converte contas), por isso fora do catálogo compartilhado; os códigos
+ * que já estão lá usam o texto de lá (`FORBIDDEN_ESTABLISHMENT`,
+ * `PROFILE_*`, `GAV_ONLY_FLAG_ON_PARTNER` via
+ * `PROFILE_ASSIGNMENT_CODE_MESSAGES`). `SUPERADMIN_REQUIRED` vem de
+ * `COMMON_API_ERROR_MESSAGES` e `USER_VERSION_CONFLICT` de
+ * `USER_WRITE_CODE_MESSAGES`. Nenhum texto manda "tentar de novo": são
+ * recusas determinísticas.
  */
 export const USER_CONVERSION_CODE_MESSAGES = {
+  ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
+  FORBIDDEN_ESTABLISHMENT: API_CODE_MESSAGES.FORBIDDEN_ESTABLISHMENT,
+  // Neutro: vale para os dois sentidos (a conta já está no tipo pedido,
+  // normalmente porque outra pessoa a converteu).
   USER_CONVERSION_SAME_KIND:
-    'Este usuário já é deste tipo. Para mudar de estabelecimento, edite o usuário.',
+    'Este usuário já é do tipo escolhido, provavelmente convertido por outra pessoa. A tela foi atualizada.',
   CANNOT_CONVERT_OWN_ACCOUNT:
     'A própria conta não pode ser convertida. Peça a outro administrador.',
   CANNOT_CONVERT_SUPERADMIN: 'Contas Pagana não podem ser convertidas.',
+  CENTRAL_MOVE_REQUIRES_SUPERADMIN:
+    'Só um superadmin Pagana converte um usuário de parceiro para GAV.',
+  SHARED_ESTABLISHMENT_REQUIRES_SUPERADMIN:
+    'Este estabelecimento é compartilhado entre empresas; só um superadmin Pagana pode converter um usuário para ele.',
+  UNCLASSIFIED_ESTABLISHMENT_REQUIRES_SUPERADMIN:
+    'Este estabelecimento ainda não está ligado a nenhuma empresa; só um superadmin Pagana pode converter um usuário para ele.',
+  ACCOUNT_SPANS_OUTSIDE_SCOPE:
+    'Esta conta tem vínculos com empresas fora do seu escopo; só um superadmin Pagana pode convertê-la.',
+  PERMISSION_PREREQUISITE_MISSING:
+    'O perfil escolhido inclui permissões que dependem de outras que ele não tem. Escolha outro perfil.',
+} as const
+
+/** 400 sem código e fallback da conversão: recusas, não falha passageira. */
+export const USER_CONVERSION_STATUS_MESSAGES = {
+  ...USER_ACCESS_STATUS_MESSAGES,
+  400: 'A API recusou os dados da conversão. Confira o estabelecimento e o perfil escolhidos.',
 } as const

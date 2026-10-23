@@ -27,6 +27,12 @@ vi.mock('../../../components/common/Combobox', () => ({
 vi.mock('../../../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
+// Sem tokens na sessão de teste todo 403 pareceria "fim de sessão"; o teste
+// decide quando é.
+vi.mock('../../../lib/api/api-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/api/api-client')>()),
+  isSessionEndError: vi.fn(() => false),
+}))
 const navigate = vi.fn()
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
@@ -178,5 +184,39 @@ describe('ConvertUserButton (PP-378)', () => {
       ),
     )
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['FORBIDDEN_ESTABLISHMENT', 403, /acesso a esse estabelecimento/],
+    ['SHARED_ESTABLISHMENT_REQUIRES_SUPERADMIN', 403, /compartilhado/],
+    ['UNCLASSIFIED_ESTABLISHMENT_REQUIRES_SUPERADMIN', 403, /não está ligado a nenhuma empresa/],
+    ['CENTRAL_MOVE_REQUIRES_SUPERADMIN', 403, /superadmin Pagana converte/],
+    ['ACCOUNT_SPANS_OUTSIDE_SCOPE', 403, /fora do seu escopo/],
+    ['GAV_ONLY_FLAG_ON_PARTNER', 403, /exclusivas da GAV/],
+    ['PERMISSION_PREREQUISITE_MISSING', 400, /dependem de outras/],
+    [undefined, 400, /recusou os dados/],
+  ])('recusa %s (%i): texto próprio, sem mandar tentar de novo', async (code, status, text) => {
+    vi.mocked(convertUser).mockRejectedValueOnce(
+      new ApiError({
+        op: 'user.convert',
+        status,
+        responseBody: code ? { code, message: 'x' } : { message: 'x' },
+      }),
+    )
+    renderWithProviders(<ConvertUserButton user={account()} />, {
+      user: asCaller(['canManageMasterData']),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Converter para usuário parceiro' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByText('escolher estabelecimento'))
+    fireEvent.change(await within(dialog).findByRole('combobox'), { target: { value: 'par-op' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Converter' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível converter o usuário',
+        expect.stringMatching(text),
+      ),
+    )
+    expect(vi.mocked(notify.error).mock.calls[0][1]).not.toMatch(/tente/i)
   })
 })

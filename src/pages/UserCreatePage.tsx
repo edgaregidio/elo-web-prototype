@@ -19,6 +19,7 @@ import {
   getUser,
   updateUser,
 } from '../features/users/api/users-api'
+import { ConvertUserButton } from '../features/users/components/ConvertUserButton'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
 import { copySecret } from '../features/users/copy-secret'
 import { useLeaveGuard } from '../hooks/use-leave-guard'
@@ -1054,6 +1055,10 @@ export default function UserCreatePage() {
             user={userQuery.data}
             temporaryPasswordReceivedAt={userQuery.dataUpdatedAt}
           />
+        )}
+
+        {isEditing && userQuery.data && (
+          <ConvertUserButton key={`convert-${userQuery.data.id}`} user={userQuery.data} />
         )}
 
         <div className="flex justify-end pt-2">

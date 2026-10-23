@@ -94,6 +94,18 @@ export interface CreateUserInput {
  * novo NÃO vale na hora: vira `pendingEmail` até o endereço novo confirmar
  * pelo link. Nunca `null` — a credencial não se apaga.
  */
+/**
+ * PP-378 — `POST /users/{id}/conversion`: o destino e o perfil que a conta
+ * passa a ter, numa só escrita. `establishmentId: null` converte para GAV.
+ */
+export interface ConvertUserInput {
+  establishmentId: string | null
+  roleId: string
+  /** Só para parceiro (padrão da API: `true`). */
+  appAccessEnabled?: boolean
+  version?: number
+}
+
 export interface UpdateUserInput {
   appAccessEnabled?: boolean
   password?: string

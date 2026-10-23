@@ -238,3 +238,17 @@ export function emailSaveNotice(
     caseOnlyEmailNotice(user, requested, before)
   )
 }
+
+/**
+ * PP-378 — as recusas de `POST /users/{id}/conversion`. Locais da web (o app
+ * não converte contas), por isso fora do catálogo compartilhado.
+ * `PROFILE_ARCHIVED`, `PROFILE_KIND_MISMATCH` e `SUPERADMIN_REQUIRED` vêm do
+ * catálogo; `USER_VERSION_CONFLICT` de `USER_WRITE_CODE_MESSAGES`.
+ */
+export const USER_CONVERSION_CODE_MESSAGES = {
+  USER_CONVERSION_SAME_KIND:
+    'Este usuário já é deste tipo. Para mudar de estabelecimento, edite o usuário.',
+  CANNOT_CONVERT_OWN_ACCOUNT:
+    'A própria conta não pode ser convertida. Peça a outro administrador.',
+  CANNOT_CONVERT_SUPERADMIN: 'Contas Pagana não podem ser convertidas.',
+} as const

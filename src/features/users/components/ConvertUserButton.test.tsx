@@ -1,0 +1,172 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
+import { ConvertUserButton } from './ConvertUserButton'
+import { convertUser } from '../api/users-api'
+import { listProfiles } from '../../profiles/api/profiles-api'
+import { ApiError } from '../../../lib/api/api-error'
+import { notify } from '../../../components/@core/CustomToast'
+import type { User } from '../types/user.types'
+import type { PermissionProfile } from '../../profiles/types/profile.types'
+
+vi.mock('../api/users-api', () => ({ convertUser: vi.fn() }))
+vi.mock('../../profiles/api/profiles-api', () => ({ listProfiles: vi.fn() }))
+vi.mock('../../establishments/api/establishments-api', () => ({
+  listEstablishments: vi.fn(),
+  getEstablishment: vi.fn(),
+}))
+// O Combobox real busca por rede; aqui só importa o id que ele devolve.
+vi.mock('../../../components/common/Combobox', () => ({
+  PICKER_PAGE_SIZE: 20,
+  Combobox: ({ onChange }: { onChange: (v: string | null) => void }) => (
+    <button type="button" onClick={() => onChange('est-lugano')}>
+      escolher estabelecimento
+    </button>
+  ),
+}))
+vi.mock('../../../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+}))
+const navigate = vi.fn()
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useNavigate: () => navigate,
+}))
+
+const profile = (id: string, kind: 'gav' | 'partner'): PermissionProfile => ({
+  id,
+  name: id.toUpperCase(),
+  label: `Perfil ${id}`,
+  description: '',
+  kind,
+  immutable: false,
+  permissions: [],
+})
+
+const account = (overrides: Partial<User> = {}): User => ({
+  id: 'target-1',
+  login: 'a@gav.com.br',
+  name: 'Alvo',
+  email: 'a@gav.com.br',
+  roleId: 'r',
+  role: 'FINANCEIRO',
+  permissions: [],
+  additionalPermissions: [],
+  establishmentId: null,
+  establishment: null,
+  active: true,
+  createdAt: '',
+  updatedAt: '',
+  version: 7,
+  ...overrides,
+})
+
+const asCaller = (permissions: string[], id = 'admin-1') =>
+  paganaUser({ id, permissions: permissions as never, pagana: false })
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.mocked(listProfiles).mockResolvedValue([
+    profile('gav-fin', 'gav'),
+    profile('par-op', 'partner'),
+  ])
+})
+
+describe('ConvertUserButton (PP-378)', () => {
+  it('fica oculto sem canManageMasterData', () => {
+    renderWithProviders(<ConvertUserButton user={account()} />, {
+      user: asCaller(['canManageUsers']),
+    })
+    expect(screen.queryByRole('button', { name: /Converter para/ })).toBeNull()
+  })
+
+  it('fica oculto na própria conta e numa conta Pagana', () => {
+    const { unmount } = renderWithProviders(
+      <ConvertUserButton user={account({ id: 'admin-1' })} />,
+      { user: asCaller(['canManageMasterData']) },
+    )
+    expect(screen.queryByRole('button', { name: /Converter para/ })).toBeNull()
+    unmount()
+    renderWithProviders(<ConvertUserButton user={account({ pagana: true })} />, {
+      user: asCaller(['canManageMasterData']),
+    })
+    expect(screen.queryByRole('button', { name: /Converter para/ })).toBeNull()
+  })
+
+  it('conta GAV: oferece parceiro e envia estabelecimento e perfil JUNTOS', async () => {
+    vi.mocked(convertUser).mockResolvedValueOnce(account({ establishmentId: 'est-lugano' }))
+    renderWithProviders(<ConvertUserButton user={account()} />, {
+      user: asCaller(['canManageMasterData']),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Converter para usuário parceiro' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Converter para usuário parceiro?' })
+    const confirm = within(dialog).getByRole('button', { name: 'Converter' })
+    expect(confirm).toBeDisabled()
+
+    fireEvent.click(within(dialog).getByText('escolher estabelecimento'))
+    // Só perfis de parceiro: o de GAV não é oferecido.
+    const select = await within(dialog).findByRole('combobox')
+    expect(within(select).queryByText('Perfil gav-fin')).toBeNull()
+    fireEvent.change(select, { target: { value: 'par-op' } })
+    expect(confirm).toBeEnabled()
+    expect(within(dialog).getByText(/permissões adicionais, os vínculos/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/sessões do usuário são encerradas/)).toBeInTheDocument()
+
+    fireEvent.click(confirm)
+    await waitFor(() =>
+      expect(convertUser).toHaveBeenCalledWith('target-1', {
+        establishmentId: 'est-lugano',
+        roleId: 'par-op',
+        version: 7,
+      }),
+    )
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('/usuarios/target-1', { replace: true }),
+    )
+  })
+
+  it('conta de parceiro: oferece GAV, manda establishmentId null e só perfis gav', async () => {
+    vi.mocked(convertUser).mockResolvedValueOnce(account())
+    renderWithProviders(<ConvertUserButton user={account({ establishmentId: 'est-1' })} />, {
+      user: asCaller(['canManageMasterData']),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Converter para usuário GAV' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Converter para usuário GAV?' })
+    expect(within(dialog).queryByText('escolher estabelecimento')).toBeNull()
+    const select = await within(dialog).findByRole('combobox')
+    expect(within(select).queryByText('Perfil par-op')).toBeNull()
+    fireEvent.change(select, { target: { value: 'gav-fin' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Converter' }))
+    await waitFor(() =>
+      expect(convertUser).toHaveBeenCalledWith('target-1', {
+        establishmentId: null,
+        roleId: 'gav-fin',
+        version: 7,
+      }),
+    )
+  })
+
+  it('perfil incompatível (400): mostra o texto do catálogo e não navega', async () => {
+    vi.mocked(convertUser).mockRejectedValueOnce(
+      new ApiError({
+        op: 'user.convert',
+        status: 400,
+        responseBody: { code: 'PROFILE_KIND_MISMATCH', message: 'x' },
+      }),
+    )
+    renderWithProviders(<ConvertUserButton user={account({ establishmentId: 'est-1' })} />, {
+      user: asCaller(['canManageMasterData']),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Converter para usuário GAV' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(await within(dialog).findByRole('combobox'), { target: { value: 'gav-fin' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Converter' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível converter o usuário',
+        expect.stringMatching(/perfil/i),
+      ),
+    )
+    expect(navigate).not.toHaveBeenCalled()
+  })
+})

@@ -5,7 +5,7 @@ import { Dialog } from '../../../components/common/Dialog'
 import { Combobox, PICKER_PAGE_SIZE } from '../../../components/common/Combobox'
 import { notify } from '../../../components/@core/CustomToast'
 import { isSessionEndError } from '../../../lib/api/api-client'
-import { isWriteOutcomeUnknown } from '../../../lib/api/api-error'
+import { ApiError, isWriteOutcomeUnknown } from '../../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -126,6 +126,19 @@ function ConvertUserDialog({
         refreshAccountSideData()
       }
       handleUserVersionConflict(queryClient, user.id, error)
+      if (error instanceof ApiError) {
+        // A conta já mudou de tipo (outra pessoa converteu): a tela está velha
+        // e repetiria a mesma recusa. Relê a conta e fecha o modal.
+        if (error.code === 'USER_CONVERSION_SAME_KIND') {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(user.id) })
+          void queryClient.invalidateQueries({ queryKey: queryKeys.users.lists() })
+          onClose()
+        }
+        // A lista de perfis do modal está velha: relê para sumir o arquivado.
+        if (error.code === 'PROFILE_ARCHIVED') {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.profiles.list() })
+        }
+      }
       notify.error(
         'Não foi possível converter o usuário',
         describeApiError(error, {

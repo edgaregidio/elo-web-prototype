@@ -76,6 +76,15 @@ const account = (overrides: Partial<User> = {}): User => ({
 const asCaller = (permissions: string[], id = 'admin-1') =>
   paganaUser({ id, permissions: permissions as never, pagana: false })
 
+/** Abre o modal "para parceiro", escolhe estabelecimento e perfil e confirma. */
+async function convertToPartner() {
+  fireEvent.click(screen.getByRole('button', { name: 'Converter para usuário parceiro' }))
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.click(within(dialog).getByText('escolher estabelecimento'))
+  fireEvent.change(await within(dialog).findByRole('combobox'), { target: { value: 'par-op' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Converter' }))
+}
+
 const asPagana = () => paganaUser({ id: 'admin-1' })
 
 beforeEach(() => {
@@ -249,5 +258,51 @@ describe('ConvertUserButton (PP-378)', () => {
     expect(keys).toContainEqual(queryKeys.users.lists())
     expect(keys).toContainEqual(['users', 'target-1', 'memberships'])
     expect(keys).toContainEqual(['users', 'target-1', 'cities'])
+  })
+
+  it('SAME_KIND: relê o detalhe e as listas, fecha o modal e avisa', async () => {
+    vi.mocked(convertUser).mockRejectedValueOnce(
+      new ApiError({
+        op: 'user.convert',
+        status: 409,
+        responseBody: { code: 'USER_CONVERSION_SAME_KIND', message: 'x' },
+      }),
+    )
+    const queryClient = createTestQueryClient()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    renderWithProviders(<ConvertUserButton user={account()} />, {
+      user: asCaller(['canManageMasterData']),
+      queryClient,
+    })
+    await convertToPartner()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey)
+    expect(keys).toContainEqual(queryKeys.users.detail('target-1'))
+    expect(keys).toContainEqual(queryKeys.users.lists())
+    const message = vi.mocked(notify.error).mock.calls[0][1] as string
+    expect(message).toMatch(/já é do tipo escolhido/)
+    expect(message).not.toMatch(/estabelecimento/i)
+  })
+
+  it('PROFILE_ARCHIVED: relê a lista de perfis', async () => {
+    vi.mocked(convertUser).mockRejectedValueOnce(
+      new ApiError({
+        op: 'user.convert',
+        status: 409,
+        responseBody: { code: 'PROFILE_ARCHIVED', message: 'x' },
+      }),
+    )
+    const queryClient = createTestQueryClient()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    renderWithProviders(<ConvertUserButton user={account()} />, {
+      user: asCaller(['canManageMasterData']),
+      queryClient,
+    })
+    await convertToPartner()
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(
+      queryKeys.profiles.list(),
+    )
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })

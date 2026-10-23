@@ -76,8 +76,8 @@ export function Users() {
   const receivedAtMs = usersQuery.dataUpdatedAt
   const nowMs = usePageNowMs(usersQuery.data?.items ?? NO_USERS, receivedAtMs)
 
-  // Só id e rótulo: `GET /profiles` traz os dois (sem os arquivados, como o
-  // `/roles`) e aceita `canManageUsers` OU `canManageCompanyMembers`.
+  // Só id e rótulo: `GET /profiles` traz os dois (sem os arquivados) e aceita
+  // `canManageUsers` OU `canManageCompanyMembers`.
   const rolesQuery = useQuery({
     queryKey: queryKeys.profiles.list(),
     queryFn: listProfiles,

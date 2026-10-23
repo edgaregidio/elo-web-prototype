@@ -50,23 +50,25 @@ const profile = (id: string, kind: 'gav' | 'partner'): PermissionProfile => ({
   permissions: [],
 })
 
-const account = (overrides: Partial<User> = {}): User => ({
-  id: 'target-1',
-  login: 'a@gav.com.br',
-  name: 'Alvo',
-  email: 'a@gav.com.br',
-  roleId: 'r',
-  role: 'FINANCEIRO',
-  permissions: [],
-  additionalPermissions: [],
-  establishmentId: null,
-  establishment: null,
-  active: true,
-  createdAt: '',
-  updatedAt: '',
-  version: 7,
-  ...overrides,
-})
+// Formato real da API: manda `establishment: {id, name}` (ou null), nunca
+// `establishmentId`; por isso o cast (o tipo ainda o declara obrigatório).
+const account = (overrides: Partial<User> = {}) =>
+  ({
+    id: 'target-1',
+    login: 'a@gav.com.br',
+    name: 'Alvo',
+    email: 'a@gav.com.br',
+    roleId: 'r',
+    role: 'FINANCEIRO',
+    permissions: [],
+    additionalPermissions: [],
+    establishment: null,
+    active: true,
+    createdAt: '',
+    updatedAt: '',
+    version: 7,
+    ...overrides,
+  }) as User
 
 const asCaller = (permissions: string[], id = 'admin-1') =>
   paganaUser({ id, permissions: permissions as never, pagana: false })
@@ -120,7 +122,9 @@ describe('ConvertUserButton (PP-378)', () => {
   })
 
   it('conta GAV: oferece parceiro e envia estabelecimento e perfil JUNTOS', async () => {
-    vi.mocked(convertUser).mockResolvedValueOnce(account({ establishmentId: 'est-lugano' }))
+    vi.mocked(convertUser).mockResolvedValueOnce(
+      account({ establishment: { id: 'est-lugano', name: 'Lugano' } }),
+    )
     renderWithProviders(<ConvertUserButton user={account()} />, {
       user: asCaller(['canManageMasterData']),
     })
@@ -154,9 +158,12 @@ describe('ConvertUserButton (PP-378)', () => {
 
   it('conta de parceiro: oferece GAV, manda establishmentId null e só perfis gav', async () => {
     vi.mocked(convertUser).mockResolvedValueOnce(account())
-    renderWithProviders(<ConvertUserButton user={account({ establishmentId: 'est-1' })} />, {
-      user: asPagana(),
-    })
+    renderWithProviders(
+      <ConvertUserButton user={account({ establishment: { id: 'est-1', name: 'Lugano' } })} />,
+      {
+        user: asPagana(),
+      },
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Converter para usuário GAV' }))
     const dialog = await screen.findByRole('dialog', { name: 'Converter para usuário GAV?' })
     expect(within(dialog).queryByText('escolher estabelecimento')).toBeNull()
@@ -183,9 +190,12 @@ describe('ConvertUserButton (PP-378)', () => {
         responseBody: { code: 'PROFILE_KIND_MISMATCH', message: 'x' },
       }),
     )
-    renderWithProviders(<ConvertUserButton user={account({ establishmentId: 'est-1' })} />, {
-      user: asPagana(),
-    })
+    renderWithProviders(
+      <ConvertUserButton user={account({ establishment: { id: 'est-1', name: 'Lugano' } })} />,
+      {
+        user: asPagana(),
+      },
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Converter para usuário GAV' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(await within(dialog).findByRole('combobox'), { target: { value: 'gav-fin' } })
@@ -334,5 +344,46 @@ describe('ConvertUserButton (PP-378)', () => {
     fireEvent.click(trigger)
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Carregando perfis...')).toBeInTheDocument()
+  })
+
+  it('fim de sessão: não mostra toast de erro', async () => {
+    const { isSessionEndError } = await import('../../../lib/api/api-client')
+    vi.mocked(isSessionEndError).mockReturnValueOnce(true)
+    vi.mocked(convertUser).mockRejectedValueOnce(
+      new ApiError({ op: 'user.convert', status: 401, responseBody: { message: 'x' } }),
+    )
+    renderWithProviders(<ConvertUserButton user={account()} />, {
+      user: asCaller(['canManageMasterData']),
+    })
+    await convertToPartner()
+    await waitFor(() => expect(convertUser).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('conflito de versão: relê o detalhe e mostra o texto do conflito', async () => {
+    vi.mocked(convertUser).mockRejectedValueOnce(
+      new ApiError({
+        op: 'user.convert',
+        status: 409,
+        responseBody: { code: 'USER_VERSION_CONFLICT', message: 'x' },
+      }),
+    )
+    const queryClient = createTestQueryClient()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    renderWithProviders(<ConvertUserButton user={account()} />, {
+      user: asCaller(['canManageMasterData']),
+      queryClient,
+    })
+    await convertToPartner()
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível converter o usuário',
+        expect.stringMatching(/alterado por outra pessoa/),
+      ),
+    )
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(
+      queryKeys.users.detail('target-1'),
+    )
   })
 })

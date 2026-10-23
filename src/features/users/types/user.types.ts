@@ -30,7 +30,13 @@ export interface User {
    * `permissions` − `additionalPermissions`.
    */
   additionalPermissions: string[]
-  establishmentId: string | null
+  /**
+   * Legado: `UserResponseDto` da API NÃO envia este campo — o parceiro vem em
+   * `establishment` (id, nome e cidade). Quem precisa saber se a conta é de
+   * parceiro lê `establishment?.id`; este só sobra para respostas antigas e
+   * fixtures.
+   */
+  establishmentId?: string | null
   establishment?: {
     id: string
     name: string

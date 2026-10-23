@@ -51,24 +51,23 @@ const profile = (id: string, kind: 'gav' | 'partner'): PermissionProfile => ({
 })
 
 // Formato real da API: manda `establishment: {id, name}` (ou null), nunca
-// `establishmentId`; por isso o cast (o tipo ainda o declara obrigatório).
-const account = (overrides: Partial<User> = {}) =>
-  ({
-    id: 'target-1',
-    login: 'a@gav.com.br',
-    name: 'Alvo',
-    email: 'a@gav.com.br',
-    roleId: 'r',
-    role: 'FINANCEIRO',
-    permissions: [],
-    additionalPermissions: [],
-    establishment: null,
-    active: true,
-    createdAt: '',
-    updatedAt: '',
-    version: 7,
-    ...overrides,
-  }) as User
+// `establishmentId`.
+const account = (overrides: Partial<User> = {}): User => ({
+  id: 'target-1',
+  login: 'a@gav.com.br',
+  name: 'Alvo',
+  email: 'a@gav.com.br',
+  roleId: 'r',
+  role: 'FINANCEIRO',
+  permissions: [],
+  additionalPermissions: [],
+  establishment: null,
+  active: true,
+  createdAt: '',
+  updatedAt: '',
+  version: 7,
+  ...overrides,
+})
 
 const asCaller = (permissions: string[], id = 'admin-1') =>
   paganaUser({ id, permissions: permissions as never, pagana: false })

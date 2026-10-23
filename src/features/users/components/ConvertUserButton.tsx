@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
 import { Dialog } from '../../../components/common/Dialog'
 import { Combobox, PICKER_PAGE_SIZE } from '../../../components/common/Combobox'
 import { notify } from '../../../components/@core/CustomToast'
@@ -82,7 +81,6 @@ function ConvertUserDialog({
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
   const [establishmentId, setEstablishmentId] = useState<string | null>(null)
   const [roleId, setRoleId] = useState('')
   const profilesQuery = useQuery({ queryKey: queryKeys.profiles.list(), queryFn: listProfiles })
@@ -116,7 +114,6 @@ function ConvertUserDialog({
         toPartner ? 'Usuário convertido para parceiro' : 'Usuário convertido para GAV',
         'As sessões do usuário foram encerradas; no próximo acesso ele vê só o que o novo perfil dá.',
       )
-      navigate(`/usuarios/${user.id}`, { replace: true })
     },
     onError: (error) => {
       if (isSessionEndError(error)) return

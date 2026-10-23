@@ -39,11 +39,6 @@ vi.mock('../../../lib/api/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/api/api-client')>()),
   isSessionEndError: vi.fn(() => false),
 }))
-const navigate = vi.fn()
-vi.mock('react-router-dom', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('react-router-dom')>()),
-  useNavigate: () => navigate,
-}))
 
 const profile = (id: string, kind: 'gav' | 'partner'): PermissionProfile => ({
   id,
@@ -151,9 +146,7 @@ describe('ConvertUserButton (PP-378)', () => {
         version: 7,
       }),
     )
-    await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith('/usuarios/target-1', { replace: true }),
-    )
+    await waitFor(() => expect(notify.success).toHaveBeenCalled())
   })
 
   it('conta de parceiro: oferece GAV, manda establishmentId null e só perfis gav', async () => {
@@ -198,7 +191,6 @@ describe('ConvertUserButton (PP-378)', () => {
         expect.stringMatching(/perfil/i),
       ),
     )
-    expect(navigate).not.toHaveBeenCalled()
   })
 
   it.each([

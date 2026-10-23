@@ -30,7 +30,8 @@ function conversionTarget(user: Pick<User, 'establishmentId' | 'establishment'>)
 /**
  * PP-378 — "Converter para usuário parceiro / GAV", na edição dos dois
  * formulários. Só quem tem `canManageMasterData` vê o botão, e nunca na
- * própria conta nem numa conta Pagana (a API recusa as duas com 403).
+ * própria conta nem numa conta Pagana (a API recusa as duas com 403). "Para
+ * GAV" só aparece para superadmin Pagana (a API recusa os demais).
  *
  * Estabelecimento e perfil seguem JUNTOS (`POST /users/{id}/conversion`, uma
  * transação). O modal diz o que se perde e que as sessões do usuário são
@@ -44,6 +45,9 @@ export function ConvertUserButton({ user }: { user: User }) {
     return null
   }
   const target = conversionTarget(user)
+  // "Para GAV" é ato central: a API recusa sempre (403
+  // CENTRAL_MOVE_REQUIRES_SUPERADMIN) quem não é Pagana, então nem se oferece.
+  if (target === 'gav' && !callerIsPagana) return null
   return (
     <>
       <button

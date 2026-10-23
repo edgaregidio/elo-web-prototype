@@ -64,6 +64,8 @@ const account = (overrides: Partial<User> = {}): User => ({
 const asCaller = (permissions: string[], id = 'admin-1') =>
   paganaUser({ id, permissions: permissions as never, pagana: false })
 
+const asPagana = () => paganaUser({ id: 'admin-1' })
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(listProfiles).mockResolvedValue([
@@ -90,6 +92,14 @@ describe('ConvertUserButton (PP-378)', () => {
     renderWithProviders(<ConvertUserButton user={account({ pagana: true })} />, {
       user: asCaller(['canManageMasterData']),
     })
+    expect(screen.queryByRole('button', { name: /Converter para/ })).toBeNull()
+  })
+
+  it('admin que não é Pagana não vê "Converter para usuário GAV" numa conta de parceiro', () => {
+    renderWithProviders(
+      <ConvertUserButton user={account({ establishment: { id: 'est-1', name: 'Lugano' } })} />,
+      { user: asCaller(['canManageMasterData']) },
+    )
     expect(screen.queryByRole('button', { name: /Converter para/ })).toBeNull()
   })
 
@@ -128,7 +138,7 @@ describe('ConvertUserButton (PP-378)', () => {
   it('conta de parceiro: oferece GAV, manda establishmentId null e só perfis gav', async () => {
     vi.mocked(convertUser).mockResolvedValueOnce(account())
     renderWithProviders(<ConvertUserButton user={account({ establishmentId: 'est-1' })} />, {
-      user: asCaller(['canManageMasterData']),
+      user: asPagana(),
     })
     fireEvent.click(screen.getByRole('button', { name: 'Converter para usuário GAV' }))
     const dialog = await screen.findByRole('dialog', { name: 'Converter para usuário GAV?' })
@@ -155,7 +165,7 @@ describe('ConvertUserButton (PP-378)', () => {
       }),
     )
     renderWithProviders(<ConvertUserButton user={account({ establishmentId: 'est-1' })} />, {
-      user: asCaller(['canManageMasterData']),
+      user: asPagana(),
     })
     fireEvent.click(screen.getByRole('button', { name: 'Converter para usuário GAV' }))
     const dialog = await screen.findByRole('dialog')

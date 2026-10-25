@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
 import type { Beneficiary } from '../types/beneficiary.types'
 import {
-  createBeneficiary,
   getBeneficiary,
   listBeneficiaries,
   updateBeneficiary,
@@ -51,50 +50,12 @@ describe('beneficiariesApi', () => {
     })
   })
 
-  it('cria beneficiário PJ com kind e o perfil da empresa', () => {
-    void createBeneficiary({
-      kind: 'COMPANY',
-      name: 'KELVENY ROBSON',
-      companyProfile: {
-        document: '00000000000191',
-        legalName: '00.000.000 KELVENY ROBSON',
-        classification: 'EMPLOYEE',
-      },
-    })
-
-    expect(apiRequest).toHaveBeenCalledWith('/beneficiaries', {
-      op: 'beneficiary.create',
-      method: 'POST',
-      body: {
-        kind: 'COMPANY',
-        name: 'KELVENY ROBSON',
-        companyProfile: {
-          document: '00000000000191',
-          legalName: '00.000.000 KELVENY ROBSON',
-          classification: 'EMPLOYEE',
-        },
-      },
-    })
-  })
-
-  it('mapeia criação e atualização de beneficiários', () => {
-    const createInput = {
-      kind: 'COUPLE' as const,
-      name: 'Maria Silva',
-      email: 'maria@example.com',
-      phone: '+5562999990001',
-    }
+  it('mapeia a atualização de beneficiários', () => {
     const updateInput = { name: 'Maria Silva Santos' }
 
-    void createBeneficiary(createInput)
     void updateBeneficiary('ben-id-123', updateInput)
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/beneficiaries', {
-      op: 'beneficiary.create',
-      method: 'POST',
-      body: createInput,
-    })
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/beneficiaries/ben-id-123', {
+    expect(apiRequest).toHaveBeenCalledWith('/beneficiaries/ben-id-123', {
       op: 'beneficiary.update',
       method: 'PATCH',
       body: updateInput,

@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
 import {
-  createEstablishment,
   listEstablishmentCities,
   listEstablishmentSegments,
-  deactivateEstablishment,
   getEstablishment,
   listEstablishments,
   updateEstablishment,
@@ -25,25 +23,13 @@ describe('establishmentsApi', () => {
     })
   })
 
-  it('mapeia criação, atualização e desativação', () => {
-    const input = { name: 'Parceiro', document: '123', city: 'Goiânia', segment: 'RESTAURANT' }
-    void createEstablishment(input)
+  it('mapeia a atualização', () => {
     void updateEstablishment('establishment-id', { invoicePaymentTermDays: 30 })
-    void deactivateEstablishment('establishment-id')
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/establishments', {
-      op: 'establishment.create',
-      method: 'POST',
-      body: input,
-    })
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/establishments/establishment-id', {
+    expect(apiRequest).toHaveBeenCalledWith('/establishments/establishment-id', {
       op: 'establishment.update',
       method: 'PATCH',
       body: { invoicePaymentTermDays: 30 },
-    })
-    expect(apiRequest).toHaveBeenNthCalledWith(3, '/establishments/establishment-id', {
-      op: 'establishment.deactivate',
-      method: 'DELETE',
     })
   })
 

@@ -1,9 +1,18 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Route, Routes } from 'react-router-dom'
 import { ProfileForm } from './ProfileForm'
-import { renderWithProviders, paganaUser } from '../test/renderWithProviders'
+import { createProfile, getProfile, updateProfile } from '../features/profiles/api/profiles-api'
+import { ApiError } from '../lib/api/api-error'
+import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
+import { notify } from '../components/@core/CustomToast'
+import type { PermissionProfile } from '../features/profiles/types/profile.types'
+import { createTestQueryClient, renderWithProviders, paganaUser } from '../test/renderWithProviders'
 
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
+}))
 vi.mock('../features/profiles/api/profiles-api', () => ({
   getProfile: vi.fn(),
   createProfile: vi.fn(),
@@ -30,5 +39,341 @@ describe('ProfileForm', () => {
     // to an API that refuses it for a partner profile.
     expect(gavFlag).not.toBeChecked()
     expect(gavFlag).toBeDisabled()
+  })
+})
+
+describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
+  const profile: PermissionProfile = {
+    id: 'p1',
+    name: 'OPERADOR',
+    label: 'Operador',
+    description: 'Opera',
+    kind: 'gav',
+    immutable: false,
+    permissions: ['canReadQrCodeAndCode'],
+    userCount: 3,
+  }
+  const renderEditing = () =>
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { user: paganaUser(), initialEntries: ['/perfis/p1'] },
+    )
+
+  beforeEach(() => {
+    vi.mocked(getProfile).mockReset().mockResolvedValue(profile)
+    vi.mocked(updateProfile)
+      .mockReset()
+      .mockResolvedValue({ ...profile, affectedUsers: 3 })
+  })
+
+  it('mudando as permissões, abre o modal com o diff e só salva ao confirmar', async () => {
+    renderEditing()
+    await screen.findByDisplayValue('Operador')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ler QR Code e código/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+
+    expect(
+      screen.getByText('Esta alteração vale agora para 3 usuários e encerra as sessões deles'),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('profile-added')).toHaveTextContent('Ver histórico mensal')
+    expect(screen.getByTestId('profile-removed')).toHaveTextContent('Ler QR Code e código')
+    expect(updateProfile).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
+    await waitFor(() =>
+      // Só o que mudou: rótulo e descrição intactos não vão.
+      expect(updateProfile).toHaveBeenCalledWith('p1', {
+        permissions: ['canViewMonthlyHistory'],
+      }),
+    )
+  })
+
+  it('refetch no meio da edição: o diff compara com o que está gravado agora, e o rascunho fica', async () => {
+    const queryClient = createTestQueryClient()
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { user: paganaUser(), initialEntries: ['/perfis/p1'], queryClient },
+    )
+    await screen.findByDisplayValue('Operador')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
+
+    // Outro administrador acrescentou a trilha de auditoria ao perfil: salvar o
+    // rascunho (que não a tem) a TIRA de todos, e a confirmação tem de dizer.
+    vi.mocked(getProfile).mockResolvedValue({
+      ...profile,
+      permissions: ['canReadQrCodeAndCode', 'canViewAudit'],
+    })
+    await queryClient.invalidateQueries({ queryKey: ['profiles', 'detail', 'p1'] })
+    await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(2))
+    // O rascunho não foi apagado pelo refetch.
+    expect(screen.getByRole('checkbox', { name: /Ver histórico mensal/i })).toBeChecked()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByTestId('profile-added')).toHaveTextContent('Ver histórico mensal')
+    expect(screen.getByTestId('profile-removed')).toHaveTextContent('Ver trilha de auditoria')
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('409 ao salvar relê o perfil, e a próxima confirmação usa a base nova', async () => {
+    vi.mocked(updateProfile).mockRejectedValueOnce(
+      new ApiError({ status: 409, message: 'conflict' }),
+    )
+    renderEditing()
+    await screen.findByDisplayValue('Operador')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    vi.mocked(getProfile).mockResolvedValue({
+      ...profile,
+      permissions: ['canReadQrCodeAndCode', 'canViewAudit'],
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
+    await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(2))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('profile-removed')).toHaveTextContent('Ver trilha de auditoria'),
+    )
+  })
+
+  it.each([
+    ['quem edita tem o perfil', { id: 'p1', name: 'OPERADOR' }, true],
+    ['quem edita tem outro perfil', { id: 'outro', name: 'ADMIN' }, false],
+  ])('%s: aviso de sessão própria = %s', async (_, role, warned) => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { user: paganaUser({ role }), initialEntries: ['/perfis/p1'] },
+    )
+    await screen.findByDisplayValue('Operador')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    const notice = screen.queryByText('Inclusive a sua: você precisará entrar de novo.')
+    expect(Boolean(notice)).toBe(warned)
+  })
+
+  it('perfil de parceiro legado com flag da GAV: a flag marcada pode ser desmarcada e o salvar segue', async () => {
+    vi.mocked(getProfile).mockResolvedValue({
+      ...profile,
+      kind: 'partner',
+      permissions: ['canReadQrCodeAndCode', 'canManageMasterData'],
+    })
+    renderEditing()
+    await screen.findByDisplayValue('Operador')
+    const legacy = screen.getByRole('checkbox', { name: /Gerenciar dados mestres/i })
+    expect(legacy).toBeChecked()
+    expect(legacy).toBeEnabled()
+    await userEvent.click(legacy)
+    expect(legacy).not.toBeChecked()
+    // Desmarcada, volta a valer a regra: não se marca de novo.
+    expect(legacy).toBeDisabled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith('p1', {
+        permissions: ['canReadQrCodeAndCode'],
+      }),
+    )
+  })
+
+  it('cancelar o modal não salva', async () => {
+    renderEditing()
+    await screen.findByDisplayValue('Operador')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    expect(updateProfile).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('só rótulo: salva direto, sem modal, mandando só o rótulo', async () => {
+    renderEditing()
+    const label = await screen.findByDisplayValue('Operador')
+    await userEvent.type(label, ' regional')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith('p1', {
+        label: 'Operador regional',
+      }),
+    )
+  })
+
+  it('só rótulo depois de outro administrador mudar as permissões: não as reescreve nem pede confirmação', async () => {
+    const queryClient = createTestQueryClient()
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { user: paganaUser(), initialEntries: ['/perfis/p1'], queryClient },
+    )
+    const label = await screen.findByDisplayValue('Operador')
+    vi.mocked(getProfile).mockResolvedValue({
+      ...profile,
+      permissions: ['canReadQrCodeAndCode', 'canViewAudit'],
+    })
+    await queryClient.invalidateQueries({ queryKey: ['profiles', 'detail', 'p1'] })
+    await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(2))
+
+    await userEvent.type(label, ' regional')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith('p1', {
+        label: 'Operador regional',
+      }),
+    )
+  })
+
+  it('409 PERMISSION_REQUIRED_BY_GRANTED: fecha o modal e explica sem vazar o texto do servidor', async () => {
+    vi.mocked(updateProfile).mockRejectedValue(
+      new ApiError({
+        message: 'raw backend text',
+        status: 409,
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+      }),
+    )
+    renderEditing()
+    await screen.findByDisplayValue('Operador')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ler QR Code e código/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível salvar o perfil',
+        'Outra permissão deste perfil, ou a concessão adicional de algum usuário, depende de uma permissão que você tirou. Mantenha a permissão ou revogue a dependente antes.',
+      ),
+    )
+  })
+
+  describe('409 PERMISSION_REQUIRED_BY_GRANTED nomeia os dependentes (PP-365)', () => {
+    const BASE =
+      'Outra permissão deste perfil, ou a concessão adicional de algum usuário, depende de uma permissão que você tirou. Mantenha a permissão ou revogue a dependente antes.'
+    async function saveRefusedWith(responseBody: unknown) {
+      vi.mocked(updateProfile).mockRejectedValue(
+        new ApiError({
+          message: 'raw',
+          status: 409,
+          code: 'PERMISSION_REQUIRED_BY_GRANTED',
+          responseBody,
+        }),
+      )
+      renderEditing()
+      await screen.findByDisplayValue('Operador')
+      await userEvent.click(screen.getByRole('checkbox', { name: /Ler QR Code e código/i }))
+      await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
+      await waitFor(() => expect(notify.error).toHaveBeenCalled())
+      return vi.mocked(notify.error).mock.calls.at(-1)![1] as string
+    }
+    beforeEach(() => vi.mocked(notify.error).mockClear())
+
+    it('users: acrescenta os nomes, sem ids', async () => {
+      const message = await saveRefusedWith({
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+        users: [
+          { id: 'uuid-1', name: 'Ana' },
+          { id: 'uuid-2', name: 'Bruno' },
+        ],
+      })
+      expect(message).toBe(`${BASE} Usuários com concessão adicional: Ana, Bruno.`)
+      expect(message).not.toContain('uuid')
+    })
+
+    it('lista longa: limita a 5 e diz "e mais N"', async () => {
+      const users = Array.from({ length: 8 }, (_, i) => ({
+        id: `id-${i}`,
+        name: `Pessoa ${i + 1}`,
+      }))
+      const message = await saveRefusedWith({ code: 'PERMISSION_REQUIRED_BY_GRANTED', users })
+      expect(message).toContain('Pessoa 1, Pessoa 2, Pessoa 3, Pessoa 4, Pessoa 5 e mais 3.')
+      expect(message).not.toContain('Pessoa 6')
+    })
+
+    it('permissions: acrescenta os rótulos, nunca o código', async () => {
+      const message = await saveRefusedWith({
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+        permissions: ['canViewMonthlyHistory'],
+      })
+      expect(message).toBe(`${BASE} Permissões que dependem dela: Ver histórico mensal.`)
+      expect(message).not.toContain('canViewMonthlyHistory')
+    })
+
+    it('sem users nem permissions: só a frase fixa', async () => {
+      const message = await saveRefusedWith({ code: 'PERMISSION_REQUIRED_BY_GRANTED' })
+      expect(message).toBe(BASE)
+    })
+  })
+})
+
+describe('ProfileForm — criação de um perfil', () => {
+  it('criar um perfil não pede confirmação', async () => {
+    vi.mocked(getProfile).mockReset()
+    renderWithProviders(<ProfileForm />, { user: paganaUser() })
+    await userEvent.type(screen.getByLabelText('Nome'), 'novo')
+    await userEvent.type(screen.getByLabelText('Rótulo'), 'Novo')
+    await userEvent.type(screen.getByLabelText('Descrição'), 'd')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    await waitFor(() => expect(createProfile).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('duplo envio com o salvamento em curso não dispara um segundo POST', async () => {
+    vi.mocked(createProfile)
+      .mockReset()
+      .mockReturnValue(new Promise(() => {}))
+    renderWithProviders(<ProfileForm />, { user: paganaUser() })
+    await userEvent.type(screen.getByLabelText('Nome'), 'novo')
+    await userEvent.type(screen.getByLabelText('Rótulo'), 'Novo')
+    await userEvent.type(screen.getByLabelText('Descrição'), 'd')
+    const form = screen.getByRole('button', { name: 'Salvar perfil' }).closest('form')!
+    fireEvent.submit(form)
+    await waitFor(() => expect(createProfile).toHaveBeenCalledTimes(1))
+    fireEvent.submit(form)
+    expect(createProfile).toHaveBeenCalledTimes(1)
+  })
+
+  describe('canValidateVouchers é de parceiro (PP-365)', () => {
+    it('fica desabilitada num perfil GAV, com a explicação', async () => {
+      renderWithProviders(<ProfileForm />, { user: paganaUser() })
+      expect(screen.getByRole('checkbox', { name: /Validar vouchers/i })).toBeDisabled()
+      expect(screen.getByText('Exclusiva de perfis de parceiro.')).toBeInTheDocument()
+    })
+
+    it('ao voltar o tipo para GAV, desmarca a flag escolhida como parceiro', async () => {
+      renderWithProviders(<ProfileForm />, {
+        user: paganaUser(),
+        permissionsCatalog: PERMISSION_FLAGS.map((name) => ({
+          name,
+          scope: name === 'canValidateVouchers' ? 'partner' : 'gav',
+          channel: 'web',
+          exposesMonetaryTotals: false,
+          description: '',
+        })),
+      })
+      await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'partner')
+      const flag = screen.getByRole('checkbox', { name: /Validar vouchers/i })
+      await userEvent.click(flag)
+      expect(flag).toBeChecked()
+
+      await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'gav')
+
+      expect(flag).not.toBeChecked()
+      expect(flag).toBeDisabled()
+    })
   })
 })

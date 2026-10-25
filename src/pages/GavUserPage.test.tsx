@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   createTestQueryClient,
   paganaUser,
@@ -9,11 +9,15 @@ import {
 import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
 import { ApiError } from '../lib/api/api-error'
+import { API_CODE_MESSAGES } from '../lib/errors/sharedMessages'
+import { clearTokens, saveTokens } from '../features/auth/storage/token-store'
 import { SessionEndedError } from '../features/auth/password-rules'
 import type { PermissionGrant, User } from '../features/users/types/user.types'
 import type { PageResult } from '../types/pagination.types'
 import GavUserPage from './GavUserPage'
-import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
+import { listProfiles } from '../features/profiles/api/profiles-api'
+import { SESSIONS_ENDED_NOTICE } from '../features/profiles/components/ProfilePicker'
+import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import {
   grantUserPermissions,
   listUserGrants,
@@ -53,6 +57,34 @@ vi.mock('../features/profiles/api/profiles-api', () => ({
         immutable: false,
         permissions: ['canManageUsers'],
       },
+      {
+        id: 'role-fin',
+        name: 'GAV_FINANCEIRO',
+        label: 'Financeiro GAV',
+        description: 'Financeiro',
+        kind: 'gav',
+        immutable: false,
+        permissions: ['canViewAudit'],
+      },
+      {
+        id: 'role-empresas',
+        name: 'GAV_EMPRESAS',
+        label: 'Empresas GAV',
+        description: 'Empresas',
+        kind: 'gav',
+        immutable: false,
+        permissions: ['canManageCompanyMembers'],
+        restricted: true,
+      },
+      {
+        id: 'role-partner',
+        name: 'PARTNER_OPERATOR',
+        label: 'Operador do Parceiro',
+        description: 'Parceiro',
+        kind: 'partner',
+        immutable: true,
+        permissions: ['canValidateVouchers'],
+      },
     ]),
   ),
 }))
@@ -61,7 +93,6 @@ vi.mock('../features/users/api/users-api', () => ({
   createUser: vi.fn(),
   updateUser: vi.fn(),
   getUser: vi.fn(),
-  grantUserProfile: vi.fn(() => Promise.resolve([])),
 }))
 
 vi.mock('../features/users/api/user-access-api', () => ({
@@ -85,6 +116,22 @@ function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
   return { items, total: items.length, limit: 20, offset: 0 }
 }
 
+/** O seletor de adicionais (o pedido temporário também tem caixas de seleção). */
+async function additionalBox(name: RegExp) {
+  const group = await screen.findByRole('group', { name: 'Permissões a adicionar' })
+  return within(group).findByRole('checkbox', { name })
+}
+
+/** A API de verdade: filtra por `status` e pagina por `limit`/`offset`. */
+function grantsServer(all: PermissionGrant[]) {
+  return async (_id: string, params: { status?: string; limit?: number; offset?: number } = {}) => {
+    const matching = all.filter((item) => !params.status || item.status === params.status)
+    const offset = params.offset ?? 0
+    const limit = params.limit ?? 50
+    return { items: matching.slice(offset, offset + limit), total: matching.length, limit, offset }
+  }
+}
+
 function loadedUser(overrides: Partial<User> = {}): User {
   return {
     id: 'gav-user-1',
@@ -95,6 +142,7 @@ function loadedUser(overrides: Partial<User> = {}): User {
     roleId: 'role-gav',
     role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
     permissions: [],
+    additionalPermissions: [],
     establishmentId: null,
     establishment: null,
     active: true,
@@ -138,6 +186,7 @@ describe('GavUserPage — editar', () => {
       roleId: 'role-gav',
       role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       establishment: null,
       active: true,
@@ -154,6 +203,7 @@ describe('GavUserPage — editar', () => {
       roleId: 'role-gav',
       role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       establishment: null,
       active: true,
@@ -187,7 +237,7 @@ describe('GavUserPage — editar', () => {
     expect(payload).toEqual({ name: 'Financeiro GAV Atualizado' })
   })
 
-  it('aplica perfil, adiciona permissão e remove concessão usando as rotas de grants', async () => {
+  it('adiciona permissão avulsa e remove concessão usando as rotas de grants', async () => {
     vi.mocked(getUser).mockResolvedValue({
       id: 'gav-user-1',
       login: 'financeiro2@gav.com.br',
@@ -198,21 +248,23 @@ describe('GavUserPage — editar', () => {
       roleId: 'role-gav',
       role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       establishment: null,
       active: true,
       createdAt: '2026-09-30T00:00:00.000Z',
       updatedAt: '2026-09-30T00:00:00.000Z',
     })
-    vi.mocked(listUserGrants).mockResolvedValue(
-      grantsPage([
+    vi.mocked(listUserGrants).mockImplementation(
+      grantsServer([
         {
-          permission: 'canManageUsers',
+          permission: 'canViewAudit',
           channel: 'both',
           expiresAt: null,
-          grantedVia: 'GAV_CENTRAL',
+          grantedVia: 'manual',
           grantedBy: 'pagana',
           status: 'ACTIVE',
+          origin: { kind: 'manual' },
         },
       ]),
     )
@@ -224,81 +276,22 @@ describe('GavUserPage — editar', () => {
       }),
     })
 
-    await screen.findByRole('option', { name: 'Central GAV' })
-    fireEvent.change(screen.getByLabelText('Perfil para aplicar'), {
-      target: { value: 'role-gav' },
-    })
-    const applyButton = screen.getByRole('button', { name: 'Conceder perfil' })
-    await waitFor(() => expect(applyButton).not.toBeDisabled())
-    fireEvent.click(applyButton)
-    await waitFor(() =>
-      expect(grantUserProfile).toHaveBeenCalledWith('gav-user-1', 'role-gav', undefined),
-    )
-
-    fireEvent.change(screen.getByLabelText('Permissão para adicionar'), {
-      target: { value: 'canManageUsers' },
-    })
-    const addButton = screen.getByRole('button', { name: 'Conceder permissão' })
+    fireEvent.click(await additionalBox(/Emitir vouchers/))
+    const addButton = screen.getByRole('button', { name: 'Adicionar permissões' })
     await waitFor(() => expect(addButton).not.toBeDisabled())
     fireEvent.click(addButton)
     await waitFor(() =>
       expect(grantUserPermissions).toHaveBeenCalledWith('gav-user-1', {
-        permissions: ['canManageUsers'],
-        expiresAt: undefined,
+        permissions: ['canIssueVouchers'],
       }),
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Revogar Gerenciar usuários' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Revogar permissão' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Revogar Ver trilha de auditoria' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Revogar permissão adicional' })
     expect(revokeUserPermission).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Revogar' }))
     await waitFor(() =>
-      expect(revokeUserPermission).toHaveBeenCalledWith('gav-user-1', 'canManageUsers'),
-    )
-  })
-
-  it('formata o campo datetime-local em ISO string ao aplicar perfil com data de expiração', async () => {
-    vi.mocked(getUser).mockResolvedValue({
-      id: 'gav-user-1',
-      login: 'financeiro2@gav.com.br',
-      name: 'Financeiro GAV',
-      email: 'supervisor@gav.com.br',
-      phone: null,
-      appAccessEnabled: true,
-      roleId: 'role-gav',
-      role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
-      permissions: [],
-      establishmentId: null,
-      establishment: null,
-      active: true,
-      createdAt: '2026-09-30T00:00:00.000Z',
-      updatedAt: '2026-09-30T00:00:00.000Z',
-    })
-
-    renderWithProviders(<GavUserPage />, {
-      user: paganaUser({
-        permissions: ['canManageUsers'],
-        capabilities: withCapabilities(),
-      }),
-    })
-
-    await screen.findByRole('option', { name: 'Central GAV' })
-    fireEvent.change(screen.getByLabelText('Perfil para aplicar'), {
-      target: { value: 'role-gav' },
-    })
-    fireEvent.change(screen.getByLabelText('Expiração do perfil'), {
-      target: { value: '2026-10-15T14:30' },
-    })
-
-    const applyButton = screen.getByRole('button', { name: 'Conceder perfil' })
-    fireEvent.click(applyButton)
-
-    await waitFor(() =>
-      expect(grantUserProfile).toHaveBeenCalledWith(
-        'gav-user-1',
-        'role-gav',
-        new Date('2026-10-15T14:30').toISOString(),
-      ),
+      expect(revokeUserPermission).toHaveBeenCalledWith('gav-user-1', 'canViewAudit', undefined),
     )
   })
 
@@ -350,6 +343,7 @@ describe('GavUserPage — editar', () => {
       roleId: 'role-gav',
       role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       establishment: null,
       active: true,
@@ -379,6 +373,7 @@ describe('GavUserPage — editar', () => {
       roleId: 'role-gav',
       role: { id: 'role-gav', name: 'GAV_CENTRAL', label: 'Central GAV' },
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       establishment: null,
       active: true,
@@ -448,10 +443,8 @@ describe('GavUserPage — regressões da stack', () => {
     renderEditor()
     await screen.findByDisplayValue('GAV Original')
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Nome não salvo' } })
-    fireEvent.change(screen.getByLabelText('Permissão para adicionar'), {
-      target: { value: 'canManageUsers' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Conceder permissão' }))
+    fireEvent.click(await additionalBox(/Emitir vouchers/))
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar permissões' }))
     await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
     expect(screen.getByLabelText('Nome')).toHaveValue('Nome não salvo')
   })
@@ -647,10 +640,9 @@ describe('GavUserPage — regressões da stack', () => {
       renderSelf()
       await screen.findByDisplayValue('GAV Original')
 
-      for (const card of screen.getAllByRole('radio')) expect(card).toBeDisabled()
+      expect(screen.getByRole('combobox', { name: 'Perfil' })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Alternar situação' })).toBeDisabled()
-      expect(screen.queryByRole('button', { name: 'Conceder perfil' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Conceder permissão' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Adicionar permissões' })).not.toBeInTheDocument()
       expect(screen.getByText(/próprias concessões não podem ser alteradas/)).toBeInTheDocument()
       expect(
         screen.getByText(/próprios vínculos e cidades não podem ser alterados/),
@@ -805,10 +797,7 @@ describe('GavUserPage — regressões da stack', () => {
       await editOwnName()
       await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledTimes(1))
 
-      expect(screen.getByRole('radio', { name: /Central GAV/ })).toHaveAttribute(
-        'aria-checked',
-        'true',
-      )
+      expect(screen.getByRole('combobox', { name: 'Perfil' })).toHaveValue('role-gav')
       expect(screen.getByLabelText('Nome')).toHaveValue('Meu nome novo')
       // Perfil vazio bloquearia o botão (`!roleId`): o salvamento seguinte sai.
       fireEvent.change(screen.getByLabelText('Telefone'), { target: { value: '11988887777' } })
@@ -956,12 +945,13 @@ describe('GavUserPage — regressões da stack', () => {
       expect(setUserCities).not.toHaveBeenCalled()
     })
   })
-  it('mostra o rótulo do perfil como título e o nome técnico como legenda', async () => {
+  it('mostra o rótulo do perfil no seletor e o nome técnico como legenda', async () => {
     renderEditor()
     await screen.findByDisplayValue('GAV Original')
-    const card = screen.getByRole('radio', { name: /Central GAV/ })
-    expect(within(card).getByRole('heading', { name: 'Central GAV' })).toBeInTheDocument()
-    expect(within(card).getByText('GAV_CENTRAL')).toBeInTheDocument()
+    const select = screen.getByRole('combobox', { name: 'Perfil' })
+    expect(select).toHaveValue('role-gav')
+    expect(within(select).getByRole('option', { name: 'Central GAV' })).toBeInTheDocument()
+    expect(screen.getByText('GAV_CENTRAL')).toBeInTheDocument()
   })
   describe('campo de IDs de cidades', () => {
     it('aceita a vírgula do ID seguinte e só vira lista ao sair do campo', async () => {
@@ -1020,9 +1010,9 @@ describe('GavUserPage — regressões da stack', () => {
     await screen.findByText('Empresa Um')
     expect(screen.queryByRole('button', { name: 'Remover Empresa Um' })).not.toBeInTheDocument()
   })
-  it('PP-385: só oferece revogar a concessão ativa — nada para vencida ou revogada', async () => {
-    vi.mocked(listUserGrants).mockResolvedValue(
-      grantsPage([
+  it('PP-385: oferece revogar a ativa e a vencida (limpar) — nada para a revogada', async () => {
+    vi.mocked(listUserGrants).mockImplementation(
+      grantsServer([
         {
           id: 'expired',
           permission: 'canManageUsers',
@@ -1052,23 +1042,28 @@ describe('GavUserPage — regressões da stack', () => {
       ]),
     )
     renderEditor()
-    await screen.findByText('Vencida')
-    expect(screen.getByText('Revogada')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Revogar Gerenciar usuários' })).toHaveLength(1)
+    await screen.findByText(/Vencida em /)
+    // A revogada não aparece na seção (e o histórico abre em "Ativas").
+    expect(screen.queryByText('Revogada')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Revogar Gerenciar usuários' })).toHaveLength(2)
     expect(screen.queryByRole('button', { name: /^Remover Gerenciar/ })).not.toBeInTheDocument()
   })
-  it('PP-385: o histórico abre em "Ativas" e o cabeçalho conta só as ativas', async () => {
-    vi.mocked(listUserGrants).mockImplementation(async (_id, params) =>
-      params?.limit === 1 ? { items: [], total: 7, limit: 1, offset: 0 } : grantsPage([]),
-    )
+  it('PP-385: o histórico abre em "Ativas"; a seção de adicionais lê tudo e não conta à parte', async () => {
     renderEditor()
-    expect(await screen.findByText('7 ativas')).toBeInTheDocument()
-    expect(listUserGrants).toHaveBeenCalledWith('gav-user-1', { status: 'ACTIVE', limit: 1 })
+    await screen.findByText('Histórico de concessões')
+    await waitFor(() =>
+      expect(listUserGrants).toHaveBeenCalledWith('gav-user-1', {
+        status: 'ACTIVE',
+        limit: 200,
+        offset: 0,
+      }),
+    )
     expect(listUserGrants).toHaveBeenCalledWith('gav-user-1', {
       status: 'ACTIVE',
       limit: 20,
       offset: 0,
     })
+    expect(listUserGrants).not.toHaveBeenCalledWith('gav-user-1', { status: 'ACTIVE', limit: 1 })
   })
   it('mostra rótulo da cidade adicionada a partir de uma sala', async () => {
     vi.mocked(listUserMemberships).mockResolvedValue([
@@ -1730,5 +1725,359 @@ describe('GavUserPage — concorrência otimista (PP-240)', () => {
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(2))
     expect(vi.mocked(updateUser).mock.calls[1][1]).toEqual({ name: 'Nome novo', version: 8 })
     expect(notify.warning).not.toHaveBeenCalled()
+  })
+})
+
+describe('GavUserPage — perfil governa o usuário (PP-367)', () => {
+  function renderPage() {
+    return renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+  }
+  function profileError(status: number, code: string) {
+    return new ApiError({
+      op: 'user.update',
+      status,
+      code,
+      userMessage: 'x',
+      technicalMessage: 'technical',
+    })
+  }
+
+  it('não existe mais "Conceder por perfil" nem "Perfil de origem"', async () => {
+    renderPage()
+    await screen.findByDisplayValue('GAV Original')
+    expect(screen.queryByText('Conceder por perfil')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Conceder perfil' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Perfil de origem/)).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Perfil' })).toBeInTheDocument()
+  })
+
+  it('criar: o perfil vem escolhido, com a lista das permissões abaixo, e o POST leva roleId', async () => {
+    routerMocks.useParams.mockReturnValue({})
+    renderPage()
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-gav'))
+    expect(
+      await screen.findByText('Gerenciar usuários', { selector: 'li span' }),
+    ).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Novo GAV' } })
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'new@example.com' } })
+    fireEvent.change(screen.getByLabelText('Senha inicial'), { target: { value: '12345678' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Perfil' }), {
+      target: { value: 'role-fin' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(createUser).mock.calls[0][0]).toMatchObject({ roleId: 'role-fin' })
+  })
+
+  it('criar: só perfis GAV são oferecidos', async () => {
+    routerMocks.useParams.mockReturnValue({})
+    renderPage()
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    expect(within(select).queryByRole('option', { name: /Operador do Parceiro/ })).toBeNull()
+  })
+
+  it('editar: trocar o perfil mostra o diff e o aviso antes de salvar, e o PATCH leva roleId', async () => {
+    renderPage()
+    await screen.findByDisplayValue('GAV Original')
+    expect(screen.queryByText(/sessões deste usuário/)).not.toBeInTheDocument()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Perfil' }), {
+      target: { value: 'role-fin' },
+    })
+    expect(screen.getByTestId('profile-diff-added')).toHaveTextContent('Ver trilha de auditoria')
+    expect(screen.getByTestId('profile-diff-removed')).toHaveTextContent('Gerenciar usuários')
+    expect(
+      screen.getByText('As sessões deste usuário serão encerradas ao salvar.'),
+    ).toBeInTheDocument()
+    expect(updateUser).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toMatchObject({ roleId: 'role-fin' })
+  })
+
+  it.each([
+    [403, 'SUPERADMIN_REQUIRED', 'Esta ação exige um superadmin Pagana.'],
+    [409, 'PROFILE_ARCHIVED', 'Este perfil foi arquivado e não pode ser atribuído.'],
+    [400, 'PROFILE_KIND_MISMATCH', 'Este perfil não é compatível com o tipo desta conta.'],
+    [403, 'GAV_ONLY_FLAG_ON_PARTNER', API_CODE_MESSAGES.GAV_ONLY_FLAG_ON_PARTNER],
+  ])('%i %s mostra a mensagem do dicionário', async (status, code, message) => {
+    // Com a sessão de pé, um 403 é recusa de domínio — sem tokens guardados o
+    // tratamento comum o leria como fim de sessão e ficaria em silêncio.
+    saveTokens({ accessToken: 'access', refreshToken: 'refresh' })
+    onTestFinished(() => clearTokens())
+    vi.mocked(updateUser).mockRejectedValueOnce(profileError(status, code))
+    renderPage()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Perfil' }), {
+      target: { value: 'role-fin' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith('Não foi possível salvar', message),
+    )
+  })
+
+  it('o 409 sem código (e-mail duplicado) mantém a mensagem atual', async () => {
+    vi.mocked(updateUser).mockRejectedValueOnce(
+      new ApiError({ op: 'user.update', status: 409, userMessage: 'x', technicalMessage: 't' }),
+    )
+    renderPage()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Outro' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível salvar',
+        'Já existe outro usuário com os dados informados.',
+      ),
+    )
+  })
+
+  it('criar sem ser Pagana: pré-seleciona o primeiro perfil atribuível, pulando o restrito', async () => {
+    routerMocks.useParams.mockReturnValue({})
+    const base = {
+      description: '',
+      kind: 'gav' as const,
+      immutable: false,
+      permissions: ['canViewAudit' as const],
+    }
+    vi.mocked(listProfiles).mockResolvedValueOnce([
+      { ...base, id: 'r-restrito', name: 'A', label: 'Restrito GAV', restricted: true },
+      { ...base, id: 'r-livre', name: 'B', label: 'Livre GAV' },
+    ])
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({
+        pagana: false,
+        permissions: ['canManageUsers'],
+        capabilities: withCapabilities(),
+      }),
+    })
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('r-livre'))
+  })
+})
+
+describe('GavUserPage — permissões adicionais e troca de perfil (PP-370, PP-504)', () => {
+  function renderPage(user = paganaUser({ permissions: ['canManageUsers'] })) {
+    return renderWithProviders(<GavUserPage />, { user })
+  }
+
+  it('usuário da central: mostra a seção "Permissões adicionais" sem o antigo bloco avulso', async () => {
+    renderPage()
+    expect(
+      await screen.findByRole('heading', { name: 'Permissões adicionais' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Permissão para adicionar')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Conceder permissão' })).not.toBeInTheDocument()
+  })
+
+  it('usuário de parceiro: a seção e o pedido de concessão não existem', async () => {
+    vi.mocked(getUser).mockResolvedValue(
+      loadedUser({ establishmentId: 'est-1', establishment: { id: 'est-1', name: 'Bar' } }),
+    )
+    renderPage()
+    await screen.findByDisplayValue('GAV Original')
+    await screen.findByText('Histórico de concessões')
+    expect(screen.queryByRole('heading', { name: 'Permissões adicionais' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Solicitar permissão temporária')).not.toBeInTheDocument()
+  })
+
+  it('o seletor não oferece o que o perfil atual já dá', async () => {
+    renderPage()
+    await additionalBox(/Emitir vouchers/)
+    // `role-gav` dá `canManageUsers`.
+    const group = screen.getByRole('group', { name: 'Permissões a adicionar' })
+    expect(within(group).queryByRole('checkbox', { name: /Gerenciar usuários/ })).toBeNull()
+  })
+
+  it('"Revogar" só aparece para a Pagana', async () => {
+    vi.mocked(listUserGrants).mockImplementation(
+      grantsServer([
+        {
+          id: 'g',
+          permission: 'canViewAudit',
+          expiresAt: null,
+          grantedVia: 'manual',
+          grantedBy: null,
+          status: 'ACTIVE',
+          origin: { kind: 'manual' },
+        },
+      ]),
+    )
+    renderPage(paganaUser({ pagana: false, permissions: ['canManageUsers'] }))
+    await screen.findByTestId('additional-row')
+    expect(screen.queryByRole('button', { name: /^Revogar/ })).not.toBeInTheDocument()
+  })
+
+  describe('perfil atual arquivado', () => {
+    beforeEach(() => {
+      vi.mocked(getUser).mockResolvedValue(
+        loadedUser({
+          roleId: 'role-old',
+          role: { id: 'role-old', name: 'GAV_ANTIGO', label: 'Perfil Antigo' },
+          permissions: ['canViewAudit'],
+        }),
+      )
+    })
+
+    it('o seletor mostra o nome do usuário como opção só de leitura', async () => {
+      renderPage()
+      const select = await screen.findByRole('combobox', { name: 'Perfil' })
+      await waitFor(() => expect(select).toHaveValue('role-old'))
+      expect(screen.getByRole('option', { name: 'Perfil Antigo (arquivado)' })).toBeDisabled()
+    })
+
+    it('salvar só o nome não manda roleId', async () => {
+      renderPage()
+      await screen.findByDisplayValue('GAV Original')
+      fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Outro nome' } })
+      // O perfil não mudou: nem diff de permissões nem aviso de sessões.
+      expect(screen.queryByText(SESSIONS_ENDED_NOTICE)).toBeNull()
+      expect(screen.queryByTestId('profile-diff-added')).toBeNull()
+      expect(screen.queryByTestId('profile-diff-removed')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+      await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ name: 'Outro nome' })
+    })
+
+    it('sem a lista do perfil, o seletor de adicionais exclui o perfil deduzido da conta (efetivas menos adicionais)', async () => {
+      renderPage()
+      await additionalBox(/Emitir vouchers/)
+      const group = screen.getByRole('group', { name: 'Permissões a adicionar' })
+      expect(within(group).queryByRole('checkbox', { name: /Ver trilha de auditoria/ })).toBeNull()
+    })
+
+    it('a adicional em vigor não vira do perfil: vencendo antes do prazo escolhido, segue oferecida', async () => {
+      // `GET /users/{id}`: `permissions` são as EFETIVAS (perfil ∪ adicionais
+      // em vigor); só `additionalPermissions` separa o que veio de concessão.
+      vi.mocked(getUser).mockResolvedValue(
+        loadedUser({
+          roleId: 'role-old',
+          role: { id: 'role-old', name: 'GAV_ANTIGO', label: 'Perfil Antigo' },
+          permissions: ['canViewAudit', 'canIssueVouchers'],
+          additionalPermissions: ['canIssueVouchers'],
+        }),
+      )
+      vi.mocked(listUserGrants).mockImplementation(
+        grantsServer([
+          {
+            id: 'g-issue',
+            permission: 'canIssueVouchers',
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+            grantedVia: 'manual',
+            grantedBy: null,
+            status: 'ACTIVE',
+            origin: { kind: 'manual' },
+          },
+        ]),
+      )
+      renderPage()
+      await screen.findByTestId('additional-row')
+      fireEvent.change(screen.getByLabelText('Válida até'), {
+        target: { value: '2099-01-01T00:00' },
+      })
+      // Vence antes de 2099: não cobre o prazo novo, então ainda se adiciona.
+      expect(await additionalBox(/Emitir vouchers/)).toBeEnabled()
+      const group = screen.getByRole('group', { name: 'Permissões a adicionar' })
+      expect(within(group).queryByRole('checkbox', { name: /Ver trilha de auditoria/ })).toBeNull()
+    })
+
+    it('flag do perfil que também tem concessão em vigor (coveredByProfile) não é oferecida', async () => {
+      // O perfil dá `canIssueVouchers` E há concessão em vigor: a flag está nas
+      // duas listas da conta e a subtração a perderia.
+      vi.mocked(getUser).mockResolvedValue(
+        loadedUser({
+          roleId: 'role-old',
+          role: { id: 'role-old', name: 'GAV_ANTIGO', label: 'Perfil Antigo' },
+          permissions: ['canViewAudit', 'canIssueVouchers', 'canReviewStatements'],
+          additionalPermissions: ['canIssueVouchers', 'canReviewStatements'],
+        }),
+      )
+      const future = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      vi.mocked(listUserGrants).mockImplementation(
+        grantsServer([
+          {
+            id: 'g-issue',
+            permission: 'canIssueVouchers',
+            expiresAt: future,
+            grantedVia: 'manual',
+            grantedBy: null,
+            status: 'ACTIVE',
+            origin: { kind: 'manual' },
+            coveredByProfile: true,
+          },
+          {
+            id: 'g-review',
+            permission: 'canReviewStatements',
+            expiresAt: future,
+            grantedVia: 'manual',
+            grantedBy: null,
+            status: 'ACTIVE',
+            origin: { kind: 'manual' },
+          },
+        ]),
+      )
+      renderPage()
+      await waitFor(() => expect(screen.getAllByTestId('additional-row')).toHaveLength(2))
+      fireEvent.change(screen.getByLabelText('Válida até'), {
+        target: { value: '2099-01-01T00:00' },
+      })
+      // Só adicional (vence antes do prazo): segue oferecida.
+      expect(await additionalBox(/Revisar extratos/)).toBeEnabled()
+      const group = screen.getByRole('group', { name: 'Permissões a adicionar' })
+      // Dada pelo perfil: nunca oferecida, mesmo vencendo antes do prazo.
+      expect(within(group).queryByRole('checkbox', { name: /Emitir vouchers/ })).toBeNull()
+    })
+  })
+
+  it('trocar o perfil leva roleId no PATCH', async () => {
+    renderPage()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Perfil' }), {
+      target: { value: 'role-fin' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(updateUser).mock.calls[0][1]).toEqual({ roleId: 'role-fin' })
+  })
+
+  it('409 PERMISSION_REQUIRED_BY_GRANTED na troca lista as adicionais afetadas, sem código', async () => {
+    saveTokens({ accessToken: 'access', refreshToken: 'refresh' })
+    onTestFinished(() => clearTokens())
+    vi.mocked(updateUser).mockRejectedValueOnce(
+      new ApiError({
+        op: 'user.update',
+        status: 409,
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+        userMessage: 'x',
+        technicalMessage: 'technical',
+        responseBody: {
+          code: 'PERMISSION_REQUIRED_BY_GRANTED',
+          permissions: ['canIssueVouchers'],
+        },
+      }),
+    )
+    renderPage()
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Perfil' }), {
+      target: { value: 'role-fin' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível salvar',
+        expect.stringContaining('Emitir vouchers'),
+      ),
+    )
+    const message = vi.mocked(notify.error).mock.calls[0][1] as string
+    expect(message).toMatch(/nada foi alterado/i)
+    expect(message).not.toMatch(/PERMISSION_|canIssueVouchers/)
+    // A tela segue editável (nada foi salvo, não navegou).
+    expect(routerMocks.navigate).not.toHaveBeenCalled()
   })
 })

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Plus, ShieldCheck, Trash2, X } from 'lucide-react'
-import { RoleCard } from '../components/common/users/RoleCard'
+import { ArrowLeft, Check, Plus, Trash2, X } from 'lucide-react'
+import { ProfilePicker } from '../features/profiles/components/ProfilePicker'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useAuth } from '../features/auth/context/use-auth'
 import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
@@ -11,11 +11,12 @@ import { handleOwnWriteError } from '../features/users/own-write-error'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
 import type { PermissionFlag } from '../features/auth/permissions/permissions.catalog'
 import { listProfiles } from '../features/profiles/api/profiles-api'
-import { PERMISSION_PRESENTATION } from '../features/profiles/permission-presentation'
+import { ConvertUserButton } from '../features/users/components/ConvertUserButton'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
 import { CancelPendingEmailChange } from '../features/users/components/CancelPendingEmailChange'
 import {
+  PROFILE_ASSIGNMENT_CODE_MESSAGES,
   USER_EMAIL_CODE_MESSAGES,
   emailFieldErrorOf,
   emailHelpText,
@@ -23,13 +24,11 @@ import {
   type EmailBeforeWrite,
 } from '../features/users/user-errors'
 import { isValidEmail, sameEmail } from '../lib/email'
-import { createUser, getUser, grantUserProfile, updateUser } from '../features/users/api/users-api'
+import { createUser, getUser, updateUser } from '../features/users/api/users-api'
 import {
-  grantUserPermissions,
   listBusinessUnits,
   listAllCompanies,
   listUserCities,
-  listUserGrants,
   listUserMemberships,
   removeUserMembership,
   setUserCities,
@@ -52,7 +51,10 @@ import { queryKeys } from '../lib/query/query-keys'
 import { notify } from '../components/@core/CustomToast'
 import { GrantRequestForm } from '../features/users/components/GrantRequestForm'
 import { UserGrantsHistory } from '../features/users/components/UserGrantsHistory'
-import { userGrantsKey } from '../features/users/user-grants'
+import { useLiveGrants } from '../features/users/live-grants'
+import { grantStatusOf, userGrantsKey } from '../features/users/user-grants'
+import { AdditionalPermissionsSection } from '../features/users/components/AdditionalPermissionsSection'
+import { profileSwitchErrorMessages } from '../features/users/grant-errors'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
 interface MembershipDraft {
@@ -139,12 +141,8 @@ function GavUserForm({ userId }: { userId?: string }) {
   const [companyId, setCompanyId] = useState('')
   const [unitsForCompanyId, setUnitsForCompanyId] = useState('')
   const [attempted, setAttempted] = useState(false)
-  const [profileGrantId, setProfileGrantId] = useState('')
-  const [profileGrantExpiresAt, setProfileGrantExpiresAt] = useState('')
-  const [permissionGrantFlag, setPermissionGrantFlag] = useState<PermissionFlag | ''>('')
-  const [permissionGrantExpiresAt, setPermissionGrantExpiresAt] = useState('')
 
-  const profilesQuery = useQuery({ queryKey: ['profiles', 'gav'], queryFn: listProfiles })
+  const profilesQuery = useQuery({ queryKey: queryKeys.profiles.list(), queryFn: listProfiles })
   const profiles = useMemo(
     () => (profilesQuery.data ?? []).filter((profile) => profile.kind === 'gav'),
     [profilesQuery.data],
@@ -197,14 +195,49 @@ function GavUserForm({ userId }: { userId?: string }) {
       ...Object.entries(selectedCityLabels),
     ])
   }, [citiesQuery.data, availableCities, selectedCityLabels])
-  // Só o total de concessões ATIVAS, para o contador do cabeçalho: a lista em
-  // si é paginada e filtrada no servidor (`UserGrantsHistory`, PP-385).
-  const activeGrantsCountQuery = useQuery({
-    queryKey: [...userGrantsKey(userId ?? ''), 'count', 'ACTIVE'],
-    queryFn: () => listUserGrants(userId!, { status: 'ACTIVE', limit: 1 }),
-    enabled: editing,
-    select: (page) => page.total,
-  })
+  // O perfil JÁ GRAVADO na conta (não o que o formulário escolheu): é ele que o
+  // seletor mostra como atual e que decide o que ainda pode ser adicionado.
+  const currentRoleId = editing ? resolveRoleId(userQuery.data, profiles) || undefined : undefined
+  const savedRole = userQuery.data?.role
+  // PP-504: perfil arquivado some da lista de perfis; o nome vem da própria conta.
+  const currentProfile =
+    currentRoleId && typeof savedRole === 'object' && savedRole !== null
+      ? { id: currentRoleId, label: savedRole.label ?? savedRole.name }
+      : undefined
+  // Conta da central: usuário de parceiro segue o perfil, sem adicionais
+  // (403 `PARTNER_PERMISSIONS_FIXED`). Só decide depois que a conta carregou.
+  const isCentralAccount =
+    userQuery.isSuccess && !(userQuery.data.establishmentId || userQuery.data.establishment)
+  // As permissões do perfil atual. Fora da lista (perfil arquivado, ou quem
+  // não vê o pacote em `/profiles`), deduz da própria conta: em
+  // `GET /users/{id}` o `permissions` são as EFETIVAS (perfil ∪ adicionais em
+  // vigor, PP-359) e `additionalPermissions` só as adicionais em vigor — o
+  // perfil é a diferença. Adicional não pode entrar aqui, ou a cobertura por
+  // validade do seletor deixa de valer. (Limite: uma flag que o perfil também
+  // dá E tem concessão em vigor) está nas duas listas e a diferença a perderia:
+  // soma de volta as adicionais em vigor que a API marca `coveredByProfile`
+  // (a mesma leitura de concessões da seção, no mesmo cache).
+  const userPermissions = userQuery.data?.permissions
+  const userAdditional = userQuery.data?.additionalPermissions
+  const listedProfile = currentRoleId
+    ? profiles.find((profile) => profile.id === currentRoleId)
+    : undefined
+  // Mesma chave da seção de adicionais, que lê sempre numa conta da central:
+  // condicionar à lista de perfis não pouparia leitura nenhuma.
+  const liveGrants = useLiveGrants(userId ?? '', Boolean(userId) && isCentralAccount)
+  const liveGrantRows = liveGrants.data
+  const profileFlags = useMemo(() => {
+    const listed = listedProfile?.permissions
+    if (listed) return listed
+    const additional = new Set(userAdditional ?? [])
+    const deduced = ((userPermissions ?? []) as PermissionFlag[]).filter(
+      (flag) => !additional.has(flag),
+    )
+    const covered = (liveGrantRows ?? [])
+      .filter((grant) => grant.coveredByProfile && grantStatusOf(grant) === 'ACTIVE')
+      .map((grant) => grant.permission)
+    return [...new Set([...deduced, ...covered])]
+  }, [listedProfile, userPermissions, userAdditional, liveGrantRows])
   // PP-250: o e-mail é a credencial e volta a ser editável por quem
   // administra usuários (esta página já exige `canManageUsers`) — a troca não
   // vale na hora: fica pendente (`pendingEmail`) até o endereço novo
@@ -276,8 +309,11 @@ function GavUserForm({ userId }: { userId?: string }) {
   // Hydrate editable drafts from remote user/access data.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (!editing && profiles.length && !roleId) setField('roleId', profiles[0].id)
-  }, [editing, roleId, profiles, setField])
+    if (editing || roleId) return
+    // O primeiro perfil que este usuário pode atribuir (restrito é só da Pagana).
+    const first = profiles.find((profile) => isPagana || !profile.restricted)
+    if (first) setField('roleId', first.id)
+  }, [editing, roleId, profiles, isPagana, setField])
 
   useEffect(() => {
     const user = userQuery.data
@@ -476,6 +512,9 @@ function GavUserForm({ userId }: { userId?: string }) {
       // ter respondido ainda.
       void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'memberships'] })
       void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'cities'] })
+      // As concessões trazem `coveredByProfile`, calculado contra o perfil: uma
+      // troca de perfil muda isso, e a lista em cache seria a do perfil antigo.
+      void queryClient.invalidateQueries({ queryKey: userGrantsKey(user.id) })
       setSavedCompanyIds(new Set((savedMemberships.current ?? []).map((item) => item.companyId)))
       if (structureError) {
         notify.warning(
@@ -527,70 +566,12 @@ function GavUserForm({ userId }: { userId?: string }) {
             ...COMMON_API_ERROR_MESSAGES,
             ...USER_EMAIL_CODE_MESSAGES,
             ...USER_WRITE_CODE_MESSAGES,
+            ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
+            // PP-504: trocar o perfil deixaria uma adicional ativa sem pré-requisito.
+            ...profileSwitchErrorMessages(error),
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise os dados e tente novamente.',
-        }),
-      )
-    },
-  })
-
-  const invalidateGrants = async () => {
-    await queryClient.invalidateQueries({ queryKey: userGrantsKey(userId ?? '') })
-    await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId ?? '') })
-  }
-
-  function toIsoExpiresAt(val: string): string | undefined {
-    if (!val.trim()) return undefined
-    const date = new Date(val)
-    return isNaN(date.getTime()) ? undefined : date.toISOString()
-  }
-
-  const grantProfileMutation = useMutation({
-    mutationFn: () =>
-      grantUserProfile(userId!, profileGrantId, toIsoExpiresAt(profileGrantExpiresAt)),
-    meta: { skipGlobalErrorToast: true },
-    onSuccess: async () => {
-      setProfileGrantExpiresAt('')
-      await invalidateGrants()
-      notify.success('Perfil aplicado', 'As permissões do perfil foram concedidas ao usuário.')
-    },
-    onError: (error) => {
-      notify.error(
-        'Não foi possível aplicar o perfil',
-        describeApiError(error, {
-          byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: USER_WRITE_STATUS_MESSAGES,
-          fallback: 'Revise o perfil e tente novamente.',
-        }),
-      )
-    },
-  })
-
-  const grantPermissionMutation = useMutation({
-    mutationFn: () =>
-      grantUserPermissions(userId!, {
-        permissions: permissionGrantFlag ? [permissionGrantFlag] : undefined,
-        expiresAt: toIsoExpiresAt(permissionGrantExpiresAt),
-      }),
-    meta: { skipGlobalErrorToast: true },
-    onSuccess: async () => {
-      setPermissionGrantFlag('')
-      setPermissionGrantExpiresAt('')
-      await invalidateGrants()
-      notify.success('Permissão adicionada', 'A concessão foi registrada para o usuário.')
-    },
-    onError: (error) => {
-      notify.error(
-        'Não foi possível adicionar a permissão',
-        describeApiError(error, {
-          byCode: {
-            ...COMMON_API_ERROR_MESSAGES,
-            PERMISSION_PREREQUISITE_MISSING:
-              'Esta permissão depende de outra concessão que ainda não está ativa.',
-          },
-          byStatus: USER_WRITE_STATUS_MESSAGES,
-          fallback: 'Revise a permissão e tente novamente.',
         }),
       )
     },
@@ -817,171 +798,73 @@ function GavUserForm({ userId }: { userId?: string }) {
         </section>
         <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
           <div className="mb-5">
-            <h2 className="text-lg font-black uppercase tracking-tighter">Perfil de origem</h2>
+            <h2 className="text-lg font-black uppercase tracking-tighter">Perfil</h2>
             <p className="mt-1 text-sm font-medium text-text-muted">
-              Define o perfil registrado na conta. As concessões efetivas ficam logo abaixo.
+              O perfil define as permissões do usuário. Concessões adicionais ficam logo abaixo.
             </p>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
-            {profiles.map((role) => (
-              <RoleCard
-                key={role.id}
-                title={role.name}
-                label={role.label}
-                description={role.description}
-                selected={role.id === roleId}
-                disabled={isEditingSelf}
-                onClick={() => setField('roleId', role.id)}
-              />
-            ))}
-          </div>
+          {/* Só com a lista carregada: antes dela (ou se falhar) todo perfil
+              pareceria fora da lista, isto é, arquivado — e sem opção o
+              seletor diria que a conta não tem perfil. */}
+          {profilesQuery.isSuccess ? (
+            <ProfilePicker
+              profiles={profilesQuery.data ?? []}
+              kind="gav"
+              value={roleId}
+              onChange={(next) => setField('roleId', next)}
+              isPagana={isPagana}
+              currentRoleId={currentRoleId}
+              currentProfile={currentProfile}
+              disabled={isEditingSelf}
+            />
+          ) : profilesQuery.isError ? (
+            <p className="text-sm font-medium text-text-muted">
+              Não foi possível carregar os perfis.{' '}
+              <button
+                type="button"
+                className="font-bold text-primary underline"
+                onClick={() => void profilesQuery.refetch()}
+              >
+                Tentar de novo
+              </button>
+            </p>
+          ) : (
+            <p className="text-sm font-medium text-text-muted">Carregando perfis…</p>
+          )}
         </section>
         {editing && (
           <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
-                  Permissões concedidas
-                </h2>
-                <p className="mt-1 text-sm font-medium text-text-muted">
-                  O perfil de origem é só o modelo base. As concessões ativas e a vigência real
-                  ficam registradas abaixo.
-                </p>
-              </div>
-              {activeGrantsCountQuery.isSuccess && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-black text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                    <ShieldCheck size={14} />
-                    {activeGrantsCountQuery.data} ativas
-                  </span>
-                </div>
-              )}
-            </div>
-            {isEditingSelf ? (
-              <p className="mt-5 text-sm font-medium text-text-muted">
-                As próprias concessões não podem ser alteradas nesta tela. Peça a outro
-                administrador.
-              </p>
-            ) : (
-              <div className="mt-5 grid gap-4 lg:grid-cols-2">
-                <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
-                  <div>
-                    <h3 className="text-sm font-black text-text-base">Conceder por perfil</h3>
-                    <p className="mt-1 text-xs font-medium text-text-muted">
-                      Cria ou atualiza uma concessão para cada permissão do perfil selecionado.
-                    </p>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      <label className="block text-xs font-bold text-text-muted">
-                        Perfil
-                        <select
-                          value={profileGrantId}
-                          onChange={(event) => setProfileGrantId(event.target.value)}
-                          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                          aria-label="Perfil para aplicar"
-                        >
-                          <option value="">Selecione um perfil</option>
-                          {profiles.map((profile) => (
-                            <option key={profile.id} value={profile.id}>
-                              {profile.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="block text-xs font-bold text-text-muted">
-                        Expiração (opcional)
-                        <input
-                          type="datetime-local"
-                          value={profileGrantExpiresAt}
-                          onChange={(event) => setProfileGrantExpiresAt(event.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') e.preventDefault()
-                          }}
-                          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                          aria-label="Expiração do perfil"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                  <div className="mt-4">
-                    <button
-                      type="button"
-                      disabled={!profileGrantId || grantProfileMutation.isPending}
-                      onClick={() => grantProfileMutation.mutate()}
-                      className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <Plus size={16} /> Conceder perfil
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
-                  <div>
-                    <h3 className="text-sm font-black text-text-base">Conceder permissão avulsa</h3>
-                    <p className="mt-1 text-xs font-medium text-text-muted">
-                      Use quando o acesso não deve seguir exatamente um perfil-template.
-                    </p>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      <label className="block text-xs font-bold text-text-muted">
-                        Permissão
-                        <select
-                          value={permissionGrantFlag}
-                          onChange={(event) =>
-                            setPermissionGrantFlag(event.target.value as PermissionFlag | '')
-                          }
-                          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                          aria-label="Permissão para adicionar"
-                        >
-                          <option value="">Selecione uma permissão</option>
-                          {gavPermissions.map((permission) => (
-                            <option key={permission.name} value={permission.name}>
-                              {PERMISSION_PRESENTATION[permission.name].label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="block text-xs font-bold text-text-muted">
-                        Expiração (opcional)
-                        <input
-                          type="datetime-local"
-                          value={permissionGrantExpiresAt}
-                          onChange={(event) => setPermissionGrantExpiresAt(event.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') e.preventDefault()
-                          }}
-                          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                          aria-label="Expiração da permissão"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                  <div className="mt-4">
-                    <button
-                      type="button"
-                      disabled={!permissionGrantFlag || grantPermissionMutation.isPending}
-                      onClick={() => grantPermissionMutation.mutate()}
-                      className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <Plus size={16} /> Conceder permissão
-                    </button>
-                  </div>
-                </div>
-              </div>
+            {isCentralAccount && (
+              <>
+                {isEditingSelf && (
+                  <p className="mb-4 text-sm font-medium text-text-muted">
+                    As próprias concessões não podem ser alteradas nesta tela. Peça a outro
+                    administrador.
+                  </p>
+                )}
+                <AdditionalPermissionsSection
+                  userId={userId!}
+                  userName={userQuery.data?.name || undefined}
+                  profileFlags={profileFlags}
+                  // Revogar é do superadmin Pagana (o servidor recusa os demais com
+                  // `SUPERADMIN_REQUIRED`), e nunca sobre a própria conta.
+                  canRevoke={isPagana && !isEditingSelf}
+                  canAdd={!isEditingSelf}
+                  isPagana={isPagana}
+                />
+                {/* Conta de parceiro nem chega aqui: a API recusa o pedido dela com
+                    `PARTNER_PERMISSIONS_FIXED`, como recusa a concessão. */}
+                {!isEditingSelf && (
+                  <GrantRequestForm
+                    userId={userId!}
+                    flags={gavPermissions.map((permission) => permission.name)}
+                    profileFlags={profileFlags}
+                  />
+                )}
+              </>
             )}
-
-            {!isEditingSelf && (
-              <GrantRequestForm
-                userId={userId!}
-                flags={gavPermissions.map((permission) => permission.name)}
-              />
-            )}
-
-            <UserGrantsHistory
-              userId={userId!}
-              userName={userQuery.data?.name || undefined}
-              // Revogar é do superadmin Pagana (o servidor recusa os demais com
-              // `SUPERADMIN_REQUIRED`), e nunca sobre a própria conta.
-              canRevoke={isPagana && !isEditingSelf}
-            />
+            {/* Só leitura: a revogação mora na seção de adicionais. */}
+            <UserGrantsHistory userId={userId!} />
           </section>
         )}
         <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
@@ -1282,6 +1165,9 @@ function GavUserForm({ userId }: { userId?: string }) {
             user={userQuery.data}
             temporaryPasswordReceivedAt={userQuery.dataUpdatedAt}
           />
+        )}
+        {editing && userQuery.data && (
+          <ConvertUserButton key={`convert-${userQuery.data.id}`} user={userQuery.data} />
         )}
         <div className="flex justify-end">
           <button

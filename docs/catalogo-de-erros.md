@@ -76,12 +76,10 @@ Compartilhada com o App, idêntica.
 | `STATEMENT_ATTACHMENT_REQUIRED` | Anexe a nota fiscal antes de enviar o extrato. |
 | `VOUCHER_NOT_RENDERABLE` | Este voucher não está mais válido, então não é possível gerar o comprovante. |
 | `BENEFICIARY_HAS_NO_EMAIL` | Este beneficiário não tem e-mail cadastrado. Informe um endereço para enviar. |
-| `AUTH_SESSION_REVOKED` ⏳ | Sua senha foi alterada ou sua sessão foi encerrada. Entre novamente. |
-
-⏳ **`AUTH_SESSION_REVOKED` ainda não é emitido pelo backend.** Hoje
-`POST /auth/refresh` responde 401 tanto para conta desativada quanto para token
-revogado, e as duas situações levam o usuário a caminhos diferentes. A entrada
-já está no dicionário e passa a valer sozinha quando o backend emitir o código.
+| `GAV_ONLY_FLAG_ON_PARTNER` | Contas de parceiro não podem ter permissões exclusivas da GAV, nem pelo perfil nem por concessão. Nada foi gravado. |
+| `PARTNER_PERMISSIONS_FIXED` | Contas de parceiro têm permissões fixas pelo perfil e não recebem concessões adicionais. |
+| `PROFILE_ARCHIVED` | Este perfil foi arquivado e não pode ser atribuído. |
+| `PROFILE_KIND_MISMATCH` | Este perfil não é compatível com o tipo desta conta. |
 
 Dois códigos ficam no dicionário sem uso hoje: `EXCEPTION_ALREADY_ADJUDICATED` e
 `SUPERSEDED_NOT_ADJUDICATED` pertencem ao módulo de ocorrências, que **ainda não
@@ -89,7 +87,7 @@ existe nesta aplicação**. Ficam prontos para quando existir; nada custa mantê
 
 ## Camada 1b — códigos do cliente
 
-Falhas que nunca chegam a ter resposta HTTP. Compartilhada com o App.
+Falhas que nunca chegam a ter resposta HTTP, mais `SESSION_REVOKED`, cuja mensagem vive no cliente. Compartilhada com o App.
 
 | `code` | Quando | Mensagem |
 |---|---|---|
@@ -97,6 +95,27 @@ Falhas que nunca chegam a ter resposta HTTP. Compartilhada com o App.
 | `REQUEST_TIMEOUT` | passou de `VITE_API_TIMEOUT_MS` | O servidor demorou demais para responder. Tente de novo. |
 | `UNREADABLE_RESPONSE` | corpo não é JSON (proxy devolvendo HTML, ou o `index.html` do fallback de SPA) | Recebemos uma resposta inesperada do servidor. Tente de novo em instantes. |
 | `UPLOAD_FAILED` | PUT direto no storage falhou | Não foi possível enviar o arquivo. Verifique sua conexão e tente de novo. |
+| `SESSION_REVOKED` | a API respondeu 401 com este `code` fora de uma escrita própria | Suas permissões ou os dados da sua conta mudaram. Entre novamente para continuar. |
+
+**`SESSION_REVOKED` (PP-295).** O backend emite este `code` (401, "Token has been
+revoked") em três casos: o `tokenVersion` da conta subiu depois que o token foi
+emitido (troca de senha, mudança de acessos ou vínculos, marca de troca obrigatória),
+uma concessão com prazo da qual o token nasceu venceu (sem nenhum incremento de
+`tokenVersion`) ou a troca de senha encontrou o hash da senha diferente do verificado.
+O cliente trata como sessão perdida: **não chama `/auth/refresh`** (renovar não
+adiantaria), limpa a sessão com o motivo `session_revoked`, leva ao login com o aviso
+acima e as outras abas acompanham pelo evento `storage`. Um refresh recusado com
+`SESSION_REVOKED` (inclusive na abertura/restauração do app) termina com o mesmo aviso.
+O texto é neutro de propósito: o cliente não sabe qual das causas aconteceu, então não
+afirma uma. Um 401 **sem** `code` continua significando token expirado: segue o fluxo
+normal de refresh. (`SESSION_INACTIVE`, conta desativada ou inexistente, é outro 401
+com `code` próprio. A checagem de `tokenVersion` nunca dá `SESSION_REVOKED` a uma conta
+desativada (o backend checa `active` antes: ela recebe `SESSION_INACTIVE`), mas uma
+concessão com prazo vencida ainda pode produzir `SESSION_REVOKED` nesse caso, pois essa
+regra vale antes de ler a conta. No refresh, `SESSION_INACTIVE` vem também de troca de
+senha obrigatória, sessão de refresh ausente e reuso (replay). Fora de uma escrita própria ele segue o refresh
+comum e termina em "expirou"; `src/features/auth/session-refusal.ts` só rotula as
+escritas próprias.)
 
 ## Camada 2 — por operação
 

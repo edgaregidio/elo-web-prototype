@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArrowLeft, Check, Save, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -6,6 +6,7 @@ import {
   PERMISSION_FLAGS,
   type PermissionFlag,
 } from '../features/auth/permissions/permissions.catalog'
+import { useAuth } from '../features/auth/context/use-auth'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
 import {
   archiveProfile,
@@ -17,8 +18,53 @@ import {
   PERMISSION_CHANNEL_LABEL,
   PERMISSION_PRESENTATION,
 } from '../features/profiles/permission-presentation'
+import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { ConfirmProfilePermissionsModal } from '../features/profiles/components/ConfirmProfilePermissionsModal'
+import { diffProfilePermissions } from '../features/profiles/profile-diff'
 import { notify } from '../components/@core/CustomToast'
+import { named } from '../lib/named-list'
+import { queryKeys } from '../lib/query/query-keys'
+
+// PP-365: a edição tirou uma permissão de que outra ainda depende (no perfil ou
+// na concessão adicional de algum usuário), ou escolheu uma sem o pré-requisito.
+const PROFILE_DEPENDENCY_MESSAGES = {
+  PERMISSION_REQUIRED_BY_GRANTED:
+    'Outra permissão deste perfil, ou a concessão adicional de algum usuário, depende de uma permissão que você tirou. Mantenha a permissão ou revogue a dependente antes.',
+  PERMISSION_PREREQUISITE_MISSING:
+    'Uma das permissões escolhidas exige outra que não está no perfil. Marque também a permissão exigida.',
+}
+
+// A validação de voucher é do parceiro: a API recusa a flag num perfil GAV.
+const GAV_FORBIDDEN_FLAG: PermissionFlag = 'canValidateVouchers'
+/**
+ * 409 `PERMISSION_REQUIRED_BY_GRANTED` (PP-365): nomeia quem depende da permissão
+ * tirada — os usuários com concessão adicional (`users`) e/ou as permissões que
+ * seguem no perfil (`permissions`). Nunca mostra código nem id.
+ */
+function requiredByGrantedMessage(error: unknown): string {
+  const base = PROFILE_DEPENDENCY_MESSAGES.PERMISSION_REQUIRED_BY_GRANTED
+  if (!(error instanceof ApiError) || error.code !== 'PERMISSION_REQUIRED_BY_GRANTED') return base
+  const body = (error.responseBody ?? {}) as { users?: unknown; permissions?: unknown }
+  const users = (Array.isArray(body.users) ? body.users : [])
+    .map((user) => (user as { name?: unknown } | null)?.name)
+    .filter((name): name is string => typeof name === 'string' && name.trim() !== '')
+  const flags = (Array.isArray(body.permissions) ? body.permissions : [])
+    .map((flag) => PERMISSION_PRESENTATION[flag as PermissionFlag]?.label)
+    .filter((label): label is string => Boolean(label))
+  const parts = [base]
+  if (users.length > 0) parts.push(`Usuários com concessão adicional: ${named(users)}.`)
+  if (flags.length > 0) parts.push(`Permissões que dependem dela: ${named(flags)}.`)
+  return parts.join(' ')
+}
+
+const NO_PERMISSIONS: PermissionFlag[] = []
+const NO_DIFF = { added: [] as PermissionFlag[], removed: [] as PermissionFlag[] }
+
+function sameFlags(a: readonly PermissionFlag[], b: readonly PermissionFlag[]): boolean {
+  const set = new Set(b)
+  return a.length === b.length && a.every((flag) => set.has(flag))
+}
 
 export function ProfileForm() {
   const navigate = useNavigate()
@@ -30,55 +76,92 @@ export function ProfileForm() {
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<'gav' | 'partner'>('gav')
   const [permissions, setPermissions] = useState<PermissionFlag[]>([])
+  const [confirming, setConfirming] = useState(false)
+  // As permissões como estão GRAVADAS no servidor: o diff do modal e o "mudou?"
+  // comparam com isto. O rascunho só é hidratado uma vez (um refetch não apaga
+  // a edição), mas a base acompanha cada leitura: depois de uma recusa ou de
+  // uma edição de outra pessoa, a confirmação mostra o que o salvar muda DE
+  // FATO — uma base velha listaria entradas e saídas erradas e o salvar
+  // desfaria, calado, a mudança alheia.
+  const hydratedFor = useRef<string | null>(null)
+  // O conjunto com que o rascunho foi hidratado: enquanto o operador não mexer
+  // nas permissões, o salvar não as manda (um salvar só de rótulo/descrição
+  // não pode reescrever o conjunto que outra pessoa mudou no meio tempo).
+  const [hydratedPermissions, setHydratedPermissions] = useState<PermissionFlag[]>([])
+  // O mesmo para rótulo e descrição: o salvar só manda o que o operador mudou.
+  const [hydratedText, setHydratedText] = useState({ label: '', description: '' })
+  const { user } = useAuth()
   const permissionsCatalog = usePermissionsCatalog(true)
   const profile = useQuery({
-    queryKey: ['profiles', id],
+    queryKey: queryKeys.profiles.detail(id ?? ''),
     queryFn: () => getProfile(id!),
     enabled: editing,
   })
   /*
-   * Hydrate the editable draft only when its remote profile changes.
+   * Hydrate the editable draft only when its remote profile changes (a refetch
+   * never wipes the edit); the baseline below follows every read instead.
    */
-  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (profile.data) {
+    if (profile.data && hydratedFor.current !== profile.data.id) {
+      hydratedFor.current = profile.data.id
       setName(profile.data.name)
       setLabel(profile.data.label)
       setDescription(profile.data.description)
       setKind(profile.data.kind)
       setPermissions(profile.data.permissions ?? [])
+      setHydratedPermissions(profile.data.permissions ?? [])
+      setHydratedText({ label: profile.data.label, description: profile.data.description })
     }
   }, [profile.data])
-  /* eslint-enable react-hooks/set-state-in-effect */
   const save = useMutation({
     mutationFn: () =>
       editing
-        ? updateProfile(id!, { label, description, permissions })
+        ? updateProfile(id!, {
+            ...(label !== hydratedText.label && { label }),
+            ...(description !== hydratedText.description && { description }),
+            ...(permissionsTouched && { permissions }),
+          })
         : createProfile({ name, label, description, kind, permissions }),
     meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['profiles'] })
+      setConfirming(false)
+      // Quem edita o próprio perfil tem a sessão encerrada pela API: o refetch
+      // abaixo pode levar 401 e deslogar, então o aviso e a navegação não
+      // esperam por ele.
       notify.success('Perfil salvo')
       navigate('/perfis')
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles.all })
+      // As contas do perfil e as concessões delas (`coveredByProfile`) mudaram.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
     },
-    onError: (error) =>
+    onError: (error) => {
+      setConfirming(false)
+      // O perfil pode ter mudado no servidor (409 "ou ele mudou"): relê, e a
+      // base do diff acompanha (o rascunho fica).
+      if (editing) void queryClient.invalidateQueries({ queryKey: queryKeys.profiles.detail(id!) })
       notify.error(
         'Não foi possível salvar o perfil',
         describeApiError(error, {
-          byCode: COMMON_API_ERROR_MESSAGES,
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            PERMISSION_PREREQUISITE_MISSING:
+              PROFILE_DEPENDENCY_MESSAGES.PERMISSION_PREREQUISITE_MISSING,
+            PERMISSION_REQUIRED_BY_GRANTED: requiredByGrantedMessage(error),
+          },
           byStatus: {
             409: 'Já existe um perfil com este identificador, ou ele mudou. Revise e tente de novo.',
             400: 'Alguns dados não foram aceitos. Revise nome, tipo e permissões.',
           },
           fallback: 'Tente novamente em instantes.',
         }),
-      ),
+      )
+    },
   })
   const archive = useMutation({
     mutationFn: () => archiveProfile(id!),
     meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['profiles'] })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.profiles.all })
       notify.success('Perfil arquivado')
       navigate('/perfis')
     },
@@ -98,6 +181,21 @@ export function ProfileForm() {
   const remoteDefinitions = new Map(
     (permissionsCatalog.data ?? []).map((permission) => [permission.name, permission]),
   )
+  // PP-368: editar o conjunto de permissões vale já para os usuários do perfil
+  // e encerra as sessões deles — só com a confirmação. Criar não pede.
+  const baseline = profile.data?.permissions ?? NO_PERMISSIONS
+  const permissionsTouched = !sameFlags(permissions, hydratedPermissions)
+  const permissionsDiff = permissionsTouched
+    ? diffProfilePermissions(baseline, permissions)
+    : NO_DIFF
+  const role = user?.role
+  const holdsThisProfile =
+    editing &&
+    Boolean(role) &&
+    (typeof role === 'string'
+      ? role === profile.data?.name
+      : role?.id === id || (role?.name !== undefined && role.name === profile.data?.name))
+  const permissionsChanged = permissionsDiff.added.length + permissionsDiff.removed.length > 0
   const toggle = (flag: PermissionFlag) =>
     setPermissions((current) =>
       current.includes(flag) ? current.filter((item) => item !== flag) : [...current, flag],
@@ -131,7 +229,9 @@ export function ProfileForm() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          save.mutate()
+          if (save.isPending) return
+          if (editing && permissionsChanged) setConfirming(true)
+          else save.mutate()
         }}
         className="space-y-6"
       >
@@ -183,10 +283,17 @@ export function ProfileForm() {
                 // Um perfil de parceiro só aceita flags de escopo parceiro: as
                 // de escopo GAV já marcadas ficariam selecionadas e travadas,
                 // e a API recusaria o salvamento.
+                // Sem o catálogo (a grade espera por ele) não há escopo para
+                // julgar: a seleção fica como está.
                 if (next === 'partner') {
-                  setPermissions((current) =>
-                    current.filter((flag) => remoteDefinitions.get(flag)?.scope === 'partner'),
-                  )
+                  if (remoteDefinitions.size > 0) {
+                    setPermissions((current) =>
+                      current.filter((flag) => remoteDefinitions.get(flag)?.scope === 'partner'),
+                    )
+                  }
+                } else {
+                  // A API recusa `canValidateVouchers` num perfil GAV (400).
+                  setPermissions((current) => current.filter((flag) => flag !== GAV_FORBIDDEN_FLAG))
                 }
               }}
               disabled={editing || immutable}
@@ -212,69 +319,99 @@ export function ProfileForm() {
             </span>
           </div>
 
-          <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
-            {PERMISSION_FLAGS.map((flag) => {
-              const definition = remoteDefinitions.get(flag)
-              const scope = definition?.scope ?? 'gav'
-              const selected = permissions.includes(flag)
-              const disabled = immutable || (kind === 'partner' && scope === 'gav')
-              const presentation = PERMISSION_PRESENTATION[flag]
-
-              return (
-                <label
-                  key={flag}
-                  className={`group relative flex min-w-0 items-start gap-4 rounded-2xl border p-4 transition-all ${
-                    selected
-                      ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
-                      : 'border-border bg-input/25 hover:border-primary/40 hover:bg-primary/[0.02]'
-                  } ${
-                    disabled
-                      ? 'cursor-not-allowed opacity-45'
-                      : 'cursor-pointer active:scale-[0.99]'
-                  }`}
+          {/* O escopo de cada flag vem do catálogo da API: sem ele, toda flag
+              pareceria da GAV e um perfil de parceiro ficaria impossível de
+              montar. A grade espera o catálogo (ou oferece tentar de novo). */}
+          {!permissionsCatalog.isSuccess ? (
+            permissionsCatalog.isError ? (
+              <p className="text-sm font-medium text-text-muted">
+                Não foi possível carregar as permissões.{' '}
+                <button
+                  type="button"
+                  className="font-bold text-primary underline"
+                  onClick={() => void permissionsCatalog.refetch()}
                 >
-                  <input
-                    type="checkbox"
-                    checked={selected}
-                    disabled={disabled}
-                    onChange={() => toggle(flag)}
-                    className="peer sr-only"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 text-white transition-all peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20 ${
+                  Tentar de novo
+                </button>
+              </p>
+            ) : (
+              <p className="text-sm font-medium text-text-muted">Carregando permissões…</p>
+            )
+          ) : (
+            <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
+              {PERMISSION_FLAGS.map((flag) => {
+                const definition = remoteDefinitions.get(flag)
+                const scope = definition?.scope ?? 'gav'
+                const selected = permissions.includes(flag)
+                const partnerOnly = kind === 'gav' && flag === GAV_FORBIDDEN_FLAG
+                // Marcada num perfil já existente (GAV com a flag de parceiro, ou
+                // parceiro legado com uma flag da GAV): deixa desmarcar, senão o
+                // perfil nunca mais salvaria — a API recusa o conjunto com ela.
+                const gavOnPartner = kind === 'partner' && scope === 'gav'
+                const disabled = immutable || ((gavOnPartner || partnerOnly) && !selected)
+                const presentation = PERMISSION_PRESENTATION[flag]
+
+                return (
+                  <label
+                    key={flag}
+                    className={`group relative flex min-w-0 items-start gap-4 rounded-2xl border p-4 transition-all ${
                       selected
-                        ? 'border-primary bg-primary'
-                        : 'border-border bg-card group-hover:border-primary/60'
+                        ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
+                        : 'border-border bg-input/25 hover:border-primary/40 hover:bg-primary/[0.02]'
+                    } ${
+                      disabled
+                        ? 'cursor-not-allowed opacity-45'
+                        : 'cursor-pointer active:scale-[0.99]'
                     }`}
                   >
-                    <Check
-                      size={13}
-                      strokeWidth={3}
-                      className={`transition-transform ${selected ? 'scale-100' : 'scale-0'}`}
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      disabled={disabled}
+                      onChange={() => toggle(flag)}
+                      className="peer sr-only"
                     />
-                  </span>
+                    <span
+                      aria-hidden="true"
+                      className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 text-white transition-all peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20 ${
+                        selected
+                          ? 'border-primary bg-primary'
+                          : 'border-border bg-card group-hover:border-primary/60'
+                      }`}
+                    >
+                      <Check
+                        size={13}
+                        strokeWidth={3}
+                        className={`transition-transform ${selected ? 'scale-100' : 'scale-0'}`}
+                      />
+                    </span>
 
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <strong className="break-words text-sm text-text-base">
-                        {presentation.label}
-                      </strong>
-                      <small className="shrink-0 rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
-                        {PERMISSION_CHANNEL_LABEL[presentation.channel]}
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <strong className="break-words text-sm text-text-base">
+                          {presentation.label}
+                        </strong>
+                        <small className="shrink-0 rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
+                          {PERMISSION_CHANNEL_LABEL[presentation.channel]}
+                        </small>
+                      </span>
+                      {partnerOnly && (
+                        <small className="font-semibold text-amber-700">
+                          Exclusiva de perfis de parceiro.
+                        </small>
+                      )}
+                      {definition?.exposesMonetaryTotals && (
+                        <small className="font-semibold text-amber-700">Mostra totais</small>
+                      )}
+                      <small className="break-words text-text-muted">
+                        {presentation.description}
                       </small>
                     </span>
-                    {definition?.exposesMonetaryTotals && (
-                      <small className="font-semibold text-amber-700">Mostra totais</small>
-                    )}
-                    <small className="break-words text-text-muted">
-                      {presentation.description}
-                    </small>
-                  </span>
-                </label>
-              )
-            })}
-          </div>
+                  </label>
+                )
+              })}
+            </div>
+          )}
         </section>
         {!immutable && (
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -296,6 +433,17 @@ export function ProfileForm() {
           </div>
         )}
       </form>
+      {confirming && (
+        <ConfirmProfilePermissionsModal
+          added={permissionsDiff.added}
+          removed={permissionsDiff.removed}
+          userCount={profile.data?.userCount}
+          includesCurrentUser={holdsThisProfile}
+          pending={save.isPending}
+          onConfirm={() => save.mutate()}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </main>
   )
 }

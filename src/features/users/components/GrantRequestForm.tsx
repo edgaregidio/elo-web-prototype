@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Send } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
@@ -7,6 +7,8 @@ import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
 import { createGrantRequest } from '../api/grant-requests-api'
+import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
+import { missingPrerequisites } from '../grant-rules'
 
 const MAX_JUSTIFICATION = 500
 
@@ -45,12 +47,23 @@ export function GrantRequestForm({
   // Só o que ainda é oferecido: uma marcada que o perfil passou a dar (lista de
   // perfis carregada, conta relida) some da tela e não pode ir escondida no envio.
   const chosen = selected.filter((flag) => flags.includes(flag))
+  // Os pré-requisitos que o perfil não dá vão junto no pedido (como em
+  // "Adicionar permissão"): sem eles, a aprovação seria recusada com 409
+  // PERMISSION_PREREQUISITE_MISSING. Um que a conta já tenha como adicional só
+  // estende a validade dele na aprovação.
+  const catalog = usePermissionsCatalog(true)
+  const requiresOf = useMemo(() => {
+    const byFlag = new Map((catalog.data ?? []).map((item) => [item.name, item.requires ?? []]))
+    return (flag: PermissionFlag): readonly PermissionFlag[] => byFlag.get(flag) ?? []
+  }, [catalog.data])
+  const suggested = missingPrerequisites(chosen, new Set(profileFlags), requiresOf)
+  const requested = [...chosen, ...suggested.keys()]
   const canSubmit = chosen.length > 0 && expiryValid && justification.trim().length > 0
 
   const request = useMutation({
     mutationFn: () =>
       createGrantRequest(userId, {
-        permissions: chosen,
+        permissions: requested,
         expiresAt: expiresDate!.toISOString(),
         justification: justification.trim(),
       }),
@@ -90,16 +103,28 @@ export function GrantRequestForm({
       </p>
       <fieldset className="mt-3 grid gap-2 sm:grid-cols-2">
         <legend className="sr-only">Permissões solicitadas</legend>
-        {flags.map((flag) => (
-          <label key={flag} className="flex items-center gap-2 text-xs font-bold text-text-muted">
-            <input
-              type="checkbox"
-              checked={selected.includes(flag)}
-              onChange={() => toggle(flag)}
-            />
-            {PERMISSION_PRESENTATION[flag]?.label ?? flag}
-          </label>
-        ))}
+        {flags.map((flag) => {
+          const requiredBy = suggested.get(flag)
+          return (
+            <label key={flag} className="flex items-start gap-2 text-xs font-bold text-text-muted">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={selected.includes(flag) || requiredBy !== undefined}
+                disabled={requiredBy !== undefined}
+                onChange={() => toggle(flag)}
+              />
+              <span className="min-w-0">
+                {PERMISSION_PRESENTATION[flag]?.label ?? flag}
+                {requiredBy !== undefined && (
+                  <span className="block text-[11px] font-semibold text-text-muted">
+                    {`Exigida por ${PERMISSION_PRESENTATION[requiredBy]?.label ?? requiredBy}.`}
+                  </span>
+                )}
+              </span>
+            </label>
+          )
+        })}
       </fieldset>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block text-xs font-bold text-text-muted">

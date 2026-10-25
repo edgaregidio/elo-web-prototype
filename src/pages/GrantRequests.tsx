@@ -15,7 +15,7 @@ import {
   type GrantRequestStatus,
 } from '../features/users/api/grant-requests-api'
 import { getUser } from '../features/users/api/users-api'
-import { additionalGrantErrorMessages } from '../features/users/grant-errors'
+import { grantRequestApprovalErrorMessages } from '../features/users/grant-errors'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { queryKeys } from '../lib/query/query-keys'
 
@@ -92,9 +92,9 @@ export function GrantRequests() {
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            // PERMISSION_COVERED_BY_PROFILE: o perfil do usuário passou a dar a
-            // permissão pedida; a API recusa a aprovação e nada é gravado.
-            ...additionalGrantErrorMessages(error),
+            // O perfil, o tipo da conta ou os pré-requisitos mudaram depois do
+            // pedido: a API recusa a aprovação e nada é gravado.
+            ...grantRequestApprovalErrorMessages(error),
           },
           byStatus: {
             403: 'Você não pode decidir este pedido.',

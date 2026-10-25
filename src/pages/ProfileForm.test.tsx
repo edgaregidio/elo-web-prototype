@@ -109,7 +109,7 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
       ...profile,
       permissions: ['canReadQrCodeAndCode', 'canViewAudit'],
     })
-    await queryClient.invalidateQueries({ queryKey: ['profiles', 'p1'] })
+    await queryClient.invalidateQueries({ queryKey: ['profiles', 'detail', 'p1'] })
     await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(2))
     // O rascunho não foi apagado pelo refetch.
     expect(screen.getByRole('checkbox', { name: /Ver histórico mensal/i })).toBeChecked()
@@ -170,7 +170,7 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('só rótulo/descrição: salva direto, sem modal', async () => {
+  it('só rótulo/descrição: salva direto, sem modal e sem mandar as permissões', async () => {
     renderEditing()
     const label = await screen.findByDisplayValue('Operador')
     await userEvent.type(label, ' regional')
@@ -181,7 +181,34 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
       expect(updateProfile).toHaveBeenCalledWith('p1', {
         label: 'Operador regional',
         description: 'Opera',
-        permissions: ['canReadQrCodeAndCode'],
+      }),
+    )
+  })
+
+  it('só rótulo depois de outro administrador mudar as permissões: não as reescreve nem pede confirmação', async () => {
+    const queryClient = createTestQueryClient()
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { user: paganaUser(), initialEntries: ['/perfis/p1'], queryClient },
+    )
+    const label = await screen.findByDisplayValue('Operador')
+    vi.mocked(getProfile).mockResolvedValue({
+      ...profile,
+      permissions: ['canReadQrCodeAndCode', 'canViewAudit'],
+    })
+    await queryClient.invalidateQueries({ queryKey: ['profiles', 'detail', 'p1'] })
+    await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(2))
+
+    await userEvent.type(label, ' regional')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith('p1', {
+        label: 'Operador regional',
+        description: 'Opera',
       }),
     )
   })

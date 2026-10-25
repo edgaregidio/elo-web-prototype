@@ -89,4 +89,44 @@ describe('GrantRequestForm', () => {
       'canReviewStatements',
     ])
   })
+
+  it('o pré-requisito que o perfil não dá vai junto no pedido, marcado e travado', async () => {
+    renderWithProviders(
+      <GrantRequestForm userId="u1" flags={['canReviewStatements', 'canViewAudit']} />,
+      {
+        user: paganaUser(),
+        permissionsCatalog: [
+          {
+            name: 'canReviewStatements',
+            scope: 'gav',
+            channel: 'web',
+            exposesMonetaryTotals: false,
+            description: '',
+            requires: ['canViewAudit'],
+          },
+          {
+            name: 'canViewAudit',
+            scope: 'gav',
+            channel: 'web',
+            exposesMonetaryTotals: false,
+            description: '',
+          },
+        ],
+      },
+    )
+    await userEvent.click(screen.getByRole('checkbox', { name: /Revisar extratos/ }))
+    const prerequisite = screen.getByRole('checkbox', { name: /Ver trilha de auditoria/ })
+    expect(prerequisite).toBeChecked()
+    expect(prerequisite).toBeDisabled()
+    expect(screen.getByText(/Exigida por/)).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText('Justificativa do pedido'), 'Férias do time')
+    await userEvent.type(screen.getByLabelText('Validade do pedido'), future())
+    await userEvent.click(screen.getByRole('button', { name: /Enviar solicitação/ }))
+    await waitFor(() => expect(createGrantRequest).toHaveBeenCalled())
+    expect(vi.mocked(createGrantRequest).mock.calls.at(-1)?.[1].permissions).toEqual([
+      'canReviewStatements',
+      'canViewAudit',
+    ])
+  })
 })

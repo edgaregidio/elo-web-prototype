@@ -34,6 +34,7 @@ export const queryKeys = {
   profiles: {
     all: ['profiles'] as const,
     list: () => [...queryKeys.profiles.all, 'list'] as const,
+    detail: (id: string) => [...queryKeys.profiles.all, 'detail', id] as const,
   },
   grantRequests: {
     all: ['grant-requests'] as const,

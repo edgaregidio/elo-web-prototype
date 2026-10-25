@@ -512,6 +512,9 @@ function GavUserForm({ userId }: { userId?: string }) {
       // ter respondido ainda.
       void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'memberships'] })
       void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'cities'] })
+      // As concessões trazem `coveredByProfile`, calculado contra o perfil: uma
+      // troca de perfil muda isso, e a lista em cache seria a do perfil antigo.
+      void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'grants'] })
       setSavedCompanyIds(new Set((savedMemberships.current ?? []).map((item) => item.companyId)))
       if (structureError) {
         notify.warning(
@@ -807,7 +810,9 @@ function GavUserForm({ userId }: { userId?: string }) {
             onChange={(next) => setField('roleId', next)}
             isPagana={isPagana}
             currentRoleId={currentRoleId}
-            currentProfile={currentProfile}
+            // Só com a lista carregada: antes dela (ou se falhar) todo perfil
+            // pareceria fora da lista, isto é, arquivado.
+            currentProfile={profilesQuery.isSuccess ? currentProfile : undefined}
             disabled={isEditingSelf}
           />
         </section>

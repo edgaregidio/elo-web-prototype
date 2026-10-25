@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Edit, Plus, Search, ShieldCheck } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { listProfiles } from '../features/profiles/api/profiles-api'
+import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 
 type ProfileFilter = 'all' | 'gav' | 'partner'
@@ -12,7 +13,11 @@ export function Profiles() {
   const { isPagana } = usePermission()
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<ProfileFilter>('all')
-  const profiles = useQuery({ queryKey: ['profiles'], queryFn: listProfiles, enabled: isPagana })
+  const profiles = useQuery({
+    queryKey: queryKeys.profiles.list(),
+    queryFn: listProfiles,
+    enabled: isPagana,
+  })
 
   const visibleProfiles = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase('pt-BR')

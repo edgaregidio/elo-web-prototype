@@ -23,7 +23,8 @@ import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe
 import { ConfirmProfilePermissionsModal } from '../features/profiles/components/ConfirmProfilePermissionsModal'
 import { diffProfilePermissions } from '../features/profiles/profile-diff'
 import { notify } from '../components/@core/CustomToast'
-import { named } from '../features/users/grant-errors'
+import { named } from '../lib/named-list'
+import { queryKeys } from '../lib/query/query-keys'
 
 // PP-365: a edição tirou uma permissão de que outra ainda depende (no perfil ou
 // na concessão adicional de algum usuário), ou escolheu uma sem o pré-requisito.
@@ -58,6 +59,12 @@ function requiredByGrantedMessage(error: unknown): string {
 }
 
 const NO_PERMISSIONS: PermissionFlag[] = []
+const NO_DIFF = { added: [] as PermissionFlag[], removed: [] as PermissionFlag[] }
+
+function sameFlags(a: readonly PermissionFlag[], b: readonly PermissionFlag[]): boolean {
+  const set = new Set(b)
+  return a.length === b.length && a.every((flag) => set.has(flag))
+}
 
 export function ProfileForm() {
   const navigate = useNavigate()
@@ -77,10 +84,14 @@ export function ProfileForm() {
   // FATO — uma base velha listaria entradas e saídas erradas e o salvar
   // desfaria, calado, a mudança alheia.
   const hydratedFor = useRef<string | null>(null)
+  // O conjunto com que o rascunho foi hidratado: enquanto o operador não mexer
+  // nas permissões, o salvar não as manda (um salvar só de rótulo/descrição
+  // não pode reescrever o conjunto que outra pessoa mudou no meio tempo).
+  const [hydratedPermissions, setHydratedPermissions] = useState<PermissionFlag[]>([])
   const { user } = useAuth()
   const permissionsCatalog = usePermissionsCatalog(true)
   const profile = useQuery({
-    queryKey: ['profiles', id],
+    queryKey: queryKeys.profiles.detail(id ?? ''),
     queryFn: () => getProfile(id!),
     enabled: editing,
   })
@@ -96,12 +107,17 @@ export function ProfileForm() {
       setDescription(profile.data.description)
       setKind(profile.data.kind)
       setPermissions(profile.data.permissions ?? [])
+      setHydratedPermissions(profile.data.permissions ?? [])
     }
   }, [profile.data])
   const save = useMutation({
     mutationFn: () =>
       editing
-        ? updateProfile(id!, { label, description, permissions })
+        ? updateProfile(id!, {
+            label,
+            description,
+            ...(permissionsTouched && { permissions }),
+          })
         : createProfile({ name, label, description, kind, permissions }),
     meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
@@ -111,13 +127,15 @@ export function ProfileForm() {
       // esperam por ele.
       notify.success('Perfil salvo')
       navigate('/perfis')
-      void queryClient.invalidateQueries({ queryKey: ['profiles'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles.all })
+      // As contas do perfil e as concessões delas (`coveredByProfile`) mudaram.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
     },
     onError: (error) => {
       setConfirming(false)
       // O perfil pode ter mudado no servidor (409 "ou ele mudou"): relê, e a
       // base do diff acompanha (o rascunho fica).
-      if (editing) void queryClient.invalidateQueries({ queryKey: ['profiles', id] })
+      if (editing) void queryClient.invalidateQueries({ queryKey: queryKeys.profiles.detail(id!) })
       notify.error(
         'Não foi possível salvar o perfil',
         describeApiError(error, {
@@ -140,7 +158,7 @@ export function ProfileForm() {
     mutationFn: () => archiveProfile(id!),
     meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['profiles'] })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.profiles.all })
       notify.success('Perfil arquivado')
       navigate('/perfis')
     },
@@ -163,7 +181,10 @@ export function ProfileForm() {
   // PP-368: editar o conjunto de permissões vale já para os usuários do perfil
   // e encerra as sessões deles — só com a confirmação. Criar não pede.
   const baseline = profile.data?.permissions ?? NO_PERMISSIONS
-  const permissionsDiff = diffProfilePermissions(baseline, permissions)
+  const permissionsTouched = !sameFlags(permissions, hydratedPermissions)
+  const permissionsDiff = permissionsTouched
+    ? diffProfilePermissions(baseline, permissions)
+    : NO_DIFF
   const role = user?.role
   const holdsThisProfile =
     editing &&

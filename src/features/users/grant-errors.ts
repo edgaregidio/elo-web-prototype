@@ -1,6 +1,7 @@
 import { ApiError } from '../../lib/api/api-error'
 import { PERMISSION_FLAGS, type PermissionFlag } from '../auth/permissions/permissions.catalog'
 import { PERMISSION_PRESENTATION } from '../profiles/permission-presentation'
+import { named } from '../../lib/named-list'
 
 /**
  * PP-370/PP-504 — as recusas das escritas de permissão adicional, com o texto
@@ -10,7 +11,6 @@ import { PERMISSION_PRESENTATION } from '../profiles/permission-presentation'
  */
 
 const KNOWN = new Set<string>(PERMISSION_FLAGS)
-const MAX_NAMED = 5
 
 /** Os rótulos das permissões do corpo do erro; flag que o web não conhece é ignorada. */
 function flagLabelsOf(error: unknown): string[] {
@@ -21,13 +21,6 @@ function flagLabelsOf(error: unknown): string[] {
     .filter((flag): flag is PermissionFlag => typeof flag === 'string' && KNOWN.has(flag))
     .map((flag) => PERMISSION_PRESENTATION[flag]?.label)
     .filter((label): label is string => Boolean(label))
-}
-
-/** Os primeiros nomes e "e mais N": a mesma regra em toda recusa que nomeia. */
-export function named(labels: string[]): string {
-  const shown = labels.slice(0, MAX_NAMED).join(', ')
-  const rest = labels.length - MAX_NAMED
-  return rest > 0 ? `${shown} e mais ${rest}` : shown
 }
 
 /** `POST /users/{id}/grants`: 409 cobertas/pré-requisito e 403 de parceiro. */
@@ -44,6 +37,27 @@ export function additionalGrantErrorMessages(error: unknown) {
         : 'Uma das permissões escolhidas exige outra que o usuário ainda não tem. Marque a permissão exigida.',
     PARTNER_PERMISSIONS_FIXED:
       'Usuários de parceiro seguem o perfil e não recebem permissões adicionais.',
+  } as const
+}
+
+/**
+ * Aprovar um pedido (`POST /grant-requests/{id}/approve`, que concede pela
+ * mesma escrita): as mesmas recusas, mas o aprovador não tem seleção para
+ * mudar — o caminho é recusar o pedido e, se ainda fizer sentido, pedir outro.
+ */
+export function grantRequestApprovalErrorMessages(error: unknown) {
+  const labels = flagLabelsOf(error)
+  return {
+    PERMISSION_COVERED_BY_PROFILE:
+      labels.length > 0
+        ? `O perfil do usuário passou a conceder: ${named(labels)}. Recuse este pedido; o que faltar pode ser pedido de novo.`
+        : 'O perfil do usuário passou a conceder alguma das permissões pedidas. Recuse este pedido; o que faltar pode ser pedido de novo.',
+    PERMISSION_PREREQUISITE_MISSING:
+      labels.length > 0
+        ? `O usuário não tem mais um pré-requisito do pedido: ${named(labels)}. Recuse este pedido e peça um novo que inclua o pré-requisito.`
+        : 'O usuário não tem mais um pré-requisito do pedido. Recuse este pedido e peça um novo que inclua a permissão exigida.',
+    PARTNER_PERMISSIONS_FIXED:
+      'O usuário passou a ser de parceiro e não recebe permissões adicionais. Recuse este pedido.',
   } as const
 }
 

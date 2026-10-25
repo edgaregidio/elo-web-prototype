@@ -77,9 +77,10 @@ export function GrantRequestForm({
       notify.success('Solicitação enviada', 'Aguarde a decisão de outro administrador.')
     },
     onError: (error) => {
-      // O perfil pode ter mudado (ou não estar na lista): relê a conta, e a
-      // flag coberta some da tela.
+      // O perfil pode ter mudado (ou não estar na lista): relê a conta e a
+      // lista de perfis, e a flag coberta some da tela.
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles.list() })
       notify.error(
         'Não foi possível enviar a solicitação',
         describeApiError(error, {

@@ -119,8 +119,12 @@ export function AddAdditionalPermissionForm({
           fallback: 'Revise as permissões e tente novamente.',
         }),
       )
-      // O perfil pode ter mudado entre a leitura e a concessão: relê a conta.
+      // O perfil ou as concessões podem ter mudado entre a leitura e a
+      // concessão (outra aba, um vencimento): relê a conta, as vigentes e a
+      // lista de perfis, de onde vem o que o formulário considera "já tido".
       await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
+      await queryClient.invalidateQueries({ queryKey: userGrantsKey(userId) })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.profiles.list() })
     },
   })
 

@@ -84,9 +84,8 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
     await waitFor(() =>
+      // Só o que mudou: rótulo e descrição intactos não vão.
       expect(updateProfile).toHaveBeenCalledWith('p1', {
-        label: 'Operador',
-        description: 'Opera',
         permissions: ['canViewMonthlyHistory'],
       }),
     )
@@ -170,7 +169,7 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('só rótulo/descrição: salva direto, sem modal e sem mandar as permissões', async () => {
+  it('só rótulo: salva direto, sem modal, mandando só o rótulo', async () => {
     renderEditing()
     const label = await screen.findByDisplayValue('Operador')
     await userEvent.type(label, ' regional')
@@ -180,7 +179,6 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
     await waitFor(() =>
       expect(updateProfile).toHaveBeenCalledWith('p1', {
         label: 'Operador regional',
-        description: 'Opera',
       }),
     )
   })
@@ -208,7 +206,6 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
     await waitFor(() =>
       expect(updateProfile).toHaveBeenCalledWith('p1', {
         label: 'Operador regional',
-        description: 'Opera',
       }),
     )
   })

@@ -88,6 +88,8 @@ export function ProfileForm() {
   // nas permissões, o salvar não as manda (um salvar só de rótulo/descrição
   // não pode reescrever o conjunto que outra pessoa mudou no meio tempo).
   const [hydratedPermissions, setHydratedPermissions] = useState<PermissionFlag[]>([])
+  // O mesmo para rótulo e descrição: o salvar só manda o que o operador mudou.
+  const [hydratedText, setHydratedText] = useState({ label: '', description: '' })
   const { user } = useAuth()
   const permissionsCatalog = usePermissionsCatalog(true)
   const profile = useQuery({
@@ -108,14 +110,15 @@ export function ProfileForm() {
       setKind(profile.data.kind)
       setPermissions(profile.data.permissions ?? [])
       setHydratedPermissions(profile.data.permissions ?? [])
+      setHydratedText({ label: profile.data.label, description: profile.data.description })
     }
   }, [profile.data])
   const save = useMutation({
     mutationFn: () =>
       editing
         ? updateProfile(id!, {
-            label,
-            description,
+            ...(label !== hydratedText.label && { label }),
+            ...(description !== hydratedText.description && { description }),
             ...(permissionsTouched && { permissions }),
           })
         : createProfile({ name, label, description, kind, permissions }),

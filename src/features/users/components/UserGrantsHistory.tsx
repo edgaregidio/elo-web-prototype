@@ -22,6 +22,7 @@ import { listUserGrants, type ListUserGrantsParams } from '../api/user-access-ap
 import type { PermissionGrant, PermissionGrantStatus } from '../types/user.types'
 import { GRANTS_PAGE_SIZE, dayStartIso, grantStatusOf, userGrantsKey } from '../user-grants'
 import { formatGrantDate } from '../grant-display'
+import { resolvePermissionChannel } from '../../profiles/permission-channel'
 
 /** `''` = todas as situações (o servidor devolve as três). */
 type StatusFilter = PermissionGrantStatus | ''
@@ -122,11 +123,13 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
   }, [grantsQuery.isSuccess, grantsQuery.isPlaceholderData, page, lastPage])
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  // A mesma ordem de toda tela (`resolvePermissionChannel`): catálogo da API,
+  // depois o canal da concessão, depois a apresentação local.
   const channelOf = (grant: PermissionGrant) =>
-    grant.channel ??
-    permissionsCatalog.data?.find((item) => item.name === grant.permission)?.channel ??
-    PERMISSION_PRESENTATION[grant.permission]?.channel ??
-    'both'
+    resolvePermissionChannel(grant.permission, {
+      catalog: permissionsCatalog.data,
+      grantChannel: grant.channel,
+    }) ?? 'both'
 
   const filtered = Boolean(createdFrom || createdTo)
   const items = grantsQuery.data?.items ?? []

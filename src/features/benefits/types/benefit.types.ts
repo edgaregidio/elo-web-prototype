@@ -1,10 +1,10 @@
 /*
  * Ordem de deploy: API antes da Web (rollout elo-api → gav-tse → web).
- * `CreateBenefitInput.valueOptionsCents`, o sortKey 'valueOptionsCents'
- * (lista de benefícios) e o `valueCents` da emissão só existem na API da lista
- * de valores. Contra a API ANTIGA (ordem invertida): sort e criação dão 400; o
- * `valueCents` da emissão é removido pelo whitelist do ValidationPipe e a API
- * responde 200 sem considerá-lo (descarte silencioso).
+ * O sortKey 'valueOptionsCents' (lista de benefícios) e o `valueCents` da
+ * emissão só existem na API da lista de valores. Contra a API ANTIGA (ordem
+ * invertida): o sort dá 400; o `valueCents` da emissão é removido pelo
+ * whitelist do ValidationPipe e a API responde 200 sem considerá-lo (descarte
+ * silencioso).
  *
  * Edição: só `eligibleKinds` (ver `UpdateBenefitInput`). Os demais campos são
  * do TSE e aparecem somente leitura no formulário de edição.
@@ -48,14 +48,6 @@ export interface Benefit {
   displayLabel?: string
   createdAt: string
   updatedAt: string
-}
-
-export interface CreateBenefitInput {
-  name: string
-  valueOptionsCents: number[]
-  eligibleKinds?: BeneficiaryKind[]
-  establishmentId?: string | null
-  defaultValidityDays?: number | null
 }
 
 /**

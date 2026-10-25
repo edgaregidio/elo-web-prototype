@@ -51,7 +51,6 @@ const approved: StatementListItem = {
 vi.mock('../../establishments/api/establishments-api', () => ({
   getEstablishment: vi.fn(() => Promise.resolve(establishment)),
   updateEstablishment: vi.fn(),
-  deactivateEstablishment: vi.fn(),
 }))
 
 vi.mock('../../statements/api/statements-api', () => ({

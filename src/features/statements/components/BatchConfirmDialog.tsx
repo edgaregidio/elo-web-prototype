@@ -4,7 +4,9 @@ import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { useFocusTrap } from '../../../hooks/use-focus-trap'
 import { formatCentsBRL } from '../../../lib/format'
 import { BATCH_ACTIONS, approvalBlockersFor, formatCnpj } from '../monthly-closing'
+import { isRejectionReasonSendable, normalizeRejectionReason } from '../rejection-reason'
 import type { BatchStatementAction, BilledTo } from '../types/statement.types'
+import { RejectionReasonField } from './RejectionReasonField'
 
 /**
  * O suficiente de um extrato para confirmar uma transição — não o objeto
@@ -84,7 +86,7 @@ export function BatchConfirmDialog({
     statements.length > 0 &&
     blocked.length === 0 &&
     (!isApprove || (checkedCnpj && checkedValue && password.trim().length > 0)) &&
-    (!isReject || reason.trim().length > 0)
+    (!isReject || isRejectionReasonSendable(reason))
 
   return (
     <div
@@ -121,7 +123,7 @@ export function BatchConfirmDialog({
             >
               <AlertTriangle size={18} className="shrink-0 text-red-500" aria-hidden="true" />
               <span>
-                A aprovação envia o extrato para pagamento no Zeev e{' '}
+                A aprovação envia o extrato para pagamento e{' '}
                 <strong>não pode ser desfeita</strong>.
               </span>
             </p>
@@ -175,17 +177,15 @@ export function BatchConfirmDialog({
         )}
 
         {isReject && (
-          <label className="mt-4 flex flex-col gap-1">
-            <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
-              Motivo da rejeição
-            </span>
-            <textarea
+          <div className="mt-4">
+            <RejectionReasonField
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              rows={3}
-              className="rounded-2xl border border-border bg-page px-4 py-3 text-sm text-text-base"
+              onChange={setReason}
+              label="Motivo da rejeição"
+              labelClassName="text-[11px] font-black uppercase tracking-widest text-text-muted"
+              textareaClassName="rounded-2xl border border-border bg-page px-4 py-3 text-sm text-text-base"
             />
-          </label>
+          </div>
         )}
 
         {refusal && (
@@ -212,7 +212,7 @@ export function BatchConfirmDialog({
             disabled={!canConfirm}
             onClick={() =>
               onConfirm({
-                reason: isReject ? reason.trim() : undefined,
+                reason: isReject ? normalizeRejectionReason(reason) : undefined,
                 // A senha sai daqui SÓ na aprovação. Mandá-la nas outras ações
                 // seria enviar um segredo que nada confere — e o servidor a
                 // ignoraria, que é pior: ninguém notaria o vazamento.

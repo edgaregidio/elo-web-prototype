@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { AlertCircle, LogOut, Moon, Sun, UserCog } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
@@ -187,54 +188,59 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
         </div>
       )}
 
-      {showLogoutConfirm && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => closeLogoutConfirmToTrigger()}
-          />
+      {/* Portal para o `body`: o `<nav>` tem `backdrop-blur` (backdrop-filter),
+          que vira o containing block de descendentes `fixed` — sem o portal o
+          `inset-0` ficaria preso aos 80 px do cabeçalho e o modal sairia cortado. */}
+      {showLogoutConfirm &&
+        createPortal(
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <div
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+              onClick={() => closeLogoutConfirmToTrigger()}
+            />
 
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="logout-confirm-title"
-            className="relative bg-page w-full max-w-sm rounded-3xl p-8 shadow-2xl border border-border animate-in zoom-in duration-200"
-          >
-            <div className="flex flex-col items-center text-center gap-6">
-              <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center">
-                <AlertCircle size={32} />
-              </div>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="logout-confirm-title"
+              className="relative bg-page w-full max-w-sm rounded-3xl p-8 shadow-2xl border border-border animate-in zoom-in duration-200"
+            >
+              <div className="flex flex-col items-center text-center gap-6">
+                <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center">
+                  <AlertCircle size={32} />
+                </div>
 
-              <div>
-                <h3 id="logout-confirm-title" className="text-xl font-bold text-text-base">
-                  Deseja realmente sair?
-                </h3>
-                <p className="text-text-muted mt-2">
-                  Você precisará fazer login novamente para acessar o portal.
-                </p>
-              </div>
+                <div>
+                  <h3 id="logout-confirm-title" className="text-xl font-bold text-text-base">
+                    Deseja realmente sair?
+                  </h3>
+                  <p className="text-text-muted mt-2">
+                    Você precisará fazer login novamente para acessar o portal.
+                  </p>
+                </div>
 
-              <div className="flex flex-col w-full gap-3">
-                <button
-                  type="button"
-                  onClick={handleConfirmLogout}
-                  className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-2xl transition-colors cursor-pointer"
-                >
-                  Sim, encerrar sessão
-                </button>
-                <button
-                  type="button"
-                  ref={cancelLogoutRef}
-                  onClick={closeLogoutConfirmToTrigger}
-                  className="w-full bg-card hover:bg-border text-text-base font-bold py-4 rounded-2xl transition-colors border border-border cursor-pointer"
-                >
-                  Cancelar
-                </button>
+                <div className="flex flex-col w-full gap-3">
+                  <button
+                    type="button"
+                    onClick={handleConfirmLogout}
+                    className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-2xl transition-colors cursor-pointer"
+                  >
+                    Sim, encerrar sessão
+                  </button>
+                  <button
+                    type="button"
+                    ref={cancelLogoutRef}
+                    onClick={closeLogoutConfirmToTrigger}
+                    className="w-full bg-card hover:bg-border text-text-base font-bold py-4 rounded-2xl transition-colors border border-border cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

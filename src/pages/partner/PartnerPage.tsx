@@ -5,7 +5,6 @@ import {
   NavLink,
   Outlet,
   useLocation,
-  useNavigate,
   useOutletContext,
   useParams,
 } from 'react-router-dom'
@@ -42,7 +41,6 @@ function sharedSearch(search: string): string {
 
 interface PartnerOutletContext {
   establishment: Establishment
-  onStatusChanged: (nextActive: boolean) => void
 }
 
 /**
@@ -53,7 +51,6 @@ interface PartnerOutletContext {
 export function PartnerPage() {
   const { can } = usePermission()
   const { partnerId = '' } = useParams<{ partnerId: string }>()
-  const navigate = useNavigate()
   const location = useLocation()
   // A lista de parceiros exige PARTNERS_LIST (PP-101); contas sem a
   // permissão (ex.: Financeiro, parceiro) voltam para o Início em vez de
@@ -122,11 +119,6 @@ export function PartnerPage() {
 
   const outletContext: PartnerOutletContext = {
     establishment,
-    // Só a desativação tira o usuário da página; reativar fica em
-    // Configurações, com o cabeçalho atualizado pelo refetch.
-    onStatusChanged: (nextActive) => {
-      if (!nextActive) navigate(partnersListDestination, { replace: true })
-    },
   }
 
   return (
@@ -255,6 +247,6 @@ export function PartnerUsersRoute() {
 }
 
 export function PartnerSettingsRoute() {
-  const { establishment, onStatusChanged } = useOutletContext<PartnerOutletContext>()
-  return <PartnerSettingsPanel establishment={establishment} onStatusChanged={onStatusChanged} />
+  const { establishment } = useOutletContext<PartnerOutletContext>()
+  return <PartnerSettingsPanel establishment={establishment} />
 }

@@ -61,18 +61,14 @@ export const API_OPERATIONS = [
   // catalog
   'benefit.list',
   'benefit.get',
-  'benefit.create',
   'benefit.update',
   // identity
   'beneficiary.list',
   'beneficiary.get',
-  'beneficiary.create',
   'beneficiary.update',
   'establishment.list',
   'establishment.get',
-  'establishment.create',
   'establishment.update',
-  'establishment.deactivate',
   'establishment.facets',
   // uploads
   'upload.presign',

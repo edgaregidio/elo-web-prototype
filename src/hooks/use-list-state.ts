@@ -7,6 +7,7 @@ import {
   removeStoredListState,
 } from '../lib/list-state-storage'
 import { useDebouncedValue } from './use-debounced-value'
+import { isAbsentSerialization, presentParam } from '../lib/search-params'
 
 export interface UseListStateConfig {
   /** Advanced/quick filter param names this page serializes to the URL. */
@@ -87,6 +88,15 @@ export function useListState(config: UseListStateConfig): ListState {
         : null
     const restored = pickManagedParams(new URLSearchParams(saved ?? ''), managedParamNames)
     const params = new URLSearchParams(searchParams)
+    // Sem isto, restaurar `establishment=X` ao lado de um `establishment=undefined`
+    // cru deixaria os dois na URL, e `.get` leria o primeiro — o lixo (PP-323).
+    for (const name of managedParamNames) {
+      if (params.getAll(name).some(isAbsentSerialization)) {
+        const kept = params.getAll(name).filter((value) => !isAbsentSerialization(value))
+        params.delete(name)
+        kept.forEach((value) => params.append(name, value))
+      }
+    }
     restored.forEach((value, name) => params.append(name, value))
     return { storageKey, locationKey: location.key, params, restore: restored.size > 0 }
   }
@@ -239,7 +249,7 @@ export function useListState(config: UseListStateConfig): ListState {
   const filters = useMemo(() => {
     const resolved: Record<string, string> = {}
     for (const name of filterNames) {
-      const raw = effectiveSearchParams.get(name)
+      const raw = presentParam(effectiveSearchParams, name)
       const allowed = filterOptions?.[name]
       const value = raw !== null && (!allowed || allowed.includes(raw)) ? raw : defaults[name]
       if (value) resolved[name] = value
@@ -252,7 +262,7 @@ export function useListState(config: UseListStateConfig): ListState {
   /** Nenhum dos parâmetros de `initial` está na URL — o sinal de entrada nova. */
   const isCleanEntry = useMemo(() => {
     if (!initial) return false
-    return Object.keys(initial).every((name) => !effectiveSearchParams.get(name))
+    return Object.keys(initial).every((name) => !presentParam(effectiveSearchParams, name))
   }, [effectiveSearchParams, initial])
 
   /**
@@ -307,7 +317,7 @@ export function useListState(config: UseListStateConfig): ListState {
     // uma navegação com chave nova, e é ela que o próximo passe libera.
     update((next) => {
       for (const [name, value] of Object.entries(initial)) {
-        if (!next.get(name)) next.set(name, value)
+        if (!presentParam(next, name)) next.set(name, value)
       }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -336,7 +346,7 @@ export function useListState(config: UseListStateConfig): ListState {
 
   const activeFilterCount = filterNames.filter((name) => {
     if (quickFilters.includes(name)) return false
-    const value = effectiveSearchParams.get(name)
+    const value = presentParam(effectiveSearchParams, name)
     if (!value || value === defaults[name]) return false
     const allowed = filterOptions?.[name]
     return !allowed || allowed.includes(value)
@@ -402,13 +412,16 @@ function hasManagedParams(
   searchParams: URLSearchParams,
   managedParamNames: readonly string[],
 ): boolean {
-  return managedParamNames.some((name) => searchParams.has(name))
+  // Um `establishment=undefined` cru não é um parâmetro gerenciado presente:
+  // contá-lo bloquearia a restauração dos filtros salvos na sessão (PP-323).
+  return managedParamNames.some((name) => presentParam(searchParams, name) !== null)
 }
 
 function pickManagedParams(params: URLSearchParams, names: readonly string[]): URLSearchParams {
   const managed = new URLSearchParams()
   params.forEach((value, name) => {
-    if (names.includes(name)) managed.append(name, value)
+    // Não persiste nem restaura a serialização de um valor ausente (PP-323).
+    if (names.includes(name) && !isAbsentSerialization(value)) managed.append(name, value)
   })
   return managed
 }

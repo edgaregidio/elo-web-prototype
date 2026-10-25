@@ -10,7 +10,6 @@ import { paganaUser, renderWithProviders } from '../../test/renderWithProviders'
 vi.mock('../../features/beneficiaries/api/beneficiaries-api', () => ({
   listBeneficiaries: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 10, offset: 0 })),
   getBeneficiary: vi.fn(),
-  createBeneficiary: vi.fn(),
   updateBeneficiary: vi.fn(),
 }))
 

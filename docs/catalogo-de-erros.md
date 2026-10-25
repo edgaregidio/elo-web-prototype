@@ -143,10 +143,8 @@ Específica desta aplicação. Só existe onde a mensagem de status seria engano
 | `statement.attach` | 409 | Este extrato não aceita mais anexos na situação atual. |
 | `statement.transition` | 403 | Você não tem permissão para essa ação no extrato. |
 | `statement.transition` | 422 | Informe o motivo para concluir esta ação. |
-| `benefit.create` | 400 | Estabelecimento informado não existe. |
 | `benefit.update` | 400 / 404 | Estabelecimento informado não existe. / Benefício não encontrado. |
 | `benefit.remove` | 405 | Benefícios não podem ser excluídos, porque há vouchers vinculados a eles. |
-| `beneficiary.create` | 400 | Perfil incompatível com o tipo de beneficiário. |
 | `beneficiary.update` | 400 / 404 | Perfil incompatível com o tipo de beneficiário. / Beneficiário não encontrado. |
 | `beneficiary.remove` | 405 | Beneficiários não podem ser excluídos. Edite o cadastro para anonimizá-lo. |
 | `establishment.get` | 404 | Estabelecimento não encontrado. |

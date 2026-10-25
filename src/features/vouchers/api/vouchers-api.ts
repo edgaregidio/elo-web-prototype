@@ -56,6 +56,13 @@ export interface ListVouchersParams {
    * agregação roda no servidor; ver `VoucherTotals`.
    */
   withTotals?: boolean
+  /**
+   * Qual tela está pedindo (PP-327). `detailed_statement` marca a consulta do
+   * extrato detalhado, a única que deixa linha de log na API — `withTotals`
+   * sozinho não diz isso, a visão do parceiro também o manda. Não muda nada
+   * na resposta, e o export não aceita o parâmetro.
+   */
+  view?: 'detailed_statement'
 }
 
 /**
@@ -112,6 +119,7 @@ export async function listVouchers(params: ListVouchersParams = {}): Promise<Lis
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
   if (params.withTotals) searchParams.set('withTotals', 'true')
+  if (params.view) searchParams.set('view', params.view)
 
   const queryStr = searchParams.toString()
   const response = await apiRequest<ListVouchersResult | Voucher[]>(
@@ -261,13 +269,14 @@ export type VoucherExportFormat = 'pdf' | 'xlsx'
  * (ver o comentário de `ExportVouchersService` no backend).
  *
  * `params` aceita os mesmos filtros de `ListVouchersParams`, exceto
- * `limit`/`offset`/`sort`/`withTotals` — o export não pagina, não ordena (o
- * arquivo cobre o recorte inteiro, não uma página) e sempre inclui o total,
- * então esses quatro não fazem sentido aqui.
+ * `limit`/`offset`/`withTotals`/`view` e `sort`. Os quatro primeiros a API
+ * recusa com 400: o export não pagina (o arquivo cobre o recorte inteiro),
+ * sempre inclui o total e registra o próprio pedido no log. `sort` a API
+ * aceita; é a Web que não o manda, e o arquivo sai na ordem padrão do servidor.
  */
 export type VoucherExportParams = Omit<
   ListVouchersParams,
-  'limit' | 'offset' | 'withTotals' | 'sort'
+  'limit' | 'offset' | 'withTotals' | 'sort' | 'view'
 >
 
 export async function downloadVoucherExport(

@@ -52,7 +52,7 @@ import { notify } from '../components/@core/CustomToast'
 import { GrantRequestForm } from '../features/users/components/GrantRequestForm'
 import { UserGrantsHistory } from '../features/users/components/UserGrantsHistory'
 import { useLiveGrants } from '../features/users/live-grants'
-import { grantStatusOf } from '../features/users/user-grants'
+import { grantStatusOf, userGrantsKey } from '../features/users/user-grants'
 import { AdditionalPermissionsSection } from '../features/users/components/AdditionalPermissionsSection'
 import { profileSwitchErrorMessages } from '../features/users/grant-errors'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -514,7 +514,7 @@ function GavUserForm({ userId }: { userId?: string }) {
       void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'cities'] })
       // As concessões trazem `coveredByProfile`, calculado contra o perfil: uma
       // troca de perfil muda isso, e a lista em cache seria a do perfil antigo.
-      void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'grants'] })
+      void queryClient.invalidateQueries({ queryKey: userGrantsKey(user.id) })
       setSavedCompanyIds(new Set((savedMemberships.current ?? []).map((item) => item.companyId)))
       if (structureError) {
         notify.warning(
@@ -803,18 +803,34 @@ function GavUserForm({ userId }: { userId?: string }) {
               O perfil define as permissões do usuário. Concessões adicionais ficam logo abaixo.
             </p>
           </div>
-          <ProfilePicker
-            profiles={profilesQuery.data ?? []}
-            kind="gav"
-            value={roleId}
-            onChange={(next) => setField('roleId', next)}
-            isPagana={isPagana}
-            currentRoleId={currentRoleId}
-            // Só com a lista carregada: antes dela (ou se falhar) todo perfil
-            // pareceria fora da lista, isto é, arquivado.
-            currentProfile={profilesQuery.isSuccess ? currentProfile : undefined}
-            disabled={isEditingSelf}
-          />
+          {/* Só com a lista carregada: antes dela (ou se falhar) todo perfil
+              pareceria fora da lista, isto é, arquivado — e sem opção o
+              seletor diria que a conta não tem perfil. */}
+          {profilesQuery.isSuccess ? (
+            <ProfilePicker
+              profiles={profilesQuery.data ?? []}
+              kind="gav"
+              value={roleId}
+              onChange={(next) => setField('roleId', next)}
+              isPagana={isPagana}
+              currentRoleId={currentRoleId}
+              currentProfile={currentProfile}
+              disabled={isEditingSelf}
+            />
+          ) : profilesQuery.isError ? (
+            <p className="text-sm font-medium text-text-muted">
+              Não foi possível carregar os perfis.{' '}
+              <button
+                type="button"
+                className="font-bold text-primary underline"
+                onClick={() => void profilesQuery.refetch()}
+              >
+                Tentar de novo
+              </button>
+            </p>
+          ) : (
+            <p className="text-sm font-medium text-text-muted">Carregando perfis…</p>
+          )}
         </section>
         {editing && (
           <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">

@@ -13,6 +13,7 @@ import { grantUserPermissions } from '../api/user-access-api'
 import { additionalGrantErrorMessages } from '../grant-errors'
 import { isReservedForSuperadmin, missingPrerequisites } from '../grant-rules'
 import { userGrantsKey } from '../user-grants'
+import { useRequiresOf } from '../use-requires-of'
 import { USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
 
 interface AddAdditionalPermissionFormProps {
@@ -77,10 +78,7 @@ export function AddAdditionalPermissionForm({
       ...activeGrants.filter((grant) => covers(grant.expiresAt)).map((grant) => grant.permission),
     ])
   }, [profileFlags, activeGrants, chosenIso])
-  const requiresOf = useMemo(() => {
-    const byFlag = new Map((catalog.data ?? []).map((item) => [item.name, item.requires ?? []]))
-    return (flag: PermissionFlag): readonly PermissionFlag[] => byFlag.get(flag) ?? []
-  }, [catalog.data])
+  const requiresOf = useRequiresOf()
 
   const options = (catalog.data ?? []).filter((item) => !held.has(item.name))
   const blocked = (flag: PermissionFlag) =>
@@ -184,34 +182,42 @@ export function AddAdditionalPermissionForm({
           )
         })}
       </fieldset>
-      <label className="mt-3 block text-xs font-bold text-text-muted sm:max-w-xs">
-        Válida até (opcional)
-        <input
-          type="datetime-local"
-          aria-label="Válida até"
-          value={expiresAt}
-          aria-invalid={!expiryValid}
-          onChange={(event) => {
-            const value = event.target.value
-            setExpiresAt(value)
-            setExpiryValid(value === '' || new Date(value).getTime() > Date.now())
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.preventDefault()
-          }}
-          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-        />
-        {!expiryValid && (
-          <span className="mt-1 block text-[11px] font-semibold text-red-600">
-            Escolha uma data futura.
-          </span>
-        )}
-        {expiresAt === '' && (
-          <span className="mt-1 block text-[11px] font-medium text-text-muted">
-            Sem data, a permissão fica sem prazo.
-          </span>
-        )}
-      </label>
+      {/* Concessão direta com prazo é do superadmin Pagana (a API recusa os
+          demais com 403 SUPERADMIN_REQUIRED): os outros usam o pedido. */}
+      {!isPagana ? (
+        <p className="mt-3 text-[11px] font-medium text-text-muted">
+          Sem prazo. Para uma permissão temporária, use “Solicitar permissão temporária”.
+        </p>
+      ) : (
+        <label className="mt-3 block text-xs font-bold text-text-muted sm:max-w-xs">
+          Válida até (opcional)
+          <input
+            type="datetime-local"
+            aria-label="Válida até"
+            value={expiresAt}
+            aria-invalid={!expiryValid}
+            onChange={(event) => {
+              const value = event.target.value
+              setExpiresAt(value)
+              setExpiryValid(value === '' || new Date(value).getTime() > Date.now())
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.preventDefault()
+            }}
+            className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+          />
+          {!expiryValid && (
+            <span className="mt-1 block text-[11px] font-semibold text-red-600">
+              Escolha uma data futura.
+            </span>
+          )}
+          {expiresAt === '' && (
+            <span className="mt-1 block text-[11px] font-medium text-text-muted">
+              Sem data, a permissão fica sem prazo.
+            </span>
+          )}
+        </label>
+      )}
       <div className="mt-4">
         <button
           type="button"

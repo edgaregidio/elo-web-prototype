@@ -68,6 +68,18 @@ describe('AddAdditionalPermissionForm — o que se oferece', () => {
     expect(box('Emitir vouchers')).toBeEnabled()
   })
 
+  it('o prazo é só do superadmin Pagana: os demais não veem o campo e são apontados ao pedido', async () => {
+    renderForm({ isPagana: false })
+    await screen.findByRole('checkbox', { name: /Emitir vouchers/ })
+    expect(screen.queryByLabelText('Válida até')).toBeNull()
+    expect(screen.getByText(/Solicitar permissão temporária/)).toBeInTheDocument()
+  })
+
+  it('o superadmin Pagana vê o campo de prazo', async () => {
+    renderForm({ isPagana: true })
+    expect(await screen.findByLabelText('Válida até')).toBeInTheDocument()
+  })
+
   it('a pagana pode marcar as restritas', async () => {
     renderForm({ isPagana: true })
     expect(

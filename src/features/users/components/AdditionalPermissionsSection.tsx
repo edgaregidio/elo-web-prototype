@@ -120,7 +120,8 @@ export function AdditionalPermissionsSection({
       close()
       if (error instanceof ApiError && error.status === 404 && (await alreadyRevoked(permission))) {
         notify.info('Concessão já revogada', normalizeError(error).message)
-        await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
+        // A seção já releu as vigentes; o histórico paginado e a conta, não.
+        await refresh()
         return
       }
       notify.error(
@@ -240,9 +241,7 @@ export function AdditionalPermissionsSection({
           {confirming.lapsed ? (
             <p className="mt-3">
               Esta permissão já venceu e não vale mais. Revogar a tira da lista e{' '}
-              <strong className="text-text-base">
-                desconecta o usuário de todas as sessões
-              </strong>{' '}
+              <strong className="text-text-base">desconecta o usuário de todas as sessões</strong>{' '}
               (Web e App).
             </p>
           ) : (

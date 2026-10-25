@@ -111,6 +111,8 @@ function ConvertUserDialog({
     void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'memberships'] })
     void queryClient.invalidateQueries({ queryKey: ['users', user.id, 'cities'] })
     void queryClient.invalidateQueries({ queryKey: userGrantsKey(user.id) })
+    // Para parceiro, a API recusa os pedidos pendentes da conta.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.grantRequests.all })
   }
 
   const convert = useMutation({

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Send } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
@@ -7,8 +7,9 @@ import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
 import { createGrantRequest } from '../api/grant-requests-api'
-import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
 import { missingPrerequisites } from '../grant-rules'
+import { useRequiresOf } from '../use-requires-of'
+import { additionalGrantErrorMessages } from '../grant-errors'
 
 const MAX_JUSTIFICATION = 500
 
@@ -16,7 +17,10 @@ interface GrantRequestFormProps {
   userId: string
   /** As flags que o catálogo da API oferece para a central. */
   flags: PermissionFlag[]
-  /** O perfil atual do usuário: o que ele já dá não se pede (só a tela; a API aceita criar). */
+  /**
+   * O perfil atual do usuário: o que ele já dá não se pede. A API também
+   * recusa criar (409 `PERMISSION_COVERED_BY_PROFILE`), e aí a conta é relida.
+   */
   profileFlags?: readonly PermissionFlag[]
 }
 
@@ -51,11 +55,7 @@ export function GrantRequestForm({
   // "Adicionar permissão"): sem eles, a aprovação seria recusada com 409
   // PERMISSION_PREREQUISITE_MISSING. Um que a conta já tenha como adicional só
   // estende a validade dele na aprovação.
-  const catalog = usePermissionsCatalog(true)
-  const requiresOf = useMemo(() => {
-    const byFlag = new Map((catalog.data ?? []).map((item) => [item.name, item.requires ?? []]))
-    return (flag: PermissionFlag): readonly PermissionFlag[] => byFlag.get(flag) ?? []
-  }, [catalog.data])
+  const requiresOf = useRequiresOf()
   const suggested = missingPrerequisites(chosen, new Set(profileFlags), requiresOf)
   const requested = [...chosen, ...suggested.keys()]
   const canSubmit = chosen.length > 0 && expiryValid && justification.trim().length > 0
@@ -76,18 +76,26 @@ export function GrantRequestForm({
       setJustification('')
       notify.success('Solicitação enviada', 'Aguarde a decisão de outro administrador.')
     },
-    onError: (error) =>
+    onError: (error) => {
+      // O perfil pode ter mudado (ou não estar na lista): relê a conta, e a
+      // flag coberta some da tela.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
       notify.error(
         'Não foi possível enviar a solicitação',
         describeApiError(error, {
-          byCode: COMMON_API_ERROR_MESSAGES,
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            PERMISSION_COVERED_BY_PROFILE:
+              additionalGrantErrorMessages(error).PERMISSION_COVERED_BY_PROFILE,
+          },
           byStatus: {
             400: 'Revise as permissões e a validade: ela precisa estar no futuro.',
             403: 'Você não pode solicitar permissões para esta conta.',
           },
           fallback: 'Tente novamente em instantes.',
         }),
-      ),
+      )
+    },
   })
 
   const toggle = (flag: PermissionFlag) =>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Plus, Trash2, X } from 'lucide-react'
 import { ProfilePicker } from '../features/profiles/components/ProfilePicker'
@@ -90,6 +90,7 @@ export default function GavUserPage() {
 function GavUserForm({ userId }: { userId?: string }) {
   const editing = Boolean(userId)
   const navigate = useNavigate()
+  const { search } = useLocation()
   const queryClient = useQueryClient()
   const { hasPermission, isPagana, user: currentUser } = usePermission()
   const canManageStructure = hasPermission('canManageCompanyMembers')
@@ -539,7 +540,9 @@ function GavUserForm({ userId }: { userId?: string }) {
       // mudança só de caixa (link novo). Ver `emailSaveNotice`.
       const emailNotice = emailSaveNotice(user, requestedEmail, emailBefore)
       if (emailNotice) notify.info(emailNotice.title, emailNotice.description)
-      navigate(`/usuarios/${user.id}`)
+      // Ao editar a conta já se está nesta rota: preservar a query mantém a página e
+      // os filtros do histórico de concessões (PP-297), que vivem na URL.
+      navigate(`/usuarios/${user.id}${editing ? search : ''}`)
     },
     onError: (error) => {
       // Fim de sessão (silêncio) ou resposta perdida na própria conta

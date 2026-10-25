@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   Calendar,
@@ -11,6 +11,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import { PaginationControl } from '../../../components/common/PaginationControl'
+import { useListState } from '../../../hooks/use-list-state'
 import { normalizeError } from '../../../lib/errors'
 import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
 import {
@@ -20,25 +21,33 @@ import {
 import { useUserLabel } from '../../sync-config/hooks/use-user-label'
 import { listUserGrants, type ListUserGrantsParams } from '../api/user-access-api'
 import type { PermissionGrant, PermissionGrantStatus } from '../types/user.types'
-import { GRANTS_PAGE_SIZE, dayStartIso, grantStatusOf, userGrantsKey } from '../user-grants'
+import {
+  GRANTS_PAGE_SIZE,
+  GRANTS_PAGE_SIZES,
+  GRANTS_STATUS_FILTERS,
+  dayStartIso,
+  grantStatusOf,
+  userGrantsKey,
+  type GrantsStatusFilter,
+} from '../user-grants'
 import { formatGrantDate } from '../grant-display'
 import { resolvePermissionChannel } from '../../profiles/permission-channel'
 
-/** `''` = todas as situações (o servidor devolve as três). */
-type StatusFilter = PermissionGrantStatus | ''
+/** `ALL` = todas as situações (o servidor devolve as três; não vai `status`). */
+type StatusFilter = GrantsStatusFilter
 
 const STATUS_FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: 'ACTIVE', label: 'Ativas' },
   { value: 'EXPIRED', label: 'Vencidas' },
   { value: 'REVOKED', label: 'Revogadas' },
-  { value: '', label: 'Todas' },
+  { value: 'ALL', label: 'Todas' },
 ]
 
 const EMPTY_TEXT: Record<StatusFilter, string> = {
   ACTIVE: 'Nenhuma concessão ativa.',
   EXPIRED: 'Nenhuma concessão vencida.',
   REVOKED: 'Nenhuma concessão revogada.',
-  '': 'Nenhuma concessão registrada.',
+  ALL: 'Nenhuma concessão registrada.',
 }
 
 const STATUS_STYLE: Record<
@@ -90,18 +99,30 @@ interface UserGrantsHistoryProps {
  * seção "Permissões adicionais".
  */
 export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
-  const [status, setStatus] = useState<StatusFilter>('ACTIVE')
-  const [createdFrom, setCreatedFrom] = useState('')
-  const [createdTo, setCreatedTo] = useState('')
-  const [page, setPage] = useState(1)
+  // Página, tamanho e filtros vivem na URL (e no sessionStorage da rota): voltar
+  // para a aba restaura o que estava, e o link compartilha o recorte (PP-297).
+  const list = useListState({
+    filters: ['status', 'createdFrom', 'createdTo'],
+    defaults: { status: 'ACTIVE' },
+    filterOptions: { status: GRANTS_STATUS_FILTERS },
+    defaultLimit: GRANTS_PAGE_SIZE,
+  })
+  const status = (list.filters.status ?? 'ACTIVE') as StatusFilter
+  const createdFrom = list.filters.createdFrom ?? ''
+  const createdTo = list.filters.createdTo ?? ''
+  const { page, setPage } = list
+  // Um `limit` fora dos tamanhos oferecidos (link velho, URL editada) vale o padrão.
+  const limit = GRANTS_PAGE_SIZES.some((size) => size === list.limit)
+    ? list.limit
+    : GRANTS_PAGE_SIZE
 
   const invertedRange = Boolean(createdFrom && createdTo && createdFrom > createdTo)
   const params: ListUserGrantsParams = {
-    ...(status && { status }),
+    ...(status !== 'ALL' && { status }),
     ...(createdFrom && { createdFrom: dayStartIso(createdFrom) }),
     ...(createdTo && { createdTo: dayStartIso(createdTo, 1) }),
-    limit: GRANTS_PAGE_SIZE,
-    offset: (page - 1) * GRANTS_PAGE_SIZE,
+    limit,
+    offset: (page - 1) * limit,
   }
   const grantsQuery = useQuery({
     queryKey: [...userGrantsKey(userId), 'page', params],
@@ -112,16 +133,14 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
   const permissionsCatalog = usePermissionsCatalog(true)
 
   const total = grantsQuery.data?.total ?? 0
-  const lastPage = Math.max(1, Math.ceil(total / GRANTS_PAGE_SIZE))
+  const lastPage = Math.max(1, Math.ceil(total / limit))
   // A lista encolheu por fora (revogada na seção de adicionais, vencida,
   // outra aba) e a página atual ficou vazia: volta para a última com algo.
-  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (grantsQuery.isSuccess && !grantsQuery.isPlaceholderData && page > lastPage) {
       setPage(lastPage)
     }
-  }, [grantsQuery.isSuccess, grantsQuery.isPlaceholderData, page, lastPage])
-  /* eslint-enable react-hooks/set-state-in-effect */
+  }, [grantsQuery.isSuccess, grantsQuery.isPlaceholderData, page, lastPage, setPage])
 
   // A mesma ordem de toda tela (`resolvePermissionChannel`): catálogo da API,
   // depois o canal da concessão, depois a apresentação local.
@@ -153,14 +172,11 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
           <select
             aria-label="Situação das concessões"
             value={status}
-            onChange={(event) => {
-              setStatus(event.target.value as StatusFilter)
-              setPage(1)
-            }}
+            onChange={(event) => list.setFilter('status', event.target.value)}
             className={fieldClass}
           >
             {STATUS_FILTER_OPTIONS.map((option) => (
-              <option key={option.value || 'all'} value={option.value}>
+              <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
@@ -173,10 +189,7 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
             aria-label="Primeira concessão a partir de"
             value={createdFrom}
             max={createdTo || undefined}
-            onChange={(event) => {
-              setCreatedFrom(event.target.value)
-              setPage(1)
-            }}
+            onChange={(event) => list.setFilter('createdFrom', event.target.value)}
             className={fieldClass}
           />
         </label>
@@ -187,10 +200,7 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
             aria-label="Primeira concessão até"
             value={createdTo}
             min={createdFrom || undefined}
-            onChange={(event) => {
-              setCreatedTo(event.target.value)
-              setPage(1)
-            }}
+            onChange={(event) => list.setFilter('createdTo', event.target.value)}
             className={fieldClass}
           />
         </label>
@@ -199,9 +209,8 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
         <button
           type="button"
           onClick={() => {
-            setCreatedFrom('')
-            setCreatedTo('')
-            setPage(1)
+            list.setFilter('createdFrom', null)
+            list.setFilter('createdTo', null)
           }}
           className="mt-2 text-xs font-bold text-primary hover:underline"
         >
@@ -215,6 +224,14 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
       )}
 
       <div className="mt-4 space-y-3" aria-busy={grantsQuery.isFetching}>
+        {!invertedRange && grantsQuery.isPending && (
+          <p
+            role="status"
+            className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm font-medium text-text-muted"
+          >
+            Carregando histórico…
+          </p>
+        )}
         {grantsQuery.isError && !invertedRange && (
           <div
             role="alert"
@@ -248,13 +265,15 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
         )}
       </div>
 
-      {!invertedRange && total > GRANTS_PAGE_SIZE && (
+      {!invertedRange && total > 0 && (
         <div className="mt-4 overflow-hidden rounded-2xl border border-border">
           <PaginationControl
             total={total}
             page={Math.min(page, lastPage)}
-            limit={GRANTS_PAGE_SIZE}
+            limit={limit}
             onPageChange={setPage}
+            onLimitChange={list.setLimit}
+            pageSizeOptions={[...GRANTS_PAGE_SIZES]}
           />
         </div>
       )}

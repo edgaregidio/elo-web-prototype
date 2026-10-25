@@ -419,6 +419,19 @@ describe('GavUserPage — regressões da stack', () => {
     // o fim do salvamento é a navegação.
     await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalled())
   }
+  it('salvar uma conta existente preserva a query da rota (página e filtros do histórico, PP-297)', async () => {
+    renderWithProviders(<GavUserPage />, {
+      user: paganaUser({ permissions: ['canManageUsers'] }),
+      initialEntries: ['/usuarios/gav-user-1?status=REVOKED&limit=50'],
+    })
+    await screen.findByDisplayValue('GAV Original')
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar usuário GAV' }))
+    await waitFor(() =>
+      expect(routerMocks.navigate).toHaveBeenCalledWith(
+        '/usuarios/gav-user-1?status=REVOKED&limit=50',
+      ),
+    )
+  })
   it('preserva cidades quando a consulta ainda está pendente', async () => {
     vi.mocked(listUserCities).mockImplementation(() => new Promise(() => {}))
     renderEditor(true)

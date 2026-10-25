@@ -21,6 +21,7 @@ import { useUserLabel } from '../../sync-config/hooks/use-user-label'
 import { listUserGrants, type ListUserGrantsParams } from '../api/user-access-api'
 import type { PermissionGrant, PermissionGrantStatus } from '../types/user.types'
 import { GRANTS_PAGE_SIZE, dayStartIso, grantStatusOf, userGrantsKey } from '../user-grants'
+import { formatGrantDate } from '../grant-display'
 
 /** `''` = todas as situações (o servidor devolve as três). */
 type StatusFilter = PermissionGrantStatus | ''
@@ -37,13 +38,6 @@ const EMPTY_TEXT: Record<StatusFilter, string> = {
   EXPIRED: 'Nenhuma concessão vencida.',
   REVOKED: 'Nenhuma concessão revogada.',
   '': 'Nenhuma concessão registrada.',
-}
-
-function formatDate(value: string | null | undefined): string | null {
-  if (!value) return null
-  const date = new Date(value)
-  if (isNaN(date.getTime())) return null
-  return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
 const STATUS_STYLE: Record<
@@ -278,9 +272,11 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel: 'web' |
     description: 'Permissão do sistema',
     channel,
   }
-  const createdAt = formatDate(grant.createdAt)
-  const expiresAt = formatDate(grant.expiresAt)
-  const revokedAt = formatDate(grant.revokedAt)
+  const createdAt = formatGrantDate(grant.createdAt)
+  const expiresAt = formatGrantDate(grant.expiresAt)
+  const revokedAt = formatGrantDate(grant.revokedAt)
+  // Sem o nome de quem concedeu: o cartão já diz "Última concessão por X".
+  const origin = ORIGIN_LABEL[grant.origin?.kind ?? 'legacy']
 
   let dateText: string
   if (status === 'REVOKED') {
@@ -342,10 +338,10 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel: 'web' |
 
             {/* PP-362: `grantedVia` é interno (`manual`, `request:<id>` ou, em linha
                 antiga, nome de perfil): só a origem classificada vira texto. */}
-            {ORIGIN_LABEL[grant.origin?.kind ?? 'legacy'] && (
+            {origin && (
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
                 <Layers size={12} className="text-text-muted/70" />
-                {ORIGIN_LABEL[grant.origin?.kind ?? 'legacy']}
+                {origin}
               </span>
             )}
 

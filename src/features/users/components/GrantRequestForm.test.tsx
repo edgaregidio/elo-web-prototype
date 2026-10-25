@@ -1,6 +1,8 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
+import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import { GrantRequestForm } from './GrantRequestForm'
 import { renderWithProviders, paganaUser } from '../../../test/renderWithProviders'
 import { createGrantRequest } from '../api/grant-requests-api'
@@ -54,5 +56,37 @@ describe('GrantRequestForm', () => {
     )
     expect(screen.getByRole('checkbox', { name: /Revisar extratos/ })).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: /Ver trilha de auditoria/ })).toBeNull()
+  })
+
+  it('uma marcada que o perfil passou a dar some da tela e não vai no envio', async () => {
+    // O perfil é relido no meio do preenchimento e passa a dar a auditoria.
+    function Harness() {
+      const [profileFlags, setProfileFlags] = useState<PermissionFlag[]>([])
+      return (
+        <>
+          <button type="button" onClick={() => setProfileFlags(['canViewAudit'])}>
+            reler perfil
+          </button>
+          <GrantRequestForm
+            userId="u1"
+            flags={['canReviewStatements', 'canViewAudit']}
+            profileFlags={profileFlags}
+          />
+        </>
+      )
+    }
+    renderWithProviders(<Harness />, { user: paganaUser() })
+    await userEvent.click(screen.getByRole('checkbox', { name: /Revisar extratos/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ver trilha de auditoria/ }))
+    await userEvent.type(screen.getByLabelText('Justificativa do pedido'), 'Férias do time')
+    await userEvent.type(screen.getByLabelText('Validade do pedido'), future())
+    await userEvent.click(screen.getByRole('button', { name: 'reler perfil' }))
+    expect(screen.queryByRole('checkbox', { name: /Ver trilha de auditoria/ })).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: /Enviar solicitação/ }))
+    await waitFor(() => expect(createGrantRequest).toHaveBeenCalled())
+    expect(vi.mocked(createGrantRequest).mock.calls.at(-1)?.[1].permissions).toEqual([
+      'canReviewStatements',
+    ])
   })
 })

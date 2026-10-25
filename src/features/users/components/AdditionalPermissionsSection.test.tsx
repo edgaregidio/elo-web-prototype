@@ -268,7 +268,7 @@ describe('AdditionalPermissionsSection — revogar (só pagana)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Revogar Ver trilha de auditoria' }))
     const dialog = await screen.findByRole('dialog', { name: 'Revogar permissão adicional' })
     expect(within(dialog).getByText(/já venceu/)).toBeInTheDocument()
-    expect(dialog).not.toHaveTextContent(/desconectado de todas as sessões/)
+    expect(dialog).toHaveTextContent(/desconecta o usuário de todas as sessões/)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Revogar' }))
     await waitFor(() =>
       expect(revokeUserPermission).toHaveBeenCalledWith('user-1', 'canViewAudit', undefined),
@@ -333,7 +333,7 @@ describe('AdditionalPermissionsSection — revogar (só pagana)', () => {
     )
   })
 
-  it('sucesso numa vencida não fala em sessões encerradas (coerente com o diálogo)', async () => {
+  it('sucesso numa vencida também avisa que as sessões foram encerradas (a API revoga as sessões)', async () => {
     vi.mocked(listUserGrants).mockImplementation(
       listOf([grant({ expiresAt: '2026-01-02T12:00:00Z', status: 'EXPIRED' })]),
     )
@@ -341,8 +341,8 @@ describe('AdditionalPermissionsSection — revogar (só pagana)', () => {
     await confirmRevoke()
     await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1))
     const [, body] = vi.mocked(notify.success).mock.calls[0]
-    expect(body).not.toMatch(/sess/)
-    expect(body).toMatch(/não foi desconectado/)
+    expect(body).toMatch(/vencida saiu da lista/)
+    expect(body).toMatch(/sessões do usuário foram encerradas/)
   })
 
   it('404 e a releitura confirma que ela saiu: "já revogada"', async () => {

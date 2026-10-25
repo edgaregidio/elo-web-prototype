@@ -23,6 +23,7 @@ import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe
 import { ConfirmProfilePermissionsModal } from '../features/profiles/components/ConfirmProfilePermissionsModal'
 import { diffProfilePermissions } from '../features/profiles/profile-diff'
 import { notify } from '../components/@core/CustomToast'
+import { named } from '../features/users/grant-errors'
 
 // PP-365: a edição tirou uma permissão de que outra ainda depende (no perfil ou
 // na concessão adicional de algum usuário), ou escolheu uma sem o pré-requisito.
@@ -35,14 +36,6 @@ const PROFILE_DEPENDENCY_MESSAGES = {
 
 // A validação de voucher é do parceiro: a API recusa a flag num perfil GAV.
 const GAV_FORBIDDEN_FLAG: PermissionFlag = 'canValidateVouchers'
-const MAX_NAMED = 5
-
-function namesList(names: string[]): string {
-  const shown = names.slice(0, MAX_NAMED).join(', ')
-  const rest = names.length - MAX_NAMED
-  return rest > 0 ? `${shown} e mais ${rest}` : shown
-}
-
 /**
  * 409 `PERMISSION_REQUIRED_BY_GRANTED` (PP-365): nomeia quem depende da permissão
  * tirada — os usuários com concessão adicional (`users`) e/ou as permissões que
@@ -59,10 +52,12 @@ function requiredByGrantedMessage(error: unknown): string {
     .map((flag) => PERMISSION_PRESENTATION[flag as PermissionFlag]?.label)
     .filter((label): label is string => Boolean(label))
   const parts = [base]
-  if (users.length > 0) parts.push(`Usuários com concessão adicional: ${namesList(users)}.`)
-  if (flags.length > 0) parts.push(`Permissões que dependem dela: ${namesList(flags)}.`)
+  if (users.length > 0) parts.push(`Usuários com concessão adicional: ${named(users)}.`)
+  if (flags.length > 0) parts.push(`Permissões que dependem dela: ${named(flags)}.`)
   return parts.join(' ')
 }
+
+const NO_PERMISSIONS: PermissionFlag[] = []
 
 export function ProfileForm() {
   const navigate = useNavigate()
@@ -75,10 +70,12 @@ export function ProfileForm() {
   const [kind, setKind] = useState<'gav' | 'partner'>('gav')
   const [permissions, setPermissions] = useState<PermissionFlag[]>([])
   const [confirming, setConfirming] = useState(false)
-  // As permissões como vieram quando o formulário abriu: o diff do modal e o
-  // "mudou?" comparam com isto, não com o resultado vivo da query (um refetch
-  // no meio da edição mudaria a base e poderia pular a confirmação).
-  const [baseline, setBaseline] = useState<PermissionFlag[]>([])
+  // As permissões como estão GRAVADAS no servidor: o diff do modal e o "mudou?"
+  // comparam com isto. O rascunho só é hidratado uma vez (um refetch não apaga
+  // a edição), mas a base acompanha cada leitura: depois de uma recusa ou de
+  // uma edição de outra pessoa, a confirmação mostra o que o salvar muda DE
+  // FATO — uma base velha listaria entradas e saídas erradas e o salvar
+  // desfaria, calado, a mudança alheia.
   const hydratedFor = useRef<string | null>(null)
   const { user } = useAuth()
   const permissionsCatalog = usePermissionsCatalog(true)
@@ -88,12 +85,12 @@ export function ProfileForm() {
     enabled: editing,
   })
   /*
-   * Hydrate the editable draft only when its remote profile changes.
+   * Hydrate the editable draft only when its remote profile changes (a refetch
+   * never wipes the edit); the baseline below follows every read instead.
    */
   useEffect(() => {
     if (profile.data && hydratedFor.current !== profile.data.id) {
       hydratedFor.current = profile.data.id
-      setBaseline(profile.data.permissions ?? [])
       setName(profile.data.name)
       setLabel(profile.data.label)
       setDescription(profile.data.description)
@@ -118,6 +115,9 @@ export function ProfileForm() {
     },
     onError: (error) => {
       setConfirming(false)
+      // O perfil pode ter mudado no servidor (409 "ou ele mudou"): relê, e a
+      // base do diff acompanha (o rascunho fica).
+      if (editing) void queryClient.invalidateQueries({ queryKey: ['profiles', id] })
       notify.error(
         'Não foi possível salvar o perfil',
         describeApiError(error, {
@@ -162,6 +162,7 @@ export function ProfileForm() {
   )
   // PP-368: editar o conjunto de permissões vale já para os usuários do perfil
   // e encerra as sessões deles — só com a confirmação. Criar não pede.
+  const baseline = profile.data?.permissions ?? NO_PERMISSIONS
   const permissionsDiff = diffProfilePermissions(baseline, permissions)
   const role = user?.role
   const holdsThisProfile =

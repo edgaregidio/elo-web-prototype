@@ -92,7 +92,7 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
     )
   })
 
-  it('refetch com outras permissões no meio da edição não muda o diff nem pula o modal', async () => {
+  it('refetch no meio da edição: o diff compara com o que está gravado agora, e o rascunho fica', async () => {
     const queryClient = createTestQueryClient()
     renderWithProviders(
       <Routes>
@@ -101,17 +101,45 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
       { user: paganaUser(), initialEntries: ['/perfis/p1'], queryClient },
     )
     await screen.findByDisplayValue('Operador')
-    await userEvent.click(screen.getByRole('checkbox', { name: /Ler QR Code e código/i }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
 
-    // Outro administrador já tirou a flag: a base viva agora é vazia.
-    vi.mocked(getProfile).mockResolvedValue({ ...profile, permissions: [] })
+    // Outro administrador acrescentou a trilha de auditoria ao perfil: salvar o
+    // rascunho (que não a tem) a TIRA de todos, e a confirmação tem de dizer.
+    vi.mocked(getProfile).mockResolvedValue({
+      ...profile,
+      permissions: ['canReadQrCodeAndCode', 'canViewAudit'],
+    })
     await queryClient.invalidateQueries({ queryKey: ['profiles', 'p1'] })
     await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(2))
+    // O rascunho não foi apagado pelo refetch.
+    expect(screen.getByRole('checkbox', { name: /Ver histórico mensal/i })).toBeChecked()
 
     await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByTestId('profile-removed')).toHaveTextContent('Ler QR Code e código')
+    expect(screen.getByTestId('profile-added')).toHaveTextContent('Ver histórico mensal')
+    expect(screen.getByTestId('profile-removed')).toHaveTextContent('Ver trilha de auditoria')
     expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('409 ao salvar relê o perfil, e a próxima confirmação usa a base nova', async () => {
+    vi.mocked(updateProfile).mockRejectedValueOnce(
+      new ApiError({ status: 409, message: 'conflict' }),
+    )
+    renderEditing()
+    await screen.findByDisplayValue('Operador')
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ver histórico mensal/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    vi.mocked(getProfile).mockResolvedValue({
+      ...profile,
+      permissions: ['canReadQrCodeAndCode', 'canViewAudit'],
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
+    await waitFor(() => expect(getProfile).toHaveBeenCalledTimes(2))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('profile-removed')).toHaveTextContent('Ver trilha de auditoria'),
+    )
   })
 
   it.each([

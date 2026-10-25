@@ -106,11 +106,12 @@ export function AdditionalPermissionsSection({
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (_data, { lapsed }) => {
       close()
-      // Vencida não vale nada: a API não mexe nas sessões (o diálogo já disse).
+      // A API encerra as sessões em toda revogação, vencida ou não
+      // (`bumpTokenVersion` no `revoke`): o aviso diz o mesmo nos dois casos.
       notify.success(
         'Permissão revogada',
         lapsed
-          ? 'A concessão vencida saiu da lista e fica registrada como revogada no histórico. O usuário não foi desconectado.'
+          ? 'A concessão vencida saiu da lista e fica registrada como revogada no histórico, e as sessões do usuário foram encerradas.'
           : 'A concessão fica registrada como revogada no histórico, e as sessões do usuário foram encerradas.',
       )
       await refresh()
@@ -238,8 +239,11 @@ export function AdditionalPermissionsSection({
           </p>
           {confirming.lapsed ? (
             <p className="mt-3">
-              Esta permissão já venceu e não vale mais. Revogar só a tira da lista; o usuário não é
-              desconectado.
+              Esta permissão já venceu e não vale mais. Revogar a tira da lista e{' '}
+              <strong className="text-text-base">
+                desconecta o usuário de todas as sessões
+              </strong>{' '}
+              (Web e App).
             </p>
           ) : (
             <ul className="mt-3 list-disc space-y-2 pl-5">

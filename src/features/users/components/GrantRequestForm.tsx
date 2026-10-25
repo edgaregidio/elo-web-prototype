@@ -42,12 +42,15 @@ export function GrantRequestForm({
     return value !== '' && !Number.isNaN(time) && time > Date.now()
   }
   const expiresDate = expiresAt ? new Date(expiresAt) : null
-  const canSubmit = selected.length > 0 && expiryValid && justification.trim().length > 0
+  // Só o que ainda é oferecido: uma marcada que o perfil passou a dar (lista de
+  // perfis carregada, conta relida) some da tela e não pode ir escondida no envio.
+  const chosen = selected.filter((flag) => flags.includes(flag))
+  const canSubmit = chosen.length > 0 && expiryValid && justification.trim().length > 0
 
   const request = useMutation({
     mutationFn: () =>
       createGrantRequest(userId, {
-        permissions: selected,
+        permissions: chosen,
         expiresAt: expiresDate!.toISOString(),
         justification: justification.trim(),
       }),

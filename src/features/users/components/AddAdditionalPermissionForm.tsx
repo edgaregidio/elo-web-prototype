@@ -83,15 +83,17 @@ export function AddAdditionalPermissionForm({
   }, [catalog.data])
 
   const options = (catalog.data ?? []).filter((item) => !held.has(item.name))
-  // Só o que ainda é oferecido: uma marcada que virou "já tida" (prazo novo,
-  // perfil relido) some da tela e não pode ir escondida no envio.
-  const chosen = selected.filter((flag) => !held.has(flag))
-  const suggested = missingPrerequisites(chosen, held, requiresOf)
-  const effective = [...chosen, ...suggested.keys()]
   const blocked = (flag: PermissionFlag) =>
     !isPagana &&
     (isReservedForSuperadmin(flag) ||
       requiresOf(flag).some((required) => !held.has(required) && isReservedForSuperadmin(required)))
+  // Só o que ainda é oferecido e permitido: uma marcada que virou "já tida"
+  // (prazo novo, perfil relido) some da tela, e uma que passou a depender de
+  // um pré-requisito reservado (o prazo novo passou do da concessão que o
+  // cobria) fica travada — nenhuma das duas pode ir escondida no envio.
+  const chosen = selected.filter((flag) => !held.has(flag) && !blocked(flag))
+  const suggested = missingPrerequisites(chosen, held, requiresOf)
+  const effective = [...chosen, ...suggested.keys()]
 
   const grant = useMutation({
     mutationFn: () => {

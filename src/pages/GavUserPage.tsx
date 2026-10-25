@@ -222,10 +222,9 @@ function GavUserForm({ userId }: { userId?: string }) {
   const listedProfile = currentRoleId
     ? profiles.find((profile) => profile.id === currentRoleId)
     : undefined
-  const liveGrants = useLiveGrants(
-    userId ?? '',
-    Boolean(userId) && isCentralAccount && !listedProfile?.permissions,
-  )
+  // Mesma chave da seção de adicionais, que lê sempre numa conta da central:
+  // condicionar à lista de perfis não pouparia leitura nenhuma.
+  const liveGrants = useLiveGrants(userId ?? '', Boolean(userId) && isCentralAccount)
   const liveGrantRows = liveGrants.data
   const profileFlags = useMemo(() => {
     const listed = listedProfile?.permissions

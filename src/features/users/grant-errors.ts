@@ -23,7 +23,8 @@ function flagLabelsOf(error: unknown): string[] {
     .filter((label): label is string => Boolean(label))
 }
 
-function named(labels: string[]): string {
+/** Os primeiros nomes e "e mais N": a mesma regra em toda recusa que nomeia. */
+export function named(labels: string[]): string {
   const shown = labels.slice(0, MAX_NAMED).join(', ')
   const rest = labels.length - MAX_NAMED
   return rest > 0 ? `${shown} e mais ${rest}` : shown

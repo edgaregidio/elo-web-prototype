@@ -572,6 +572,23 @@ describe('UserCreatePage — editar', () => {
     )
   })
 
+  it('PP-504: perfil atual arquivado aparece no seletor com o nome da conta, só de leitura', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue({
+      ...loadedPartnerUser(),
+      roleId: 'role-old',
+      role: { id: 'role-old', name: 'PARTNER_ANTIGO', label: 'Operador Antigo' },
+    })
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),
+    })
+    await screen.findByRole('option', { name: 'Operador Antigo (arquivado)' })
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Perfil' })).toHaveValue('role-old'),
+    )
+    expect(screen.getByRole('option', { name: 'Operador Antigo (arquivado)' })).toBeDisabled()
+  })
+
   it('o seletor de perfil fica desabilitado enquanto o PATCH está em voo', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
     vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))

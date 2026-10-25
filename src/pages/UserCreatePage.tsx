@@ -196,6 +196,13 @@ export default function UserCreatePage() {
   // `LOGIN_EMAIL_MISMATCH`), embaixo do campo até ele ser editado.
   const [emailServerError, setEmailServerError] = useState<string | null>(null)
   const savedRoleId = resolveRoleId(userQuery.data, rolesQuery.data)
+  // PP-504: perfil arquivado some da lista de perfis; o nome vem da própria
+  // conta, como em GavUserPage, para o seletor mostrar o perfil atual.
+  const savedRole = userQuery.data?.role
+  const currentProfile =
+    isEditing && savedRoleId && typeof savedRole === 'object' && savedRole !== null
+      ? { id: savedRoleId, label: savedRole.label ?? savedRole.name }
+      : undefined
   const selectedProfile = roles.find((role) => role.id === form.roleId)
 
   const isGavCentral = false
@@ -993,6 +1000,7 @@ export default function UserCreatePage() {
               onChange={(next) => setForm((prev) => ({ ...prev, roleId: next }))}
               isPagana={isCurrentUserPagana}
               currentRoleId={isEditing ? savedRoleId || undefined : undefined}
+              currentProfile={currentProfile}
               disabled={isEditingSelf || saving}
             />
           )}

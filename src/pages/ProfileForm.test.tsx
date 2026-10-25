@@ -158,6 +158,31 @@ describe('ProfileForm — edição de um perfil existente (PP-368)', () => {
     expect(Boolean(notice)).toBe(warned)
   })
 
+  it('perfil de parceiro legado com flag da GAV: a flag marcada pode ser desmarcada e o salvar segue', async () => {
+    vi.mocked(getProfile).mockResolvedValue({
+      ...profile,
+      kind: 'partner',
+      permissions: ['canReadQrCodeAndCode', 'canManageMasterData'],
+    })
+    renderEditing()
+    await screen.findByDisplayValue('Operador')
+    const legacy = screen.getByRole('checkbox', { name: /Gerenciar dados mestres/i })
+    expect(legacy).toBeChecked()
+    expect(legacy).toBeEnabled()
+    await userEvent.click(legacy)
+    expect(legacy).not.toBeChecked()
+    // Desmarcada, volta a valer a regra: não se marca de novo.
+    expect(legacy).toBeDisabled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith('p1', {
+        permissions: ['canReadQrCodeAndCode'],
+      }),
+    )
+  })
+
   it('cancelar o modal não salva', async () => {
     renderEditing()
     await screen.findByDisplayValue('Operador')

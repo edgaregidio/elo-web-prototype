@@ -321,9 +321,11 @@ export function ProfileForm() {
               const scope = definition?.scope ?? 'gav'
               const selected = permissions.includes(flag)
               const partnerOnly = kind === 'gav' && flag === GAV_FORBIDDEN_FLAG
-              // Marcada num perfil GAV já existente: deixa desmarcar, senão trava.
-              const disabled =
-                immutable || (kind === 'partner' && scope === 'gav') || (partnerOnly && !selected)
+              // Marcada num perfil já existente (GAV com a flag de parceiro, ou
+              // parceiro legado com uma flag da GAV): deixa desmarcar, senão o
+              // perfil nunca mais salvaria — a API recusa o conjunto com ela.
+              const gavOnPartner = kind === 'partner' && scope === 'gav'
+              const disabled = immutable || ((gavOnPartner || partnerOnly) && !selected)
               const presentation = PERMISSION_PRESENTATION[flag]
 
               return (

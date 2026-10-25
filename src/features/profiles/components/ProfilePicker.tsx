@@ -83,11 +83,15 @@ export function ProfilePicker({
   const current = currentRoleId
     ? profiles.find((profile) => profile.id === currentRoleId)
     : undefined
-  // Perfil atual fora da lista (arquivado): opção só de leitura, com o nome do usuário.
+  // Perfil atual fora da lista deste tipo: opção só de leitura, com o nome do
+  // usuário. Ou está ARQUIVADO (fora de `/profiles`), ou é de OUTRO TIPO de
+  // conta (atribuído antes do PP-360; está na lista, com o outro `kind`).
   const archivedCurrent =
     currentProfile && !options.some((profile) => profile.id === currentProfile.id)
       ? currentProfile
       : undefined
+  const otherKindCurrent =
+    archivedCurrent !== undefined && profiles.some((profile) => profile.id === archivedCurrent.id)
   const hasLockedOption = !isPagana && options.some((profile) => profile.restricted)
   // `permissions` ausente = a API não as mostra a este usuário (só pagana ou
   // quem gerencia vínculos de empresa as recebe): desconhecido, não vazio.
@@ -112,7 +116,7 @@ export function ProfilePicker({
           {!selected && !archivedCurrent && <option value="">Selecione um perfil</option>}
           {archivedCurrent && (
             <option value={archivedCurrent.id} disabled>
-              {archivedCurrent.label} (arquivado)
+              {archivedCurrent.label} {otherKindCurrent ? '(outro tipo de conta)' : '(arquivado)'}
             </option>
           )}
           {options.map((profile) => (
@@ -134,8 +138,9 @@ export function ProfilePicker({
       )}
       {archivedCurrent && value === archivedCurrent.id && (
         <p className="text-xs font-medium text-text-muted">
-          Este perfil está arquivado: continua valendo para quem já o tem, mas não pode ser dado a
-          outros usuários. Escolha outro perfil para trocar.
+          {otherKindCurrent
+            ? 'Este perfil é de outro tipo de conta (atribuído antes da regra de tipos): continua valendo para este usuário, mas não pode ser escolhido de novo. Escolha um perfil deste tipo para trocar.'
+            : 'Este perfil está arquivado: continua valendo para quem já o tem, mas não pode ser dado a outros usuários. Escolha outro perfil para trocar.'}
         </p>
       )}
       {selected && (

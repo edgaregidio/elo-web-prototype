@@ -187,4 +187,19 @@ describe('ProfilePicker', () => {
       expect(screen.getAllByRole('option', { name: /GAV Operacional/ })).toHaveLength(1)
     })
   })
+
+  it('perfil atual de OUTRO tipo de conta (antes do PP-360): diz isso, não "arquivado"', () => {
+    setup({
+      kind: 'partner',
+      value: 'g1',
+      currentRoleId: 'g1',
+      currentProfile: { id: 'g1', label: 'GAV Operacional' },
+    })
+    const option = screen.getByRole('option', { name: 'GAV Operacional (outro tipo de conta)' })
+    expect(option).toBeDisabled()
+    expect(
+      screen.getByText(/outro tipo de conta \(atribuído antes da regra de tipos\)/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/está arquivado/)).toBeNull()
+  })
 })

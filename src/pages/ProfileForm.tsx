@@ -283,10 +283,14 @@ export function ProfileForm() {
                 // Um perfil de parceiro só aceita flags de escopo parceiro: as
                 // de escopo GAV já marcadas ficariam selecionadas e travadas,
                 // e a API recusaria o salvamento.
+                // Sem o catálogo (a grade espera por ele) não há escopo para
+                // julgar: a seleção fica como está.
                 if (next === 'partner') {
-                  setPermissions((current) =>
-                    current.filter((flag) => remoteDefinitions.get(flag)?.scope === 'partner'),
-                  )
+                  if (remoteDefinitions.size > 0) {
+                    setPermissions((current) =>
+                      current.filter((flag) => remoteDefinitions.get(flag)?.scope === 'partner'),
+                    )
+                  }
                 } else {
                   // A API recusa `canValidateVouchers` num perfil GAV (400).
                   setPermissions((current) => current.filter((flag) => flag !== GAV_FORBIDDEN_FLAG))
@@ -315,79 +319,99 @@ export function ProfileForm() {
             </span>
           </div>
 
-          <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
-            {PERMISSION_FLAGS.map((flag) => {
-              const definition = remoteDefinitions.get(flag)
-              const scope = definition?.scope ?? 'gav'
-              const selected = permissions.includes(flag)
-              const partnerOnly = kind === 'gav' && flag === GAV_FORBIDDEN_FLAG
-              // Marcada num perfil já existente (GAV com a flag de parceiro, ou
-              // parceiro legado com uma flag da GAV): deixa desmarcar, senão o
-              // perfil nunca mais salvaria — a API recusa o conjunto com ela.
-              const gavOnPartner = kind === 'partner' && scope === 'gav'
-              const disabled = immutable || ((gavOnPartner || partnerOnly) && !selected)
-              const presentation = PERMISSION_PRESENTATION[flag]
-
-              return (
-                <label
-                  key={flag}
-                  className={`group relative flex min-w-0 items-start gap-4 rounded-2xl border p-4 transition-all ${
-                    selected
-                      ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
-                      : 'border-border bg-input/25 hover:border-primary/40 hover:bg-primary/[0.02]'
-                  } ${
-                    disabled
-                      ? 'cursor-not-allowed opacity-45'
-                      : 'cursor-pointer active:scale-[0.99]'
-                  }`}
+          {/* O escopo de cada flag vem do catálogo da API: sem ele, toda flag
+              pareceria da GAV e um perfil de parceiro ficaria impossível de
+              montar. A grade espera o catálogo (ou oferece tentar de novo). */}
+          {!permissionsCatalog.isSuccess ? (
+            permissionsCatalog.isError ? (
+              <p className="text-sm font-medium text-text-muted">
+                Não foi possível carregar as permissões.{' '}
+                <button
+                  type="button"
+                  className="font-bold text-primary underline"
+                  onClick={() => void permissionsCatalog.refetch()}
                 >
-                  <input
-                    type="checkbox"
-                    checked={selected}
-                    disabled={disabled}
-                    onChange={() => toggle(flag)}
-                    className="peer sr-only"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 text-white transition-all peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20 ${
+                  Tentar de novo
+                </button>
+              </p>
+            ) : (
+              <p className="text-sm font-medium text-text-muted">Carregando permissões…</p>
+            )
+          ) : (
+            <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
+              {PERMISSION_FLAGS.map((flag) => {
+                const definition = remoteDefinitions.get(flag)
+                const scope = definition?.scope ?? 'gav'
+                const selected = permissions.includes(flag)
+                const partnerOnly = kind === 'gav' && flag === GAV_FORBIDDEN_FLAG
+                // Marcada num perfil já existente (GAV com a flag de parceiro, ou
+                // parceiro legado com uma flag da GAV): deixa desmarcar, senão o
+                // perfil nunca mais salvaria — a API recusa o conjunto com ela.
+                const gavOnPartner = kind === 'partner' && scope === 'gav'
+                const disabled = immutable || ((gavOnPartner || partnerOnly) && !selected)
+                const presentation = PERMISSION_PRESENTATION[flag]
+
+                return (
+                  <label
+                    key={flag}
+                    className={`group relative flex min-w-0 items-start gap-4 rounded-2xl border p-4 transition-all ${
                       selected
-                        ? 'border-primary bg-primary'
-                        : 'border-border bg-card group-hover:border-primary/60'
+                        ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
+                        : 'border-border bg-input/25 hover:border-primary/40 hover:bg-primary/[0.02]'
+                    } ${
+                      disabled
+                        ? 'cursor-not-allowed opacity-45'
+                        : 'cursor-pointer active:scale-[0.99]'
                     }`}
                   >
-                    <Check
-                      size={13}
-                      strokeWidth={3}
-                      className={`transition-transform ${selected ? 'scale-100' : 'scale-0'}`}
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      disabled={disabled}
+                      onChange={() => toggle(flag)}
+                      className="peer sr-only"
                     />
-                  </span>
+                    <span
+                      aria-hidden="true"
+                      className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 text-white transition-all peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20 ${
+                        selected
+                          ? 'border-primary bg-primary'
+                          : 'border-border bg-card group-hover:border-primary/60'
+                      }`}
+                    >
+                      <Check
+                        size={13}
+                        strokeWidth={3}
+                        className={`transition-transform ${selected ? 'scale-100' : 'scale-0'}`}
+                      />
+                    </span>
 
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <strong className="break-words text-sm text-text-base">
-                        {presentation.label}
-                      </strong>
-                      <small className="shrink-0 rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
-                        {PERMISSION_CHANNEL_LABEL[presentation.channel]}
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <strong className="break-words text-sm text-text-base">
+                          {presentation.label}
+                        </strong>
+                        <small className="shrink-0 rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
+                          {PERMISSION_CHANNEL_LABEL[presentation.channel]}
+                        </small>
+                      </span>
+                      {partnerOnly && (
+                        <small className="font-semibold text-amber-700">
+                          Exclusiva de perfis de parceiro.
+                        </small>
+                      )}
+                      {definition?.exposesMonetaryTotals && (
+                        <small className="font-semibold text-amber-700">Mostra totais</small>
+                      )}
+                      <small className="break-words text-text-muted">
+                        {presentation.description}
                       </small>
                     </span>
-                    {partnerOnly && (
-                      <small className="font-semibold text-amber-700">
-                        Exclusiva de perfis de parceiro.
-                      </small>
-                    )}
-                    {definition?.exposesMonetaryTotals && (
-                      <small className="font-semibold text-amber-700">Mostra totais</small>
-                    )}
-                    <small className="break-words text-text-muted">
-                      {presentation.description}
-                    </small>
-                  </span>
-                </label>
-              )
-            })}
-          </div>
+                  </label>
+                )
+              })}
+            </div>
+          )}
         </section>
         {!immutable && (
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

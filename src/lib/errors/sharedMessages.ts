@@ -168,11 +168,13 @@ export const API_CODE_MESSAGES = {
     'A troca de e-mail não está disponível neste ambiente, porque a confirmação por e-mail está desligada. Nada foi alterado.',
   /**
    * A API responde este 403 (PP-496/PP-17) quando o ato deixaria uma conta de
-   * PARCEIRO (com estabelecimento) com uma flag exclusiva da GAV: concessão
-   * (`POST /users/{id}/grants`, aprovação de pedido; a rota `from-profile` foi aposentada, 410),
+   * PARCEIRO (com estabelecimento) com uma flag exclusiva da GAV pelo perfil:
    * criação num estabelecimento com um perfil que carrega a flag (`POST /users`,
-   * `POST /establishments/{id}/users`), troca de perfil (`PATCH roleId`) e
-   * mover a conta para um estabelecimento (`PATCH establishmentId`). Vale para
+   * `POST /establishments/{id}/users`), troca de perfil (`PATCH roleId`), mover
+   * a conta para um estabelecimento (`PATCH establishmentId`), conversão para
+   * parceiro e a edição de um perfil que uma conta de parceiro ainda tem
+   * (`PATCH /profiles/{id}`). Concessão a parceiro é outro código
+   * (`PARTNER_PERMISSIONS_FIXED`, abaixo). Vale para
    * qualquer chamador, superadmin incluído — não é permissão do chamador que
    * falta, então o texto não diz "você não tem permissão". Nada é gravado.
    *
@@ -188,7 +190,8 @@ export const API_CODE_MESSAGES = {
   /**
    * PP-358: conta de PARCEIRO (com estabelecimento) nunca recebe concessão
    * adicional, de nenhuma flag e de nenhum chamador (superadmin incluído):
-   * `POST /users/{id}/grants` responde 403 `PARTNER_PERMISSIONS_FIXED` — ver
+   * `POST /users/{id}/grants` e os pedidos de concessão (criar e aprovar)
+   * respondem 403 `PARTNER_PERMISSIONS_FIXED` — ver
    * `pagana-catalog-apps/apps/voucher-api/src/common/api-error.ts`. Nada é
    * alterado e nenhuma sessão é revogada. Não é falta de permissão de quem
    * pediu, então o texto não diz "você não tem permissão".

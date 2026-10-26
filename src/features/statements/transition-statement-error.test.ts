@@ -32,6 +32,17 @@ describe('describeStatementTransitionError', () => {
     expect(description).toMatch(/nota fiscal/i)
   })
 
+  it('422 STATEMENT_BILLED_TO_UNDEFINED aponta a empresa de faturamento, não o motivo da rejeição', () => {
+    const { description } = describeStatementTransitionError(
+      apiError(422, 'STATEMENT_BILLED_TO_UNDEFINED', 'Cannot APPROVE statement s-1'),
+      'APPROVE',
+    )
+
+    expect(description).toMatch(/empresa de faturamento/i)
+    expect(description).not.toMatch(/motivo/i)
+    expect(description).not.toContain('Cannot APPROVE')
+  })
+
   it('422 sem código é a rejeição sem motivo', () => {
     const { description } = describeStatementTransitionError(apiError(422))
 

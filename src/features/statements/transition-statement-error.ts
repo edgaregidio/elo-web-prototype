@@ -41,6 +41,10 @@ export function describeStatementTransitionError(
         ...COMMON_API_ERROR_MESSAGES,
         STATEMENT_ATTACHMENT_REQUIRED:
           'A fatura só pode ser submetida depois que a nota fiscal for anexada.',
+        // 422 COM código (ADR-0026): sem ele, cairia no 422 do `byStatus`,
+        // que é a frase da rejeição sem motivo (PP-371).
+        STATEMENT_BILLED_TO_UNDEFINED:
+          'A fatura não tem CNPJ de faturamento definido. Configure a empresa de faturamento do parceiro antes de aprovar.',
         FORBIDDEN_ESTABLISHMENT: 'Esta fatura pertence a outro estabelecimento.',
       },
       byStatus: {

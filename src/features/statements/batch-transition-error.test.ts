@@ -72,4 +72,21 @@ describe('describeBatchItemFailure', () => {
   it('no pedido de um extrato só (menu da linha, PP-324), não fala de "demais"', () => {
     expect(describeBatchItemFailure(falha500, 'single')).not.toMatch(/demais/)
   })
+
+  it('APPROVE recusado sem CNPJ faturado (PP-371) aponta a empresa de faturamento, não o 422 genérico', () => {
+    const semCnpj = {
+      statementId: 's-1',
+      outcome: 'REFUSED' as const,
+      status: 422,
+      code: 'STATEMENT_BILLED_TO_UNDEFINED',
+      message: 'Cannot APPROVE statement s-1: no faturamento company resolved',
+    }
+
+    for (const scope of ['batch', 'single'] as const) {
+      const text = describeBatchItemFailure(semCnpj, scope)
+      expect(text).toMatch(/empresa de faturamento/i)
+      expect(text).not.toBe(describeBatchItemFailure({ ...semCnpj, code: undefined }, scope))
+      expect(text).not.toContain('Cannot APPROVE')
+    }
+  })
 })

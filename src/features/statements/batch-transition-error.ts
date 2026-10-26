@@ -28,6 +28,9 @@ export function describeBatchItemFailure(
   if (item.code === 'STATEMENT_ATTACHMENT_REQUIRED') {
     return 'Falta a nota fiscal neste extrato.'
   }
+  if (item.code === 'STATEMENT_BILLED_TO_UNDEFINED') {
+    return 'Falta o CNPJ de faturamento neste extrato — configure a empresa de faturamento do parceiro antes de aprovar.'
+  }
   switch (item.status) {
     case 404:
       return 'Este extrato não está mais disponível para o seu acesso.'

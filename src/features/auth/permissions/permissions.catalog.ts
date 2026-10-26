@@ -32,6 +32,9 @@ export const PERMISSION_FLAGS = [
   // central que lê o extrato do tenant inteiro em payouts/aging (PP-759):
   // reservada ao superadmin Pagana, concedida conta a conta.
   'canViewTenantWideStatements',
+  // janelas de fechamento dos parceiros (PP-138/PP-68): Administrativo, Financeiro
+  // e Central GAV; sem valor monetário.
+  'canManageStatementWindows',
 ] as const
 
 export type PermissionFlag = (typeof PERMISSION_FLAGS)[number]

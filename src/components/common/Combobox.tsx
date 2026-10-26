@@ -24,6 +24,8 @@ export interface ComboboxOption {
   label: string
   /** Texto secundário à direita — tipo, cidade, categoria. */
   hint?: string
+  /** Visível mas não escolhível — o `hint` explica por quê. */
+  disabled?: boolean
 }
 
 export interface ComboboxBaseProps {
@@ -176,7 +178,8 @@ export function ComboboxView({
                     <HuiComboboxOption
                       key={option.value}
                       value={option}
-                      className="flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer data-focus:bg-primary/5"
+                      disabled={option.disabled}
+                      className="flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer data-focus:bg-primary/5 data-disabled:cursor-not-allowed data-disabled:opacity-50"
                     >
                       <span className="text-sm font-bold text-text-base">{option.label}</span>
                       {option.hint && (

@@ -5,6 +5,18 @@ export interface EstablishmentCompany {
   acronym: string | null
 }
 
+/**
+ * Empresa da GAV contra a qual o parceiro fatura (PP-66). `null` na resposta
+ * também quando a empresa configurada está fora do recorte de quem lê ou
+ * perdeu o CNPJ — a API não distingue os casos.
+ */
+export interface EstablishmentBillingCompany {
+  id: string
+  name: string
+  /** CNPJ sem formatação. */
+  document: string
+}
+
 export interface Establishment {
   id: string
   name: string
@@ -13,8 +25,19 @@ export interface Establishment {
   segment: string
   active: boolean
   invoicePaymentTermDays: number | null
+  billingCompany: EstablishmentBillingCompany | null
   /** Classificação por empresa cliente (PP-103) — `PUT /establishments/{id}/companies`. */
   companies: EstablishmentCompany[]
+  /**
+   * Dia de fechamento CONFIGURADO (PP-65); `null` = último dia do mês. Com
+   * troca agendada já é o dia novo, que só vale a partir de
+   * `statementClosingDayEffectiveFrom` — o dia vigente vem de
+   * `/statement-windows`.
+   */
+  statementClosingDay: number | null
+  statementClosingDayEffectiveFrom: string | null
+  /** Fim EXCLUSIVO (UTC) do período corrente — ver `closingDateOf`. */
+  nextStatementCloseAt: string
   createdAt: string
   updatedAt: string
 }
@@ -26,4 +49,7 @@ export interface Establishment {
  */
 export interface UpdateEstablishmentInput {
   invoicePaymentTermDays?: number | null
+  // null desfaz a configuração (PP-66); empresa sem CNPJ é 422
+  // `BILLING_COMPANY_WITHOUT_DOCUMENT`.
+  billingCompanyId?: string | null
 }

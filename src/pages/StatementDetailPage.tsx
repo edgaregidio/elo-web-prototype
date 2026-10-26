@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { QuantitativeNote } from '../features/partners/statement-flow/QuantitativeNote'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -163,6 +163,21 @@ function StatementMonthView({
 }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  // `?nf=enviar`: o atalho "Enviar NF" das janelas de fechamento (PP-68) abre
+  // o envio direto. Sai do endereço assim que o painel trata o pedido, para um
+  // recarregar ou um voltar não reabrir o modal.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const openSendOnMount = searchParams.get('nf') === 'enviar'
+  const clearSendRequest = useCallback(() => {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        next.delete('nf')
+        return next
+      },
+      { replace: true },
+    )
+  }, [setSearchParams])
   const { canViewMonetaryTotals } = usePermission()
 
   // O mês UTC pode estar à frente do local: o extrato dele já existe (PP-59).
@@ -672,6 +687,8 @@ function StatementMonthView({
             }}
             establishmentName={establishmentQuery.data?.name}
             period={statement.period}
+            openSendOnMount={openSendOnMount}
+            onAutoSendHandled={clearSendRequest}
             onChanged={(detail) =>
               queryClient.setQueryData(queryKeys.statements.detail(statement.id), detail)
             }

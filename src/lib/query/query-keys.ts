@@ -138,6 +138,14 @@ export const queryKeys = {
     allForEstablishment: (id: string, scope: string) =>
       [...queryKeys.statements.all, 'all-for-establishment', id, scope] as const,
   },
+  // PP-68 — janelas de fechamento dos parceiros (`/statement-windows`).
+  statementWindows: {
+    all: ['statement-windows'] as const,
+    list: (params?: Record<string, unknown>) =>
+      [...queryKeys.statementWindows.all, 'list', params] as const,
+    history: (establishmentId: string) =>
+      [...queryKeys.statementWindows.all, 'history', establishmentId] as const,
+  },
   // PP-345 — o status do push da política (`GET /sync-policy/status`).
   syncPolicy: {
     all: ['sync-policy'] as const,

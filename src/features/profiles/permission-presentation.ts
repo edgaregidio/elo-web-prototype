@@ -128,6 +128,10 @@ export const PERMISSION_PRESENTATION: Record<
     label: 'Ver o extrato do tenant inteiro',
     description:
       'Para a central que vê o tenant inteiro: Repasse, Pendências e o aging do Início leem o extrato com as exceções, sem o corte por empresa ou sala. Só tem efeito se todas as empresas do vínculo forem inteiras, sem recorte por sala (somente superadmin Pagana).',
+  canManageStatementWindows: {
+    label: 'Gerenciar janelas de fechamento',
+    description:
+      'Permite consultar as janelas de fechamento dos parceiros e alterar o dia de fechamento de cada um.',
     channel: 'web',
   },
 }

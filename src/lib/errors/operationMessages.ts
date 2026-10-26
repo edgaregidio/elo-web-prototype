@@ -125,19 +125,9 @@ export const OPERATION_MESSAGES = {
     422: 'Informe o motivo para concluir esta ação.',
   },
 
-  'benefit.create': {
-    400: 'Estabelecimento informado não existe.',
-  },
-
   'benefit.update': {
     400: 'Estabelecimento informado não existe.',
     404: 'Benefício não encontrado.',
-  },
-
-  'beneficiary.create': {
-    // Decisão 6: dois 400 distintos (perfil de empresa num beneficiário casal e
-    // vice-versa). Uma frase cobre os dois, e a correção é a mesma.
-    400: 'Perfil incompatível com o tipo de beneficiário.',
   },
 
   'beneficiary.update': {

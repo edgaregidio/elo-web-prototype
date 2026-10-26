@@ -12,6 +12,7 @@ import {
   AUTH_SESSION_DEACTIVATED_EVENT,
   AUTH_SESSION_EMAIL_CHANGED_EVENT,
   AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT,
+  AUTH_SESSION_REVOKED_EVENT,
   AUTH_SESSION_ENDED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
   AUTH_SESSION_PASSWORD_CHANGED_EVENT,
@@ -81,6 +82,7 @@ const NOTICE_BY_OUTCOME: Record<EndOutcome, string | null> = {
   [AUTH_SESSION_EMAIL_CHANGED_EVENT]: PASSWORD_MESSAGES.emailChanged,
   [AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT]: PASSWORD_MESSAGES.emailChangeUnconfirmed,
   [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: PASSWORD_MESSAGES.accessMayHaveChanged,
+  [AUTH_SESSION_REVOKED_EVENT]: PASSWORD_MESSAGES.sessionRevoked,
   [AUTH_SESSION_ENDED_EVENT]: null,
 }
 
@@ -97,9 +99,10 @@ function currentEndNotice(): string | null {
 /**
  * `GET /auth/me` com o par guardado, no formato do "portão": prazo curto
  * (`PROFILE_GATE_TIMEOUT_MS`), sem refresh pelo api-client (sem refresh em
- * cadeia; numa escrita própria, uma recusa ali anunciaria "expirou") e sem o
- * aviso global de "API fora do ar". A entrada (login, troca obrigatória,
- * restauração) e a sondagem da escrita própria usam o mesmo.
+ * cadeia; numa escrita própria, uma recusa ali anunciaria "expirou" ou a
+ * revogação sem prova) e sem o aviso global de "API fora do ar". A entrada
+ * (login, troca obrigatória, restauração) e a sondagem da escrita própria
+ * usam o mesmo.
  */
 function fetchGatedProfile(): Promise<User> {
   return getMeApi({
@@ -326,8 +329,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * Só conclui `email_changed` se a tela SABIA de uma troca pendente
    * (`shown.pendingEmail`) antes da confirmação: o `SESSION_REVOKED` sai de
    * qualquer subida do `tokenVersion` (ver `session-refusal.ts`), e sem troca
-   * pendente ele segue o caminho normal (`loadProfile`: "expirou"), que aqui
-   * devolve `'signedOut'`, nunca `'ended'`.
+   * pendente ele segue o caminho normal (`loadProfile`: motivo
+   * `session_revoked`, aviso neutro), que aqui devolve `'signedOut'`, nunca `'ended'`.
    *
    * Com troca pendente, uma falha transitória (rede, timeout, 5xx) tenta a
    * MESMA sondagem de novo — portão, refresh em `quiet` — em vez do
@@ -499,9 +502,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!isActive()) return
           const now = readSession()
           if (isRefreshRefusal(error)) {
-            // Recusado aqui: quem recusou já limpou o par.
+            // Recusado aqui: quem recusou já limpou o par e gravou o motivo
+            // (revogada ou expirada); sem motivo legível, vale "expirou".
             resetUiOnly()
-            setSessionNotice(noticeFor('expired', false))
+            setSessionNotice(noticeFor(readEndReason() ?? 'expired', false))
           } else if (!now.tokens) {
             // Limpo no meio (aqui ou em outra aba): o motivo gravado decide —
             // recusa, troca de senha ou logout (silêncio).
@@ -615,6 +619,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: endWith(
         NOTICE_BY_OUTCOME[AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT],
       ),
+      [AUTH_SESSION_REVOKED_EVENT]: endWith(NOTICE_BY_OUTCOME[AUTH_SESSION_REVOKED_EVENT]),
       [AUTH_SESSION_ENDED_EVENT]: endQuietly,
     } satisfies Record<EndOutcome, () => void>
     const followOtherTab = (event: StorageEvent) => {
@@ -959,9 +964,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * Um par diferente no storage, mesmo da mesma conta, é de outra aba e fica:
    * esta aba adota a sessão dele (como em `followOtherTab`) e segue. O fluxo
    * comum decide o resto: se ele também estiver revogado, o próximo refresh é
-   * recusado e aparece "expirou". (Outra conta ou storage vazio já saíram
-   * antes, em `ownSessionGone`.) Com Web Locks isto não acontece: as outras
-   * abas esperam a trava para gravar.
+   * recusado ou termina sem refresh, com o aviso neutro de revogada. (Outra
+   * conta ou storage vazio já saíram antes, em `ownSessionGone`.) Com Web
+   * Locks isto não acontece: as outras abas esperam a trava para gravar.
    */
   const endRevokedOwnSession = useCallback(
     (

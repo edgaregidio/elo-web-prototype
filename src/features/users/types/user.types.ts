@@ -22,8 +22,21 @@ export interface User {
   avatarKey?: string | null
   roleId?: string
   role: string | Role
+  /** As permissões EFETIVAS da conta: perfil ∪ adicionais em vigor (PP-359). */
   permissions: string[]
-  establishmentId: string | null
+  /**
+   * Só as adicionais em vigor (não revogadas nem vencidas), PP-359. O perfil
+   * NÃO vem à parte aqui: quem precisa dele sem `/profiles` deduz
+   * `permissions` − `additionalPermissions`.
+   */
+  additionalPermissions: string[]
+  /**
+   * Legado: `UserResponseDto` da API NÃO envia este campo — o parceiro vem em
+   * `establishment` (id, nome e cidade). Quem precisa saber se a conta é de
+   * parceiro lê `establishment?.id`; este só sobra para respostas antigas e
+   * fixtures.
+   */
+  establishmentId?: string | null
   establishment?: {
     id: string
     name: string
@@ -79,6 +92,18 @@ export interface CreateUserInput {
   /** Marca a senha acima como temporária já na criação (PP-204). Opcional. */
   temporaryPassword?: boolean
   appAccessEnabled?: boolean
+}
+
+/**
+ * PP-378 — `POST /users/{id}/conversion`: o destino e o perfil que a conta
+ * passa a ter, numa só escrita. `establishmentId: null` converte para GAV.
+ */
+export interface ConvertUserInput {
+  establishmentId: string | null
+  roleId: string
+  /** Só para parceiro (padrão da API: `true`). */
+  appAccessEnabled?: boolean
+  version?: number
 }
 
 /**
@@ -149,4 +174,14 @@ export interface PermissionGrant {
   /** PP-384: a revogação é lógica — a linha fica, com data e autor. */
   revokedAt?: string | null
   revokedBy?: string | null
+  /**
+   * PP-362: de onde veio a concessão. `request` traz o id do pedido aprovado
+   * (nunca mostrado); `legacy` é uma linha anterior à PP-503, sem origem
+   * confiável para exibir.
+   */
+  origin?: { kind: 'manual' | 'request' | 'legacy'; requestId?: string }
+  /** PP-362: nome de quem conferiu por último (ou o login); null se a conta sumiu. */
+  grantedByName?: string | null
+  /** PP-362: o perfil ATUAL da conta já dá esta permissão; a linha segue até ser revogada. */
+  coveredByProfile?: boolean
 }

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { createTestQueryClient, paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { MonthlyClosing } from './MonthlyClosing'
 import { RequirePermission } from '../routes'
 import { SidebarLeft } from '../components/@core/SidebarLeft'
@@ -21,7 +21,9 @@ import type {
   StatementListItem,
 } from '../features/statements/types/statement.types'
 import { ApiError } from '../lib/api/api-error'
+import { queryKeys } from '../lib/query/query-keys'
 import { STATEMENT_BATCH_LIMIT } from '../features/statements/monthly-closing'
+import { STATEMENT_REJECTION_REASON_MAX_LENGTH } from '../features/statements/rejection-reason'
 import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
 
 vi.mock('../features/statements/api/statements-api', async (importOriginal) => {
@@ -106,7 +108,9 @@ function page(items: StatementListItem[]) {
  * CHAMADAS do mock, não o `mockResolvedValue` da vez anterior — sem um valor
  * explícito aqui, um teste herdaria o detalhe do teste anterior.
  */
-function detail(overrides: Partial<StatementDetail> & Pick<StatementDetail, 'id'>): StatementDetail {
+function detail(
+  overrides: Partial<StatementDetail> & Pick<StatementDetail, 'id'>,
+): StatementDetail {
   return {
     period: '2026-08',
     status: 'IN_REVIEW',
@@ -283,6 +287,21 @@ describe('MonthlyClosing — filtro de parceiro', () => {
 
     await waitFor(() => expect(mockList).toHaveBeenCalled())
     expect(mockList.mock.calls[0][0]).toMatchObject({ establishment: undefined })
+  })
+
+  it('establishment=undefined no endereço não vira filtro de parceiro (PP-323)', async () => {
+    const { getEstablishment } = await import('../features/establishments/api/establishments-api')
+    for (const ausente of ['undefined', 'null']) {
+      mockList.mockClear()
+      const { unmount } = renderScreen(
+        `/financeiro/fechamento?period=2026-08&establishment=${ausente}`,
+      )
+
+      await waitFor(() => expect(mockList).toHaveBeenCalled())
+      expect(mockList.mock.calls[0][0]).toMatchObject({ establishment: undefined })
+      expect(getEstablishment).not.toHaveBeenCalledWith(ausente)
+      unmount()
+    }
   })
 
   it('escolher um parceiro escreve no endereço e limpa a seleção', async () => {
@@ -478,8 +497,12 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
     // Regex: o CNPJ divide o mesmo elemento com o valor, então a comparação
     // exata por `textContent` não casa.
     expect(within(dialog).getByText(/11\.222\.333\/0001-81/)).toBeInTheDocument()
-    expect(slot('irreversible-warning')).toHaveTextContent(/zeev/i)
-    expect(slot('irreversible-warning')).toHaveTextContent(/não pode ser desfeita/i)
+    // O que a aprovação faz, pelo termo do glossário — nunca pelo nome da
+    // integração de pagamento, que pode trocar sem a tela mudar (PP-336).
+    expect(slot('irreversible-warning')).toHaveTextContent(
+      'A aprovação envia o extrato para pagamento e não pode ser desfeita.',
+    )
+    expect(slot('irreversible-warning')).not.toHaveTextContent(/zeev|uau/i)
   })
 
   it('um extrato sem CNPJ de faturamento é sinalizado e impede a confirmação', async () => {
@@ -748,6 +771,72 @@ describe('MonthlyClosing — rejeição em lote (3.14)', () => {
   })
 })
 
+describe('MonthlyClosing — limite do motivo da rejeição (PP-471)', () => {
+  async function openBatchReject(user: ReturnType<typeof userEvent.setup>) {
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    renderScreen()
+    await select(user, 'Parceiro a')
+    await select(user, 'Parceiro b')
+    await user.click(screen.getByRole('button', { name: 'Rejeitar' }))
+    return screen.findByRole('dialog')
+  }
+
+  it('o contador aparece ligado ao campo e acompanha o que é digitado', async () => {
+    const user = userEvent.setup()
+    const dialog = await openBatchReject(user)
+
+    const field = within(dialog).getByLabelText(/motivo da rejeição/i)
+    expect(field).toHaveAttribute('maxlength', String(STATEMENT_REJECTION_REASON_MAX_LENGTH))
+    expect(field).toHaveAccessibleDescription('Restam 1000 caracteres')
+
+    await user.type(field, 'nota ilegível')
+    expect(field).toHaveAccessibleDescription('Restam 987 caracteres')
+  })
+
+  it('o campo para em 1000 caracteres, e o motivo no limite vai no pedido', async () => {
+    const user = userEvent.setup()
+    mockBatch.mockResolvedValue(
+      result([
+        { statementId: 'a', outcome: 'APPLIED' },
+        { statementId: 'b', outcome: 'APPLIED' },
+      ]),
+    )
+    const dialog = await openBatchReject(user)
+
+    const field = within(dialog).getByLabelText(/motivo da rejeição/i)
+    await user.click(field)
+    await user.paste('a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH + 200))
+    expect(field).toHaveValue('a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH))
+    await user.type(field, 'b')
+    expect(field).toHaveValue('a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH))
+    expect(field).toHaveAccessibleDescription('Limite de 1000 caracteres atingido')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Rejeitar' }))
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(1))
+    expect(mockBatch.mock.calls[0][0].reason).toBe(
+      'a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH),
+    )
+  })
+
+  it('o motivo sai cortado, e o corte não conta contra o limite', async () => {
+    const user = userEvent.setup()
+    mockBatch.mockResolvedValue(result([{ statementId: 'a', outcome: 'APPLIED' }]))
+    const dialog = await openBatchReject(user)
+
+    const field = within(dialog).getByLabelText(/motivo da rejeição/i)
+    // 998 caracteres de texto entre espaços: a caixa enche, o enviado é menor.
+    await user.click(field)
+    await user.paste(` ${'c'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH - 2)} `)
+    expect(field).toHaveAccessibleDescription('Limite de 1000 caracteres atingido')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Rejeitar' }))
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(1))
+    expect(mockBatch.mock.calls[0][0].reason).toBe(
+      'c'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH - 2),
+    )
+  })
+})
+
 describe('MonthlyClosing — aprovar um só reusa a mesma conferência (3.15)', () => {
   it('a declaração, o aviso e a senha valem igualmente para um extrato', async () => {
     const user = userEvent.setup()
@@ -763,6 +852,475 @@ describe('MonthlyClosing — aprovar um só reusa a mesma conferência (3.15)', 
     expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
     expect(within(dialog).getByLabelText(/sua senha/i)).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Aprovar' })).toBeDisabled()
+  })
+})
+
+describe('MonthlyClosing — menu de ações por linha (PP-324)', () => {
+  /** Abre o menu da linha de `name` e devolve o `menu` aberto. */
+  async function openRowMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(await screen.findByRole('button', { name: `Ações de ${name}` }))
+    return screen.findByRole('menu')
+  }
+
+  function itemNames(menu: HTMLElement): string[] {
+    return within(menu)
+      .queryAllByRole('menuitem')
+      .map((item) => item.textContent ?? '')
+  }
+
+  it('cada linha tem o seu controle, nomeado pelo parceiro', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    renderScreen()
+
+    expect(await screen.findByRole('button', { name: 'Ações de Parceiro a' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ações de Parceiro b' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Ações' })).toBeInTheDocument()
+  })
+
+  it('o menu traz as ações do lote que o status daquele extrato permite', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a', status: 'SUBMITTED' }),
+        statement({ id: 'b', status: 'IN_REVIEW' }),
+        statement({ id: 'c', status: 'APPROVED' }),
+      ]),
+    )
+    renderScreen()
+
+    expect(itemNames(await openRowMenu(user, 'Parceiro a'))).toEqual(['Iniciar análise'])
+    await user.keyboard('{Escape}')
+    expect(itemNames(await openRowMenu(user, 'Parceiro b'))).toEqual(['Aprovar', 'Rejeitar'])
+    await user.keyboard('{Escape}')
+    // Já aprovado: nem analisar, nem aprovar, nem rejeitar.
+    expect(itemNames(await openRowMenu(user, 'Parceiro c'))).toEqual(['Marcar como paga'])
+  })
+
+  it('extrato sem ação possível: o menu abre e diz isso', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a', status: 'PAID' })]))
+    renderScreen()
+
+    const menu = await openRowMenu(user, 'Parceiro a')
+    expect(itemNames(menu)).toEqual([])
+    expect(menu).toHaveTextContent('Nenhuma ação disponível neste status.')
+  })
+
+  it('a ação que o usuário não pode executar não aparece no menu', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a', status: 'IN_REVIEW' })]))
+    // A tela montada sem a guarda da rota, para um usuário sem a flag das
+    // ações: a decisão do menu é dele, não só da rota.
+    renderWithProviders(<MonthlyClosing />, {
+      user: SEM_FLAG,
+      initialEntries: ['/financeiro/fechamento?period=2026-08'],
+    })
+
+    const menu = await openRowMenu(user, 'Parceiro a')
+    expect(itemNames(menu)).toEqual([])
+    // IN_REVIEW admite ações: o que falta é permissão, e o texto não culpa o status.
+    expect(menu).not.toHaveTextContent('neste status')
+    expect(menu).toHaveTextContent('Seu perfil não pode executar as ações deste extrato.')
+  })
+
+  it('"Iniciar análise" pelo menu afeta só a linha e preserva a seleção das outras', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a' }),
+        statement({ id: 'b' }),
+        statement({ id: 'c', status: 'SUBMITTED' }),
+      ]),
+    )
+    mockBatch.mockResolvedValue(result([{ statementId: 'c', outcome: 'APPLIED' }]))
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    await select(user, 'Parceiro b')
+    const menu = await openRowMenu(user, 'Parceiro c')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Iniciar análise' }))
+
+    // A mesma confirmação do lote, com UM extrato.
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('1 extrato(s)')
+    expect(dialog).toHaveTextContent('Parceiro c')
+    expect(dialog).not.toHaveTextContent('Parceiro a')
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(1))
+    expect(mockBatch.mock.calls[0][0]).toEqual({
+      statementIds: ['c'],
+      action: 'START_REVIEW',
+      reason: undefined,
+      password: undefined,
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(slot('selection-count')).toHaveTextContent('2 selecionado(s)')
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro b' })).toBeChecked()
+    expect(notify.success).toHaveBeenCalledWith('Ação concluída', 'Extrato atualizado.')
+  })
+
+  it('aprovar pelo menu exige a mesma conferência e a mesma senha, para aquele extrato só', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    mockBatch.mockResolvedValue(result([{ statementId: 'b', outcome: 'APPLIED' }]))
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    const menu = await openRowMenu(user, 'Parceiro b')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Aprovar' }))
+    const dialog = await screen.findByRole('dialog')
+
+    expect(slot('irreversible-warning')).toBeInTheDocument()
+    const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
+    expect(confirm).toBeDisabled()
+    for (const checkbox of within(dialog).getAllByRole('checkbox')) await user.click(checkbox)
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByLabelText(/sua senha/i), 's3nha')
+    await user.click(confirm)
+
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(1))
+    expect(mockBatch.mock.calls[0][0]).toEqual({
+      statementIds: ['b'],
+      action: 'APPROVE',
+      reason: undefined,
+      password: 's3nha',
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeChecked()
+  })
+
+  it('rejeitar pelo menu exige o motivo, e ele vai no pedido daquele extrato', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    mockBatch.mockResolvedValue(result([{ statementId: 'a', outcome: 'APPLIED' }]))
+    renderScreen()
+
+    const menu = await openRowMenu(user, 'Parceiro a')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Rejeitar' }))
+    const dialog = await screen.findByRole('dialog')
+
+    const confirm = within(dialog).getByRole('button', { name: 'Rejeitar' })
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByLabelText(/motivo da rejeição/i), 'CNPJ divergente')
+    await user.click(confirm)
+
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(1))
+    expect(mockBatch.mock.calls[0][0]).toEqual({
+      statementIds: ['a'],
+      action: 'REJECT',
+      reason: 'CNPJ divergente',
+      password: undefined,
+    })
+  })
+
+  it('a linha que estava selecionada sai da seleção quando a ação do menu a move', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' }), statement({ id: 'b' })]))
+    mockBatch.mockResolvedValue(result([{ statementId: 'a', outcome: 'APPLIED' }]))
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    await select(user, 'Parceiro b')
+    const menu = await openRowMenu(user, 'Parceiro a')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Rejeitar' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText(/motivo da rejeição/i), 'nota ilegível')
+    await user.click(within(dialog).getByRole('button', { name: 'Rejeitar' }))
+
+    await waitFor(() => expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)'))
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro b' })).toBeChecked()
+  })
+
+  it('a recusa do item pelo menu é dita em toast, e a seleção das outras continua', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockList.mockResolvedValue(
+      page([statement({ id: 'a' }), statement({ id: 'b', status: 'SUBMITTED' })]),
+    )
+    mockBatch.mockResolvedValue(
+      result([
+        {
+          statementId: 'b',
+          outcome: 'REFUSED',
+          code: 'STATEMENT_ILLEGAL_TRANSITION',
+          status: 409,
+        },
+      ]),
+    )
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    const menu = await openRowMenu(user, 'Parceiro b')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Iniciar análise' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(vi.mocked(notify.error).mock.calls[0]).toEqual([
+      'Extrato não atualizado',
+      expect.stringMatching(/outra pessoa moveu este extrato/),
+    ])
+    // O painel de resultado é do LOTE ("os recusados continuam selecionados");
+    // a linha recusada pelo menu não estava na seleção.
+    expect(slots('batch-results')).toHaveLength(0)
+    expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeChecked()
+  })
+
+  it('pelo menu, um 500 do item não fala de "demais" — o pedido só levou aquele extrato', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockList.mockResolvedValue(page([statement({ id: 'b', status: 'SUBMITTED' })]))
+    mockBatch.mockResolvedValue(result([{ statementId: 'b', outcome: 'REFUSED', status: 500 }]))
+    renderScreen()
+
+    const menu = await openRowMenu(user, 'Parceiro b')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Iniciar análise' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [title, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(title).toBe('Extrato não atualizado')
+    expect(description).not.toMatch(/demais/)
+  })
+
+  it('pelo menu, um 400 do pedido não manda revisar a seleção — ela não entrou no pedido', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockList.mockResolvedValue(
+      page([statement({ id: 'a' }), statement({ id: 'b', status: 'SUBMITTED' })]),
+    )
+    mockBatch.mockRejectedValue(
+      new ApiError({ message: 'A API respondeu com status 400', status: 400 }),
+    )
+    renderScreen()
+
+    await select(user, 'Parceiro a')
+    const menu = await openRowMenu(user, 'Parceiro b')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Iniciar análise' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(description).not.toMatch(/seleção/)
+    expect(slot('selection-count')).toHaveTextContent('1 selecionado(s)')
+  })
+
+  it('pelo menu, uma resposta sem o item da linha não é anunciada como sucesso', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockList.mockResolvedValue(page([statement({ id: 'b', status: 'SUBMITTED' })]))
+    mockBatch.mockResolvedValue(result([]))
+    renderScreen()
+
+    const menu = await openRowMenu(user, 'Parceiro b')
+    await user.click(within(menu).getByRole('menuitem', { name: 'Iniciar análise' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(vi.mocked(notify.error).mock.calls[0][0]).toBe('Extrato não atualizado')
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('o menu abre, percorre e fecha só pelo teclado, e o foco volta ao controle', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    renderScreen()
+
+    const trigger = await screen.findByRole('button', { name: 'Ações de Parceiro a' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+
+    const menu = await screen.findByRole('menu')
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const [aprovar, rejeitar] = within(menu).getAllByRole('menuitem')
+    // O item ativo é anunciado por `aria-activedescendant`, o padrão de menu.
+    await waitFor(() => expect(menu).toHaveAttribute('aria-activedescendant', aprovar.id))
+    await user.keyboard('{ArrowDown}')
+    await waitFor(() => expect(menu).toHaveAttribute('aria-activedescendant', rejeitar.id))
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('Enter no item escolhido abre a confirmação daquela ação', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([statement({ id: 'a' })]))
+    renderScreen()
+
+    const trigger = await screen.findByRole('button', { name: 'Ações de Parceiro a' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('menu')
+    await user.keyboard('{ArrowDown}{Enter}')
+
+    const dialog = await screen.findByRole('dialog', { name: 'Rejeitar extratos' })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+  })
+})
+
+describe('MonthlyClosing — motivo da rejeição na lista (PP-339)', () => {
+  const MOTIVO_LONGO = [
+    'A nota fiscal enviada não corresponde ao extrato deste período.',
+    '',
+    '1. O CNPJ do tomador é o da filial, e o extrato é faturado contra a matriz.',
+    '2. O valor da nota (R$ 1.250,00) difere do total do extrato (R$ 1.520,00).',
+    '3. A data de emissão é anterior ao fechamento do mês.',
+    '',
+    'Emita uma nova nota com o CNPJ da matriz e o valor do extrato e envie de novo por aqui.',
+  ].join('\n')
+
+  function rejected(overrides: Partial<StatementListItem> = {}) {
+    return statement({ id: 'a', status: 'REJECTED', reason: 'nota ilegível', ...overrides })
+  }
+
+  function indicator(name = 'Parceiro a') {
+    return screen.findByRole('button', { name: `Motivo da rejeição de ${name}` })
+  }
+
+  it('o extrato rejeitado mostra o motivo ali mesmo, ao acionar o indicador', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([rejected()]))
+    renderScreen()
+
+    const button = await indicator()
+    // Junto do status: na mesma célula do selo.
+    expect(button.closest('td')).toHaveTextContent('Rejeitados — aguardando nova NF')
+    expect(slots('rejection-reason')).toHaveLength(0)
+
+    await user.click(button)
+
+    expect(await findSlot('rejection-reason')).toHaveTextContent('nota ilegível')
+    // Nenhuma outra tela foi pedida para mostrá-lo.
+    expect(mockDetail).not.toHaveBeenCalled()
+  })
+
+  it('motivo longo: o texto aparece inteiro, com as quebras, fora da célula da lista', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([rejected({ reason: MOTIVO_LONGO })]))
+    renderScreen()
+
+    await user.click(await indicator())
+
+    const panel = await findSlot('rejection-reason')
+    const text = within(panel).getByText(/A nota fiscal enviada/)
+    expect(text.textContent).toBe(MOTIVO_LONGO)
+    // As quebras de linha do motivo valem, e uma palavra comprida não estoura.
+    expect(text).toHaveClass('whitespace-pre-wrap', 'break-words')
+    // O painel é ancorado fora da tabela: a linha não cresce nem desalinha.
+    expect(panel.closest('td')).toBeNull()
+    expect(panel.closest('table')).toBeNull()
+  })
+
+  it('pelo teclado: o indicador recebe foco, Enter abre, Esc fecha e o foco volta', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([rejected()]))
+    renderScreen()
+
+    const button = await indicator()
+    // Um botão de verdade na ordem de tabulação — não um `title` num ícone.
+    expect(button.tagName).toBe('BUTTON')
+    expect(button).not.toHaveAttribute('tabindex', '-1')
+    button.focus()
+    expect(document.activeElement).toBe(button)
+
+    await user.keyboard('{Enter}')
+    expect(await findSlot('rejection-reason')).toHaveTextContent('nota ilegível')
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(slots('rejection-reason')).toHaveLength(0))
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('pelo toque: um toque no indicador apresenta o motivo, sem depender de passar o mouse', async () => {
+    // `pointerType: 'touch'` — o caminho que uma dica de ferramenta não atende.
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    mockList.mockResolvedValue(page([rejected()]))
+    renderScreen()
+
+    const button = await indicator()
+    await user.pointer([
+      { keys: '[TouchA>]', target: button },
+      { keys: '[/TouchA]', target: button },
+    ])
+
+    expect(await findSlot('rejection-reason')).toHaveTextContent('nota ilegível')
+  })
+
+  it('extrato em qualquer outro status não tem o indicador', async () => {
+    mockList.mockResolvedValue(
+      page(
+        (
+          [
+            'OPEN',
+            'CLOSED',
+            'PENDING_ATTACHMENT',
+            'SUBMITTED',
+            'IN_REVIEW',
+            'APPROVED',
+            'PAID',
+          ] as const
+        ).map((status) =>
+          // Com um motivo "sobrando" na linha: o status é quem decide.
+          statement({ id: status, status, reason: 'motivo de uma rejeição passada' }),
+        ),
+      ),
+    )
+    renderScreen()
+
+    await screen.findByText('Parceiro PAID')
+    expect(screen.queryByRole('button', { name: /motivo da rejeição/i })).toBeNull()
+  })
+
+  it('rejeitado sem motivo na resposta (API anterior): a linha fica como sempre foi', async () => {
+    mockList.mockResolvedValue(page([rejected({ reason: undefined })]))
+    renderScreen()
+
+    await screen.findByText('Parceiro a')
+    expect(screen.queryByRole('button', { name: /motivo da rejeição/i })).toBeNull()
+  })
+
+  it('rejeitado de novo depois de uma nova nota: a lista mostra o motivo mais recente', async () => {
+    const user = userEvent.setup()
+    // A primeira rejeição, depois a segunda — a API devolve sempre o motivo
+    // em vigor, e a tela não guarda o anterior.
+    mockList.mockResolvedValueOnce(page([rejected({ reason: 'CNPJ divergente' })]))
+    mockList.mockResolvedValue(page([rejected({ reason: 'valor da nota difere do extrato' })]))
+    const queryClient = createTestQueryClient()
+    renderScreen(undefined, COM_FLAG, queryClient)
+
+    await user.click(await indicator())
+    expect(await findSlot('rejection-reason')).toHaveTextContent('CNPJ divergente')
+    await user.keyboard('{Escape}')
+
+    await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+    await user.click(await indicator())
+
+    const panel = await findSlot('rejection-reason')
+    expect(panel).toHaveTextContent('valor da nota difere do extrato')
+    expect(panel).not.toHaveTextContent('CNPJ divergente')
+  })
+
+  it('o painel diz quando o extrato foi rejeitado, pelo statusChangedAt — e não inventa autor', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page([rejected({ statusChangedAt: '2026-09-02T15:30:00.000Z' })]))
+    renderScreen()
+
+    await user.click(await indicator())
+
+    const date = await findSlot('rejection-date')
+    expect(date).toHaveTextContent(/^Rejeitado em 02\/09\/2026 - 12:30$/)
+    expect(date).not.toHaveTextContent(/por /)
   })
 })
 
@@ -947,7 +1505,14 @@ describe('MonthlyClosing — coluna NF abre o painel lateral (PP-67 embutido)', 
   it('envia a NF de um extrato "Aguardando NF" pelo painel, sem sair da tela', async () => {
     const user = userEvent.setup()
     mockList.mockResolvedValue(
-      page([statement({ id: 'a', status: 'PENDING_ATTACHMENT', hasAttachment: false, attachment: null })]),
+      page([
+        statement({
+          id: 'a',
+          status: 'PENDING_ATTACHMENT',
+          hasAttachment: false,
+          attachment: null,
+        }),
+      ]),
     )
     vi.mocked(presignUpload).mockResolvedValue({
       key: 'key-1',
@@ -986,7 +1551,10 @@ describe('MonthlyClosing — coluna NF abre o painel lateral (PP-67 embutido)', 
     // a" também aparece no cabeçalho do painel, então a linha é isolada pelo
     // `<tr>` mais próximo.
     await waitFor(() => {
-      const row = screen.getAllByText('Parceiro a').find((el) => el.closest('tr'))?.closest('tr')
+      const row = screen
+        .getAllByText('Parceiro a')
+        .find((el) => el.closest('tr'))
+        ?.closest('tr')
       expect(within(row as HTMLElement).getByText('NF recebida')).toBeInTheDocument()
     })
   })
@@ -1063,6 +1631,106 @@ describe('MonthlyClosing — colunas Status, Consumidos e Parado há', () => {
     const row = (await screen.findByText('Parceiro a')).closest('tr') as HTMLElement
     expect(within(row).getByText('7')).toBeInTheDocument()
     expect(within(row).getByText(/há 3 dias/)).toBeInTheDocument()
+  })
+})
+
+describe('MonthlyClosing — colunas alinhadas com dado ausente ou longo (PP-322)', () => {
+  /** A célula de uma linha sob o cabeçalho `header` — pela posição da coluna. */
+  function cellOf(row: HTMLElement, header: string): HTMLElement {
+    const headers = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim())
+    const index = headers.indexOf(header)
+    if (index < 0) throw new Error(`Nenhuma coluna "${header}"`)
+    return within(row).getAllByRole('cell')[index]
+  }
+
+  function rows(): HTMLElement[] {
+    return slots('statement-row')
+  }
+
+  /** Toda linha tem uma célula por coluna, e nenhuma célula quebra o conteúdo. */
+  function expectAligned() {
+    const columns = screen.getAllByRole('columnheader').length
+    for (const row of rows()) {
+      const cells = within(row).getAllByRole('cell')
+      expect(cells).toHaveLength(columns)
+      for (const cell of cells) expect(cell).toHaveClass('whitespace-nowrap')
+    }
+  }
+
+  it('linha sem CNPJ de faturamento ao lado de linhas que o têm', async () => {
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a' }),
+        statement({ id: 'b', hasAttachment: false, billedTo: null, billedToSource: null }),
+        statement({ id: 'c' }),
+      ]),
+    )
+    renderScreen()
+    await screen.findByText('Parceiro b')
+
+    const [comCnpj, semCnpj] = rows()
+    expectAligned()
+    // A coluna do CNPJ continua lá, com um traço — nunca uma célula a menos,
+    // que puxaria "Extrato" para debaixo de "CNPJ faturado".
+    expect(cellOf(comCnpj, 'CNPJ faturado')).toHaveTextContent('11.222.333/0001-81')
+    expect(cellOf(semCnpj, 'CNPJ faturado')).toHaveTextContent(/^—$/)
+    // O aviso mora na célula do parceiro, numa linha própria, cortado com
+    // reticências — é o que impede que ele alargue a coluna.
+    const blocker = within(cellOf(semCnpj, 'Parceiro')).getByTitle(
+      'sem nota fiscal, sem CNPJ de faturamento',
+    )
+    expect(blocker).toHaveClass('truncate')
+    expect(within(comCnpj).queryByTitle(/sem CNPJ/)).toBeNull()
+  })
+
+  it('nome de parceiro longo: a coluna tem teto e o nome inteiro fica no `title`', async () => {
+    const longName =
+      'Restaurante e Churrascaria Recanto das Águas Quentes do Cerrado Goiano — Unidade Setor Bueno'
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a', establishment: { id: 'est-a', name: longName, city: 'Goiânia' } }),
+        statement({ id: 'b' }),
+      ]),
+    )
+    renderScreen()
+
+    const name = await screen.findByTitle(longName)
+    expectAligned()
+    expect(name).toHaveTextContent(longName)
+    expect(name).toHaveClass('truncate')
+    // O teto é do contêiner do nome: sem ele, `truncate` não tem o que cortar
+    // e a coluna cresce até empurrar as vizinhas.
+    expect(name.parentElement).toHaveClass('max-w-[320px]')
+    expect(cellOf(rows()[0], 'Parceiro')).toContainElement(name)
+  })
+
+  it('campos vazios: cada um ocupa a sua célula com um traço, sem "undefined"', async () => {
+    // A linha mais pobre que o contrato permite: sem parceiro, sem CNPJ
+    // resolvido e sem a marca de anexo.
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'a' }),
+        statement({
+          id: 'b',
+          establishment: undefined,
+          billedTo: null,
+          billedToSource: null,
+          hasAttachment: undefined,
+          consumedCount: 0,
+          totalDueCents: 0,
+        }),
+      ]),
+    )
+    renderScreen()
+    await screen.findByText('Parceiro a')
+
+    const empty = rows()[1]
+    expectAligned()
+    expect(within(cellOf(empty, 'Parceiro')).getByText('—')).toBeInTheDocument()
+    expect(cellOf(empty, 'CNPJ faturado')).toHaveTextContent(/^—$/)
+    expect(cellOf(empty, 'Extrato')).toHaveTextContent(/^—$/)
+    expect(cellOf(empty, 'Consumidos')).toHaveTextContent(/^0$/)
+    expect(empty).not.toHaveTextContent(/undefined|null/)
   })
 })
 

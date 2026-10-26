@@ -146,7 +146,6 @@ function listaMista() {
 
 vi.mock('../api/beneficiaries-api', () => ({
   listBeneficiaries: vi.fn(() => listaMista()),
-  createBeneficiary: vi.fn(),
   updateBeneficiary: vi.fn(),
 }))
 
@@ -815,7 +814,7 @@ describe('BeneficiaryList', () => {
       expect(description).toMatch(/telefone/i)
     })
 
-    it('409 TSE_OWNED_RESOURCE_READ_ONLY explica que a edição local está desligada', async () => {
+    it('409 TSE_OWNED_RESOURCE_READ_ONLY explica que o dado só pode ser alterado no TSE', async () => {
       const [, description] = await salvarComErro(
         new ApiError({
           message: 'A API respondeu com status 409',
@@ -824,7 +823,7 @@ describe('BeneficiaryList', () => {
         }),
       )
 
-      expect(description).toMatch(/edição local está desligada/i)
+      expect(description).toMatch(/só pode ser alterado lá/i)
     })
   })
 
@@ -1113,65 +1112,19 @@ describe('BeneficiaryList', () => {
       expect(screen.queryByRole('option', { name: /funcionário/i })).not.toBeInTheDocument()
     })
 
-    it('casais não tem botão "Novo"', async () => {
-      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />, {
-        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
-      })
-      await screen.findByText(syncedBeneficiary.name)
-      // `^`: o "Tentar de novo" das linhas em CONFLICT não conta.
-      expect(screen.queryByRole('button', { name: /^novo/i })).not.toBeInTheDocument()
-    })
-
-    it('PJ tem "Novo PJ" e o formulário não oferece escolher casal', async () => {
-      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
-        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
-      })
-      await screen.findByText(companyNoEmailBeneficiary.name)
-      fireEvent.click(screen.getByRole('button', { name: /novo pj/i }))
-
-      const form = (await screen.findByRole('button', { name: 'Salvar' })).closest('form')
-      if (!form) throw new Error('formulário não encontrado')
-      expect(within(form).queryByRole('button', { name: 'Casal' })).not.toBeInTheDocument()
-      expect(within(form).queryByText('Tipo')).not.toBeInTheDocument()
-      expect(within(form).queryByText('Primeiro nome do casal')).not.toBeInTheDocument()
-      // Só o formulário PJ, com a classificação do preset pré-preenchida.
-      expect(within(form).getByText('CNPJ / CPF')).toBeInTheDocument()
-      expect(within(form).getByText('Razão social')).toBeInTheDocument()
-      // UNKNOWN pré-preenchido, com o mesmo rótulo do selo e do filtro.
-      expect(within(form).getByDisplayValue('A classificar')).toBeInTheDocument()
-    })
-
-    it('"Novo funcionário" cria COMPANY com classification EMPLOYEE', async () => {
-      const { createBeneficiary } = await import('../api/beneficiaries-api')
-      vi.mocked(createBeneficiary).mockResolvedValueOnce(employeeBeneficiary)
-      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
-        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
-      })
-      await screen.findByText(companyNoEmailBeneficiary.name)
-      fireEvent.click(screen.getByRole('button', { name: /novo funcionário/i }))
-
-      fireEvent.change(await screen.findByPlaceholderText('Nome do beneficiário'), {
-        target: { value: 'Joana Funcionária' },
-      })
-      fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-
-      await waitFor(() => expect(createBeneficiary).toHaveBeenCalledTimes(1))
-      expect(vi.mocked(createBeneficiary).mock.calls[0][0]).toEqual({
-        kind: 'COMPANY',
-        name: 'Joana Funcionária',
-        email: undefined,
-        phone: undefined,
-        companyProfile: { document: null, legalName: null, classification: 'EMPLOYEE' },
-      })
-      // O toast nomeia a lista ("Funcionário"), não o genérico "Beneficiário"
-      // que a UI deixou de usar neste preset.
-      await waitFor(() =>
-        expect(notify.success).toHaveBeenCalledWith(
-          'Funcionário cadastrado',
-          'O cadastro foi adicionado com sucesso.',
-        ),
-      )
-    })
+    it.each(['pj', 'casais', 'funcionarios'] as const)(
+      '%s: não tem botão "Novo" (o cadastro é do TSE, PP-497)',
+      async (id) => {
+        renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS[id]} />, {
+          user: paganaUser(),
+        })
+        await screen.findByText(
+          id === 'casais' ? syncedBeneficiary.name : companyNoEmailBeneficiary.name,
+        )
+        // `^`: o "Tentar de novo" das linhas em CONFLICT não conta.
+        expect(screen.queryByRole('button', { name: /^novo/i })).not.toBeInTheDocument()
+      },
+    )
 
     it('emitir voucher de casal só para Pagana; em PJ aparece para conta central com canIssueVouchers', async () => {
       // Casais, conta central: nenhuma linha ganha o botão.
@@ -1271,46 +1224,6 @@ describe('BeneficiaryList', () => {
       expect(screen.queryByRole('option', { name: 'A classificar' })).not.toBeInTheDocument()
     })
 
-    it('"Novo PJ" oferece só Parceiro / A classificar', async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
-        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
-      })
-      await screen.findByText(companyNoEmailBeneficiary.name)
-      fireEvent.click(screen.getByRole('button', { name: /novo pj/i }))
-      const form = (await screen.findByRole('button', { name: 'Salvar' })).closest('form')
-      if (!form) throw new Error('formulário não encontrado')
-      await user.click(within(form).getByDisplayValue('A classificar'))
-      expect(await screen.findByRole('option', { name: 'Parceiro' })).toBeInTheDocument()
-      expect(screen.getByRole('option', { name: 'A classificar' })).toBeInTheDocument()
-      expect(screen.queryByRole('option', { name: 'Funcionário' })).not.toBeInTheDocument()
-    })
-
-    it('"Novo funcionário" oferece só "Funcionário"', async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
-        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
-      })
-      await screen.findByText(companyNoEmailBeneficiary.name)
-      fireEvent.click(screen.getByRole('button', { name: /novo funcionário/i }))
-      const form = (await screen.findByRole('button', { name: 'Salvar' })).closest('form')
-      if (!form) throw new Error('formulário não encontrado')
-      await user.click(within(form).getByDisplayValue('Funcionário'))
-      expect(await screen.findByRole('option', { name: 'Funcionário' })).toBeInTheDocument()
-      expect(screen.queryByRole('option', { name: 'Parceiro' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('option', { name: 'A classificar' })).not.toBeInTheDocument()
-    })
-
-    it('"Novo funcionário" pré-preenche "Funcionário"', async () => {
-      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
-        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
-      })
-      await screen.findByText(companyNoEmailBeneficiary.name)
-      fireEvent.click(screen.getByRole('button', { name: /novo funcionário/i }))
-      const form = (await screen.findByRole('button', { name: 'Salvar' })).closest('form')
-      if (!form) throw new Error('formulário não encontrado')
-      expect(within(form).getByDisplayValue('Funcionário')).toBeInTheDocument()
-    })
   })
 
   describe('reclassificar (PP-100)', () => {
@@ -1741,10 +1654,10 @@ describe('BeneficiaryList', () => {
       expect(screen.getAllByRole('button', { name: 'Mais ações' })).toHaveLength(2)
     })
 
-    it('conta central com canManageMasterData (não Pagana) não vê "Editar", "Novo PJ" nem reclassificar', async () => {
+    it('conta central com canManageMasterData (não Pagana) não vê "Editar" nem reclassificar', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
         user: {
-          ...paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
+          ...paganaUser(),
           id: 'u-central',
           pagana: false,
           permissions: ['canManageMasterData'],
@@ -1754,7 +1667,6 @@ describe('BeneficiaryList', () => {
       await screen.findByText('Mercearia do Zé')
 
       expect(screen.queryByLabelText('Editar Beneficiário')).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /novo pj/i })).not.toBeInTheDocument()
       // Reclassificar escreve o mesmo campo que "Editar" — mesma política de
       // autorização (`editPolicyOf`), por isso some junto para quem não é Pagana.
       expect(
@@ -1786,19 +1698,6 @@ describe('BeneficiaryList', () => {
       })
       expect(await screen.findByText(texto)).toBeInTheDocument()
       expect(screen.queryByText('Nenhum beneficiário encontrado.')).not.toBeInTheDocument()
-    })
-
-    it.each([
-      ['pj', 'Novo PJ', /novo pj/i],
-      ['funcionarios', 'Novo funcionário', /novo funcionário/i],
-    ] as const)('%s: modal de criação se chama "%s"', async (id, titulo, botao) => {
-      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS[id]} />, {
-        user: paganaUser({ capabilities: withCapabilities('beneficiaryWrites') }),
-      })
-      await screen.findByText(companyNoEmailBeneficiary.name)
-      fireEvent.click(screen.getByRole('button', { name: botao }))
-      expect(await screen.findByRole('heading', { name: titulo })).toBeInTheDocument()
-      expect(screen.queryByText('Novo Beneficiário')).not.toBeInTheDocument()
     })
 
     it.each([

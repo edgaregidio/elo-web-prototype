@@ -15,6 +15,7 @@ import {
   type GrantRequestStatus,
 } from '../features/users/api/grant-requests-api'
 import { getUser } from '../features/users/api/users-api'
+import { grantRequestApprovalErrorMessages } from '../features/users/grant-errors'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { queryKeys } from '../lib/query/query-keys'
 
@@ -91,8 +92,9 @@ export function GrantRequests() {
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            PERMISSION_PREREQUISITE_MISSING:
-              'Esta permissão depende de outra concessão que ainda não está ativa.',
+            // O perfil, o tipo da conta ou os pré-requisitos mudaram depois do
+            // pedido: a API recusa a aprovação e nada é gravado.
+            ...grantRequestApprovalErrorMessages(error),
           },
           byStatus: {
             403: 'Você não pode decidir este pedido.',

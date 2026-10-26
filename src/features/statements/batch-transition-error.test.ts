@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../lib/api/api-error'
-import { describeBatchRequestRefusal } from './batch-transition-error'
+import { describeBatchItemFailure, describeBatchRequestRefusal } from './batch-transition-error'
 
 function apiError(status: number, code?: string, serverMessage?: string) {
   return new ApiError({
@@ -26,6 +26,31 @@ describe('describeBatchRequestRefusal', () => {
     }
   })
 
+  it('400 na rejeição cita o limite do motivo (PP-471); nas outras ações, só a seleção', () => {
+    const reject = describeBatchRequestRefusal(apiError(400), 'REJECT')
+    expect(reject.description).toMatch(/no máximo 1000 caracteres/)
+    expect(reject.description).not.toMatch(/A API respondeu/)
+    expect(reject.password).toBe(false)
+
+    for (const action of ['START_REVIEW', 'APPROVE', 'MARK_PAID'] as const) {
+      const { description } = describeBatchRequestRefusal(apiError(400), action)
+
+      expect(description).not.toMatch(/motivo/i)
+    }
+  })
+
+  it('no pedido de um extrato só (PP-324), o 400 não manda revisar a seleção', () => {
+    for (const action of ['START_REVIEW', 'APPROVE', 'REJECT', 'MARK_PAID'] as const) {
+      expect(describeBatchRequestRefusal(apiError(400), action).description).toMatch(/seleção/)
+      const { description } = describeBatchRequestRefusal(apiError(400), action, 'single')
+      expect(description).not.toMatch(/seleção/)
+      expect(description).not.toMatch(/A API respondeu/)
+    }
+    expect(describeBatchRequestRefusal(apiError(400), 'REJECT', 'single').description).toMatch(
+      /no máximo 1000 caracteres/,
+    )
+  })
+
   it('senha ausente mantém o modal aberto independente da ação', () => {
     const { password, title } = describeBatchRequestRefusal(
       apiError(403, 'APPROVAL_PASSWORD_REQUIRED'),
@@ -34,5 +59,17 @@ describe('describeBatchRequestRefusal', () => {
 
     expect(password).toBe(true)
     expect(title).toBe('Confirme sua senha')
+  })
+})
+
+describe('describeBatchItemFailure', () => {
+  const falha500 = { statementId: 's-1', outcome: 'REFUSED' as const, status: 500 }
+
+  it('no lote, o 500 de um item avisa que os demais não foram afetados', () => {
+    expect(describeBatchItemFailure(falha500)).toMatch(/Os demais não foram afetados/)
+  })
+
+  it('no pedido de um extrato só (menu da linha, PP-324), não fala de "demais"', () => {
+    expect(describeBatchItemFailure(falha500, 'single')).not.toMatch(/demais/)
   })
 })

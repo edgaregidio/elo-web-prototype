@@ -4,7 +4,6 @@ import type {
   Beneficiary,
   BeneficiaryKind,
   CompanyClassification,
-  CreateBeneficiaryInput,
   UpdateBeneficiaryInput,
 } from '../types/beneficiary.types'
 
@@ -67,14 +66,6 @@ export async function listBeneficiaries(
 
 export function getBeneficiary(id: string): Promise<Beneficiary> {
   return apiRequest<Beneficiary>(`/beneficiaries/${id}`, { op: 'beneficiary.get' })
-}
-
-export function createBeneficiary(input: CreateBeneficiaryInput): Promise<Beneficiary> {
-  return apiRequest<Beneficiary>('/beneficiaries', {
-    op: 'beneficiary.create',
-    method: 'POST',
-    body: input,
-  })
 }
 
 export function updateBeneficiary(id: string, input: UpdateBeneficiaryInput): Promise<Beneficiary> {

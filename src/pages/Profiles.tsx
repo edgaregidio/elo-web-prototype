@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Edit, Plus, Search, ShieldCheck } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { listProfiles } from '../features/profiles/api/profiles-api'
+import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
 
 type ProfileFilter = 'all' | 'gav' | 'partner'
@@ -12,7 +13,11 @@ export function Profiles() {
   const { isPagana } = usePermission()
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<ProfileFilter>('all')
-  const profiles = useQuery({ queryKey: ['profiles'], queryFn: listProfiles, enabled: isPagana })
+  const profiles = useQuery({
+    queryKey: queryKeys.profiles.list(),
+    queryFn: listProfiles,
+    enabled: isPagana,
+  })
 
   const visibleProfiles = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase('pt-BR')
@@ -103,21 +108,23 @@ export function Profiles() {
             <table className="min-w-[760px] w-full text-left">
               <thead className="border-b border-border bg-page/60">
                 <tr>
-                  {['Perfil', 'Tipo', 'Permissões', 'Status', 'Ações'].map((heading) => (
-                    <th
-                      key={heading}
-                      className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${heading === 'Ações' ? 'text-right' : ''}`}
-                    >
-                      {heading}
-                    </th>
-                  ))}
+                  {['Perfil', 'Tipo', 'Permissões', 'Usuários', 'Status', 'Ações'].map(
+                    (heading) => (
+                      <th
+                        key={heading}
+                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${heading === 'Ações' ? 'text-right' : ''}`}
+                      >
+                        {heading}
+                      </th>
+                    ),
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
                 {profiles.isPending
                   ? Array.from({ length: 5 }, (_, index) => (
                       <tr key={index}>
-                        {Array.from({ length: 5 }, (_, cellIndex) => (
+                        {Array.from({ length: 6 }, (_, cellIndex) => (
                           <td key={cellIndex} className="px-6 py-5">
                             <div className="h-4 animate-pulse rounded-lg bg-border/60" />
                           </td>
@@ -146,6 +153,9 @@ export function Profiles() {
                         </td>
                         <td className="px-6 py-5 text-sm font-semibold text-text-muted">
                           {profile.permissions?.length ?? 0} permissões
+                        </td>
+                        <td className="px-6 py-5 text-sm font-semibold text-text-muted">
+                          {profile.userCount ?? '—'}
                         </td>
                         <td className="px-6 py-5">
                           <span

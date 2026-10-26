@@ -7,6 +7,9 @@ import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
 import { createGrantRequest } from '../api/grant-requests-api'
+import { missingPrerequisites } from '../grant-rules'
+import { useRequiresOf } from '../use-requires-of'
+import { additionalGrantErrorMessages } from '../grant-errors'
 
 const MAX_JUSTIFICATION = 500
 
@@ -14,6 +17,11 @@ interface GrantRequestFormProps {
   userId: string
   /** As flags que o catálogo da API oferece para a central. */
   flags: PermissionFlag[]
+  /**
+   * O perfil atual do usuário: o que ele já dá não se pede. A API também
+   * recusa criar (409 `PERMISSION_COVERED_BY_PROFILE`), e aí a conta é relida.
+   */
+  profileFlags?: readonly PermissionFlag[]
 }
 
 /**
@@ -21,7 +29,12 @@ interface GrantRequestFormProps {
  * aqui, outro administrador (com `canApproveGrantRequests`) decide depois em
  * "Solicitações". A validade é obrigatória e precisa estar no futuro.
  */
-export function GrantRequestForm({ userId, flags }: GrantRequestFormProps) {
+export function GrantRequestForm({
+  userId,
+  flags: allFlags,
+  profileFlags = [],
+}: GrantRequestFormProps) {
+  const flags = allFlags.filter((flag) => !profileFlags.includes(flag))
   const queryClient = useQueryClient()
   const [selected, setSelected] = useState<PermissionFlag[]>([])
   const [expiresAt, setExpiresAt] = useState('')
@@ -35,12 +48,22 @@ export function GrantRequestForm({ userId, flags }: GrantRequestFormProps) {
     return value !== '' && !Number.isNaN(time) && time > Date.now()
   }
   const expiresDate = expiresAt ? new Date(expiresAt) : null
-  const canSubmit = selected.length > 0 && expiryValid && justification.trim().length > 0
+  // Só o que ainda é oferecido: uma marcada que o perfil passou a dar (lista de
+  // perfis carregada, conta relida) some da tela e não pode ir escondida no envio.
+  const chosen = selected.filter((flag) => flags.includes(flag))
+  // Os pré-requisitos que o perfil não dá vão junto no pedido (como em
+  // "Adicionar permissão"): sem eles, a aprovação seria recusada com 409
+  // PERMISSION_PREREQUISITE_MISSING. Um que a conta já tenha como adicional só
+  // estende a validade dele na aprovação.
+  const requiresOf = useRequiresOf()
+  const suggested = missingPrerequisites(chosen, new Set(profileFlags), requiresOf)
+  const requested = [...chosen, ...suggested.keys()]
+  const canSubmit = chosen.length > 0 && expiryValid && justification.trim().length > 0
 
   const request = useMutation({
     mutationFn: () =>
       createGrantRequest(userId, {
-        permissions: selected,
+        permissions: requested,
         expiresAt: expiresDate!.toISOString(),
         justification: justification.trim(),
       }),
@@ -53,18 +76,27 @@ export function GrantRequestForm({ userId, flags }: GrantRequestFormProps) {
       setJustification('')
       notify.success('Solicitação enviada', 'Aguarde a decisão de outro administrador.')
     },
-    onError: (error) =>
+    onError: (error) => {
+      // O perfil pode ter mudado (ou não estar na lista): relê a conta e a
+      // lista de perfis, e a flag coberta some da tela.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles.list() })
       notify.error(
         'Não foi possível enviar a solicitação',
         describeApiError(error, {
-          byCode: COMMON_API_ERROR_MESSAGES,
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            PERMISSION_COVERED_BY_PROFILE:
+              additionalGrantErrorMessages(error).PERMISSION_COVERED_BY_PROFILE,
+          },
           byStatus: {
             400: 'Revise as permissões e a validade: ela precisa estar no futuro.',
             403: 'Você não pode solicitar permissões para esta conta.',
           },
           fallback: 'Tente novamente em instantes.',
         }),
-      ),
+      )
+    },
   })
 
   const toggle = (flag: PermissionFlag) =>
@@ -80,16 +112,28 @@ export function GrantRequestForm({ userId, flags }: GrantRequestFormProps) {
       </p>
       <fieldset className="mt-3 grid gap-2 sm:grid-cols-2">
         <legend className="sr-only">Permissões solicitadas</legend>
-        {flags.map((flag) => (
-          <label key={flag} className="flex items-center gap-2 text-xs font-bold text-text-muted">
-            <input
-              type="checkbox"
-              checked={selected.includes(flag)}
-              onChange={() => toggle(flag)}
-            />
-            {PERMISSION_PRESENTATION[flag]?.label ?? flag}
-          </label>
-        ))}
+        {flags.map((flag) => {
+          const requiredBy = suggested.get(flag)
+          return (
+            <label key={flag} className="flex items-start gap-2 text-xs font-bold text-text-muted">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={selected.includes(flag) || requiredBy !== undefined}
+                disabled={requiredBy !== undefined}
+                onChange={() => toggle(flag)}
+              />
+              <span className="min-w-0">
+                {PERMISSION_PRESENTATION[flag]?.label ?? flag}
+                {requiredBy !== undefined && (
+                  <span className="block text-[11px] font-semibold text-text-muted">
+                    {`Exigida por ${PERMISSION_PRESENTATION[requiredBy]?.label ?? requiredBy}.`}
+                  </span>
+                )}
+              </span>
+            </label>
+          )
+        })}
       </fieldset>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block text-xs font-bold text-text-muted">

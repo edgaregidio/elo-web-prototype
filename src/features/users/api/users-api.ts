@@ -2,8 +2,8 @@ import { apiRequest } from '../../../lib/api/api-client'
 import type { AuthLock } from '../../auth/storage/token-store'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
+  ConvertUserInput,
   CreateUserInput,
-  PermissionGrant,
   PasswordGeneratorResponse,
   TemporaryPasswordResponse,
   UpdateUserInput,
@@ -95,14 +95,15 @@ export function updateUser(id: string, input: UpdateUserInput, lock?: AuthLock):
   })
 }
 
-export function grantUserProfile(
-  id: string,
-  profileId: string,
-  expiresAt?: string,
-): Promise<PermissionGrant[]> {
-  return apiRequest<PermissionGrant[]>(`/users/${id}/grants/from-profile`, {
+/**
+ * PP-378: troca o tipo da conta (GAV ⇄ parceiro) e o perfil, numa transação.
+ * Encerra as sessões do usuário.
+ */
+export function convertUser(id: string, input: ConvertUserInput): Promise<User> {
+  return apiRequest<User>(`/users/${id}/conversion`, {
+    op: 'user.convert',
     method: 'POST',
-    body: { profileId, ...(expiresAt && { expiresAt }) },
+    body: input,
   })
 }
 

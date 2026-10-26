@@ -11,9 +11,14 @@ import {
   formatCnpj,
   formatDaysSince,
   previousMonth,
+  rejectionOf,
+  rowActionsEmptyMessage,
+  rowActionsFor,
   summarizeStages,
 } from './monthly-closing'
-import type { StatementListItem } from './types/statement.types'
+import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
+import { STATEMENT_STATUSES } from './types/statement.types'
+import type { StatementListItem, StatementStatus } from './types/statement.types'
 
 function statement(overrides: Partial<StatementListItem> = {}): StatementListItem {
   return {
@@ -154,6 +159,104 @@ describe('availabilityFor', () => {
       const selected = [statement({ id: 'a', status: 'OPEN' })]
       expect(availabilityFor(action, selected).reason).toContain('só vale a partir de')
     }
+  })
+})
+
+describe('rowActionsFor', () => {
+  const tudo = () => true
+  const acoes = (status: StatementStatus, can: (flag: PermissionFlag) => boolean = tudo) =>
+    rowActionsFor({ status }, can).map((option) => option.action)
+
+  it('oferece só o que o status do extrato permite', () => {
+    expect(acoes('SUBMITTED')).toEqual(['START_REVIEW'])
+    expect(acoes('IN_REVIEW')).toEqual(['APPROVE', 'REJECT'])
+    expect(acoes('APPROVED')).toEqual(['MARK_PAID'])
+  })
+
+  it('status sem ação de revisão não oferece nenhuma', () => {
+    for (const status of ['OPEN', 'CLOSED', 'PENDING_ATTACHMENT', 'REJECTED', 'PAID'] as const) {
+      expect(acoes(status)).toEqual([])
+    }
+  })
+
+  it('concorda com o lote: a ação aparece no menu exatamente quando o lote a habilita', () => {
+    // Uma tabela só de legalidade. Se o menu e o botão do lote divergissem, o
+    // operador veria uma ação num lugar e a recusa no outro.
+    for (const status of STATEMENT_STATUSES) {
+      for (const { action } of BATCH_ACTIONS) {
+        const noMenu = acoes(status).includes(action)
+        const noLote = availabilityFor(action, [statement({ status })]).enabled
+        expect(noMenu).toBe(noLote)
+      }
+    }
+  })
+
+  it('esconde a ação cuja permissão o usuário não detém', () => {
+    expect(acoes('IN_REVIEW', () => false)).toEqual([])
+    const pedidas: PermissionFlag[] = []
+    acoes('IN_REVIEW', (flag) => {
+      pedidas.push(flag)
+      return true
+    })
+    // A permissão é perguntada por AÇÃO, com a flag que o servidor cobra.
+    expect(pedidas).toEqual(['canReviewStatements', 'canReviewStatements'])
+  })
+})
+
+describe('rowActionsEmptyMessage', () => {
+  it('culpa o status só quando o status de fato não admite ação', () => {
+    for (const status of ['OPEN', 'CLOSED', 'PENDING_ATTACHMENT', 'REJECTED', 'PAID'] as const) {
+      expect(rowActionsEmptyMessage({ status })).toBe('Nenhuma ação disponível neste status.')
+    }
+  })
+
+  it('status com ação e menu vazio é falta de permissão, não do status', () => {
+    // Inclui a janela em que o catálogo de permissões ainda não carregou.
+    for (const status of ['SUBMITTED', 'IN_REVIEW', 'APPROVED'] as const) {
+      expect(rowActionsFor({ status }, () => false)).toEqual([])
+      expect(rowActionsEmptyMessage({ status })).not.toMatch(/status/)
+    }
+  })
+})
+
+describe('rejectionOf', () => {
+  const rejeitado = (overrides: Partial<StatementListItem> = {}) =>
+    statement({ status: 'REJECTED', reason: 'nota ilegível', ...overrides })
+
+  it('devolve o motivo de um extrato rejeitado', () => {
+    expect(rejectionOf(rejeitado())).toEqual({
+      reason: 'nota ilegível',
+      rejectedAt: '2026-09-01T12:00:00.000Z',
+    })
+  })
+
+  it('segue a precedência de rejectionReasonOf: reason antes de rejectionReason', () => {
+    expect(rejectionOf(rejeitado({ reason: 'novo', rejectionReason: 'antigo' }))?.reason).toBe(
+      'novo',
+    )
+    expect(rejectionOf(rejeitado({ reason: null, rejectionReason: 'antigo' }))?.reason).toBe(
+      'antigo',
+    )
+  })
+
+  it('o campo ausente, nulo ou em branco não é motivo', () => {
+    // Uma API que ainda não devolve o motivo na lista: a linha fica como era.
+    expect(rejectionOf(rejeitado({ reason: undefined }))).toBeNull()
+    expect(rejectionOf(rejeitado({ reason: null }))).toBeNull()
+    expect(rejectionOf(rejeitado({ reason: '   ' }))).toBeNull()
+  })
+
+  it('extrato que não está rejeitado não tem motivo, mesmo com o campo preenchido', () => {
+    for (const status of STATEMENT_STATUSES.filter((s) => s !== 'REJECTED')) {
+      expect(rejectionOf(rejeitado({ status }))).toBeNull()
+    }
+  })
+
+  it('a data da rejeição é o statusChangedAt da linha rejeitada (a API não registra quem rejeitou)', () => {
+    expect(rejectionOf(rejeitado({ statusChangedAt: '2026-09-02T12:00:00.000Z' }))).toEqual({
+      reason: 'nota ilegível',
+      rejectedAt: '2026-09-02T12:00:00.000Z',
+    })
   })
 })
 

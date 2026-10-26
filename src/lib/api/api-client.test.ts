@@ -3,6 +3,7 @@ import {
   AUTH_SESSION_ENDED_EVENT,
   AUTH_SESSION_EXPIRED_EVENT,
   AUTH_SESSION_PASSWORD_CHANGED_EVENT,
+  AUTH_SESSION_REVOKED_EVENT,
   SessionGoneError,
   DOWNLOAD_TIMEOUT_MS,
   apiRequest,
@@ -331,19 +332,23 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
 
   let sessionExpired: ReturnType<typeof vi.fn<(event: Event) => void>>
   let sessionEnded: ReturnType<typeof vi.fn<(event: Event) => void>>
+  let sessionRevoked: ReturnType<typeof vi.fn<(event: Event) => void>>
 
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn())
     storage.tokens = { accessToken: 'a-vencido', refreshToken: 'r1' }
     sessionExpired = vi.fn<(event: Event) => void>()
     sessionEnded = vi.fn<(event: Event) => void>()
+    sessionRevoked = vi.fn<(event: Event) => void>()
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, sessionExpired)
     window.addEventListener(AUTH_SESSION_ENDED_EVENT, sessionEnded)
+    window.addEventListener(AUTH_SESSION_REVOKED_EVENT, sessionRevoked)
   })
 
   afterEach(() => {
     window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, sessionExpired)
     window.removeEventListener(AUTH_SESSION_ENDED_EVENT, sessionEnded)
+    window.removeEventListener(AUTH_SESSION_REVOKED_EVENT, sessionRevoked)
     vi.unstubAllGlobals()
     vi.mocked(clearTokens).mockClear()
     storage.tokens = null
@@ -571,7 +576,24 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     expect(sessionEnded).not.toHaveBeenCalled()
   })
 
-  it('refresh 401 encerra a sessão com o evento genérico de sessão expirada', async () => {
+  it('PP-369: requisição com 401 SESSION_REVOKED (perfil editado) encerra a sessão sem refresh, com o aviso de sessão revogada', async () => {
+    const revoked = {
+      statusCode: 401,
+      message: 'Token has been revoked',
+      code: 'SESSION_REVOKED',
+    }
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(jsonResponse(401, revoked)))
+
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
+
+    expect(refreshCalls()).toHaveLength(0)
+    expect(storage.tokens).toBeNull()
+    expect(readEndReason()).toBe('session_revoked')
+    expect(sessionRevoked).toHaveBeenCalledTimes(1)
+    expect(sessionExpired).not.toHaveBeenCalled()
+  })
+
+  it('refresh recusado com `SESSION_REVOKED`: encerra com o aviso de sessão revogada, não "expirou"', async () => {
     vi.mocked(fetch).mockImplementation((url) =>
       Promise.resolve(
         String(url).endsWith('/auth/refresh')
@@ -587,7 +609,104 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
     await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
 
     expect(storage.tokens).toBeNull()
+    expect(readEndReason()).toBe('session_revoked')
+    expect(sessionRevoked).toHaveBeenCalledTimes(1)
+    expect(sessionExpired).not.toHaveBeenCalled()
+  })
+
+  it('refresh recusado SEM `code`: continua encerrando como "expirou"', async () => {
+    vi.mocked(fetch).mockImplementation((url) =>
+      Promise.resolve(
+        String(url).endsWith('/auth/refresh')
+          ? jsonResponse(401, { statusCode: 401, message: 'Unauthorized' })
+          : jsonResponse(401, { statusCode: 401, message: 'expired' }),
+      ),
+    )
+
+    await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
+
+    expect(storage.tokens).toBeNull()
+    expect(readEndReason()).toBe('expired')
     expect(sessionExpired).toHaveBeenCalledTimes(1)
+    expect(sessionRevoked).not.toHaveBeenCalled()
+  })
+
+  describe('401 `SESSION_REVOKED` (PP-295)', () => {
+    const revokedResponse = () =>
+      jsonResponse(401, {
+        statusCode: 401,
+        message: 'Token has been revoked',
+        code: 'SESSION_REVOKED',
+      })
+
+    it('401 SESSION_REVOKED: não chama /auth/refresh, limpa o par com session_revoked e anuncia o evento', async () => {
+      vi.mocked(fetch).mockImplementation(async () => revokedResponse())
+
+      await expect(apiRequest('/vouchers')).rejects.toMatchObject({ status: 401 })
+
+      expect(refreshCalls()).toHaveLength(0)
+      expect(storage.tokens).toBeNull()
+      expect(readEndReason()).toBe('session_revoked')
+      expect(sessionRevoked).toHaveBeenCalledTimes(1)
+      expect(sessionExpired).not.toHaveBeenCalled()
+    })
+
+    it('401 sem code (token vencido comum): continua renovando uma vez e repete', async () => {
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(jsonResponse(401, { statusCode: 401, message: 'expired' }))
+        .mockResolvedValueOnce(jsonResponse(200, { accessToken: 'a2', refreshToken: 'r2' }))
+        .mockResolvedValueOnce(jsonResponse(200, { ok: true }))
+
+      await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
+
+      expect(refreshCalls()).toHaveLength(1)
+      expect(sessionRevoked).not.toHaveBeenCalled()
+      expect(storage.tokens).toEqual({ accessToken: 'a2', refreshToken: 'r2' })
+    })
+
+    it('três requisições simultâneas com SESSION_REVOKED: um só evento e nenhum refresh', async () => {
+      vi.mocked(fetch).mockImplementation(async () => revokedResponse())
+      const generationOf = () => Number(localStorage.getItem('pagana_auth_generation'))
+      const before = generationOf()
+
+      const results = await Promise.allSettled([
+        apiRequest('/vouchers'),
+        apiRequest('/users'),
+        apiRequest('/benefits'),
+      ])
+
+      expect(results.every(({ status }) => status === 'rejected')).toBe(true)
+      expect(refreshCalls()).toHaveLength(0)
+      // Uma só limpeza: a `generation` sobe uma vez (a trava serializa as três).
+      expect(generationOf()).toBe(before + 1)
+      expect(storage.tokens).toBeNull()
+      expect(readEndReason()).toBe('session_revoked')
+      expect(sessionRevoked).toHaveBeenCalledTimes(1)
+      expect(sessionExpired).not.toHaveBeenCalled()
+      expect(sessionEnded).not.toHaveBeenCalled()
+    })
+
+    it('SESSION_REVOKED com o par trocado no meio (troca de senha): não apaga o par novo e refaz com ele', async () => {
+      storage.tokens = { accessToken: 'a-velho', refreshToken: 'r-velho' }
+      vi.mocked(fetch).mockImplementation(async (_url, init) => {
+        if (authOf(init) === 'Bearer a-velho') {
+          // A troca de senha desta aba gravou o par novo enquanto a requisição
+          // voava; a resposta (do par velho, já revogado) chega depois.
+          storage.tokens = { accessToken: 'a-novo', refreshToken: 'r-novo' }
+          return revokedResponse()
+        }
+        return authOf(init) === 'Bearer a-novo'
+          ? jsonResponse(200, { ok: true })
+          : revokedResponse()
+      })
+
+      await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
+
+      expect(refreshCalls()).toHaveLength(0)
+      expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r-novo' })
+      expect(clearTokens).not.toHaveBeenCalled()
+      expect(sessionRevoked).not.toHaveBeenCalled()
+    })
   })
 
   describe('par trocado enquanto o refresh estava em voo (troca voluntária de senha)', () => {

@@ -19,6 +19,7 @@ import {
   transitionStatement,
   transitionStatementsBatch,
 } from '../../statements/api/statements-api'
+import { STATEMENT_REJECTION_REASON_MAX_LENGTH } from '../../statements/rejection-reason'
 import { toMonthlyStatement } from './monthly-statement'
 import { StatementFlowModals } from './StatementFlow'
 import { useStatementFlow } from './use-statement-flow'
@@ -50,7 +51,6 @@ const approved: StatementListItem = {
 vi.mock('../../establishments/api/establishments-api', () => ({
   getEstablishment: vi.fn(() => Promise.resolve(establishment)),
   updateEstablishment: vi.fn(),
-  deactivateEstablishment: vi.fn(),
 }))
 
 vi.mock('../../statements/api/statements-api', () => ({
@@ -244,6 +244,90 @@ describe('useStatementFlow / StatementFlowModals', () => {
     )
   })
 
+  describe('limite do motivo da rejeição (PP-471)', () => {
+    const inReview: StatementListItem = { ...approved, status: 'IN_REVIEW' }
+
+    async function openRejectModal() {
+      vi.mocked(listStatements).mockResolvedValue(page([inReview]))
+      vi.mocked(getStatementDetail).mockRejectedValue(new Error('sem detalhe'))
+      renderFlow()
+      const popover = await openPopover('Agosto')
+      fireEvent.click(within(popover).getByRole('button', { name: 'Rejeitar Fatura' }))
+      const heading = await screen.findByRole('heading', { name: 'Rejeitar Fatura?' })
+      return heading.closest('div') as HTMLElement
+    }
+
+    it('o contador aparece ligado ao campo e acompanha o que é digitado', async () => {
+      const user = userEvent.setup()
+      const modal = await openRejectModal()
+
+      const field = within(modal).getByLabelText(/motivo da rejeição/i)
+      expect(field).toHaveAttribute('maxlength', String(STATEMENT_REJECTION_REASON_MAX_LENGTH))
+      // O contador é a descrição acessível do campo — lida ao focar, não a
+      // cada tecla.
+      expect(field).toHaveAccessibleDescription('Restam 1000 caracteres')
+
+      await user.type(field, 'NF ilegível')
+      expect(field).toHaveAccessibleDescription('Restam 989 caracteres')
+    })
+
+    it('o campo para em 1000 caracteres, e o motivo no limite ainda é enviado', async () => {
+      const user = userEvent.setup()
+      vi.mocked(transitionStatement).mockResolvedValue({} as StatementDetail)
+      const modal = await openRejectModal()
+
+      const field = within(modal).getByLabelText(/motivo da rejeição/i)
+      await user.click(field)
+      await user.paste('a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH + 200))
+      expect(field).toHaveValue('a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH))
+      await user.type(field, 'b')
+      expect(field).toHaveValue('a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH))
+      expect(field).toHaveAccessibleDescription('Limite de 1000 caracteres atingido')
+
+      fireEvent.click(within(modal).getByRole('button', { name: 'Rejeitar Fatura' }))
+      await waitFor(() =>
+        expect(transitionStatement).toHaveBeenCalledWith('statement-1', {
+          action: 'REJECT',
+          reason: 'a'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH),
+        }),
+      )
+    })
+
+    it('mesmo um valor que não passou pelo maxLength do navegador é cortado no limite', async () => {
+      const modal = await openRejectModal()
+
+      const field = within(modal).getByLabelText(/motivo da rejeição/i)
+      fireEvent.change(field, { target: { value: 'x'.repeat(1500) } })
+      expect(field).toHaveValue('x'.repeat(STATEMENT_REJECTION_REASON_MAX_LENGTH))
+    })
+
+    it('só espaços não habilitam a rejeição', async () => {
+      const user = userEvent.setup()
+      const modal = await openRejectModal()
+
+      const confirm = within(modal).getByRole('button', { name: 'Rejeitar Fatura' })
+      expect(confirm).toBeDisabled()
+      await user.type(within(modal).getByLabelText(/motivo da rejeição/i), '   ')
+      expect(confirm).toBeDisabled()
+    })
+
+    it('o 400 de um motivo recusado ainda chega ao operador com texto claro, e o modal fica', async () => {
+      const user = userEvent.setup()
+      vi.mocked(transitionStatement).mockRejectedValue(
+        new ApiError({ message: 'A API respondeu com status 400', status: 400 }),
+      )
+      const modal = await openRejectModal()
+
+      await user.type(within(modal).getByLabelText(/motivo da rejeição/i), 'NF ilegível')
+      fireEvent.click(within(modal).getByRole('button', { name: 'Rejeitar Fatura' }))
+
+      await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
+      const [, description] = vi.mocked(notify.error).mock.calls[0]
+      expect(description).toMatch(/no máximo 1000 caracteres/)
+      expect(screen.getByRole('heading', { name: 'Rejeitar Fatura?' })).toBeInTheDocument()
+    })
+  })
+
   describe('aprovação unitária — mesma rota e mesmo modal do fechamento em lote (PP-73)', () => {
     const inReview: StatementListItem = {
       ...approved,
@@ -349,6 +433,37 @@ describe('useStatementFlow / StatementFlowModals', () => {
       )
       expect(notify.success).not.toHaveBeenCalled()
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('um 500 do item não fala de "demais": o pedido só levou esta fatura', async () => {
+      const user = userEvent.setup()
+      vi.mocked(transitionStatementsBatch).mockResolvedValue(
+        batchResult([{ statementId: 'statement-1', outcome: 'REFUSED', status: 500 }]),
+      )
+      const dialog = await openApproveDialog()
+
+      await checkChecklist(user, dialog)
+      await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+      await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+      await waitFor(() => expect(notify.error).toHaveBeenCalled())
+      const [title, description] = vi.mocked(notify.error).mock.calls[0]
+      expect(title).toBe('Fatura não aprovada')
+      expect(description).not.toMatch(/demais/)
+    })
+
+    it('uma resposta sem o item da fatura não é anunciada como aprovação', async () => {
+      const user = userEvent.setup()
+      vi.mocked(transitionStatementsBatch).mockResolvedValue(batchResult([]))
+      const dialog = await openApproveDialog()
+
+      await checkChecklist(user, dialog)
+      await user.type(within(dialog).getByLabelText(/sua senha/i), 'minha-senha')
+      await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+      await waitFor(() => expect(notify.error).toHaveBeenCalled())
+      expect(vi.mocked(notify.error).mock.calls[0][0]).toBe('Fatura não aprovada')
+      expect(notify.success).not.toHaveBeenCalled()
     })
 
     it('pelo detalhe, `attachment: null` bloqueia a aprovação por falta de NF', async () => {

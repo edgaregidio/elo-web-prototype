@@ -1,6 +1,6 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
-import type { Benefit, CreateBenefitInput, UpdateBenefitInput } from '../types/benefit.types'
+import type { Benefit, UpdateBenefitInput } from '../types/benefit.types'
 
 export interface ListBenefitsParams {
   establishment?: string
@@ -54,14 +54,6 @@ export async function listBenefits(params: ListBenefitsParams = {}): Promise<Pag
 
 export function getBenefit(id: string): Promise<Benefit> {
   return apiRequest<Benefit>(`/benefits/${id}`, { op: 'benefit.get' })
-}
-
-export function createBenefit(input: CreateBenefitInput): Promise<Benefit> {
-  return apiRequest<Benefit>('/benefits', {
-    op: 'benefit.create',
-    method: 'POST',
-    body: input,
-  })
 }
 
 export function updateBenefit(id: string, input: UpdateBenefitInput): Promise<Benefit> {

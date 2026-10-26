@@ -37,7 +37,6 @@ import {
   approvalBlockersFor,
   availabilityFor,
   detailedStatementPath,
-  formatCnpj,
   formatDaysSince,
   previousMonth,
   rejectionOf,
@@ -55,7 +54,14 @@ import {
 } from '../features/statements/components/BatchConfirmDialog'
 import { RejectionReasonPopover } from '../features/statements/components/RejectionReasonPopover'
 import { StatementInvoicePanel } from '../features/statements/components/StatementInvoicePanel'
+import {
+  billingLabel,
+  companyOptions,
+  salesUnitLabel,
+  salesUnitOptions,
+} from '../features/statements/sales-unit'
 import { statementDetailPatch } from '../features/statements/statement-mappers'
+import { statementPagePath } from '../features/statements/statement-routes'
 import type {
   BatchStatementAction,
   BatchTransitionItem,
@@ -126,8 +132,20 @@ function toApprovalCandidate(item: StatementListItem): ApprovalCandidate {
     totalDueCents: item.totalDueCents,
     billedTo: item.billedTo,
     hasAttachment: item.hasAttachment,
+    establishmentId: item.establishment?.id,
+    salesUnit: item.salesUnit,
   }
 }
+
+/** O parceiro e, quando há, a sala — um parceiro com três salas tem três linhas iguais sem ela. */
+function rowLabel(item: StatementListItem): string {
+  const name = item.establishment?.name ?? item.id
+  return item.salesUnit === undefined ? name : `${name} · ${salesUnitLabel(item)}`
+}
+
+/** Os filtros de empresa e sala (PP-198), na URL como os demais. */
+const COMPANY_FILTER_PARAM = 'company'
+const SALES_UNIT_FILTER_PARAM = 'salesUnit'
 
 /**
  * Uma página só, e é uma decisão.
@@ -168,6 +186,13 @@ export function MonthlyClosing() {
   // `establishment=undefined` cru viraria filtro de parceiro (PP-323).
   const establishment = presentParam(searchParams, 'establishment')
 
+  // Empresa e sala (PP-198), na URL como os demais filtros. O contexto do
+  // cabeçalho (PP-98) não pré-preenche: esta rota não o habilita, e o
+  // cabeçalho mostraria a empresa desabilitada enquanto a página filtra por
+  // ela. Ligar os dois é da PP-105.
+  const requestedCompany = searchParams.get(COMPANY_FILTER_PARAM) || null
+  const requestedSalesUnit = searchParams.get(SALES_UNIT_FILTER_PARAM) || null
+
   const setParam = useCallback(
     (name: string, value: string | null) => {
       const next = new URLSearchParams(searchParams)
@@ -177,6 +202,17 @@ export function MonthlyClosing() {
     },
     [searchParams, setSearchParams],
   )
+
+  const setCompany = (id: string | null) => {
+    const next = new URLSearchParams(searchParams)
+    if (id) next.set(COMPANY_FILTER_PARAM, id)
+    else next.delete(COMPANY_FILTER_PARAM)
+    // A sala escolhida pode não ser da empresa nova; recomeçar dela é o que
+    // não deixa um recorte vazio sem motivo aparente.
+    next.delete(SALES_UNIT_FILTER_PARAM)
+    setSearchParams(next, { replace: true })
+  }
+  const setSalesUnit = (id: string | null) => setParam(SALES_UNIT_FILTER_PARAM, id)
 
   const listParams = useMemo(
     () => ({ period, limit: PAGE_SIZE, establishment: establishment ?? undefined }),
@@ -200,15 +236,45 @@ export function MonthlyClosing() {
    */
   const total = query.data?.total ?? allItems.length
   const truncated = total > allItems.length
-  const summary = useMemo(() => summarizeStages(allItems), [allItems])
+
+  // Empresa e sala filtram EM MEMÓRIA, sobre o mês que já veio, e é por isso
+  // que as opções dos dois seletores saem de `allItems`: um filtro mandado à
+  // API encolheria a própria lista de onde as opções são tiradas, e o seletor
+  // passaria a oferecer só a sala já escolhida. O resumo por etapa, ao
+  // contrário da etapa, segue o recorte — "quanto falta aprovar NESTA sala" é
+  // a pergunta de quem filtra por ela.
+  //
+  // Pelo mesmo motivo, um valor pedido na URL que não está entre as opções do
+  // mês não filtra: o seletor estático não o mostraria — exibiria "Todas" e
+  // esconderia o botão de limpar — enquanto a lista sairia vazia. É a empresa
+  // sem extrato no mês, ou a sala de outro mês que ficou em `?salesUnit` ao
+  // trocar o período.
+  const companyChoices = useMemo(() => companyOptions(allItems), [allItems])
+  const company = companyChoices.some((o) => o.value === requestedCompany) ? requestedCompany : null
+  const salesUnitChoices = useMemo(() => salesUnitOptions(allItems, company), [allItems, company])
+  const salesUnit = salesUnitChoices.some((o) => o.value === requestedSalesUnit)
+    ? requestedSalesUnit
+    : null
+  const scopedItems = useMemo(
+    () =>
+      allItems.filter(
+        (item) =>
+          (!company || item.company?.id === company) &&
+          (!salesUnit || item.salesUnit?.id === salesUnit),
+      ),
+    [allItems, company, salesUnit],
+  )
+  const summary = useMemo(() => summarizeStages(scopedItems), [scopedItems])
   // O card "Não fechados" soma DOIS status (OPEN e CLOSED); os demais somam
   // um só. Filtrar pelo cartão ativo — não por igualdade de status — é o que
   // faz os dois caminhos convergirem sem um `if` especial para esse cartão.
   const activeCard = useMemo(() => summary.find((s) => s.status === stage), [summary, stage])
   const items = useMemo(
     () =>
-      activeCard ? allItems.filter((item) => activeCard.statuses.includes(item.status)) : allItems,
-    [allItems, activeCard],
+      activeCard
+        ? scopedItems.filter((item) => activeCard.statuses.includes(item.status))
+        : scopedItems,
+    [scopedItems, activeCard],
   )
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -225,7 +291,7 @@ export function MonthlyClosing() {
   // link — e não só pelos seletores, então prendê-lo ao `onChange` deixaria o
   // caminho de trás sem reset. Um efeito faria o mesmo trabalho uma
   // renderização depois, com a lista nova já pintada sobre a seleção velha.
-  const selectionKey = `${period}:${establishment ?? ''}:${stage}`
+  const selectionKey = `${period}:${establishment ?? ''}:${company ?? ''}:${salesUnit ?? ''}:${stage}`
   const [lastSelectionKey, setLastSelectionKey] = useState(selectionKey)
   if (lastSelectionKey !== selectionKey) {
     setLastSelectionKey(selectionKey)
@@ -238,6 +304,10 @@ export function MonthlyClosing() {
     () => selectedIds.map((id) => byId.get(id)).filter((i): i is StatementListItem => !!i),
     [selectedIds, byId],
   )
+  const nameOf = (id: string) => {
+    const row = byId.get(id)
+    return row ? rowLabel(row) : id
+  }
 
   const toggle = (id: string) => {
     if (selectedIds.includes(id)) {
@@ -473,6 +543,38 @@ export function MonthlyClosing() {
               size="sm"
             />
           </label>
+
+          <label className="flex flex-col gap-1 w-56">
+            <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+              Empresa
+            </span>
+            <Combobox
+              id="monthly-closing-company"
+              value={company}
+              onChange={setCompany}
+              options={companyChoices}
+              placeholder="Todas as empresas"
+              emptyMessage="Nenhuma empresa nos extratos do mês."
+              clearable
+              size="sm"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1 w-56">
+            <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+              Sala
+            </span>
+            <Combobox
+              id="monthly-closing-sales-unit"
+              value={salesUnit}
+              onChange={setSalesUnit}
+              options={salesUnitChoices}
+              placeholder="Todas as salas"
+              emptyMessage="Nenhuma sala nos extratos do mês."
+              clearable
+              size="sm"
+            />
+          </label>
         </div>
       </div>
 
@@ -598,10 +700,8 @@ export function MonthlyClosing() {
               .filter((item) => item.outcome === 'REFUSED')
               .map((item) => (
                 <li key={item.statementId} className="text-sm text-text-muted">
-                  <span className="font-bold text-text-base">
-                    {byId.get(item.statementId)?.establishment?.name ?? item.statementId}
-                  </span>{' '}
-                  — {describeBatchItemFailure(item)}
+                  <span className="font-bold text-text-base">{nameOf(item.statementId)}</span> —{' '}
+                  {describeBatchItemFailure(item)}
                 </li>
               ))}
           </ul>
@@ -634,12 +734,12 @@ export function MonthlyClosing() {
                     />
                   </th>
                   <th className={TH_CLASS}>Parceiro</th>
+                  <th className={TH_CLASS}>Sala / CNPJ</th>
                   <th className={TH_CLASS}>Status</th>
                   <th className={`${TH_CLASS} text-right`}>Consumidos</th>
                   <th className={`${TH_CLASS} text-right`}>Total</th>
                   <th className={TH_CLASS}>NF</th>
                   <th className={TH_CLASS}>Parado há</th>
-                  <th className={TH_CLASS}>CNPJ faturado</th>
                   <th className={TH_CLASS}>Extrato</th>
                   <th className={TH_CLASS}>Ações</th>
                 </tr>
@@ -676,7 +776,7 @@ export function MonthlyClosing() {
                         <td className={TD_CLASS}>
                           <input
                             type="checkbox"
-                            aria-label={`Selecionar ${item.establishment?.name ?? item.id}`}
+                            aria-label={`Selecionar ${rowLabel(item)}`}
                             checked={selectedIds.includes(item.id)}
                             onChange={() => toggle(item.id)}
                           />
@@ -691,13 +791,12 @@ export function MonthlyClosing() {
                             inteiro no `title`.
                           */}
                           <div className={PARTNER_CELL_CLASS}>
-                            {/* O nome abre a página do extrato do mês (PP-59). A tela
-                                já é atrás de `canReviewStatements`, o mesmo requisito
-                                da rota de destino. Sem o parceiro na linha não há
-                                endereço a montar. */}
+                            {/* O nome abre a página DESTE extrato (PP-59, PP-198 —
+                                um mês pode ter um por sala). Sem o parceiro na
+                                linha não há endereço a montar. */}
                             {item.establishment?.id && item.establishment.name ? (
                               <Link
-                                to={`/financeiro/extratos/${item.establishment.id}/${item.period}`}
+                                to={statementPagePath(item.establishment.id, item.period, item.id)}
                                 className="truncate hover:text-primary hover:underline"
                                 title={item.establishment.name}
                               >
@@ -719,6 +818,17 @@ export function MonthlyClosing() {
                                 </span>
                               </span>
                             )}
+                          </div>
+                        </td>
+                        <td className={TD_CLASS} data-slot="sales-unit-cell">
+                          {/* A sala e, embaixo, contra quem ela fatura (PP-198) —
+                              substitui a antiga coluna "CNPJ faturado", que é a
+                              mesma informação sem a sala. */}
+                          <div className="flex flex-col gap-0.5">
+                            <span className="font-bold">{salesUnitLabel(item)}</span>
+                            <span className="font-mono text-xs text-text-muted">
+                              {billingLabel(item) ?? '—'}
+                            </span>
                           </div>
                         </td>
                         <td className={TD_CLASS}>
@@ -764,9 +874,6 @@ export function MonthlyClosing() {
                         </td>
                         <td className={`${TD_CLASS} text-text-muted`}>
                           {formatDaysSince(item.statusChangedAt)}
-                        </td>
-                        <td className={`${TD_CLASS} font-mono text-xs`}>
-                          {item.billedTo ? formatCnpj(item.billedTo.cnpj) : '—'}
                         </td>
                         <td className={TD_CLASS}>
                           {/*
@@ -903,7 +1010,7 @@ export function MonthlyClosing() {
             ref={nfDialogRef}
             role="dialog"
             aria-modal="true"
-            aria-label={`Nota fiscal — ${nfRow.establishment?.name ?? 'Extrato'}`}
+            aria-label={`Nota fiscal — ${rowLabel(nfRow)}`}
             className="h-full w-full max-w-md overflow-y-auto bg-card border-l border-border p-6 shadow-2xl animate-in slide-in-from-right-8 duration-200"
           >
             <div className="flex items-start justify-between gap-4 mb-5">
@@ -911,7 +1018,10 @@ export function MonthlyClosing() {
                 <h3 className="text-lg font-black tracking-tight text-text-base">
                   {nfRow.establishment?.name ?? 'Extrato'}
                 </h3>
-                <p className="text-sm text-text-muted font-medium">{nfRow.period}</p>
+                <p className="text-sm text-text-muted font-medium">
+                  {nfRow.period}
+                  {nfRow.salesUnit !== undefined && ` · ${salesUnitLabel(nfRow)}`}
+                </p>
               </div>
               <button
                 type="button"

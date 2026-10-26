@@ -27,6 +27,7 @@ export async function listStatements(
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.company) searchParams.set('company', params.company)
+  for (const unit of [params.salesUnit ?? []].flat()) searchParams.append('salesUnit', unit)
   if (params.period) searchParams.set('period', params.period)
   if (params.periodFrom) searchParams.set('periodFrom', params.periodFrom)
   if (params.periodTo) searchParams.set('periodTo', params.periodTo)

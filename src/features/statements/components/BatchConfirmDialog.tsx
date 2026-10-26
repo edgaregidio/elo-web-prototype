@@ -6,6 +6,7 @@ import { useFocusTrap } from '../../../hooks/use-focus-trap'
 import { formatCentsBRL } from '../../../lib/format'
 import { BATCH_ACTIONS, approvalBlockersFor, formatCnpj } from '../monthly-closing'
 import { isRejectionReasonSendable, normalizeRejectionReason } from '../rejection-reason'
+import { NO_SALES_UNIT_LABEL, batchSummary } from '../sales-unit'
 import type { BatchStatementAction, BilledTo } from '../types/statement.types'
 import { RejectionReasonField } from './RejectionReasonField'
 
@@ -25,6 +26,13 @@ export interface ApprovalCandidate {
   totalDueCents: number
   billedTo?: BilledTo | null
   hasAttachment?: boolean
+  /** Para contar parceiros no resumo do lote; sem ele, cada extrato conta como um. */
+  establishmentId?: string
+  /**
+   * A sala do extrato (PP-197). `undefined` quando quem chama não a conhece —
+   * aí a lista não mostra sala nenhuma; `null` é o extrato sem sala.
+   */
+  salesUnit?: { id: string; name: string } | null
 }
 
 export interface ConfirmExtras {
@@ -100,14 +108,31 @@ export function BatchConfirmDialog({
       <div className="w-full max-w-xl rounded-[28px] border border-border bg-card p-6 shadow-xl max-h-[90vh] overflow-y-auto">
         <h2 className="text-xl font-black text-text-base">{label}</h2>
 
-        <p className="mt-2 text-sm text-text-muted">
-          {statements.length} extrato(s), {formatCentsBRL(totalCents)} no total.
+        {/* Por sala (PP-198): aprovar três extratos do mesmo parceiro é
+            selecionar três linhas, e o resumo diz quantas salas são. */}
+        <p data-slot="batch-summary" className="mt-2 text-sm text-text-muted">
+          {batchSummary(
+            statements.map((s) => ({
+              establishmentId: s.establishmentId,
+              // Sala desconhecida (`undefined`) segue como está: não é "sem sala".
+              salesUnitId: s.salesUnit === undefined ? undefined : (s.salesUnit?.id ?? null),
+            })),
+          )}{' '}
+          — {formatCentsBRL(totalCents)} no total.
         </p>
 
         <ul className="mt-4 flex flex-col gap-1 rounded-2xl border border-border/60 p-3 max-h-48 overflow-y-auto">
           {statements.map((s) => (
             <li key={s.id} className="flex justify-between gap-3 text-sm">
-              <span className="font-bold text-text-base">{s.establishmentName}</span>
+              <span className="font-bold text-text-base">
+                {s.establishmentName}
+                {s.salesUnit !== undefined && (
+                  <span className="font-medium text-text-muted">
+                    {' '}
+                    · {s.salesUnit?.name ?? NO_SALES_UNIT_LABEL}
+                  </span>
+                )}
+              </span>
               <span className="text-text-muted">
                 {s.billedTo ? formatCnpj(s.billedTo.cnpj) : 'sem CNPJ'} ·{' '}
                 {formatCentsBRL(s.totalDueCents)}

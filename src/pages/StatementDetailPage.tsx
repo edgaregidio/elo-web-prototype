@@ -42,13 +42,23 @@ import {
   type ApprovalCandidate,
 } from '../features/statements/components/BatchConfirmDialog'
 import { StatementInvoicePanel } from '../features/statements/components/StatementInvoicePanel'
+import {
+  NO_SALES_UNIT_LABEL,
+  billingLabel,
+  salesUnitLabel,
+  sortBySalesUnit,
+} from '../features/statements/sales-unit'
+import { STATEMENT_ID_PARAM, statementPagePath } from '../features/statements/statement-routes'
 import { attachmentAvailability } from '../features/statements/statement-mappers'
 import {
   isRejectionReasonSendable,
   normalizeRejectionReason,
 } from '../features/statements/rejection-reason'
 import { describeStatementTransitionError } from '../features/statements/transition-statement-error'
-import type { StatementTransitionAction } from '../features/statements/types/statement.types'
+import {
+  STATEMENT_STATUS_LABELS,
+  type StatementTransitionAction,
+} from '../features/statements/types/statement.types'
 import { ConfirmPaymentModal } from '../features/partners/statement-flow/ConfirmPaymentModal'
 import { InvoiceStatus } from '../features/partners/statement-flow/InvoiceStatus'
 import { detailToMonthlyStatement } from '../features/partners/statement-flow/monthly-statement'
@@ -137,6 +147,13 @@ const TRANSITION_LABELS: Record<StatementTransitionAction, string> = {
  * linha está aberta": aqui só existe UM extrato, e uma transição que o move
  * de status é só mais um refetch, não um fechamento de popover.
  */
+/**
+ * Quantos extratos de um parceiro num mês a página pede de uma vez — um por
+ * sala (PP-197), e um parceiro atende poucas salas. Folgado de propósito: o
+ * que passar disto não aparece entre os irmãos.
+ */
+const SIBLINGS_LIMIT = 50
+
 export function StatementDetailPage() {
   const { establishmentId = '', period = '' } = useParams<{
     establishmentId: string
@@ -168,6 +185,10 @@ function StatementMonthView({
   // recarregar ou um voltar não reabrir o modal.
   const [searchParams, setSearchParams] = useSearchParams()
   const openSendOnMount = searchParams.get('nf') === 'enviar'
+  // `?extrato=`: com o extrato por sala (PP-197/PP-198) o mês pode ter vários;
+  // este escolhe qual. Sem ele, ou com um id que não é deste mês, abre o
+  // primeiro na ordem das salas e lista os outros.
+  const requestedId = searchParams.get(STATEMENT_ID_PARAM)
   const clearSendRequest = useCallback(() => {
     setSearchParams(
       (current) => {
@@ -192,12 +213,25 @@ function StatementMonthView({
     enabled: Boolean(establishmentId),
   })
 
+  const resolveParams = { establishment: establishmentId, period, limit: SIBLINGS_LIMIT }
   const resolveQuery = useQuery({
-    queryKey: queryKeys.statements.list({ establishment: establishmentId, period, limit: 1 }),
-    queryFn: () => listStatements({ establishment: establishmentId, period, limit: 1 }),
+    queryKey: queryKeys.statements.list(resolveParams),
+    queryFn: () => listStatements(resolveParams),
     enabled: Boolean(establishmentId) && validPeriod,
   })
-  const statementId = resolveQuery.data?.items[0]?.id
+  const siblings = useMemo(
+    () => sortBySalesUnit(resolveQuery.data?.items ?? []),
+    [resolveQuery.data],
+  )
+  const current = siblings.find((s) => s.id === requestedId) ?? siblings[0]
+  const statementId = current?.id
+  const salesUnitId = current?.salesUnit?.id
+  // O extrato sem sala, num mês que tem extratos de sala, não tem como
+  // separar os próprios vouchers numa consulta: `GET /vouchers` filtra por
+  // sala, mas não por "sem sala". A lista sai com os do parceiro inteiro, e a
+  // conferência de soma não é feita — ela acusaria uma divergência que não
+  // existe.
+  const vouchersMixed = !salesUnitId && siblings.length > 1
 
   const detailQuery = useQuery({
     queryKey: queryKeys.statements.detail(statementId ?? ''),
@@ -216,7 +250,7 @@ function StatementMonthView({
     defaultLimit: 50,
   })
 
-  const voucherParams = useMemo<Record<string, string | number | boolean>>(
+  const voucherParams = useMemo<Record<string, string | number | boolean | string[]>>(
     () => ({
       ...list.queryParams,
       // Da rota, por último: nada na query string sobrescreve parceiro, mês,
@@ -224,10 +258,13 @@ function StatementMonthView({
       establishment: establishmentId,
       sort: 'consumedAt',
       period,
+      // Os vouchers DESTA sala (PP-198): sem isto, o extrato de uma sala
+      // listaria os das outras e a soma nunca bateria com a dele.
+      ...(salesUnitId ? { salesUnit: [salesUnitId] } : {}),
       status: 'CONSUMED',
       withTotals: true,
     }),
-    [list.queryParams, establishmentId, period],
+    [list.queryParams, establishmentId, period, salesUnitId],
   )
   const vouchersQuery = useQuery({
     queryKey: queryKeys.vouchers.list(voucherParams),
@@ -289,6 +326,7 @@ function StatementMonthView({
 
   const searching = Boolean(list.queryParams.search)
   const detail = detailQuery.data
+  const billing = detail ? billingLabel(detail) : null
   // A soma dos vouchers do mês é a parcela de CONSUMO (`consumedTotalCents`):
   // as exceções aprovadas não são vouchers, então comparar com `totalDueCents`
   // reprovaria um extrato correto que tenha exceção. Sem busca as duas têm de
@@ -302,6 +340,7 @@ function StatementMonthView({
   const divergence =
     canViewMonetaryTotals &&
     !searching &&
+    !vouchersMixed &&
     detail !== undefined &&
     detail.status !== 'OPEN' &&
     // As duas leituras assentadas: um cache antigo de uma delas, no meio do
@@ -332,6 +371,8 @@ function StatementMonthView({
     totalDueCents: statement?.invoiceAmountCents ?? 0,
     billedTo: statement?.billedTo,
     hasAttachment: statement?.hasAttachment,
+    establishmentId,
+    salesUnit: detail?.salesUnit,
   })
 
   /**
@@ -475,6 +516,58 @@ function StatementMonthView({
             <p className="text-sm md:text-base text-text-muted font-medium mt-1">
               Competência {validPeriod ? formatPeriodLabel(period) : 'inválida'}
             </p>
+            {/* A sala e o CNPJ contra o qual a nota sai (PP-198). Ausentes numa
+                API anterior ao PP-197, que não manda nenhum dos dois. */}
+            {detail && (detail.salesUnit !== undefined || billing) && (
+              <dl data-slot="statement-billing" className="mt-3 flex flex-col gap-1 text-sm">
+                {detail.salesUnit !== undefined && (
+                  <div className="flex gap-1.5">
+                    <dt className="font-bold text-text-muted">Sala:</dt>
+                    <dd className="font-black text-text-base">{salesUnitLabel(detail)}</dd>
+                  </div>
+                )}
+                {billing && (
+                  <div className="flex gap-1.5">
+                    <dt className="font-bold text-text-muted">Faturar contra:</dt>
+                    <dd className="font-black text-text-base">{billing}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+            {siblings.length > 1 && (
+              <nav
+                data-slot="statement-siblings"
+                aria-label="Outros extratos deste mês"
+                className="mt-3 flex flex-col gap-2"
+              >
+                <p className="text-sm font-bold text-text-muted">
+                  Este parceiro tem {siblings.length} extratos neste mês, um por sala.
+                </p>
+                <ul className="flex flex-wrap gap-2">
+                  {siblings.map((s) => {
+                    const isCurrent = s.id === statementId
+                    return (
+                      <li key={s.id}>
+                        <Link
+                          to={statementPagePath(establishmentId, period, s.id)}
+                          aria-current={isCurrent ? 'page' : undefined}
+                          className={`inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-black transition-colors ${
+                            isCurrent
+                              ? 'border-primary bg-primary/10 text-primary'
+                              : 'border-border text-text-base hover:border-primary hover:text-primary'
+                          }`}
+                        >
+                          {s.salesUnit?.name ?? NO_SALES_UNIT_LABEL}
+                          <span className="font-bold text-text-muted">
+                            {STATEMENT_STATUS_LABELS[s.status]}
+                          </span>
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </nav>
+            )}
           </div>
           <div className="flex flex-col gap-3 lg:items-end">
             <MonthYearPicker
@@ -765,6 +858,12 @@ function StatementMonthView({
 
           <section data-slot="month-vouchers" className="flex flex-col gap-4">
             <h2 className="text-lg font-black tracking-tighter text-text-base">Vouchers do mês</h2>
+            {vouchersMixed && (
+              <p data-slot="vouchers-mixed" className="text-sm font-medium text-text-muted">
+                Este extrato não tem sala: a lista mostra os vouchers do parceiro no mês, de todas
+                as salas.
+              </p>
+            )}
             <ListToolbar list={list} searchPlaceholder="Pesquisar por código ou beneficiário..." />
 
             <div className={`overflow-hidden ${CARD_CLASS}`}>

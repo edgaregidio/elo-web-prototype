@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MutationCache, QueryClient } from '@tanstack/react-query'
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestQueryClient, paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { MonthlyClosing } from './MonthlyClosing'
@@ -25,6 +25,7 @@ import { queryKeys } from '../lib/query/query-keys'
 import { STATEMENT_BATCH_LIMIT } from '../features/statements/monthly-closing'
 import { STATEMENT_REJECTION_REASON_MAX_LENGTH } from '../features/statements/rejection-reason'
 import { presignUpload, uploadFileToPresignedUrl } from '../features/uploads/api/uploads-api'
+
 
 vi.mock('../features/statements/api/statements-api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../features/statements/api/statements-api')>()
@@ -279,7 +280,9 @@ describe('MonthlyClosing — filtro de parceiro', () => {
     await waitFor(() => expect(mockList).toHaveBeenCalled())
     expect(mockList.mock.calls[0][0]).toMatchObject({ establishment: 'est-a' })
     // O Combobox resolve o id da URL para o nome, via `getEstablishment`.
-    await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('Parceiro a'))
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Todos os parceiros')).toHaveValue('Parceiro a'),
+    )
   })
 
   it('sem parceiro no endereço, a lista não filtra por estabelecimento', async () => {
@@ -312,7 +315,7 @@ describe('MonthlyClosing — filtro de parceiro', () => {
     await select(user, 'Parceiro a')
     expect(screen.getByRole('checkbox', { name: 'Selecionar Parceiro a' })).toBeChecked()
 
-    await user.click(screen.getByRole('combobox'))
+    await user.click(screen.getByPlaceholderText('Todos os parceiros'))
     await user.click(await screen.findByRole('option', { name: /Parceiro a/ }))
 
     await waitFor(() =>
@@ -943,7 +946,7 @@ describe('MonthlyClosing — menu de ações por linha (PP-324)', () => {
 
     // A mesma confirmação do lote, com UM extrato.
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('1 extrato(s)')
+    expect(dialog).toHaveTextContent('1 extrato · 1 parceiro')
     expect(dialog).toHaveTextContent('Parceiro c')
     expect(dialog).not.toHaveTextContent('Parceiro a')
     await user.click(within(dialog).getByRole('button', { name: 'Iniciar análise' }))
@@ -1386,7 +1389,7 @@ describe('MonthlyClosing — o nome do parceiro abre o extrato do mês (PP-59)',
     renderScreen()
 
     const link = await screen.findByRole('link', { name: 'Parceiro a' })
-    expect(link).toHaveAttribute('href', '/financeiro/extratos/est-a/2026-08')
+    expect(link).toHaveAttribute('href', '/financeiro/extratos/est-a/2026-08?extrato=a')
   })
 
   it('sem o id do parceiro, o nome continua na célula, sem link', async () => {
@@ -1698,8 +1701,9 @@ describe('MonthlyClosing — colunas alinhadas com dado ausente ou longo (PP-322
     expectAligned()
     // A coluna do CNPJ continua lá, com um traço — nunca uma célula a menos,
     // que puxaria "Extrato" para debaixo de "CNPJ faturado".
-    expect(cellOf(comCnpj, 'CNPJ faturado')).toHaveTextContent('11.222.333/0001-81')
-    expect(cellOf(semCnpj, 'CNPJ faturado')).toHaveTextContent(/^—$/)
+    expect(cellOf(comCnpj, 'Sala / CNPJ')).toHaveTextContent('11.222.333/0001-81')
+    expect(cellOf(semCnpj, 'Sala / CNPJ')).toHaveTextContent(/—$/)
+    expect(cellOf(semCnpj, 'Sala / CNPJ')).not.toHaveTextContent(/\d{2}\.\d{3}/)
     // O aviso mora na célula do parceiro, numa linha própria, cortado com
     // reticências — é o que impede que ele alargue a coluna.
     const blocker = within(cellOf(semCnpj, 'Parceiro')).getByTitle(
@@ -1753,7 +1757,7 @@ describe('MonthlyClosing — colunas alinhadas com dado ausente ou longo (PP-322
     const empty = rows()[1]
     expectAligned()
     expect(within(cellOf(empty, 'Parceiro')).getByText('—')).toBeInTheDocument()
-    expect(cellOf(empty, 'CNPJ faturado')).toHaveTextContent(/^—$/)
+    expect(cellOf(empty, 'Sala / CNPJ')).toHaveTextContent(/—$/)
     expect(cellOf(empty, 'Extrato')).toHaveTextContent(/^—$/)
     expect(cellOf(empty, 'Consumidos')).toHaveTextContent(/^0$/)
     expect(empty).not.toHaveTextContent(/undefined|null/)
@@ -1868,5 +1872,230 @@ describe('MonthlyClosing — referência quantitativa (review da PR #140)', () =
     renderScreen()
     const row = (await screen.findByText('Parceiro a')).closest('tr') as HTMLElement
     expect(within(row).queryByText(/quantitativo/)).not.toBeInTheDocument()
+  })
+})
+
+describe('MonthlyClosing — extrato por sala (PP-198)', () => {
+  const GAV = { id: 'co-1', name: 'GAV SPE Gramado', acronym: 'GAV', document: '11222333000181' }
+  const OUTRA = { id: 'co-2', name: 'Outra SPE', acronym: null, document: '99888777000166' }
+  const DIA = { id: 'u-dia', name: 'GRAMADO - DIA' }
+  const NOITE = { id: 'u-noite', name: 'GRAMADO - NOITE' }
+  const CANELA = { id: 'u-canela', name: 'CANELA' }
+  const LUGANO = { id: 'est-lugano', name: 'LUGANO', city: 'Gramado' }
+
+  /** O LUGANO do UAT: duas salas da mesma empresa e uma de outra, no mesmo mês. */
+  function lugano() {
+    return [
+      statement({ id: 'dia', establishment: LUGANO, salesUnit: DIA, company: GAV }),
+      statement({ id: 'noite', establishment: LUGANO, salesUnit: NOITE, company: GAV }),
+      statement({
+        id: 'canela',
+        establishment: LUGANO,
+        salesUnit: CANELA,
+        company: OUTRA,
+        billedTo: { companyId: 'co-2', name: 'Outra SPE', cnpj: '99888777000166' },
+      }),
+    ]
+  }
+
+  /** O fechamento com uma sonda do endereço — é onde os filtros moram. */
+  function renderWithLocation(entry: string) {
+    function LocationProbe() {
+      const location = useLocation()
+      return <output data-testid="location">{location.search}</output>
+    }
+    return renderWithProviders(
+      <Routes>
+        <Route element={<RequirePermission requirement="canReviewStatements" />}>
+          <Route
+            path="/financeiro/fechamento"
+            element={
+              <>
+                <MonthlyClosing />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Route>
+      </Routes>,
+      { user: COM_FLAG, initialEntries: [entry] },
+    )
+  }
+
+  function search(): URLSearchParams {
+    return new URLSearchParams(screen.getByTestId('location').textContent ?? '')
+  }
+
+  it('duas salas do mesmo CNPJ são duas linhas, cada uma com a sua sala e o CNPJ faturado', async () => {
+    mockList.mockResolvedValue(page(lugano()))
+    renderScreen()
+
+    await waitFor(() => expect(slots('sales-unit-cell')).toHaveLength(3))
+    const cells = slots('sales-unit-cell')
+    expect(cells[0]).toHaveTextContent('GRAMADO - DIA')
+    expect(cells[0]).toHaveTextContent('GAV · CNPJ 11.222.333/0001-81')
+    expect(cells[1]).toHaveTextContent('GRAMADO - NOITE')
+    expect(cells[1]).toHaveTextContent('GAV · CNPJ 11.222.333/0001-81')
+    expect(cells[2]).toHaveTextContent('CANELA')
+    expect(cells[2]).toHaveTextContent('Outra SPE · CNPJ 99.888.777/0001-66')
+    // Cada linha abre o SEU extrato, e a caixa de seleção diz qual sala é.
+    expect(
+      screen.getByRole('checkbox', { name: 'Selecionar LUGANO · GRAMADO - NOITE' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByRole('link', { name: 'LUGANO' }).map((l) => l.getAttribute('href')),
+    ).toEqual([
+      '/financeiro/extratos/est-lugano/2026-08?extrato=dia',
+      '/financeiro/extratos/est-lugano/2026-08?extrato=noite',
+      '/financeiro/extratos/est-lugano/2026-08?extrato=canela',
+    ])
+  })
+
+  it('o extrato sem sala aparece como "Sem sala"', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'x', salesUnit: null, company: GAV })]))
+    renderScreen()
+
+    await waitFor(() => expect(slots('sales-unit-cell')).toHaveLength(1))
+    expect(slot('sales-unit-cell')).toHaveTextContent('Sem sala')
+  })
+
+  it('a Empresa da URL traz as salas daquela empresa; a Sala, só a dela', async () => {
+    mockList.mockResolvedValue(page(lugano()))
+    const { unmount } = renderScreen('/financeiro/fechamento?period=2026-08&company=co-1')
+
+    await waitFor(() => expect(slots('sales-unit-cell')).toHaveLength(2))
+    expect(slots('sales-unit-cell').map((c) => c.textContent)).toEqual([
+      expect.stringContaining('GRAMADO - DIA'),
+      expect.stringContaining('GRAMADO - NOITE'),
+    ])
+    unmount()
+
+    renderScreen('/financeiro/fechamento?period=2026-08&salesUnit=u-noite')
+    await waitFor(() => expect(slots('sales-unit-cell')).toHaveLength(1))
+    expect(slot('sales-unit-cell')).toHaveTextContent('GRAMADO - NOITE')
+  })
+
+  it('o resumo por etapa segue o recorte de sala', async () => {
+    mockList.mockResolvedValue(
+      page([
+        statement({
+          id: 'dia',
+          establishment: LUGANO,
+          salesUnit: DIA,
+          company: GAV,
+          totalDueCents: 1000,
+        }),
+        statement({
+          id: 'noite',
+          establishment: LUGANO,
+          salesUnit: NOITE,
+          company: GAV,
+          totalDueCents: 2500,
+        }),
+      ]),
+    )
+    renderScreen('/financeiro/fechamento?period=2026-08&salesUnit=u-dia')
+
+    await waitFor(() => expect(slots('sales-unit-cell')).toHaveLength(1))
+    const card = screen.getByRole('button', { name: /Em análise/ })
+    expect(card).toHaveTextContent(/Em análise\s*1R\$/)
+    expect(card).toHaveTextContent(/10,00/)
+    expect(card).not.toHaveTextContent(/35,00/)
+  })
+
+  it('escolher Empresa e Sala escreve na URL; trocar a empresa recomeça a sala', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page(lugano()))
+    renderWithLocation('/financeiro/fechamento?period=2026-08')
+    await waitFor(() => expect(slots('sales-unit-cell')).toHaveLength(3))
+
+    await user.click(screen.getByPlaceholderText('Todas as salas'))
+    await user.click(await screen.findByRole('option', { name: 'CANELA' }))
+    await waitFor(() => expect(search().get('salesUnit')).toBe('u-canela'))
+    expect(slots('sales-unit-cell')).toHaveLength(1)
+
+    await user.click(screen.getByPlaceholderText('Todas as empresas'))
+    await user.click(await screen.findByRole('option', { name: /GAV — GAV SPE Gramado/ }))
+    await waitFor(() => expect(search().get('company')).toBe('co-1'))
+    expect(search().get('salesUnit')).toBeNull()
+    expect(slots('sales-unit-cell')).toHaveLength(2)
+
+    // A Sala só oferece as salas da empresa escolhida.
+    await user.click(screen.getByPlaceholderText('Todas as salas'))
+    expect(await screen.findByRole('option', { name: 'GRAMADO - DIA' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'CANELA' })).toBeNull()
+  })
+
+  it('limpar a Sala tira o filtro da URL', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page(lugano()))
+    renderWithLocation('/financeiro/fechamento?period=2026-08&salesUnit=u-dia')
+
+    await waitFor(() => expect(slots('sales-unit-cell')).toHaveLength(1))
+    expect(slot('sales-unit-cell')).toHaveTextContent('GRAMADO - DIA')
+
+    await user.click(screen.getByRole('button', { name: 'Limpar seleção' }))
+    await waitFor(() => expect(slots('sales-unit-cell')).toHaveLength(3))
+    expect(search().get('salesUnit')).toBeNull()
+  })
+
+  it('a empresa da URL sem extrato no mês não filtra uma lista vazia', async () => {
+    mockList.mockResolvedValue(page(lugano()))
+    renderScreen('/financeiro/fechamento?period=2026-08&company=co-sem-extrato')
+
+    // Sem isto, o seletor mostraria "Todas as empresas" sobre uma lista vazia.
+    await waitFor(() => expect(slots('sales-unit-cell')).toHaveLength(3))
+    expect(screen.queryByText('Nenhum extrato neste recorte.')).toBeNull()
+  })
+
+  it('a sala da URL que não tem extrato no mês (outro período) não filtra', async () => {
+    mockList.mockResolvedValue(page(lugano()))
+    renderScreen('/financeiro/fechamento?period=2026-08&salesUnit=u-de-outro-mes')
+
+    await waitFor(() => expect(slots('sales-unit-cell')).toHaveLength(3))
+  })
+
+  it('a sala que não é da empresa escolhida não filtra', async () => {
+    mockList.mockResolvedValue(page(lugano()))
+    renderScreen('/financeiro/fechamento?period=2026-08&company=co-1&salesUnit=u-canela')
+
+    // A sala fica de fora (é da OUTRA), a empresa vale: as duas salas da GAV.
+    await waitFor(() => expect(slots('sales-unit-cell')).toHaveLength(2))
+  })
+
+  it('aprovar três extratos do mesmo parceiro é selecionar três linhas; o resumo conta as salas', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(page(lugano()))
+    renderScreen()
+
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Selecionar LUGANO · GRAMADO - DIA' }),
+    )
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar LUGANO · GRAMADO - NOITE' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar LUGANO · CANELA' }))
+    await user.click(screen.getByRole('button', { name: 'Aprovar' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/3 extratos · 1 parceiro · 3 salas/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/GRAMADO - NOITE/)).toBeInTheDocument()
+  })
+
+  it('um lote com um extrato sem sala não conta uma sala a mais', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue(
+      page([
+        statement({ id: 'dia', establishment: LUGANO, salesUnit: DIA, company: GAV }),
+        statement({ id: 'sem', establishment: LUGANO, salesUnit: null, company: GAV }),
+      ]),
+    )
+    renderScreen()
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Selecionar todos do recorte' }))
+    await user.click(screen.getByRole('button', { name: 'Aprovar' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(/2 extratos · 1 parceiro · 1 sala · 1 sem sala/),
+    ).toBeInTheDocument()
   })
 })

@@ -67,12 +67,25 @@ describe('ExceptionDetailPage', () => {
     )
   })
 
-  it('evidência ausente mostra "Arquivo indisponível"', async () => {
+  it('evidência ausente mostra "Arquivo não encontrado"', async () => {
     mockGetException.mockResolvedValue(detail({ attachments: [{ key: 'k1', present: false }] }))
     mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
     render()
 
-    expect(await screen.findByText('Arquivo indisponível')).toBeInTheDocument()
+    expect(await screen.findByText('Arquivo não encontrado')).toBeInTheDocument()
+  })
+
+  it('PP-62: storage sem resposta (UNAVAILABLE, sem `present`) não vira "sem evidência"', async () => {
+    mockGetException.mockResolvedValue(
+      detail({ attachments: [{ key: 'k1', status: 'UNAVAILABLE', error: 'STORAGE_UNAVAILABLE' }] }),
+    )
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    render()
+
+    expect(
+      await screen.findByText(/Não foi possível consultar o arquivo agora/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Arquivo não encontrado')).not.toBeInTheDocument()
   })
 
   it('AC8: sem canViewAudit não mostra o Histórico nem chama GET /audit', async () => {
@@ -127,6 +140,85 @@ describe('ExceptionDetailPage', () => {
     expect(confirmButton).toBeDisabled()
     await userEvent.type(screen.getByRole('textbox', { name: /Motivo/ }), 'Acordo com o parceiro')
     expect(confirmButton).toBeEnabled()
+  })
+
+  it('evidência PRESENT sem link assinado não vira "Arquivo não encontrado"', async () => {
+    mockGetException.mockResolvedValue(detail({ attachments: [{ key: 'k1', status: 'PRESENT' }] }))
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    render()
+
+    expect(
+      await screen.findByText(/Não foi possível consultar o arquivo agora/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Arquivo não encontrado')).not.toBeInTheDocument()
+  })
+
+  it('na confirmação os campos travam; "Voltar" destrava', async () => {
+    mockGetException.mockResolvedValue(detail())
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByLabelText('Aprovar integral'))
+    await userEvent.click(screen.getByRole('button', { name: 'Adjudicar' }))
+
+    expect(screen.getByLabelText('Rejeitar')).toBeDisabled()
+    expect(screen.getByLabelText('Aprovar parcial')).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(screen.getByLabelText('Rejeitar')).toBeEnabled()
+  })
+
+  it('409 com a releitura falhando: o aviso aparece mesmo assim e o "Adjudicar" não volta', async () => {
+    mockGetException.mockResolvedValueOnce(detail())
+    mockGetException.mockRejectedValue(new ApiError({ message: 'x', status: 503 }))
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    mockAdjudicate.mockRejectedValue(
+      new ApiError({ message: 'x', status: 409, code: 'EXCEPTION_ALREADY_ADJUDICATED' }),
+    )
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByLabelText('Aprovar integral'))
+    await userEvent.click(screen.getByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar veredito' }))
+
+    expect(await screen.findByText(/já foi decidida por outra pessoa/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Adjudicar' })).not.toBeInTheDocument()
+  })
+
+  it('veredito parcial mostra o motivo obrigatório', async () => {
+    mockGetException.mockResolvedValue(
+      detail({
+        status: 'SETTLED_PARTIAL',
+        decision: 'SETTLED_PARTIAL',
+        valueSettledCents: 1800,
+        reason: 'comprovante ilegível',
+        adjudicatedByUser: { id: 'u2', name: 'Carlos GAV' },
+        adjudicatedAt: '2026-10-02T09:00:00.000Z',
+      }),
+    )
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    render()
+
+    expect(await screen.findByText('Motivo: comprovante ilegível')).toBeInTheDocument()
+  })
+
+  it('veredito aceito entra no cache na hora: o "Adjudicar" não volta', async () => {
+    mockGetException.mockResolvedValueOnce(detail())
+    mockGetException.mockImplementation(() => new Promise(() => {}))
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    mockAdjudicate.mockResolvedValue(
+      detail({ status: 'APPROVED', decision: 'APPROVED', valueSettledCents: 5000 }),
+    )
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByLabelText('Aprovar integral'))
+    await userEvent.click(screen.getByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar veredito' }))
+
+    expect(await screen.findByText(/Aprovada integralmente/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Adjudicar' })).not.toBeInTheDocument()
   })
 
   it('aprovar integral não manda valueSettledCents nem exige motivo', async () => {

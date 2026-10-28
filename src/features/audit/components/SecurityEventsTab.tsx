@@ -19,6 +19,7 @@ import {
 import { LIST_IDS } from '../../../components/list/list-ids'
 import { PARTNERS_READ } from '../../../components/@core/nav-items'
 import { usePermission } from '../../auth/hooks/use-permission'
+import { requirementForPath } from '../../auth/permissions/route-permissions'
 
 const SECURITY_EVENT_LABELS: Record<SecurityEventType, string> = {
   DUPLICATE_USE_ATTEMPT: 'Tentativa de reuso',
@@ -53,6 +54,10 @@ export function SecurityEventsTab() {
     queryFn: () => listSecurityEvents(params as ListSecurityEventsParams),
   })
 
+  const { can } = usePermission()
+  const vouchersRequirement = requirementForPath('/vouchers')
+  const canOpenVouchers = vouchersRequirement ? can(vouchersRequirement) : false
+
   const columns = useMemo<ColumnDef<SecurityEvent, unknown>[]>(
     () => [
       {
@@ -86,13 +91,18 @@ export function SecurityEventsTab() {
         id: 'voucher',
         header: 'Voucher',
         cell: ({ row }) =>
-          row.original.voucherId ? (
+          row.original.voucherId && canOpenVouchers ? (
             <Link
               to={`/vouchers/${row.original.voucherId}`}
               className="font-mono text-sm font-bold text-primary hover:underline"
             >
               {row.original.voucherId.slice(0, 8)}
             </Link>
+          ) : row.original.voucherId ? (
+            // Sem o requisito de /vouchers o link só levaria ao início.
+            <span className="font-mono text-sm font-bold">
+              {row.original.voucherId.slice(0, 8)}
+            </span>
           ) : (
             <span className="text-text-muted">—</span>
           ),
@@ -103,7 +113,7 @@ export function SecurityEventsTab() {
         cell: ({ row }) => <EstablishmentCell establishmentId={row.original.establishmentId} />,
       },
     ],
-    [],
+    [canOpenVouchers],
   )
 
   return (
@@ -184,10 +194,13 @@ function EstablishmentCell({ establishmentId }: { establishmentId: string | null
   const { can } = usePermission()
   const canReadEstablishments = can(PARTNERS_READ)
   const query = useQuery({
-    queryKey: ['establishment-label', establishmentId],
+    // A chave do app inteiro: aproveita o cache e acompanha a invalidação
+    // de `establishments.all` (um parceiro renomeado não fica velho aqui).
+    queryKey: queryKeys.establishments.detail(establishmentId ?? ''),
     queryFn: () => getEstablishment(establishmentId!),
     enabled: establishmentId !== null && canReadEstablishments,
-    staleTime: Infinity,
+    // Um GET por linha: sem staleTime, cada troca de página/aba refaria todos.
+    staleTime: 5 * 60_000,
   })
   if (!establishmentId) return <span className="text-text-muted">—</span>
   return <span>{query.data?.name ?? establishmentId.slice(0, 8)}</span>

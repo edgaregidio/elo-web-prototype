@@ -30,6 +30,17 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'user.password_set_by_admin': 'Senha definida por administrador',
   'user.password_reset_requested': 'Redefinição de senha solicitada',
   'user.password_reset_completed': 'Redefinição de senha concluída',
+  'user.refresh_token_reused': 'Sessão reutilizada (possível roubo de token)',
+  'user.permissions_granted': 'Permissões concedidas',
+  'user.permission_revoked': 'Permissão revogada',
+  'user.additional_permissions_revoked': 'Permissões adicionais revogadas',
+  'user.profile_changed': 'Perfil do usuário alterado',
+  'user.converted': 'Usuário convertido',
+  'user.email_change_requested': 'Troca de e-mail solicitada',
+  'user.email_change_cancelled': 'Troca de e-mail cancelada',
+  'user.email_changed': 'E-mail alterado',
+  'user.email_set_by_admin': 'E-mail definido por administrador',
+  'user.email_blocked_unverified': 'E-mail bloqueado por falta de verificação',
   'sync.policy.changed': 'Política de sincronização alterada',
   'profile.created': 'Perfil criado',
   'profile.updated': 'Perfil atualizado',
@@ -66,7 +77,9 @@ const ENTITY_LABELS: Record<string, string> = {
   SecurityEvent: 'Evento de segurança',
   Exception: 'Exceção',
   Statement: 'Extrato',
-  MonthlyStatement: 'Extrato',
+  // Rótulo distinto: no filtro da Trilha as duas viram opções separadas, e
+  // cada uma traz só metade do histórico do extrato.
+  MonthlyStatement: 'Extrato (aprovação com senha)',
   PartnerAccountEntry: 'Lançamento do parceiro',
   User: 'Usuário',
   Role: 'Perfil',
@@ -82,12 +95,19 @@ export function describeAuditEntity(entity: string): string {
  * (a linha mostra o id cru, sem link). `Exception` usa a página de
  * detalhe que este mesmo ticket (PP-108) cria.
  */
+/** A seção de `route-permissions` cujo requisito abre a página de cada entidade. */
+export const AUDIT_ENTITY_SECTION: Record<string, string> = {
+  Voucher: '/vouchers',
+  User: '/usuarios',
+  Exception: '/excecoes',
+}
+
 export function auditEntityRoute(entity: string, entityId: string): string | null {
   switch (entity) {
     case 'Voucher':
       return `/vouchers/${entityId}`
     case 'User':
-      return `/users/${entityId}`
+      return `/usuarios/${entityId}`
     case 'Exception':
       return `/excecoes/${entityId}`
     default:

@@ -20,12 +20,23 @@ function maskValue(value: unknown): unknown {
   if (value !== null && typeof value === 'object') {
     const masked: Record<string, unknown> = {}
     for (const [key, v] of Object.entries(value)) {
-      masked[key] =
-        SENSITIVE_KEY_PATTERN.test(key) && (typeof v === 'string' || typeof v === 'number')
-          ? maskString(String(v))
-          : maskValue(v)
+      masked[key] = SENSITIVE_KEY_PATTERN.test(key) ? maskSensitive(v) : maskValue(v)
     }
     return masked
+  }
+  return value
+}
+
+/**
+ * Sob uma chave sensível, TODO valor primitivo abaixo dela é mascarado —
+ * inclusive dentro de listas (`emails: ['a@x.com']`), que não têm chave
+ * própria para casar com o padrão.
+ */
+function maskSensitive(value: unknown): unknown {
+  if (typeof value === 'string' || typeof value === 'number') return maskString(String(value))
+  if (Array.isArray(value)) return value.map(maskSensitive)
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, maskSensitive(v)]))
   }
   return value
 }

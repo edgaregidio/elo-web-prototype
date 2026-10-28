@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { BarSeries } from '../../../components/charts/BarSeries'
 import { getByBenefit } from '../../../features/reports/api/reports-api'
 import type { ReportColumn } from '../../../features/reports/report-columns'
 import { ReportTable } from '../../../features/reports/ReportTable'
@@ -27,15 +28,23 @@ export function ByBenefitTab({ ctx }: { ctx: ReportContext }) {
   return (
     <ReportState query={query} isEmpty={(data) => (data?.rows ?? []).length === 0}>
       {(data) => (
-        <ReportTable
-          caption="Vouchers por tipo de brinde"
-          columns={COLUMNS}
-          rows={data.rows}
-          totalRow={{ benefitId: 'total', benefitName: 'Total', ...data.totals }}
-          rowKey={(r) => r.benefitId}
-          sortable
-          csv={{ tab: 'por-brinde', from: ctx.filters.from, to: ctx.filters.to }}
-        />
+        <div className="flex flex-col gap-6">
+          {/* AC3: toda aba tem gráfico + tabela equivalente + CSV. */}
+          <BarSeries
+            title="Vouchers emitidos por tipo de brinde"
+            orientation="horizontal"
+            bars={data.rows.map((r) => ({ label: r.benefitName, value: r.issued }))}
+          />
+          <ReportTable
+            caption="Vouchers por tipo de brinde"
+            columns={COLUMNS}
+            rows={data.rows}
+            totalRow={{ benefitId: 'total', benefitName: 'Total', ...data.totals }}
+            rowKey={(r) => r.benefitId}
+            sortable
+            csv={{ tab: 'por-brinde', from: ctx.filters.from, to: ctx.filters.to }}
+          />
+        </div>
       )}
     </ReportState>
   )

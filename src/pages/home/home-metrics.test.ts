@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { countPastCutoff, formatCount, olderThanDays, withinNextDays } from './home-metrics'
+import {
+  beforeNow,
+  countPastCutoff,
+  formatCount,
+  olderThanDays,
+  withinNextDays,
+} from './home-metrics'
 
 const NOW = Date.parse('2026-10-28T12:00:00Z')
 
@@ -29,6 +35,12 @@ describe('countPastCutoff', () => {
     ]
     const result = countPastCutoff(items, 90, (i) => i.at, withinNextDays(NOW, 7))
     expect(formatCount(result)).toBe('1+')
+  })
+
+  it('página inteira de vencidos sem status virado: "0+", nunca um 0 exato', () => {
+    const items = [{ at: '2026-10-01T00:00:00Z' }, { at: '2026-10-02T00:00:00Z' }]
+    const result = countPastCutoff(items, 90, (i) => i.at, withinNextDays(NOW, 7), beforeNow(NOW))
+    expect(formatCount(result)).toBe('0+')
   })
 
   it('a vencer: entre agora e agora + N dias', () => {

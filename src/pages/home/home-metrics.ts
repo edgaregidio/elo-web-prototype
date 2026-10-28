@@ -20,17 +20,30 @@ export function countPastCutoff<T>(
   total: number,
   date: (item: T) => string | null | undefined,
   passes: (ms: number) => boolean,
+  /**
+   * O item ainda está ANTES da janela (um voucher já vencido cujo status não
+   * virou): se o último da página está aí, a janela inteira pode estar nas
+   * páginas seguintes — a contagem é piso, não exata.
+   */
+  beforeWindow?: (ms: number) => boolean,
 ): { count: number; atLeast: boolean } {
-  const ok = (item: T | undefined) => {
+  const test = (item: T | undefined, predicate: (ms: number) => boolean) => {
     const value = item ? date(item) : null
-    return value ? passes(new Date(value).getTime()) : false
+    return value ? predicate(new Date(value).getTime()) : false
   }
+  const ok = (item: T | undefined) => test(item, passes)
   const count = items.filter(ok).length
-  return { count, atLeast: total > items.length && ok(items[items.length - 1]) }
+  const last = items[items.length - 1]
+  const lastKeepsGoing = ok(last) || (beforeWindow ? test(last, beforeWindow) : false)
+  return { count, atLeast: total > items.length && lastKeepsGoing }
 }
 
 export function olderThanDays(nowMs: number, days: number) {
   return (ms: number) => ms < nowMs - days * DAY_MS
+}
+
+export function beforeNow(nowMs: number) {
+  return (ms: number) => ms < nowMs
 }
 
 export function withinNextDays(nowMs: number, days: number) {

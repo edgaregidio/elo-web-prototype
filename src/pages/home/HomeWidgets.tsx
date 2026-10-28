@@ -24,6 +24,7 @@ import {
   EXPIRING_PAGE,
   formatCount,
   olderThanDays,
+  beforeNow,
   withinNextDays,
 } from './home-metrics'
 import {
@@ -217,12 +218,33 @@ function VoucherCountMetric({ id }: { id: 'issued' | 'consumed' }) {
   )
 }
 
+/**
+ * Falha de leitura de um cartão: alerta com "Tentar de novo", nunca um "—"
+ * que se confunde com "sem dado" (mesmo padrão de `VoucherCountMetric`).
+ */
+function MetricError({ label, onRetry }: { label: string; onRetry: () => void }) {
+  return (
+    <div>
+      <dt className={labelClass}>{label}</dt>
+      <dd>
+        <Retry message="Falha ao carregar" onRetry={onRetry} />
+      </dd>
+    </div>
+  )
+}
+
+const PENDING_PAYMENT_LABEL = 'Pendente de pagamento (todos os meses)'
+
 function PendingPaymentMetric() {
   const query = useHomeStatements({ status: 'APPROVED', withTotals: true, limit: 1 })
   const sum = query.data?.totals?.sumCents
+  // Não é do mês do cabeçalho: soma TODO extrato aprovado ainda não pago.
+  if (query.isError) {
+    return <MetricError label={PENDING_PAYMENT_LABEL} onRetry={() => void query.refetch()} />
+  }
   return (
     <Metric
-      label="Pendente de pagamento"
+      label={PENDING_PAYMENT_LABEL}
       value={query.data ? (sum !== undefined ? formatCentsBRL(sum) : int(query.data.total)) : DASH}
       note={query.data && sum !== undefined ? `${int(query.data.total)} extratos aprovados` : null}
       href={financeQueueHref('APPROVED')}
@@ -250,9 +272,11 @@ function AwaitingInvoiceMetric({ canOpenQueue }: { canOpenQueue: boolean }) {
         ),
       )
     : DASH
+  const label = `Aguardando NF há mais de ${AWAITING_INVOICE_DAYS} dias`
+  if (query.isError) return <MetricError label={label} onRetry={() => void query.refetch()} />
   return (
     <Metric
-      label={`Aguardando NF há mais de ${AWAITING_INVOICE_DAYS} dias`}
+      label={label}
       value={value}
       href={canOpenQueue ? financeQueueHref('PENDING_ATTACHMENT') : undefined}
       pending={query.isPending}
@@ -262,9 +286,11 @@ function AwaitingInvoiceMetric({ canOpenQueue }: { canOpenQueue: boolean }) {
 
 function InvoiceReceivedMetric({ canOpenQueue }: { canOpenQueue: boolean }) {
   const query = useHomeStatements({ status: 'SUBMITTED', limit: 1 })
+  const label = 'NF recebida aguardando análise'
+  if (query.isError) return <MetricError label={label} onRetry={() => void query.refetch()} />
   return (
     <Metric
-      label="NF recebida aguardando análise"
+      label={label}
       value={query.data ? int(query.data.total) : DASH}
       href={canOpenQueue ? financeQueueHref('SUBMITTED') : undefined}
       pending={query.isPending}
@@ -286,17 +312,13 @@ function ExpiringVouchersMetric() {
           query.data.total,
           (v) => v.expiresAt,
           withinNextDays(now, EXPIRING_DAYS),
+          beforeNow(now),
         ),
       )
     : DASH
-  return (
-    <Metric
-      label={`Vouchers a vencer em ${EXPIRING_DAYS} dias`}
-      value={value}
-      href="/vouchers"
-      pending={query.isPending}
-    />
-  )
+  const label = `Vouchers a vencer em ${EXPIRING_DAYS} dias`
+  if (query.isError) return <MetricError label={label} onRetry={() => void query.refetch()} />
+  return <Metric label={label} value={value} href="/vouchers" pending={query.isPending} />
 }
 
 // ——— Aging, fila, mini-gráfico, listas ———

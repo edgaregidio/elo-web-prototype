@@ -723,6 +723,22 @@ describe('Home — Início por perfil (PP-98)', () => {
       expect(getDashboardSeries).not.toHaveBeenCalled()
     })
 
+    it('Financeiro: "Pendente de pagamento" que falha mostra erro com retry, não um "—"', async () => {
+      currentFlags = ['canReviewStatements']
+      vi.mocked(listStatements).mockImplementation((params = {}) =>
+        params.status === 'APPROVED' && params.withTotals
+          ? Promise.reject(new Error('falhou'))
+          : Promise.resolve({ items: [], total: 0, limit: 1, offset: 0 }),
+      )
+      renderHome()
+      const section = await sectionOf('Financeiro')
+      await waitFor(() => {
+        const label = within(section).getByText('Pendente de pagamento (todos os meses)')
+        const card = label.closest('div') as HTMLElement
+        expect(within(card).getByRole('alert')).toHaveTextContent('Falha ao carregar')
+      })
+    })
+
     it('Operacional: emitidos e consumidos da sala no mês, e a vencer em 7 dias', async () => {
       currentFlags = ['canIssueVouchers', 'canReadQrCodeAndCode']
       Object.assign(ctx, { companyId: 'c1', unitIds: ['u1'] })

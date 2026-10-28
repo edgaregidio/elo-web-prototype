@@ -29,7 +29,8 @@ export function PayoutsTab({ ctx }: { ctx: ReportContext }) {
     queryFn: () => getPayouts(params),
   })
   // Os nomes do mesmo recorte que a rota recebeu (por parceiro, sem estrutura).
-  const names = usePartnerNames(params)
+  // Por empresa os nomes vêm do contexto: o summary do intervalo nem é pedido.
+  const names = usePartnerNames(params, groupBy === 'establishment')
   const nameOf = (id: string) =>
     groupBy === 'company'
       ? (companies.find((c) => c.id === id)?.name ?? unknownName('empresa', id))

@@ -25,7 +25,9 @@ export function UsageTab({ ctx }: { ctx: ReportContext }) {
     queryFn: () => getUsage(params),
   })
   const unitNames = useUnitNames(groupBy === 'salesUnit')
-  const unitName = (id: string) => unitNames.get(id) ?? unknownName('sala', id)
+  // `none` é o grupo da API para voucher sem sala (PJ), não um id.
+  const unitName = (id: string) =>
+    id === 'none' ? 'Sem sala (PJ)' : (unitNames.get(id) ?? unknownName('sala', id))
 
   return (
     <div className="flex flex-col gap-4">

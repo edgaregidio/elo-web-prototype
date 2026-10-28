@@ -417,6 +417,16 @@ describe('ReportsPage (PP-106)', () => {
     expect(await screen.findByText('SALA DE OUTRA EMPRESA', { selector: 'td' })).toBeInTheDocument()
   })
 
+  it('Uso por sala: o grupo "none" da API é "Sem sala (PJ)", não um id', async () => {
+    vi.mocked(getUsage).mockResolvedValue({
+      range: RANGE,
+      rows: [{ groupKey: 'none', usageRate: 0.5, medianDaysToUse: 1, p90DaysToUse: 2 }],
+      totals: { usageRate: 0.5, medianDaysToUse: 1, p90DaysToUse: 2 },
+    })
+    renderPage(`/relatorios?aba=uso&agrupar=sala&de=${RANGE.from}&ate=${RANGE.to}`)
+    expect(await screen.findByText('Sem sala (PJ)', { selector: 'td' })).toBeInTheDocument()
+  })
+
   it('Pendências: só o parceiro vai à rota; Total do totals', async () => {
     Object.assign(ctxState, { companyId: 'c1' })
     renderPage(`/relatorios?aba=pendencias&parceiro=e1`)
@@ -434,7 +444,11 @@ describe('ReportsPage (PP-106)', () => {
   it('Por tipo de brinde: Total do totals', async () => {
     renderPage(`/relatorios?aba=por-brinde&de=${RANGE.from}&ate=${RANGE.to}`)
     await waitFor(() => expect(getByBenefit).toHaveBeenCalledWith(RANGE))
-    expect(await screen.findByText('Jantar')).toBeInTheDocument()
+    expect(await screen.findByText('Jantar', { selector: 'td' })).toBeInTheDocument()
+    // AC3: a aba também tem gráfico (com resumo acessível), não só a tabela.
+    expect(
+      screen.getByRole('img', { name: /Vouchers emitidos por tipo de brinde/ }),
+    ).toBeInTheDocument()
   })
 
   it('vazio: "Sem dados no período"; erro: "Tentar de novo"', async () => {

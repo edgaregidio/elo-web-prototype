@@ -9,7 +9,7 @@ import { queryKeys } from '../../lib/query/query-keys'
  * — `GET /establishments` exigiria outra e daria 403, AC5). O summary lista
  * todo parceiro ativo do escopo e os inativos com extrato no intervalo.
  */
-export function usePartnerNames(scope: ReportScopeParams) {
+export function usePartnerNames(scope: ReportScopeParams, enabled = true) {
   const params = {
     from: scope.from,
     to: scope.to,
@@ -19,6 +19,7 @@ export function usePartnerNames(scope: ReportScopeParams) {
   return useQuery({
     queryKey: queryKeys.dashboard.summaryRange(params),
     queryFn: () => getDashboardSummary(params),
+    enabled,
     select: (data) =>
       new Map((data?.establishments ?? []).map((e) => [e.establishment.id, e.establishment.name])),
   })

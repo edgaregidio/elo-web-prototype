@@ -39,6 +39,9 @@ import { StatementDetailPage } from './pages/StatementDetailPage'
 import { FinanceQueue } from './pages/FinanceQueue'
 import { UserPage } from './pages/user/UserPage'
 import { stripTabSuffix } from './pages/user/user-page-utils'
+import { AuditPage } from './pages/admin/AuditPage'
+import { ExceptionsPage } from './pages/admin/ExceptionsPage'
+import { ExceptionDetailPage } from './pages/admin/ExceptionDetailPage'
 import {
   allowsClassificationFilter,
   legacyPresetFor,
@@ -462,6 +465,17 @@ export function MainRoutes() {
                 <Route element={<RequirePermission requirement="canReplayTseRecords" />}>
                   <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
                 </Route>
+              </Route>
+
+              {/* Auditoria e exceções (PP-108) */}
+              <Route
+                element={<RequirePermission requirement={requirementForPath('/auditoria')!} />}
+              >
+                <Route path="auditoria" element={<AuditPage />} />
+              </Route>
+              <Route element={<RequirePermission requirement={requirementForPath('/excecoes')!} />}>
+                <Route path="excecoes" element={<ExceptionsPage />} />
+                <Route path="excecoes/:id" element={<ExceptionDetailPage />} />
               </Route>
 
               {/* Brindes (PP-100): uma página por preset. São componentes

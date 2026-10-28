@@ -2,7 +2,14 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createTestQueryClient } from '../../test/renderWithProviders'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { SidebarLeft } from './SidebarLeft'
+import { listExceptions } from '../../features/exceptions/api/exceptions-api'
+
+vi.mock('../../features/exceptions/api/exceptions-api', () => ({
+  listExceptions: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 1, offset: 0 })),
+}))
 
 const ADMIN_FLAGS = [
   'canManageUsers',
@@ -89,17 +96,19 @@ function renderSidebar({
   toggleRetract: () => void
 }> = {}) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <SidebarLeft
-        isOpen={isOpen}
-        isRetracted={isRetracted}
-        toggleMobile={toggleMobile}
-        toggleRetract={toggleRetract}
-      />
-      <Routes>
-        <Route path="*" element={<LocationProbe />} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={createTestQueryClient()}>
+      <MemoryRouter initialEntries={[path]}>
+        <SidebarLeft
+          isOpen={isOpen}
+          isRetracted={isRetracted}
+          toggleMobile={toggleMobile}
+          toggleRetract={toggleRetract}
+        />
+        <Routes>
+          <Route path="*" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
@@ -179,18 +188,20 @@ describe('SidebarLeft', () => {
   it('navegar de /vouchers para /brindes/casais dentro da mesma sidebar abre o grupo Brindes', async () => {
     const user = userEvent.setup()
     render(
-      <MemoryRouter initialEntries={['/vouchers']}>
-        <SidebarLeft
-          isOpen={false}
-          isRetracted={false}
-          toggleMobile={vi.fn()}
-          toggleRetract={vi.fn()}
-        />
-        <NavigateButton to="/brindes/casais" />
-        <Routes>
-          <Route path="*" element={<LocationProbe />} />
-        </Routes>
-      </MemoryRouter>,
+      <QueryClientProvider client={createTestQueryClient()}>
+        <MemoryRouter initialEntries={['/vouchers']}>
+          <SidebarLeft
+            isOpen={false}
+            isRetracted={false}
+            toggleMobile={vi.fn()}
+            toggleRetract={vi.fn()}
+          />
+          <NavigateButton to="/brindes/casais" />
+          <Routes>
+            <Route path="*" element={<LocationProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
 
     expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute(
@@ -202,6 +213,21 @@ describe('SidebarLeft', () => {
 
     expect(screen.getByTestId('location')).toHaveTextContent('/brindes/casais')
     expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('PP-108: com Administração fechado, o contador de exceções abertas sobe para o cabeçalho', async () => {
+    currentFlags = [...ADMIN_FLAGS, 'canAdjudicateExceptions']
+    vi.mocked(listExceptions).mockResolvedValueOnce({ items: [], total: 7, limit: 1, offset: 0 })
+    const user = userEvent.setup()
+    const { container } = renderSidebar({ path: '/' })
+
+    const header = screen.getByRole('button', { name: /Administração/ })
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(await screen.findByText('7')).toBeInTheDocument()
+    expect(container.querySelector('[data-slot="group-badge"]')).toHaveTextContent('7')
+
+    await user.click(header)
+    expect(container.querySelector('[data-slot="group-badge"]')).toBeNull()
   })
 
   it('não existe botão "Sair" na sidebar', () => {

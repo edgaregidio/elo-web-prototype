@@ -13,6 +13,10 @@ export const LIST_IDS = {
   partnerFinancial: 'partner-financial',
   partnerBenefits: 'partner-benefits',
   partnerUsers: 'partner-users',
+  // PP-108 — auditoria, eventos de segurança e exceções manuais.
+  auditTrail: 'audit-trail',
+  securityEvents: 'security-events',
+  exceptions: 'exceptions',
 } as const
 
 export type ListId = (typeof LIST_IDS)[keyof typeof LIST_IDS]

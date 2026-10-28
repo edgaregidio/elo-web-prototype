@@ -17,6 +17,8 @@ import { notify } from '../components/@core/CustomToast'
 import { MonthYearPicker } from '../components/common/MonthYearPicker'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { ListToolbar } from '../components/list/ListToolbar'
+import { AuditTimeline } from '../features/audit/AuditTimeline'
+import { invalidateAuditSoon } from '../features/audit/invalidate-audit'
 import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
@@ -63,6 +65,10 @@ import {
   latestStatementPeriod,
 } from '../lib/period'
 import { queryKeys } from '../lib/query/query-keys'
+
+/** A aprovação com senha é gravada sob `MonthlyStatement` (mesmo `entityId`);
+ * as transições do descritor, sob `Statement`. As duas numa consulta só (PP-108). */
+const STATEMENT_AUDIT_ENTITIES = ['Statement', 'MonthlyStatement'] as const
 
 /** A tradução da recusa de leitura — a frase é da tela, nunca o texto cru do servidor. */
 const READ_ERRORS = {
@@ -224,6 +230,8 @@ function StatementMonthView({
       // seletor já ter trocado de mês.
       queryClient.setQueryData(queryKeys.statements.detail(updated.id), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+      // A transição grava na auditoria (pela fila): o Histórico relê (PP-108).
+      invalidateAuditSoon(queryClient)
       setInvoiceToConfirm(false)
       setRejecting(false)
       setRejectionReasonInput('')
@@ -334,6 +342,7 @@ function StatementMonthView({
         )
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+      invalidateAuditSoon(queryClient)
     } catch (err) {
       const described = describeBatchRequestRefusal(err, 'APPROVE', 'page')
       // A recusa de senha mantém o modal ABERTO — fechá-lo obrigaria a
@@ -693,6 +702,15 @@ function StatementMonthView({
               )}
             </div>
           </section>
+
+          <Can requirement="canViewAudit">
+            <section data-slot="statement-audit" className={`${CARD_CLASS} p-6`}>
+              <h2 className="mb-4 text-sm font-black uppercase tracking-widest text-text-muted">
+                Histórico de auditoria
+              </h2>
+              <AuditTimeline entity={STATEMENT_AUDIT_ENTITIES} entityId={statement.id} />
+            </section>
+          </Can>
         </>
       )}
 

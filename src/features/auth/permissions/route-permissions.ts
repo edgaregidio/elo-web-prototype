@@ -106,6 +106,21 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     menu: { label: 'Estrutura' },
     landingPriority: 10,
   },
+  {
+    path: '/auditoria',
+    // Sem as duas, a rota não abre — a página decide qual aba mostrar
+    // quando só uma das duas flags está presente (PP-108).
+    requirement: { any: ['canViewAudit', 'canViewSecurityEvents'] },
+    menu: { label: 'Auditoria' },
+    landingPriority: 11,
+  },
+  {
+    path: '/excecoes',
+    // O mesmo par que a API aceita em `GET /exceptions` (RequireAnyPermission).
+    requirement: { any: ['canRegisterManualException', 'canAdjudicateExceptions'] },
+    menu: { label: 'Exceções' },
+    landingPriority: 12,
+  },
   // PP-345 — sincronização com o TSE: o recorte global (PP-235) e a política
   // por empresa/unidade no mesmo lugar. Abre para quem pode UM dos dois, cada
   // seção editável só com a sua permissão. O recorte exige o que a API exige

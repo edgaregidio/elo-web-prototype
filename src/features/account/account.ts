@@ -1,4 +1,4 @@
-import { formatCentsBRL } from '../../lib/format'
+import { formatCentsBRL, formatDate } from '../../lib/format'
 import type {
   AccountDirection,
   AccountEntry,
@@ -115,9 +115,15 @@ export function describeEntry(entry: AccountEntry): string {
     case 'VOUCHER_CONSUMED':
     case 'VOUCHER_CONSUMPTION_REVERSED': {
       const voucher = entry.voucher
-      if (voucher?.code) {
+      if (voucher) {
         const parts = [voucher.beneficiaryName, voucher.benefitName].filter(Boolean)
-        detail = parts.length ? `${voucher.code} · ${parts.join(' · ')}` : voucher.code
+        if (voucher.code) {
+          detail = parts.length ? `${voucher.code} · ${parts.join(' · ')}` : voucher.code
+        } else if (parts.length) {
+          // Sem `canConsumeByCode` a API omite o código (PP-593): o lançamento
+          // se identifica por casal, benefício e data da validação.
+          detail = [...parts, formatDate(entry.occurredAt)].join(' · ')
+        }
       }
       break
     }

@@ -7,11 +7,21 @@ import { FormError } from '../features/auth/components/form'
 import { Link } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
 import { useAuth } from '../features/auth/context/use-auth'
+import { SessionEndNotices } from '../features/auth/components/SessionEndNotices'
+import { useSessionEndNoticeQueue } from '../features/auth/hooks/use-session-end-notice-queue'
 import { PASSWORD_MESSAGES, SessionEndedError } from '../features/auth/password-rules'
 import { ApiError } from '../lib/api/api-error'
 
 export function LoginVoucher() {
-  const { login, isLoggingIn, sessionNotice, restoreFailed, retrySessionRestore } = useAuth()
+  const {
+    login,
+    isLoggingIn,
+    sessionNotice,
+    restoreFailed,
+    retrySessionRestore,
+    dismissRestoreNotice,
+  } = useAuth()
+  const queuedNotices = useSessionEndNoticeQueue()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fieldMessage, setFieldMessage] = useState<string | null>(null)
@@ -25,7 +35,9 @@ export function LoginVoucher() {
     }
     setFieldMessage(null)
 
-    // O aviso de sessão encerrada some sozinho: `login()` o limpa ao começar.
+    // O aviso de sessão encerrada some sozinho: `login()` o limpa ao começar;
+    // os da fila, já mostrados, saem junto.
+    queuedNotices.clear()
     try {
       // PP-250: o e-mail é a credencial (`email`, não mais `login`). Só as
       // pontas saem (o campo é `type="text"`, ver `EmailField`); a caixa
@@ -96,23 +108,14 @@ export function LoginVoucher() {
             </p>
           </header>
 
-          {sessionNotice && (
-            <p
-              role="alert"
-              className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm font-semibold text-amber-700"
-            >
-              {sessionNotice}
-              {restoreFailed && (
-                <button
-                  type="button"
-                  onClick={retrySessionRestore}
-                  className="mt-3 block cursor-pointer rounded-lg border border-amber-600/40 px-4 py-2 font-bold text-amber-800 hover:bg-amber-500/10"
-                >
-                  Tentar de novo
-                </button>
-              )}
-            </p>
-          )}
+          <SessionEndNotices
+            current={sessionNotice}
+            onDismissCurrent={dismissRestoreNotice}
+            queued={queuedNotices.notices}
+            onDismissQueued={queuedNotices.dismiss}
+            restoreFailed={restoreFailed}
+            onRetry={retrySessionRestore}
+          />
 
           <form noValidate onSubmit={handleLogin} className="flex flex-col gap-10">
             <EmailField

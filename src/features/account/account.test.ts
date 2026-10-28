@@ -60,6 +60,16 @@ describe('describeEntry', () => {
     expect(text).toBe('Consumo de voucher — K7M2QX · Maria Silva · Vale alimentação')
   })
 
+  it('sem código (sem canConsumeByCode) identifica por casal, benefício e data', () => {
+    const text = describeEntry(
+      entry({
+        occurredAt: '2026-10-12T15:00:00.000Z',
+        voucher: { id: 'v', beneficiaryName: 'Maria Silva', benefitName: 'Vale' },
+      }),
+    )
+    expect(text).toBe('Consumo de voucher — Maria Silva · Vale · 12/10/2026')
+  })
+
   it('cai para o tipo sozinho quando o voucher não resolve, sem inventar código', () => {
     expect(describeEntry(entry({ voucher: { id: 'v' } }))).toBe('Consumo de voucher')
   })

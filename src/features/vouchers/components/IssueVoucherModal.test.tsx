@@ -572,6 +572,7 @@ describe('IssueVoucherModal', () => {
       const trocar = screen.getByRole('button', { name: 'Trocar' })
       expect(trocar).toBeDisabled()
       expect(trocar).toHaveAccessibleDescription(/Reservado no balcão/)
+      expect(trocar).not.toHaveAttribute('title')
       expect(screen.getByText(/Nenhum dos ativos pode ser trocado agora/)).toBeInTheDocument()
       // Emitir um segundo continua possível.
       await user.click(screen.getByRole('button', { name: 'Emitir um segundo' }))
@@ -613,6 +614,7 @@ describe('IssueVoucherModal', () => {
         },
       })
       const present = vi.spyOn(webErrorPresenter, 'present').mockImplementation(() => {})
+      vi.mocked(notify.error).mockClear()
       vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
         active: [],
         justificationRequired: true,
@@ -639,7 +641,7 @@ describe('IssueVoucherModal', () => {
       await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
       await user.click(botaoEmitir())
 
-      await waitFor(() => expect(notify.error).toHaveBeenCalled())
+      await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
       expect(present).not.toHaveBeenCalled()
       present.mockRestore()
     })

@@ -3,7 +3,7 @@ import { StatusBadge } from '../../../components/list/StatusBadge'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { formatDate } from '../../../lib/format'
 import type { ActiveVoucherItem } from '../types/voucher.types'
-import { VOUCHER_STATUS_BADGE, isRenderableStatus } from '../voucher-status'
+import { VOUCHER_IN_USE_MESSAGE, VOUCHER_STATUS_BADGE, isActionableStatus } from '../voucher-status'
 
 export interface ActiveVoucherWarningDialogProps {
   items: ActiveVoucherItem[]
@@ -33,6 +33,13 @@ export function ActiveVoucherWarningDialog({
   onBack,
 }: ActiveVoucherWarningDialogProps) {
   useEscapeKey(onBack)
+
+  const anyReplaceable = items.some((item) => isActionableStatus(item.status))
+  const footer = !canReplace
+    ? 'A troca é feita pela central. Dá para emitir mais um, com uma justificativa.'
+    : anyReplaceable
+      ? 'Escolha "Trocar" para cancelar um dos ativos e emitir este no lugar, ou emita mais um — nos dois casos, com uma justificativa.'
+      : 'Nenhum dos ativos pode ser trocado agora. Dá para emitir mais um, com uma justificativa.'
 
   return (
     <div
@@ -68,9 +75,8 @@ export function ActiveVoucherWarningDialog({
             // A API lista o VALIDATED (reserva em andamento no balcão) entre os
             // ativos, mas recusa trocá-lo com 409 VOUCHER_IN_USE: o botão fica
             // desabilitado, com o motivo visível, em vez de levar o operador a
-            // preencher tudo para receber a recusa. Mesmo predicado do Cancelar
-            // no detalhe (`isRenderableStatus`: só ISSUED/AVAILABLE agem).
-            const inUse = !isRenderableStatus(item.status)
+            // preencher tudo para receber a recusa.
+            const inUse = !isActionableStatus(item.status)
             return (
               <li
                 key={item.id}
@@ -90,7 +96,9 @@ export function ActiveVoucherWarningDialog({
                       id={`in-use-${item.id}`}
                       className="text-[11px] font-semibold text-amber-600"
                     >
-                      Reservado no balcão: não pode ser trocado agora.
+                      {item.status === 'VALIDATED'
+                        ? VOUCHER_IN_USE_MESSAGE
+                        : 'Este voucher não pode ser trocado agora.'}
                     </p>
                   )}
                 </div>
@@ -102,11 +110,6 @@ export function ActiveVoucherWarningDialog({
                       onClick={() => onReplace(item.id)}
                       disabled={inUse}
                       aria-describedby={inUse ? `in-use-${item.id}` : undefined}
-                      title={
-                        inUse
-                          ? 'Este voucher está reservado no balcão e não pode ser trocado agora.'
-                          : undefined
-                      }
                       className="px-3 py-2 rounded-xl border border-border text-xs font-black text-primary hover:bg-primary/10 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                     >
                       Trocar
@@ -118,13 +121,7 @@ export function ActiveVoucherWarningDialog({
           })}
         </ul>
 
-        <p className="text-xs font-medium text-text-muted">
-          {canReplace
-            ? items.some((item) => isRenderableStatus(item.status))
-              ? 'Escolha "Trocar" para cancelar um dos ativos e emitir este no lugar, ou emita mais um — nos dois casos, com uma justificativa.'
-              : 'Nenhum dos ativos pode ser trocado agora. Dá para emitir mais um, com uma justificativa.'
-            : 'A troca é feita pela central. Dá para emitir mais um, com uma justificativa.'}
-        </p>
+        <p className="text-xs font-medium text-text-muted">{footer}</p>
 
         <div className="flex items-center justify-end gap-3 pt-2">
           <button

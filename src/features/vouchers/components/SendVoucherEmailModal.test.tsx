@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { createTestQueryClient, renderWithProviders } from '../../../test/renderWithProviders'
@@ -143,7 +143,9 @@ describe('SendVoucherEmailModal — StrictMode', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     success.mockRestore()
   })
+})
 
+describe('SendVoucherEmailModal — erro', () => {
   it('trata o próprio erro: a mutation leva meta.skipGlobalErrorToast (sem isso o toast dobra)', async () => {
     const user = userEvent.setup()
     const queryClient = createTestQueryClient()
@@ -162,7 +164,7 @@ describe('SendVoucherEmailModal — StrictMode', () => {
     await user.click(enviar())
 
     const [mutation] = queryClient.getMutationCache().getAll()
-    expect(mutation).toBeDefined()
+    await waitFor(() => expect(mutation.state.status).toBe('error'))
     expect(mutation.meta).toMatchObject({ skipGlobalErrorToast: true })
   })
 })

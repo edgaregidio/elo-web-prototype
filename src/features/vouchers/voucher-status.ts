@@ -24,6 +24,20 @@ export function isRenderableStatus(status: VoucherStatus): boolean {
   return status === 'ISSUED' || status === 'AVAILABLE'
 }
 
+/**
+ * Só emitido/disponível pode ser trocado (`replaceVoucherId`) ou cancelado
+ * (`POST /vouchers/{id}/cancel`): VALIDATED é reserva em andamento no balcão
+ * (409 `VOUCHER_IN_USE`) e os demais não estão ativos (409 `VOUCHER_NOT_ACTIVE`).
+ * Hoje coincide com `isRenderableStatus`, mas é outra regra — por isso tem nome.
+ */
+export function isActionableStatus(status: VoucherStatus): boolean {
+  return status === 'ISSUED' || status === 'AVAILABLE'
+}
+
+/** A frase única para VALIDATED/`VOUCHER_IN_USE` (aviso de troca e detalhe). */
+export const VOUCHER_IN_USE_MESSAGE =
+  'Reservado no balcão: não pode ser trocado nem cancelado agora.'
+
 export const VOUCHER_ORIGIN_LABELS = {
   INTERNAL: 'Plataforma',
   MANUAL_EXCEPTION: 'Exceção manual',

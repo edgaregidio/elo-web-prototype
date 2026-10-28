@@ -5,6 +5,7 @@ import { paganaUser, renderWithProviders } from '../../../test/renderWithProvide
 import { IssueVoucherModal } from './IssueVoucherModal'
 import type { Membership } from '../../auth/types/auth.types'
 import type { Beneficiary } from '../../beneficiaries/types/beneficiary.types'
+import { listBeneficiaries } from '../../beneficiaries/api/beneficiaries-api'
 import type { Benefit } from '../../benefits/types/benefit.types'
 import { listCompanyUnits } from '../../companies/api/companies-api'
 import { getBeneficiaryActiveVouchers, issueVoucher } from '../api/vouchers-api'
@@ -336,30 +337,52 @@ describe('IssueVoucherModal', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
-  // PP-147: o gate de canGenerateCorporateGifts para PJ caiu — qualquer conta
-  // central com canIssueVouchers emite PJ (sem vouchers ativos, sem
-  // justificativa — ver describe('vouchers ativos...') abaixo).
-  it('emite PJ sem canGenerateCorporateGifts, conta não-Pagana', async () => {
+  // PP-147 tirou o gate de casal, mas o de PJ ficou: a API responde 403 a PJ
+  // sem canGenerateCorporateGifts (PP-489). Conta central não-Pagana só com
+  // canIssueVouchers: a busca não oferece PJ e o botão não habilita para PJ.
+  const CENTRAL_SO_EMITE = {
+    id: 'u-1',
+    name: 'Central',
+    email: 'x@y.com',
+    tenant: 'test-tenant',
+    permissions: ['canIssueVouchers'],
+    memberships: UM_VINCULO,
+    establishmentId: null,
+    role: null,
+  }
+
+  it('PJ sem canGenerateCorporateGifts, conta não-Pagana: o botão não habilita e nada é emitido', async () => {
     const user = userEvent.setup()
-    vi.mocked(issueVoucher).mockResolvedValueOnce(VOUCHER)
     renderWithProviders(
       <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
-      {
-        user: {
-          id: 'u-1',
-          name: 'Central',
-          email: 'x@y.com',
-          tenant: 'test-tenant',
-          permissions: ['canIssueVouchers'],
-          memberships: UM_VINCULO,
-          establishmentId: null,
-          role: null,
-        },
-      },
+      { user: CENTRAL_SO_EMITE },
     )
 
     await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
-    expect(botaoEmitir()).toBeEnabled()
+    expect(botaoEmitir()).toBeDisabled()
+    expect(issueVoucher).not.toHaveBeenCalled()
+  })
+
+  it('conta central não-Pagana sem a flag: a busca de beneficiário pede só casais', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<IssueVoucherModal onClose={vi.fn()} onIssued={vi.fn()} />, {
+      user: CENTRAL_SO_EMITE,
+    })
+
+    await user.click(screen.getByLabelText('Beneficiário'))
+    await waitFor(() => expect(listBeneficiaries).toHaveBeenCalled())
+    expect(vi.mocked(listBeneficiaries).mock.calls.at(-1)?.[0]).toMatchObject({ kind: 'COUPLE' })
+  })
+
+  it('conta central não-Pagana com a flag: a busca não filtra por tipo', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<IssueVoucherModal onClose={vi.fn()} onIssued={vi.fn()} />, {
+      user: { ...CENTRAL_SO_EMITE, permissions: ISSUING_PERMISSIONS },
+    })
+
+    await user.click(screen.getByLabelText('Beneficiário'))
+    await waitFor(() => expect(listBeneficiaries).toHaveBeenCalled())
+    expect(vi.mocked(listBeneficiaries).mock.calls.at(-1)?.[0]?.kind).toBeUndefined()
   })
 
   describe('vouchers ativos e justificativa (PP-144/PP-147)', () => {

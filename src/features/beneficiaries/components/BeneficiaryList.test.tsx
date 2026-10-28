@@ -448,9 +448,9 @@ describe('BeneficiaryList', () => {
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(6)
     })
 
-    // PP-147: o gate de casal (só Pagana) caiu — uma conta central com
-    // canIssueVouchers agora ganha o botão em TODA linha, casal incluído.
-    it('conta não-Pagana: todas as linhas ganham o botão, casal incluído', async () => {
+    // PP-147 tirou o gate de casal; o de PJ ficou (a API responde 403 a PJ sem
+    // canGenerateCorporateGifts desde o PP-489).
+    it('conta não-Pagana só com canIssueVouchers: casal ganha o botão, PJ não', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
         user: {
           ...central(UMA_SALA),
@@ -459,7 +459,24 @@ describe('BeneficiaryList', () => {
       })
 
       await screen.findByText(syncedBeneficiary.name)
-      // 6 linhas na lista, todas com o botão.
+      // 6 linhas na lista, 2 PJ: só elas ficam sem o botão.
+      const botoes = screen.getAllByLabelText('Emitir Voucher (QR Code)')
+      expect(botoes).toHaveLength(4)
+      for (const botao of botoes) {
+        const linha = botao.closest('tr')
+        expect(linha).not.toHaveTextContent(/Padaria Bela Vista|Mercearia do Zé/)
+      }
+    })
+
+    it('conta não-Pagana com canGenerateCorporateGifts: todas as linhas ganham o botão', async () => {
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: {
+          ...central(UMA_SALA),
+          permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'],
+        },
+      })
+
+      await screen.findByText(syncedBeneficiary.name)
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(6)
     })
 
@@ -1126,9 +1143,9 @@ describe('BeneficiaryList', () => {
       },
     )
 
-    // PP-147: os dois gates (casal só Pagana; PJ só com
-    // canGenerateCorporateGifts) caíram — basta canIssueVouchers.
-    it('emitir voucher: canIssueVouchers basta, casal e PJ incluídos, com ou sem Pagana', async () => {
+    // PP-147: casal não exige mais Pagana; PJ segue exigindo
+    // canGenerateCorporateGifts (PP-489), salvo para a Pagana.
+    it('emitir voucher: casal com canIssueVouchers; PJ também precisa de canGenerateCorporateGifts', async () => {
       // Casais, conta central (sem canGenerateCorporateGifts): o botão aparece.
       listaSo(syncedBeneficiary)
       const { unmount } = renderWithProviders(
@@ -1148,20 +1165,38 @@ describe('BeneficiaryList', () => {
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
       unmount2()
 
-      // PJ, conta central SEM canGenerateCorporateGifts: o botão aparece.
+      // PJ, conta central SEM canGenerateCorporateGifts: sem o botão.
       listaSo(companyNoEmailBeneficiary)
       const { unmount: unmount3 } = renderWithProviders(
         <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
         { user: { ...central(UMA_SALA), permissions: ['canIssueVouchers'] } },
       )
       await screen.findByText(companyNoEmailBeneficiary.name)
-      expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
+      expect(screen.queryByLabelText('Emitir Voucher (QR Code)')).not.toBeInTheDocument()
       unmount3()
 
-      // Funcionários, mesma conta: também (é COMPANY).
+      // PJ, conta central com as duas flags: o botão aparece.
+      listaSo(companyNoEmailBeneficiary)
+      const { unmount: unmount4 } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
+        {
+          user: {
+            ...central(UMA_SALA),
+            permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'],
+          },
+        },
+      )
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
+      unmount4()
+
+      // Funcionários, conta central com as duas flags: também (é COMPANY).
       listaSo(employeeBeneficiary)
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
-        user: { ...central(UMA_SALA), permissions: ['canIssueVouchers'] },
+        user: {
+          ...central(UMA_SALA),
+          permissions: ['canIssueVouchers', 'canGenerateCorporateGifts'],
+        },
       })
       await screen.findByText(employeeBeneficiary.name)
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)

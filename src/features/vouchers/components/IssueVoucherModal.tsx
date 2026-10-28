@@ -137,6 +137,8 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   })
 
   const canIssue = hasPermission('canIssueVouchers')
+  // PP-147 liberou casal; PJ segue exigindo a flag (a API responde 403, PP-489).
+  const canGenerateCorporateGifts = hasPermission('canGenerateCorporateGifts')
 
   // Vários valores possíveis: o operador escolhe, sem pré-seleção (spec 2026-10-01
   // §7.2). Com um só, a API deduz e o POST não leva `valueCents`.
@@ -146,6 +148,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   const canSubmit =
     canIssue &&
     !!beneficiary &&
+    (beneficiary.kind !== 'COMPANY' || isPagana || canGenerateCorporateGifts) &&
     !needsDecision &&
     !!benefitId &&
     scope.isReady &&
@@ -241,6 +244,8 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
                 fetchOptions={(search) =>
                   listBeneficiaries({
                     search: search || undefined,
+                    // Sem a flag de PJ, a conta central só vê casais na busca.
+                    kind: isPagana || canGenerateCorporateGifts ? undefined : 'COUPLE',
                     limit: PICKER_PAGE_SIZE,
                   })
                 }

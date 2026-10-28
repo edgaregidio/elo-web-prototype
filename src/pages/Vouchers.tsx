@@ -102,8 +102,10 @@ export function Vouchers() {
   const { user, hasPermission } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
   const navigate = useNavigate()
-  // PP-147: os gates de casal (Pagana) e PJ (canGenerateCorporateGifts)
-  // caíram — qualquer conta central com canIssueVouchers emite os dois tipos.
+  // PP-147: o gate de casal (Pagana) caiu — qualquer conta central com
+  // canIssueVouchers emite casal. PJ ainda exige canGenerateCorporateGifts
+  // (a API responde 403 desde o PP-489); o modal e a lista de beneficiários
+  // aplicam essa regra.
   const canIssueDirectly = canIssueDirectlyFor(user, canIssueVouchers)
   const { period, setPeriod } = useWorkContext()
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)

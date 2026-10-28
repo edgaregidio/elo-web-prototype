@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import {
   Routes,
   Route,
@@ -67,6 +68,9 @@ import { getFirstAllowedRoute, PARTNER_HOME } from './features/auth/permissions/
 import { usePartnerArea } from './features/auth/permissions/use-partner-area'
 import { env } from '../config/env'
 import { PartnerHome } from './pages/parceiro/PartnerHome'
+import { PartnerPlaceholder } from './pages/parceiro/PartnerPlaceholder'
+import { PARTNER_ROUTES } from './features/partner/partner-routes'
+import { RestrictedCard } from './features/partner/components/RestrictedCard'
 import { requirementForPath } from './features/auth/permissions/route-permissions'
 import { PARTNERS_LIST, PARTNERS_READ } from './components/@core/nav-items'
 import { COMPANY_PARAM, PERIOD_PARAM, UNIT_PARAM } from './features/context/context-params'
@@ -226,15 +230,19 @@ function LegacyBeneficiariesRedirect() {
 export function RequirePermission({
   requirement,
   redirectTo,
+  fallback,
 }: {
   requirement: PermissionRequirement
   redirectTo?: string
+  /** Sem a permissão, mostra isto no lugar de redirecionar (PP-535). */
+  fallback?: ReactNode
 }) {
   // `RequireMembership`, por fora de toda rota que usa isto, já segura o
   // render até o catálogo carregar (e mostra o erro com "Tentar de novo"):
   // aqui `can` nunca vê o catálogo em loading/erro.
   const { can } = usePermission()
   if (!can(requirement)) {
+    if (fallback !== undefined) return <>{fallback}</>
     return <Navigate to={redirectTo ?? '/'} replace />
   }
 
@@ -436,6 +444,25 @@ export function MainRoutes() {
               {env.partnerWeb && (
                 <Route path="parceiro" element={<RequireEstablishment />}>
                   <Route index element={<PartnerHome />} />
+                  {/* PP-535: sem a flag, o cartão de acesso restrito no lugar
+                      do redirecionamento. As telas são placeholders até os
+                      cards seguintes. */}
+                  {PARTNER_ROUTES.map((route) => (
+                    <Route
+                      key={route.path}
+                      element={
+                        <RequirePermission
+                          requirement={route.requirement}
+                          fallback={<RestrictedCard description={route.restrictedDescription} />}
+                        />
+                      }
+                    >
+                      <Route
+                        path={route.path.slice('/parceiro/'.length)}
+                        element={<PartnerPlaceholder title={route.menu.label} />}
+                      />
+                    </Route>
+                  ))}
                   {/* Subcaminho desconhecido volta para o início da área. Também
                       faz `/parceiro/*` casar uma rota: sem sessão, o
                       `ProtectedRoute` guarda o `from` (o `*` de fora não guarda). */}

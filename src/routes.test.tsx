@@ -809,6 +809,81 @@ describe('área do parceiro /parceiro (PP-526)', () => {
       ).toBeInTheDocument()
     })
 
+    describe('menu e restrição por permissão (PP-535)', () => {
+      const OPERATOR_FLAGS: PermissionFlag[] = [
+        'canValidateVouchers',
+        'canReadQrCodeAndCode',
+        'canRegisterManualException',
+      ]
+      const ADMIN_FLAGS: PermissionFlag[] = [
+        ...OPERATOR_FLAGS,
+        'canViewMonthlyHistory',
+        'canViewPartnerStatementPage',
+        'canManageUsers',
+        'canAttachFilesToGav',
+        'canGenerateCorporateGifts',
+        'canIssueVouchers',
+      ]
+      const as = (flags: PermissionFlag[]) => {
+        permState.flags = flags
+        permState.pagana = false
+        permState.isCentral = false
+        return { ...PARTNER_USER, permissions: flags }
+      }
+
+      it('operador: o menu do parceiro mostra só validar, consultar e hoje', async () => {
+        renderAt('/parceiro', { user: as(OPERATOR_FLAGS) })
+        const nav = await screen.findByRole('navigation', { name: 'Menu do parceiro' })
+        expect(
+          within(nav)
+            .getAllByRole('link')
+            .map((l) => l.textContent),
+        ).toEqual([
+          'Início',
+          'Validar voucher',
+          'Validar em lote',
+          'Consultar voucher',
+          'Validados hoje',
+        ])
+      })
+
+      it('administrador: o menu mostra todos os itens', async () => {
+        renderAt('/parceiro', { user: as(ADMIN_FLAGS) })
+        const nav = await screen.findByRole('navigation', { name: 'Menu do parceiro' })
+        expect(within(nav).getAllByRole('link')).toHaveLength(7)
+      })
+
+      it.each(['/parceiro/extratos', '/parceiro/equipe'])(
+        'operador digitando %s vê o RestrictedCard, sem redirecionar',
+        async (path) => {
+          const { location } = renderAt(path, { user: as(OPERATOR_FLAGS) })
+          expect(
+            await screen.findByRole('heading', {
+              name: 'Disponível para o administrador do estabelecimento',
+            }),
+          ).toBeInTheDocument()
+          expect(location().pathname).toBe(path)
+        },
+      )
+
+      it('com a flag, a rota abre o placeholder, não o cartão', async () => {
+        renderAt('/parceiro/extratos', { user: as(ADMIN_FLAGS) })
+        expect(
+          await screen.findByRole('heading', { level: 1, name: 'Extratos' }),
+        ).toBeInTheDocument()
+        expect(screen.queryByText('Disponível para o administrador do estabelecimento')).toBeNull()
+      })
+
+      it('conta central não vê o menu do parceiro', async () => {
+        permState.flags = ALL_FLAGS
+        permState.pagana = true
+        permState.isCentral = true
+        renderAt('/', { user: TEST_USER })
+        await screen.findByRole('navigation', { name: 'Menu principal' })
+        expect(screen.queryByRole('navigation', { name: 'Menu do parceiro' })).toBeNull()
+      })
+    })
+
     it.each(['/consultar', '/relatorios', '/usuarios', '/parceiros', '/dashboard'])(
       'conta de parceiro em %s (rota da central) vai para /parceiro',
       async (from) => {
@@ -877,6 +952,13 @@ describe('área do parceiro /parceiro (PP-526)', () => {
   })
 
   describe('com VITE_PARTNER_WEB desligada (padrão)', () => {
+    it('(PP-535) sem a flag o menu da central segue, sem menu do parceiro', async () => {
+      asPartner()
+      renderAt('/consultar', { user: PARTNER_USER })
+      await screen.findByRole('navigation', { name: 'Menu principal' })
+      expect(screen.queryByRole('navigation', { name: 'Menu do parceiro' })).toBeNull()
+    })
+
     it('/parceiro não existe: a conta de parceiro cai em /', async () => {
       asPartner()
       const { location } = renderAt('/parceiro', { user: PARTNER_USER })

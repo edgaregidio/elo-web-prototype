@@ -12,6 +12,7 @@ import { EmailVerifiedBadge } from '../../../features/auth/components/EmailVerif
 import { emailHelpText } from '../../../features/users/user-errors'
 import { PendingEmailNotice } from '../../../features/users/components/PendingEmailNotice'
 import { CancelPendingEmailChange } from '../../../features/users/components/CancelPendingEmailChange'
+import { ConvertUserButton } from '../../../features/users/components/ConvertUserButton'
 import { operatorEstablishmentId } from '../user-page-utils'
 import type { UserOutletContext } from '../UserPage'
 
@@ -293,6 +294,12 @@ export function UserDadosTab() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* PP-378 (main): converter a conta entre GAV e parceiro, depois dos
+          dados e antes do Salvar — onde a tela única da main o pôs. */}
+      {isEditing && userQuery.data && (
+        <ConvertUserButton key={`convert-${userQuery.data.id}`} user={userQuery.data} />
       )}
 
       <div className="flex justify-end pt-2">

@@ -779,6 +779,34 @@ describe('UserCreatePage — editar', () => {
     expect(await screen.findByText(/expirou em/i)).toBeInTheDocument()
   })
 
+  // PP-378 (main, sync T27): na tela única da main o botão de conversão
+  // ficava depois dos dados e antes do Salvar; na tela em abas ele mora na
+  // aba "Dados do usuário", e só na edição.
+  it('PP-378: "Converter para usuário GAV" aparece na aba Dados da edição, não nas outras', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers', 'canManageMasterData'] }),
+    })
+
+    expect(
+      await screen.findByRole('button', { name: 'Converter para usuário GAV' }),
+    ).toBeInTheDocument()
+    await irParaAbaPermissoes()
+    await screen.findByRole('combobox', { name: 'Perfil' })
+    expect(
+      screen.queryByRole('button', { name: 'Converter para usuário GAV' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('PP-378: na criação não há botão de conversão', async () => {
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers', 'canManageMasterData'] }),
+    })
+    await screen.findByPlaceholderText('Digite o nome')
+    expect(screen.queryByRole('button', { name: /Converter para usuário/ })).not.toBeInTheDocument()
+  })
+
   // Por último: troca o mock de `listProfiles` para o resto do arquivo.
   it('sem `permissions` nos perfis: sem lista nem diff, e o aviso de sessões continua', async () => {
     vi.mocked(listProfiles).mockResolvedValue(

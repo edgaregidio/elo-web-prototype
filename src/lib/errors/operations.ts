@@ -55,6 +55,7 @@ export const API_OPERATIONS = [
   'statement.attach',
   'statement.removeAttachment',
   'statement.batchTransition',
+  'statement.export',
   // account (conta do parceiro)
   'account.summary',
   'account.entries',

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ import type { ListVouchersResult } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { StatementDetailPage } from './StatementDetailPage'
 import {
+  exportStatement,
   getStatementDetail,
   listStatements,
   transitionStatement,
@@ -32,6 +33,7 @@ vi.mock('../features/statements/api/statements-api', () => ({
   transitionStatementsBatch: vi.fn(),
   attachStatementDocument: vi.fn(),
   removeStatementAttachment: vi.fn(),
+  exportStatement: vi.fn(),
 }))
 
 vi.mock('../features/establishments/api/establishments-api', () => ({
@@ -1023,5 +1025,164 @@ describe('StatementDetailPage — histórico de auditoria (PP-108)', () => {
     await screen.findByText('Vouchers do mês')
     expect(screen.queryByText('Histórico de auditoria')).not.toBeInTheDocument()
     expect(vi.mocked(listAudit)).not.toHaveBeenCalled()
+  })
+})
+
+// PP-283: baixar o extrato em PDF e Excel.
+describe('StatementDetailPage — baixar extrato (PP-283)', () => {
+  function renderExport(opts: {
+    permissions?: string[]
+    status?: StatementDetail['status']
+    empty?: boolean
+  }) {
+    const status = opts.status ?? 'SUBMITTED'
+    vi.mocked(listStatements).mockResolvedValue(
+      page(opts.empty ? [] : [st({ id: 's-777', period: '2026-08', status })]),
+    )
+    vi.mocked(getStatementDetail).mockResolvedValue(
+      detail({ id: 's-777', period: '2026-08', status }),
+    )
+    vi.mocked(listAudit).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    return renderWithProviders(
+      <Routes>
+        <Route
+          path="/financeiro/extratos/:establishmentId/:period"
+          element={<StatementDetailPage />}
+        />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: (opts.permissions ?? ['canReviewStatements']) as never }),
+        initialEntries: ['/financeiro/extratos/est-1/2026-08'],
+      },
+    )
+  }
+
+  beforeEach(() => {
+    vi.mocked(exportStatement).mockReset()
+    vi.mocked(notify.success).mockClear()
+    vi.mocked(notify.error).mockClear()
+  })
+
+  it('com canReviewStatements mostra os dois botões e baixa com o MESMO id do detalhe e o nome de fallback', async () => {
+    const user = userEvent.setup()
+    vi.mocked(exportStatement).mockResolvedValue(undefined)
+    renderExport({})
+
+    await user.click(await screen.findByRole('button', { name: 'Baixar PDF' }))
+    await waitFor(() =>
+      expect(exportStatement).toHaveBeenCalledWith('s-777', 'pdf', 'extrato-lugano-2026-08.pdf'),
+    )
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith('Download concluído', 'Extrato em PDF gerado.'),
+    )
+    await user.click(screen.getByRole('button', { name: 'Baixar Excel' }))
+    await waitFor(() =>
+      expect(exportStatement).toHaveBeenLastCalledWith(
+        's-777',
+        'xlsx',
+        'extrato-lugano-2026-08.xlsx',
+      ),
+    )
+    // O id é o que alimenta o cabeçalho e o rodapé (AC2).
+    expect(getStatementDetail).toHaveBeenCalledWith('s-777')
+  })
+
+  it('duas ativações no mesmo quadro disparam um pedido só', async () => {
+    vi.mocked(exportStatement).mockImplementation(() => new Promise(() => {}))
+    renderExport({})
+
+    const button = await screen.findByRole('button', { name: 'Baixar PDF' })
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(exportStatement).toHaveBeenCalledTimes(1)
+  })
+
+  it('sem o parceiro carregado os botões ficam desabilitados (o nome sairia genérico)', async () => {
+    vi.mocked(getEstablishment).mockImplementationOnce(() => new Promise(() => {}))
+    renderExport({})
+
+    expect(await screen.findByRole('button', { name: 'Baixar PDF' })).toBeDisabled()
+  })
+
+  it('canViewPartnerStatementPage sozinho também enxerga os botões', async () => {
+    renderExport({ permissions: ['canViewPartnerStatementPage'] })
+    expect(await screen.findByRole('button', { name: 'Baixar PDF' })).toBeInTheDocument()
+  })
+
+  it('sem as duas permissões de extrato, não há botões', async () => {
+    renderExport({ permissions: ['canManageMasterData'] })
+    await screen.findByText('Vouchers do mês')
+    expect(screen.queryByRole('button', { name: 'Baixar PDF' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Baixar Excel' })).not.toBeInTheDocument()
+  })
+
+  it('mês sem extrato: sem botões', async () => {
+    renderExport({ empty: true })
+    await screen.findByText('Sem movimento neste mês')
+    expect(screen.queryByRole('button', { name: 'Baixar PDF' })).not.toBeInTheDocument()
+  })
+
+  it('durante o download os dois botões ficam desabilitados, "Gerando..." aparece e o 2º clique não repete', async () => {
+    const user = userEvent.setup()
+    let finish: () => void = () => undefined
+    vi.mocked(exportStatement).mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+    )
+    renderExport({})
+
+    const pdf = await screen.findByRole('button', { name: 'Baixar PDF' })
+    await user.click(pdf)
+    const generating = await screen.findByRole('button', { name: 'Gerando...' })
+    expect(generating).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Baixar Excel' })).toBeDisabled()
+    await user.click(generating)
+    await user.click(screen.getByRole('button', { name: 'Baixar Excel' }))
+    expect(exportStatement).toHaveBeenCalledTimes(1)
+
+    finish()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Baixar PDF' })).toBeEnabled())
+  })
+
+  it('429 vira toast em português com o tempo de espera, e a página continua de pé', async () => {
+    const user = userEvent.setup()
+    vi.mocked(exportStatement).mockRejectedValue(
+      new ApiError({ message: 'Rate limit', status: 429, retryAfterSeconds: 120 }),
+    )
+    renderExport({})
+
+    await user.click(await screen.findByRole('button', { name: 'Baixar PDF' }))
+    await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
+    const [title, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(title).toBe('Erro no download')
+    expect(description).toBe('Muitos downloads em sequência. Aguarde 2 minutos e tente de novo.')
+    expect(description).not.toMatch(/Rate limit/)
+    expect(screen.getByRole('button', { name: 'Baixar PDF' })).toBeEnabled()
+    expect(screen.getByText('Vouchers do mês')).toBeInTheDocument()
+  })
+
+  it('falha sem resposta (rede) cai na frase de fallback', async () => {
+    const user = userEvent.setup()
+    vi.mocked(exportStatement).mockRejectedValue(new Error('boom'))
+    renderExport({})
+
+    await user.click(await screen.findByRole('button', { name: 'Baixar Excel' }))
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(vi.mocked(notify.error).mock.calls[0][1]).toBe('Não foi possível baixar o extrato.')
+  })
+
+  it('OPEN mostra o aviso de arquivo parcial junto aos botões; CLOSED não', async () => {
+    const { unmount } = renderExport({ status: 'OPEN' })
+    await screen.findByRole('button', { name: 'Baixar PDF' })
+    expect(
+      document.querySelector('[data-slot="statement-export"] [data-slot="export-partial-notice"]'),
+    ).toHaveTextContent('O mês ainda não fechou; o arquivo é parcial.')
+    unmount()
+
+    renderExport({ status: 'CLOSED' })
+    await screen.findByRole('button', { name: 'Baixar PDF' })
+    expect(document.querySelector('[data-slot="export-partial-notice"]')).toBeNull()
   })
 })

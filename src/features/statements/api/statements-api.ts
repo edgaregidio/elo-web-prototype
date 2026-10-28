@@ -1,4 +1,4 @@
-import { apiRequest } from '../../../lib/api/api-client'
+import { apiRequest, downloadFile } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type {
   AttachStatementInput,
@@ -114,4 +114,30 @@ export function transitionStatementsBatch(
     method: 'POST',
     body: input,
   })
+}
+
+export type StatementExportFormat = 'pdf' | 'xlsx'
+
+const EXPORT_ACCEPT: Record<StatementExportFormat, string> = {
+  pdf: 'application/pdf',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+}
+
+/**
+ * Baixa o extrato em PDF ou Excel (PP-283). O nome do arquivo vem do
+ * `Content-Disposition` da API quando o navegador o entrega; senão vale
+ * `fallbackFilename` (`extrato-<slug>-<AAAA-MM>.<fmt>`, o mesmo formato do
+ * servidor). Erros chegam como `ApiError` — a tradução é da tela.
+ */
+export function exportStatement(
+  id: string,
+  format: StatementExportFormat,
+  fallbackFilename: string,
+): Promise<void> {
+  return downloadFile(
+    `/statements/${id}/export?format=${format}`,
+    EXPORT_ACCEPT[format],
+    fallbackFilename,
+    { op: 'statement.export', filenameFromResponse: true },
+  )
 }

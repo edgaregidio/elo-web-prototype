@@ -101,6 +101,25 @@ export const OPERATION_MESSAGES = {
     429: EXPORT_RATE_LIMITED,
   },
 
+  // PP-555. A Web ainda não chama `POST /validations`; os textos já ficam
+  // prontos. Os 403 sem `code` não dizem qual permissão falta, e o genérico não
+  // diz O QUE falta nem a quem pedir. O 403 com `CODE_CONSUME_FORBIDDEN` (código
+  // digitado) é da camada 1 e não passa por aqui.
+  'validation.read': {
+    // Corpo malformado: o usuário não tem como agir além de repetir ou acionar o suporte.
+    400: 'Não foi possível ler este voucher. Tente de novo; se continuar, fale com o suporte.',
+    403: 'Seu usuário não tem permissão para ler vouchers. Peça ao administrador para revisar suas permissões.',
+    429: 'Muitas leituras em sequência. Aguarde alguns segundos e tente de novo.',
+  },
+
+  'validation.consume': {
+    400: 'Não foi possível confirmar a baixa. Revise os vouchers e tente de novo; se continuar, fale com o suporte.',
+    403: 'Seu usuário não tem permissão para dar baixa em vouchers. Peça ao administrador para revisar suas permissões.',
+    // Limite de 100 vouchers por lote; o 413 genérico não explica o lote.
+    413: 'O lote passou de 100 vouchers. Confirme em partes menores',
+    429: 'Muitas baixas em sequência. Aguarde alguns segundos e tente de novo.',
+  },
+
   'statement.list': {
     403: 'Você não tem acesso aos extratos desse estabelecimento.',
   },

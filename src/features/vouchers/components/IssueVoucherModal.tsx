@@ -124,7 +124,9 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   // for o caso — este aviso é só UX antecipada, nunca a única trava.
   const needsDecision =
     activeVouchersQuery.isSuccess &&
-    !activeVouchersQuery.isFetching &&
+    // O cache servido ao reabrir não vale: espera a primeira busca desta abertura.
+    // Depois disso, refetch em segundo plano não pisca o aviso.
+    activeVouchersQuery.isFetchedAfterMount &&
     activeVouchers.length > 0 &&
     !warningDismissed &&
     replaceVoucherId === null
@@ -161,6 +163,23 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     onError: (err) => {
       const { title, description } = describeIssueVoucherError(err, beneficiary?.kind)
       notify.error(title, description)
+      // O voucher escolhido para trocar deixou de servir: solta a escolha e
+      // refaz a lista, o aviso volta com o que está ativo agora.
+      if (
+        err instanceof ApiError &&
+        (err.code === 'VOUCHER_NOT_ACTIVE' ||
+          err.code === 'VOUCHER_IN_USE' ||
+          err.code === 'REPLACE_BENEFICIARY_MISMATCH')
+      ) {
+        setReplaceVoucherId(null)
+        setReplaceVoucherCode(null)
+        setWarningDismissed(false)
+        if (beneficiary) {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.beneficiaries.activeVouchers(beneficiary.id),
+          })
+        }
+      }
       // PP-147: 422 JUSTIFICATION_REQUIRED leva o foco ao campo.
       if (err instanceof ApiError && err.code === 'JUSTIFICATION_REQUIRED') {
         setServerRequiresJustification(true)
@@ -175,6 +194,13 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
       }
     },
   })
+
+  // Desfaz o "Trocar": volta ao aviso para escolher de novo.
+  const undoReplace = () => {
+    setReplaceVoucherId(null)
+    setReplaceVoucherCode(null)
+    setWarningDismissed(false)
+  }
 
   const canIssue = hasPermission('canIssueVouchers')
   // PP-147 liberou casal; PJ segue exigindo a flag (a API responde 403, PP-489).
@@ -234,6 +260,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
           setReplaceVoucherId(null)
           setReplaceVoucherCode(null)
           setWarningDismissed(false)
+          setServerRequiresJustification(false)
           setJustification('')
           setPickedBeneficiary(null)
         }}
@@ -309,7 +336,10 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
           {beneficiary && replaceVoucherCode && (
             <p className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-xs font-semibold text-primary">
               Este voucher vai substituir o voucher{' '}
-              <span className="font-mono font-black">{replaceVoucherCode}</span>.
+              <span className="font-mono font-black">{replaceVoucherCode}</span>.{' '}
+              <button type="button" onClick={undoReplace} className="underline cursor-pointer">
+                Desfazer troca
+              </button>
             </p>
           )}
 

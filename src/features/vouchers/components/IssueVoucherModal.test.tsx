@@ -549,6 +549,56 @@ describe('IssueVoucherModal', () => {
       await waitFor(() => expect(campo).toHaveFocus())
     })
 
+    it('"Desfazer troca" volta ao aviso e solta o replaceVoucherId', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValue({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      await user.click(screen.getByRole('button', { name: 'Trocar' }))
+      await user.click(screen.getByRole('button', { name: 'Desfazer troca' }))
+
+      expect(await screen.findByText('Beneficiário já tem voucher ativo')).toBeInTheDocument()
+      expect(screen.queryByText(/vai substituir o voucher/)).toBeNull()
+    })
+
+    it('VOUCHER_NOT_ACTIVE na troca solta a escolha e devolve o aviso', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValue({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      vi.mocked(issueVoucher).mockRejectedValueOnce(
+        new ApiError({
+          message: 'A API respondeu com status 409',
+          status: 409,
+          code: 'VOUCHER_NOT_ACTIVE',
+        }),
+      )
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      await user.click(screen.getByRole('button', { name: 'Trocar' }))
+      await user.type(
+        await screen.findByLabelText('Justificativa'),
+        'Troca por voucher com valor errado',
+      )
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      expect(await screen.findByText('Beneficiário já tem voucher ativo')).toBeInTheDocument()
+      expect(screen.queryByText(/vai substituir o voucher/)).toBeNull()
+    })
+
     it('Esc no aviso aciona só o "Voltar" dele, sem fechar o modal', async () => {
       const user = userEvent.setup()
       const onClose = vi.fn()

@@ -168,6 +168,24 @@ describe('ExceptionDetailPage', () => {
     expect(screen.getByLabelText('Rejeitar')).toBeEnabled()
   })
 
+  it('409 com a releitura falhando: o aviso aparece mesmo assim e o "Adjudicar" não volta', async () => {
+    mockGetException.mockResolvedValueOnce(detail())
+    mockGetException.mockRejectedValue(new ApiError({ message: 'x', status: 503 }))
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    mockAdjudicate.mockRejectedValue(
+      new ApiError({ message: 'x', status: 409, code: 'EXCEPTION_ALREADY_ADJUDICATED' }),
+    )
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByLabelText('Aprovar integral'))
+    await userEvent.click(screen.getByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar veredito' }))
+
+    expect(await screen.findByText(/já foi decidida por outra pessoa/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Adjudicar' })).not.toBeInTheDocument()
+  })
+
   it('veredito parcial mostra o motivo obrigatório', async () => {
     mockGetException.mockResolvedValue(
       detail({

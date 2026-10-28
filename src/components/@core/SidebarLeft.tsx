@@ -112,6 +112,11 @@ function SidebarNavGroup({
 }) {
   const Icon = entry.icon
   const active = groupContainsLeaf(entry, activeTo)
+  // Com o grupo fechado (ou a barra recolhida, que esconde os filhos) o
+  // contador dos filhos sobe para o cabeçalho: o sinal de "há fila" não pode
+  // depender de abrir o grupo (PP-108).
+  const childrenBadge = entry.children.reduce((sum, child) => sum + (badges.get(child.to) ?? 0), 0)
+  const showHeaderBadge = childrenBadge > 0 && (!open || isRetracted)
 
   return (
     <div className="flex flex-col gap-1">
@@ -120,7 +125,7 @@ function SidebarNavGroup({
         onClick={onHeaderClick}
         aria-expanded={open}
         title={isRetracted ? entry.label : undefined}
-        className={`flex w-full cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3
+        className={`relative flex w-full cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3
           ${isRetracted ? 'lg:justify-center' : 'justify-between gap-4'}
           ${active ? 'text-primary' : 'text-text-muted hover:bg-primary/10 hover:text-primary'}
         `}
@@ -133,6 +138,16 @@ function SidebarNavGroup({
             {entry.label}
           </span>
         </span>
+        {showHeaderBadge && (
+          <span
+            data-slot="group-badge"
+            className={`rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-black text-white ${
+              isRetracted ? 'lg:absolute lg:right-1 lg:top-1 lg:px-1.5' : 'ml-auto'
+            } ${open ? 'hidden lg:inline' : ''}`}
+          >
+            {childrenBadge}
+          </span>
+        )}
         <ChevronDown
           size={16}
           className={`flex-shrink-0 transition-transform ${isRetracted ? 'lg:hidden' : ''} ${open ? 'rotate-180' : ''}`}

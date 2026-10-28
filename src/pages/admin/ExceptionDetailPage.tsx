@@ -140,7 +140,7 @@ export function ExceptionDetailPage() {
           </div>
         </div>
 
-        {canAdjudicate && exception.status === 'OPEN' && !showForm && (
+        {canAdjudicate && exception.status === 'OPEN' && !showForm && !staleNotice && (
           <button
             type="button"
             onClick={() => setShowForm(true)}
@@ -151,6 +151,17 @@ export function ExceptionDetailPage() {
         )}
       </div>
 
+      {staleNotice && !exception.decision && (
+        // A releitura ainda não voltou (ou falhou): a recusa não pode sumir.
+        <p
+          role="alert"
+          className="flex gap-2 rounded-2xl border border-amber-400/60 bg-amber-400/10 p-4 text-sm font-bold text-text-base"
+        >
+          <FileWarning size={18} className="shrink-0 text-amber-500" aria-hidden="true" />
+          Esta exceção já foi decidida por outra pessoa. Nada foi alterado. Recarregue para ver o
+          veredito.
+        </p>
+      )}
       {staleNotice && exception.decision && (
         <p
           role="alert"

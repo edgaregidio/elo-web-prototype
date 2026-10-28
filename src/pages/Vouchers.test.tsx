@@ -1319,3 +1319,64 @@ describe('Vouchers — rótulo de status (PP-427, não regredir PP-219)', () => 
     expect(screen.queryByText('Bloqueado')).not.toBeInTheDocument()
   })
 })
+
+// PP-425: o cabeçalho de Beneficiário e Benefício ordena pela API
+// (`beneficiary.name`/`benefit.name`); o hook já é testado em
+// `use-list-state.test.tsx`, aqui se prova que a tela liga o sortKey certo.
+describe('Vouchers — ordenação pelo cabeçalho (PP-425)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const ultimoSort = () => {
+    const calls = vi.mocked(listVouchers).mock.calls
+    return calls[calls.length - 1][0]?.sort
+  }
+  const icone = (cabecalho: string) =>
+    within(screen.getByRole('columnheader', { name: cabecalho }))
+      .getByRole('button')
+      .querySelector('svg')
+
+  async function abrir() {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+    await screen.findByText('K7M2QX')
+    return user
+  }
+
+  it('Beneficiário: primeiro clique ordena crescente, o segundo inverte', async () => {
+    const user = await abrir()
+
+    await user.click(
+      within(screen.getByRole('columnheader', { name: 'Beneficiário' })).getByRole('button'),
+    )
+    await waitFor(() => expect(ultimoSort()).toBe('beneficiary.name'))
+    expect(icone('Beneficiário')).toHaveClass('lucide-chevron-up')
+
+    await user.click(
+      within(screen.getByRole('columnheader', { name: 'Beneficiário' })).getByRole('button'),
+    )
+    await waitFor(() => expect(ultimoSort()).toBe('-beneficiary.name'))
+    expect(icone('Beneficiário')).toHaveClass('lucide-chevron-down')
+  })
+
+  it('trocar para Benefício começa crescente e a coluna anterior volta ao ícone neutro', async () => {
+    const user = await abrir()
+
+    await user.click(
+      within(screen.getByRole('columnheader', { name: 'Beneficiário' })).getByRole('button'),
+    )
+    await waitFor(() => expect(ultimoSort()).toBe('beneficiary.name'))
+    await user.click(
+      within(screen.getByRole('columnheader', { name: 'Benefício' })).getByRole('button'),
+    )
+
+    await waitFor(() => expect(ultimoSort()).toBe('benefit.name'))
+    expect(icone('Benefício')).toHaveClass('lucide-chevron-up')
+    expect(icone('Beneficiário')).toHaveClass('lucide-chevrons-up-down')
+  })
+})

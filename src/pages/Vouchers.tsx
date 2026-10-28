@@ -272,6 +272,12 @@ export function Vouchers() {
       {
         id: 'beneficiary',
         header: 'Beneficiário',
+        // PP-425: a API ordena por esse campo desde PP-414. O PP-320 (Done)
+        // entrou sem coluna nova: valor, parceiro, emissão, uso e validade
+        // seguem dentro das células `voucher`/`benefit`, então só Beneficiário
+        // e Benefício recebem sortKey. Ordenar pelas demais exige colunas
+        // próprias (tarefa de redesenho à parte).
+        meta: { sortKey: 'beneficiary.name' },
         cell: ({ row }) => {
           const v = row.original
           return (
@@ -294,7 +300,8 @@ export function Vouchers() {
         header: 'Benefício',
         // Secundário à identificação da linha (código/beneficiário/status já
         // bastam pra triagem): some primeiro em telas estreitas (PP-470).
-        meta: { priority: 'low' },
+        // PP-425: ordenável pelo cabeçalho (chave da API desde PP-414).
+        meta: { priority: 'low', sortKey: 'benefit.name' },
         cell: ({ row }) => {
           const v = row.original
           const benefitName = v.benefit?.name ?? v.benefitName ?? 'Benefício'

@@ -19,6 +19,16 @@ Na primeira vez em uma máquina: `npx playwright install chromium`.
 - O e-mail cadastrado no "E2E Pagana" tem de ser uma caixa que o time controla: o fluxo 2 envia um e-mail de verdade a cada execução.
 - No GitHub, no environment **`elo-staging-e2e`** (Settings › Environments; não o `elo-staging`, que é a identidade do deploy): `E2E_PASSWORD` como secret e `E2E_BASE_URL` como variável. Sem eles a execução falha na config. O environment não deve ter revisor obrigatório: a execução agendada ficaria esperando aprovação.
 
+## 06 · Ciclo de caixa com a pistola (`06-validar-pistola.spec.ts`, PP-670)
+
+Lê um QR por teclado simulado em `/parceiro/validar`, confirma com Enter, vê "Brinde validado!", conclui com Enter (campo limpo e em foco) e lê o mesmo QR de novo ("Já utilizado"; Esc volta ao campo). **Consome um voucher de verdade.**
+
+Pré-requisitos (sem eles o spec é pulado, não falha):
+
+- Staging com a área do parceiro ligada (`VITE_PARTNER_WEB` no build) e um usuário de estabelecimento com permissão de validar. Variável `E2E_PARTNER_EMAIL`; a senha é a mesma `E2E_PASSWORD`.
+- Um voucher ativo emitido para esse estabelecimento, ainda não utilizado. O payload do QR vai em `E2E_PARTNER_QR` (secret). **Vale para uma execução só**: depois dela o voucher está consumido, então o spec precisa de um voucher novo a cada rodada (no `e2e.yml`, pratique-o em disparo manual, não na execução diária).
+- No environment `elo-staging-e2e`: `E2E_PARTNER_EMAIL` como variável e `E2E_PARTNER_QR` como secret.
+
 ## Observações
 
 - Um worker só, sem paralelismo: staging é compartilhado.

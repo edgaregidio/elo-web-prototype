@@ -44,6 +44,9 @@ jobs:
         env:
           E2E_BASE_URL: ${{ vars.E2E_BASE_URL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          # 06-validar-pistola: opcionais; sem elas o spec é pulado (ver e2e/README.md).
+          E2E_PARTNER_EMAIL: ${{ vars.E2E_PARTNER_EMAIL }}
+          E2E_PARTNER_QR: ${{ secrets.E2E_PARTNER_QR }}
 
       - name: anexar relatório e capturas de tela
         if: always()

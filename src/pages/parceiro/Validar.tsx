@@ -26,7 +26,7 @@ type Step =
  * (`ConfirmDelivery`, PP-618) -> baixa -> `ValidationResult` (PP-616). Uma
  * leitura recusada vai direto ao resultado; um `SUCCESS` da leitura abre a
  * conferência, que é quem consome. "Concluir entrega" e "Cancelar" devolvem o
- * foco ao campo.
+ * foco ao campo; Enter/Esc por etapa (PP-670) vivem nos componentes de cada etapa.
  */
 export function Validar() {
   const { can } = usePermission()
@@ -45,12 +45,18 @@ export function Validar() {
   }
 
   // Ordem de foco: campo -> conferência -> resultado. Ao trocar de etapa o campo
-  // (ou o botão pressionado) desmonta e o foco cairia no <body>; vai para o
-  // início da etapa nova, de onde o Tab segue para os botões dela.
+  // (ou o botão pressionado) desmonta e o foco cairia no <body>; vai para a ação
+  // principal da etapa nova ("Confirmar entrega", "Concluir entrega" ou "Tentar
+  // novamente", marcada com `data-primary-action`), para o Enter da pistola/teclado
+  // seguir o ciclo. Sem botão habilitado, cai no contêiner da etapa.
   const stepRef = useRef<HTMLDivElement>(null)
   const stepKind = step?.kind
   useEffect(() => {
-    if (stepKind) stepRef.current?.focus()
+    if (!stepKind) return
+    const primary = stepRef.current?.querySelector<HTMLElement>(
+      '[data-primary-action]:not(:disabled)',
+    )
+    ;(primary ?? stepRef.current)?.focus()
   }, [stepKind])
 
   const backToField = useCallback(() => {

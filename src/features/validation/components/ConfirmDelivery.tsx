@@ -3,6 +3,8 @@ import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.t
 import { formatCentsBRL, formatDate } from '../../../lib/format'
 import { useConsumeVoucher } from '../hooks/use-consume-voucher'
 import type { ReadVoucherDetails, ReadVoucherResult, ScanInput } from '../types/validation.types'
+import { useStepShortcuts } from '../use-step-shortcuts'
+import { Key, ShortcutHint } from './ShortcutHint'
 import { Row } from './ValidationResult'
 
 export const NOTHING_CONSUMED_TEXT =
@@ -26,6 +28,12 @@ interface ConfirmDeliveryProps {
  */
 export function ConfirmDelivery({ scan, voucher, onResult, onCancel }: ConfirmDeliveryProps) {
   const { mutate, isPending, maybeRecorded } = useConsumeVoucher(scan, voucher)
+
+  const confirm = () => {
+    if (!isPending) mutate(undefined, { onSuccess: onResult })
+  }
+  // Enter confirma, Esc cancela; com a baixa em voo nenhum dos dois age.
+  useStepShortcuts({ onEnter: confirm, onEscape: onCancel, enabled: !isPending })
 
   const benefit = voucher.benefit?.name ?? voucher.benefitName
   const beneficiary = voucher.beneficiary?.name ?? voucher.beneficiaryName
@@ -71,9 +79,8 @@ export function ConfirmDelivery({ scan, voucher, onResult, onCancel }: ConfirmDe
         <button
           type="button"
           disabled={isPending}
-          onClick={() => {
-            if (!isPending) mutate(undefined, { onSuccess: onResult })
-          }}
+          data-primary-action
+          onClick={confirm}
           className="min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover disabled:opacity-60 py-3 px-6 font-black uppercase inline-flex items-center justify-center gap-2"
         >
           {isPending && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}
@@ -87,6 +94,9 @@ export function ConfirmDelivery({ scan, voucher, onResult, onCancel }: ConfirmDe
         >
           Cancelar
         </button>
+        <ShortcutHint>
+          <Key>Enter</Key> confirma a entrega · <Key>Esc</Key> cancela
+        </ShortcutHint>
       </div>
     </section>
   )

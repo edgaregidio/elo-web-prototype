@@ -9,7 +9,7 @@ import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBad
 import { sameUserId } from '../features/users/same-user-id'
 import { handleOwnWriteError } from '../features/users/own-write-error'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
-import type { PermissionFlag } from '../features/auth/permissions/permissions.catalog'
+import { isGrantable, type PermissionName } from '../features/auth/permissions/permission-catalog'
 import { listProfiles } from '../features/profiles/api/profiles-api'
 import { ConvertUserButton } from '../features/users/components/ConvertUserButton'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
@@ -149,10 +149,15 @@ function GavUserForm({ userId }: { userId?: string }) {
     [profilesQuery.data],
   )
   const permissionsCatalog = usePermissionsCatalog(true)
-  // Todas as flags do catálogo, não só as de escopo `gav`: escopo `partner`
-  // quer dizer "também concedível a parceiro", e são essas que os perfis GAV
-  // Operacional e Financeiro carregam (`canIssueVouchers`, por exemplo).
-  const gavPermissions = useMemo(() => permissionsCatalog.data ?? [], [permissionsCatalog.data])
+  // Todas as concedíveis do catálogo, não só as de escopo `gav`: escopo
+  // `partner` quer dizer "também concedível a parceiro", e são essas que os
+  // perfis GAV Operacional e Financeiro carregam (`canIssueVouchers`, por
+  // exemplo). Nada se esconde por `scope` (PP-473 AC4); as chaves v2 ficam de
+  // fora só porque a API ainda não as concede (PP-474).
+  const gavPermissions = useMemo(
+    () => (permissionsCatalog.data ?? []).filter(isGrantable),
+    [permissionsCatalog.data],
+  )
   const companiesQuery = useQuery({
     queryKey: ['companies', 'for-gav-user'],
     queryFn: listAllCompanies,
@@ -231,7 +236,7 @@ function GavUserForm({ userId }: { userId?: string }) {
     const listed = listedProfile?.permissions
     if (listed) return listed
     const additional = new Set(userAdditional ?? [])
-    const deduced = ((userPermissions ?? []) as PermissionFlag[]).filter(
+    const deduced = ((userPermissions ?? []) as PermissionName[]).filter(
       (flag) => !additional.has(flag),
     )
     const covered = (liveGrantRows ?? [])

@@ -1,4 +1,4 @@
-import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import type { PermissionName } from '../../auth/permissions/permission-catalog'
 
 /**
  * Contract boundary for PP-47. No endpoint is called until the API publishes
@@ -11,7 +11,7 @@ export interface PermissionProfile {
   description: string
   kind: 'gav' | 'partner'
   immutable: boolean
-  permissions?: PermissionFlag[]
+  permissions?: PermissionName[]
   /**
    * PP-358: o perfil carrega flags de administração de empresa; quem não é
    * Pagana não pode atribuí-lo (a API recusa com 403 `SUPERADMIN_REQUIRED`).

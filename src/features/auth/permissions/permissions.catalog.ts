@@ -1,6 +1,11 @@
 /**
- * Compile-time vocabulary only. Labels, scope, channel and money exposure are
- * served by `GET /permissions`; duplicating those policy details here drifts.
+ * Compile-time vocabulary only: the LEGACY flags that routes, menus and
+ * `<Can>` name (ADR-0034 keeps them until E1/PP-478). Labels, scope, channel,
+ * category and money exposure are served by `GET /permissions`; duplicating
+ * them here drifts. The v2 `modelo.ação` keys are not here on purpose: no
+ * account holds one before PP-474/475, and every screen that LISTS
+ * permissions reads the API catalogue (`permission-catalog.ts`), so a name
+ * missing from this list is still shown, never dropped (PP-473).
  */
 export const PERMISSION_FLAGS = [
   'canReadQrCodeAndCode',
@@ -12,6 +17,9 @@ export const PERMISSION_FLAGS = [
   'canValidateVouchers',
   'canIssueVouchers',
   'canManageUsers',
+  // PP-465: os dois atos de senha sobre OUTRA conta, separados de canManageUsers.
+  'canSetUserPasswords',
+  'canRequirePasswordChange',
   'canApproveGrantRequests',
   'canAdjudicateExceptions',
   'canReviewStatements',

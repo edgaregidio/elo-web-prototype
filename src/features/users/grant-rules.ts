@@ -1,3 +1,4 @@
+import type { PermissionName } from '../auth/permissions/permission-catalog'
 import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
 
 /**
@@ -22,28 +23,12 @@ export const SUPERADMIN_RESERVED_FLAGS: readonly PermissionFlag[] = [
   'canReplayTseRecords',
 ]
 
-export function isReservedForSuperadmin(flag: PermissionFlag): boolean {
-  return SUPERADMIN_RESERVED_FLAGS.includes(flag)
+export function isReservedForSuperadmin(flag: PermissionName): boolean {
+  return (SUPERADMIN_RESERVED_FLAGS as readonly string[]).includes(flag)
 }
 
 /**
- * Os pré-requisitos que faltam para `selected` valer (PP-170): o que cada uma
- * exige e o usuário ainda não tem, nem no perfil nem como adicional ativa, nem
- * já escolhido. O catálogo da API já traz `requires` fechado sob transitividade.
- * Devolve `flag exigida -> quem a exige` (a primeira que a pediu).
+ * Os pré-requisitos que faltam para a seleção valer (PP-170), fechados sob
+ * transitividade: a API só declara os diretos. Ver `permission-catalog.ts`.
  */
-export function missingPrerequisites(
-  selected: readonly PermissionFlag[],
-  held: ReadonlySet<PermissionFlag>,
-  requiresOf: (flag: PermissionFlag) => readonly PermissionFlag[],
-): Map<PermissionFlag, PermissionFlag> {
-  const missing = new Map<PermissionFlag, PermissionFlag>()
-  for (const flag of selected) {
-    for (const required of requiresOf(flag)) {
-      if (!held.has(required) && !selected.includes(required) && !missing.has(required)) {
-        missing.set(required, flag)
-      }
-    }
-  }
-  return missing
-}
+export { missingPrerequisites } from '../auth/permissions/permission-catalog'

@@ -1,4 +1,4 @@
-import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import type { PermissionName } from '../../auth/permissions/permission-catalog'
 import type { Role } from '../../roles/types/role.types'
 
 export interface User {
@@ -160,7 +160,7 @@ export type PermissionGrantStatus = 'ACTIVE' | 'EXPIRED' | 'REVOKED'
 export interface PermissionGrant {
   /** Older API releases omit the grant id and channel metadata. */
   id?: string
-  permission: PermissionFlag
+  permission: PermissionName
   channel?: 'web' | 'app' | 'both'
   effective?: boolean
   expiresAt: string | null

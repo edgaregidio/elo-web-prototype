@@ -1,4 +1,4 @@
-import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
+import type { PermissionName } from '../auth/permissions/permission-catalog'
 
 /**
  * O que muda ao trocar o perfil de `from` para `to` (PP-367): `added` são as
@@ -6,9 +6,9 @@ import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
  * estável (a de cada lista de origem) e sem repetição.
  */
 export function diffProfilePermissions(
-  from: readonly PermissionFlag[],
-  to: readonly PermissionFlag[],
-): { added: PermissionFlag[]; removed: PermissionFlag[] } {
+  from: readonly PermissionName[],
+  to: readonly PermissionName[],
+): { added: PermissionName[]; removed: PermissionName[] } {
   const before = new Set(from)
   const after = new Set(to)
   return {

@@ -12,7 +12,10 @@ import { AuthContext, type AuthContextType } from '../features/auth/context/auth
 import type { CapabilityName, User } from '../features/auth/types/auth.types'
 import { queryKeys } from '../lib/query/query-keys'
 import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catalog'
-import type { RemotePermissionDefinition } from '../features/auth/permissions/permission-requirement'
+import type {
+  PermissionCategory,
+  RemotePermissionDefinition,
+} from '../features/auth/permissions/permission-catalog'
 
 // Cada chamada ganha um QueryClient novo, com retry e refetch desligados —
 // um teste de página nunca deve bater rede nem esperar um retry de verdade.
@@ -51,6 +54,12 @@ interface RenderWithProvidersOptions {
    * actually produces.
    */
   permissionsCatalog?: RemotePermissionDefinition[]
+  /**
+   * As categorias de `GET /permissions/categories` (PP-473). Sem isto, o cache
+   * fica vazio e quem agrupa mostra a lista num grupo único, sem cabeçalho —
+   * o mesmo que a tela faz quando a rota falha.
+   */
+  permissionCategories?: PermissionCategory[]
   /**
    * Um `QueryClient` já criado pelo teste — por exemplo para semear o cache
    * antes do render, ou para inspecioná-lo depois. Sem isto, cada chamada
@@ -122,6 +131,12 @@ export function renderWithProviders(ui: ReactElement, options?: RenderWithProvid
   // Tests that do not care about catalogue contents get the complete API vocabulary;
   // individual permission tests can narrow it via `permissionsCatalog`, or
   // seed their own query before the render.
+  if (options?.permissionCategories) {
+    queryClient.setQueryData<PermissionCategory[]>(
+      queryKeys.permissions.categories(),
+      options.permissionCategories,
+    )
+  }
   if (options?.permissionsCatalog) {
     queryClient.setQueryData<RemotePermissionDefinition[]>(
       queryKeys.permissions.list(),

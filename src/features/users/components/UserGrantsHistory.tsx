@@ -13,11 +13,8 @@ import {
 import { PaginationControl } from '../../../components/common/PaginationControl'
 import { useListState } from '../../../hooks/use-list-state'
 import { normalizeError } from '../../../lib/errors'
-import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
-import {
-  PERMISSION_CHANNEL_LABEL,
-  PERMISSION_PRESENTATION,
-} from '../../profiles/permission-presentation'
+import { PERMISSION_CHANNEL_LABEL } from '../../profiles/permission-channel'
+import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
 import { useUserLabel } from '../../sync-config/hooks/use-user-label'
 import { listUserGrants, type ListUserGrantsParams } from '../api/user-access-api'
 import type { PermissionGrant, PermissionGrantStatus } from '../types/user.types'
@@ -31,7 +28,6 @@ import {
   type GrantsStatusFilter,
 } from '../user-grants'
 import { formatGrantDate } from '../grant-display'
-import { resolvePermissionChannel } from '../../profiles/permission-channel'
 
 /** `ALL` = todas as situações (o servidor devolve as três; não vai `status`). */
 type StatusFilter = GrantsStatusFilter
@@ -130,7 +126,7 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
     enabled: !invertedRange,
     placeholderData: keepPreviousData,
   })
-  const permissionsCatalog = usePermissionsCatalog(true)
+  const presentation = usePermissionPresentation()
 
   const total = grantsQuery.data?.total ?? 0
   const lastPage = Math.max(1, Math.ceil(total / limit))
@@ -142,13 +138,9 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
     }
   }, [grantsQuery.isSuccess, grantsQuery.isPlaceholderData, page, lastPage, setPage])
 
-  // A mesma ordem de toda tela (`resolvePermissionChannel`): catálogo da API,
-  // depois o canal da concessão, depois a apresentação local.
+  // A mesma ordem de toda tela: catálogo da API, depois o canal da concessão.
   const channelOf = (grant: PermissionGrant) =>
-    resolvePermissionChannel(grant.permission, {
-      catalog: permissionsCatalog.data,
-      grantChannel: grant.channel,
-    }) ?? 'both'
+    presentation.channelOf(grant.permission, grant.channel) ?? 'both'
 
   const filtered = Boolean(createdFrom || createdTo)
   const items = grantsQuery.data?.items ?? []
@@ -289,10 +281,10 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel: 'web' |
   // carregando), o "por …" some — nunca o UUID cru.
   const grantedByLabel = useUserLabel(grant.grantedBy)
   const revokedByLabel = useUserLabel(status === 'REVOKED' ? grant.revokedBy : null)
-  const presentation = PERMISSION_PRESENTATION[grant.permission] ?? {
-    label: grant.permission,
-    description: 'Permissão do sistema',
-    channel,
+  const { labelOf, includesOf } = usePermissionPresentation()
+  const presentation = {
+    label: labelOf(grant.permission),
+    description: includesOf(grant.permission),
   }
   const createdAt = formatGrantDate(grant.createdAt)
   const expiresAt = formatGrantDate(grant.expiresAt)

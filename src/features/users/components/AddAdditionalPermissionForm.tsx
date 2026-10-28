@@ -5,10 +5,10 @@ import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
-import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
-import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
-import { usePermissionChannel } from '../../profiles/permission-channel'
+import { isGrantable, type PermissionName } from '../../auth/permissions/permission-catalog'
+import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
 import { PermissionChannelBadge } from '../../profiles/components/PermissionChannelBadge'
+import { PermissionGroups } from '../../profiles/components/PermissionGroups'
 import { grantUserPermissions } from '../api/user-access-api'
 import { additionalGrantErrorMessages } from '../grant-errors'
 import { isReservedForSuperadmin, missingPrerequisites } from '../grant-rules'
@@ -19,21 +19,17 @@ import { USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
 interface AddAdditionalPermissionFormProps {
   userId: string
   /** As permissões do perfil atual: o que ele já dá não se adiciona. */
-  profileFlags: readonly PermissionFlag[]
+  profileFlags: readonly PermissionName[]
   /**
    * As adicionais ativas da conta, com a validade. Uma delas só conta como já
    * tida se cobrir o prazo escolhido para a concessão nova (a API recusa um
    * pré-requisito que vence antes da dependente: `coversUntil`).
    */
-  activeGrants: readonly { permission: PermissionFlag; expiresAt: string | null }[]
+  activeGrants: readonly { permission: PermissionName; expiresAt: string | null }[]
   isPagana: boolean
 }
 
 const RESERVED_REASON = 'Só a Pagana pode conceder.'
-
-function labelOf(flag: PermissionFlag): string {
-  return PERMISSION_PRESENTATION[flag]?.label ?? flag
-}
 
 function toIso(value: string): string | undefined {
   if (!value.trim()) return undefined
@@ -55,9 +51,10 @@ export function AddAdditionalPermissionForm({
 }: AddAdditionalPermissionFormProps) {
   const queryClient = useQueryClient()
   const catalog = usePermissionsCatalog(true)
-  const channelOf = usePermissionChannel()
+  const presentation = usePermissionPresentation()
+  const { labelOf, channelOf } = presentation
   const idPrefix = useId()
-  const [selected, setSelected] = useState<PermissionFlag[]>([])
+  const [selected, setSelected] = useState<PermissionName[]>([])
   const [expiresAt, setExpiresAt] = useState('')
   // "Futuro" é decidido no evento: `Date.now()` não pode rodar no render.
   const [expiryValid, setExpiryValid] = useState(true)
@@ -73,18 +70,22 @@ export function AddAdditionalPermissionForm({
       const until = new Date(grantExpiresAt).getTime()
       return !isNaN(until) && until >= chosen
     }
-    return new Set<PermissionFlag>([
+    return new Set<PermissionName>([
       ...profileFlags,
       ...activeGrants.filter((grant) => covers(grant.expiresAt)).map((grant) => grant.permission),
     ])
   }, [profileFlags, activeGrants, chosenIso])
   const requiresOf = useRequiresOf()
 
-  const options = (catalog.data ?? []).filter((item) => !held.has(item.name))
-  const blocked = (flag: PermissionFlag) =>
+  // Só o vocabulário concedível hoje (as legadas, até o PP-474: a API recusa
+  // uma chave v2 com 400) e nada escondido por `scope` (PP-473 AC4).
+  const options = (catalog.data ?? []).filter((item) => isGrantable(item) && !held.has(item.name))
+  const groups = presentation.group(options.map((item) => item.name))
+  const blocked = (flag: PermissionName) =>
     !isPagana &&
     (isReservedForSuperadmin(flag) ||
-      requiresOf(flag).some((required) => !held.has(required) && isReservedForSuperadmin(required)))
+      // O fecho inteiro: um pré-requisito reservado dois níveis acima também trava.
+      [...missingPrerequisites([flag], held, requiresOf).keys()].some(isReservedForSuperadmin))
   // Só o que ainda é oferecido e permitido: uma marcada que virou "já tida"
   // (prazo novo, perfil relido) some da tela, e uma que passou a depender de
   // um pré-requisito reservado (o prazo novo passou do da concessão que o
@@ -114,7 +115,10 @@ export function AddAdditionalPermissionForm({
       notify.error(
         'Não foi possível adicionar a permissão',
         describeApiError(error, {
-          byCode: { ...COMMON_API_ERROR_MESSAGES, ...additionalGrantErrorMessages(error) },
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            ...additionalGrantErrorMessages(error, labelOf),
+          },
           byStatus: USER_ACCESS_STATUS_MESSAGES,
           fallback: 'Revise as permissões e tente novamente.',
         }),
@@ -128,7 +132,7 @@ export function AddAdditionalPermissionForm({
     },
   })
 
-  const toggle = (flag: PermissionFlag) =>
+  const toggle = (flag: PermissionName) =>
     setSelected((current) =>
       current.includes(flag) ? current.filter((item) => item !== flag) : [...current, flag],
     )
@@ -140,51 +144,66 @@ export function AddAdditionalPermissionForm({
         Só aparece o que o perfil atual do usuário não dá. Use quando o acesso precisa ir além do
         perfil.
       </p>
-      <fieldset className="mt-3 grid gap-2 sm:grid-cols-2" disabled={grant.isPending}>
+      <fieldset className="mt-3" disabled={grant.isPending}>
         <legend className="sr-only">Permissões a adicionar</legend>
         {options.length === 0 && catalog.isSuccess && (
-          <p className="text-xs font-medium text-text-muted sm:col-span-2">
+          <p className="text-xs font-medium text-text-muted">
             O perfil e as permissões adicionais já cobrem tudo o que existe.
           </p>
         )}
-        {options.map(({ name }) => {
-          const requiredBy = suggested.get(name)
-          const reserved = blocked(name)
-          const channel = channelOf(name)
-          const nameId = `${idPrefix}-${name}`
-          return (
-            <label key={name} className="flex items-start gap-2 text-xs font-bold text-text-muted">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                // O nome acessível é só o da permissão: o chip de canal e as
-                // notas ficam dentro do label (clicáveis), mas fora do nome.
-                aria-labelledby={nameId}
-                checked={chosen.includes(name) || requiredBy !== undefined}
-                disabled={requiredBy !== undefined || reserved}
-                onChange={() => toggle(name)}
-              />
-              <span className="min-w-0">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span id={nameId} className="break-words">
-                    {labelOf(name)}
-                  </span>
-                  {channel && <PermissionChannelBadge channel={channel} />}
-                </span>
-                {requiredBy !== undefined && (
-                  <span className="block text-[11px] font-semibold text-text-muted">
-                    {`Exigida por ${labelOf(requiredBy)}.`}
-                  </span>
-                )}
-                {reserved && (
-                  <span className="block text-[11px] font-semibold text-text-muted">
-                    {RESERVED_REASON}
-                  </span>
-                )}
-              </span>
-            </label>
-          )
-        })}
+        <PermissionGroups groups={groups} className="space-y-3">
+          {(group) => (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {group.names.map((name) => {
+                const requiredBy = suggested.get(name)
+                const reserved = blocked(name)
+                const channel = channelOf(name)
+                const includes = presentation.includesOf(name)
+                const nameId = `${idPrefix}-${name}`
+                return (
+                  <label
+                    key={name}
+                    className="flex items-start gap-2 text-xs font-bold text-text-muted"
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      // O nome acessível é só o da permissão: o chip de canal e as
+                      // notas ficam dentro do label (clicáveis), mas fora do nome.
+                      aria-labelledby={nameId}
+                      checked={chosen.includes(name) || requiredBy !== undefined}
+                      disabled={requiredBy !== undefined || reserved}
+                      onChange={() => toggle(name)}
+                    />
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span id={nameId} className="break-words">
+                          {labelOf(name)}
+                        </span>
+                        {channel && <PermissionChannelBadge channel={channel} />}
+                      </span>
+                      {includes && (
+                        <span className="block text-[11px] font-medium text-text-muted">
+                          {includes}
+                        </span>
+                      )}
+                      {requiredBy !== undefined && (
+                        <span className="block text-[11px] font-semibold text-text-muted">
+                          {`Exigida por ${labelOf(requiredBy)}.`}
+                        </span>
+                      )}
+                      {reserved && (
+                        <span className="block text-[11px] font-semibold text-text-muted">
+                          {RESERVED_REASON}
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          )}
+        </PermissionGroups>
       </fieldset>
       {/* Concessão direta com prazo é do superadmin Pagana (a API recusa os
           demais com 403 SUPERADMIN_REQUIRED): os outros usam o pedido. */}

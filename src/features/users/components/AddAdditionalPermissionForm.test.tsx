@@ -1,6 +1,10 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
+import {
+  API_PERMISSION_CATALOG,
+  API_PERMISSION_CATEGORIES,
+} from '../../../test/permission-catalog.fixture'
 import { notify } from '../../../components/@core/CustomToast'
 import { httpError } from '../../../lib/errors/factory'
 import type { RemotePermissionDefinition } from '../../auth/permissions/permission-requirement'
@@ -357,5 +361,71 @@ describe('AddAdditionalPermissionForm — recusas da API', () => {
     await waitFor(() => expect(notify.error).toHaveBeenCalled())
     expect(vi.mocked(notify.error).mock.calls[0][1]).not.toContain('secreto')
     expect(within(document.body).queryByText(/secreto/)).toBeNull()
+  })
+})
+
+describe('AddAdditionalPermissionForm — catálogo v2 (PP-473)', () => {
+  const withApi = (extra: RemotePermissionDefinition[] = []) =>
+    renderWithProviders(
+      <AddAdditionalPermissionForm
+        userId="user-1"
+        profileFlags={['canManageUsers']}
+        activeGrants={[]}
+        isPagana
+      />,
+      {
+        user: paganaUser({ permissions: ['canManageUsers'] }),
+        permissionsCatalog: [...API_PERMISSION_CATALOG, ...extra],
+        permissionCategories: API_PERMISSION_CATEGORIES,
+      },
+    )
+
+  it('agrupa as opções pelas categorias da API e não oferece chave v2', async () => {
+    withApi()
+    const groups = await screen.findAllByTestId('permission-group')
+    expect(groups[0]).toHaveAttribute('aria-label', 'Vouchers')
+    expect(within(groups[0]).getByRole('checkbox', { name: /Emitir vouchers/ })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /^Ver vouchers e seu histórico$/ })).toBeNull()
+    // A legada diz o que inclui, com os rótulos v2 da API.
+    expect(within(groups[0]).getAllByText(/^Inclui: /).length).toBeGreaterThan(0)
+  })
+
+  it('permissão concedível que esta build não conhece aparece em "Outras", no fim', async () => {
+    withApi([
+      {
+        name: 'canDoSomethingNew',
+        category: null,
+        scope: 'gav',
+        channel: 'web',
+        exposesMonetaryTotals: false,
+        description: 'Fazer algo novo',
+        requires: [],
+        deprecated: true,
+        replacedBy: [],
+      },
+    ])
+    const groups = await screen.findAllByTestId('permission-group')
+    const last = groups.at(-1)!
+    expect(last).toHaveAttribute('aria-label', 'Outras')
+    expect(within(last).getByRole('checkbox', { name: 'Fazer algo novo' })).toBeInTheDocument()
+  })
+
+  it('o pré-requisito vai junto, também o de segundo nível', async () => {
+    renderForm(
+      { profileFlags: [] },
+      catalog({
+        canViewDetailedStatement: ['canReadQrCodeAndCode'],
+        canReadQrCodeAndCode: ['canViewAudit'],
+      }),
+    )
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Ver extrato detalhado/ }))
+    expect(box('Ler QR Code e código')).toBeChecked()
+    expect(box('Ver trilha de auditoria')).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: /Adicionar permissões/ }))
+    await waitFor(() =>
+      expect(grantUserPermissions).toHaveBeenCalledWith('user-1', {
+        permissions: ['canViewDetailedStatement', 'canReadQrCodeAndCode', 'canViewAudit'],
+      }),
+    )
   })
 })

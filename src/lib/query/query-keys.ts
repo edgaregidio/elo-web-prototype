@@ -43,6 +43,7 @@ export const queryKeys = {
   permissions: {
     all: ['permissions'] as const,
     list: () => [...queryKeys.permissions.all, 'list'] as const,
+    categories: () => [...queryKeys.permissions.all, 'categories'] as const,
   },
   vouchers: {
     all: ['vouchers'] as const,

@@ -12,6 +12,10 @@ import {
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
 import { createGrantRequest } from '../api/grant-requests-api'
+import {
+  API_PERMISSION_CATALOG,
+  API_PERMISSION_CATEGORIES,
+} from '../../../test/permission-catalog.fixture'
 
 vi.mock('../../../components/@core/CustomToast', () => ({
   notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -167,5 +171,38 @@ describe('GrantRequestForm', () => {
       ),
     )
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['users', 'detail', 'u1'] })
+  })
+})
+
+describe('GrantRequestForm — catálogo v2 (PP-473)', () => {
+  it('agrupa as permissões pedidas pelas categorias da API', async () => {
+    renderWithProviders(
+      <GrantRequestForm
+        userId="u1"
+        flags={['canViewAudit', 'canReviewStatements', 'canIssueVouchers']}
+      />,
+      {
+        user: paganaUser(),
+        permissionsCatalog: API_PERMISSION_CATALOG,
+        permissionCategories: API_PERMISSION_CATEGORIES,
+      },
+    )
+    const groups = await screen.findAllByTestId('permission-group')
+    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual([
+      'Vouchers',
+      'Extratos',
+      'Auditoria',
+    ])
+  })
+
+  it('sem categorias, a lista abre sem cabeçalhos', async () => {
+    renderWithProviders(<GrantRequestForm userId="u1" flags={['canViewAudit']} />, {
+      user: paganaUser(),
+      permissionsCatalog: API_PERMISSION_CATALOG,
+    })
+    expect(
+      await screen.findByRole('checkbox', { name: /Ver trilha de auditoria/ }),
+    ).toBeInTheDocument()
+    expect(screen.queryAllByTestId('permission-group')).toHaveLength(0)
   })
 })

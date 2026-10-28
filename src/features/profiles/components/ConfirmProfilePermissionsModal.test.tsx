@@ -4,6 +4,16 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ConfirmProfilePermissionsModal } from './ConfirmProfilePermissionsModal'
 
+// O modal nomeia pelo catálogo em cache; aqui, só pelos rótulos legados.
+vi.mock('../../auth/hooks/use-permission-presentation', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../auth/hooks/use-permission-presentation')>()
+  return {
+    ...actual,
+    usePermissionPresentation: () => ({ labelOf: (name: string) => actual.permissionLabel(name) }),
+  }
+})
+
 const base: ComponentProps<typeof ConfirmProfilePermissionsModal> = {
   added: ['canViewMonthlyHistory'],
   removed: [],

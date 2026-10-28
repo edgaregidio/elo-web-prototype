@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router-dom'
@@ -9,6 +9,10 @@ import { PERMISSION_FLAGS } from '../features/auth/permissions/permissions.catal
 import { notify } from '../components/@core/CustomToast'
 import type { PermissionProfile } from '../features/profiles/types/profile.types'
 import { createTestQueryClient, renderWithProviders, paganaUser } from '../test/renderWithProviders'
+import {
+  API_PERMISSION_CATALOG,
+  API_PERMISSION_CATEGORIES,
+} from '../test/permission-catalog.fixture'
 
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -375,5 +379,99 @@ describe('ProfileForm — criação de um perfil', () => {
       expect(flag).not.toBeChecked()
       expect(flag).toBeDisabled()
     })
+  })
+})
+
+describe('ProfileForm — catálogo v2 (PP-473)', () => {
+  const withApi = {
+    user: paganaUser(),
+    permissionsCatalog: API_PERMISSION_CATALOG,
+    permissionCategories: API_PERMISSION_CATEGORIES,
+  }
+
+  it('agrupa as concedíveis pelas categorias, na ordem da API, com cabeçalho', async () => {
+    renderWithProviders(<ProfileForm />, withApi)
+    const groups = await screen.findAllByTestId('permission-group')
+    const labels = groups.map((group) => group.getAttribute('aria-label'))
+    // As categorias com alguma legada, na ordem de GET /permissions/categories.
+    const order = API_PERMISSION_CATEGORIES.map((category) => category.label)
+    expect(labels).toEqual([...labels].sort((a, b) => order.indexOf(a!) - order.indexOf(b!)))
+    expect(labels.slice(0, 3)).toEqual(['Vouchers', 'Validação', 'Exceções'])
+    const validation = groups.find((group) => group.getAttribute('aria-label') === 'Validação')!
+    expect(within(validation).getByRole('heading', { name: 'Validação' })).toBeInTheDocument()
+    expect(
+      within(validation).getByRole('checkbox', { name: /Validar vouchers/ }),
+    ).toBeInTheDocument()
+  })
+
+  it('não oferece chave v2 (a API só concede legadas até o PP-474)', async () => {
+    renderWithProviders(<ProfileForm />, withApi)
+    await screen.findAllByTestId('permission-group')
+    // `description` da v2 aparece só como "Inclui: …", nunca como opção.
+    expect(screen.queryByRole('checkbox', { name: /^Ver vouchers e seu histórico/ })).toBeNull()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(
+      API_PERMISSION_CATALOG.filter((item) => item.deprecated).length,
+    )
+  })
+
+  it('marcar uma permissão marca junto o pré-requisito, travado com o motivo', async () => {
+    vi.mocked(createProfile)
+      .mockReset()
+      .mockResolvedValue({} as PermissionProfile)
+    renderWithProviders(<ProfileForm />, withApi)
+    const detailed = await screen.findByRole('checkbox', { name: /Ver extrato detalhado/ })
+    const read = screen.getByRole('checkbox', { name: /Ler QR Code e código/ })
+    await userEvent.click(detailed)
+    expect(read).toBeChecked()
+    expect(read).toBeDisabled()
+    expect(screen.getByText('Exigida por Ver extrato detalhado.')).toBeInTheDocument()
+
+    // Tirar a dependente destrava o pré-requisito (que segue marcado).
+    await userEvent.click(detailed)
+    expect(read).toBeChecked()
+    expect(read).toBeEnabled()
+  })
+
+  it('perfil com uma permissão que o catálogo não traz: aparece em "Outras" e pode sair', async () => {
+    const profile: PermissionProfile = {
+      id: 'p9',
+      name: 'X',
+      label: 'X',
+      description: 'X',
+      kind: 'gav',
+      immutable: false,
+      permissions: ['canViewAudit', 'canNuncaVista'],
+    }
+    vi.mocked(getProfile).mockReset().mockResolvedValue(profile)
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { ...withApi, initialEntries: ['/perfis/p9'] },
+    )
+    const other = await screen.findByRole('region', { name: 'Outras' })
+    const unknown = within(other).getByRole('checkbox', { name: /canNuncaVista/ })
+    expect(unknown).toBeChecked()
+    await userEvent.click(unknown)
+    expect(unknown).not.toBeChecked()
+  })
+
+  it('nada some por `scope`: a da GAV fica visível (desabilitada, com o motivo) num perfil de parceiro', async () => {
+    renderWithProviders(<ProfileForm />, withApi)
+    await screen.findAllByTestId('permission-group')
+    const total = screen.getAllByRole('checkbox').length
+    await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'partner')
+    expect(screen.getAllByRole('checkbox')).toHaveLength(total)
+    expect(screen.getByRole('checkbox', { name: /Ver trilha de auditoria/ })).toBeDisabled()
+    expect(screen.getAllByText('Exclusiva de perfis da central GAV.').length).toBeGreaterThan(0)
+  })
+
+  it('sem as categorias (a rota falhou), a grade abre num grupo único, sem cabeçalho', async () => {
+    renderWithProviders(<ProfileForm />, {
+      user: paganaUser(),
+      permissionsCatalog: API_PERMISSION_CATALOG,
+    })
+    expect(await screen.findByRole('checkbox', { name: /Validar vouchers/ })).toBeInTheDocument()
+    expect(screen.queryAllByTestId('permission-group')).toHaveLength(0)
   })
 })

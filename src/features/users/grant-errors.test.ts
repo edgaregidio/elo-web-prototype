@@ -48,6 +48,14 @@ describe('grant-errors', () => {
     expect(text).not.toContain('canInventSomething')
   })
 
+  it('PP-473: flag desconhecida da build é nomeada pelo catálogo da API, quando ele a traz', () => {
+    const error = conflict('PERMISSION_COVERED_BY_PROFILE', ['canInventSomething'])
+    const labelOf = (name: string) => (name === 'canInventSomething' ? 'Inventar algo' : name)
+    const text = describe409(error, additionalGrantErrorMessages(error, labelOf))
+    expect(text).toContain('Inventar algo')
+    expect(text).not.toContain('canInventSomething')
+  })
+
   it('PARTNER_PERMISSIONS_FIXED explica que parceiro segue o perfil', () => {
     const error = httpError('user.update', 403, {
       technicalMessage: 'x',

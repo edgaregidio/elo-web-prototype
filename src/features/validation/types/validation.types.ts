@@ -1,4 +1,4 @@
-import type { Voucher } from '../../vouchers/types/voucher.types'
+import type { Voucher, VoucherStatus } from '../../vouchers/types/voucher.types'
 
 export type ValidationMethod = 'QR' | 'CODE'
 
@@ -23,6 +23,21 @@ export type ReadVoucherRequest = ScanInput & {
 /** O voucher do `READ`: o mesmo do `GET /vouchers/{idOrCode}`, com `code` opcional (PP-590). */
 export type ReadVoucherDetails = Omit<Voucher, 'code'> & { code?: string }
 
+/**
+ * O bloco `voucher` do resultado (só da própria unidade; ausente em `UNKNOWN_CODE`
+ * e `WRONG_ESTABLISHMENT`). `code` é opcional (PP-593).
+ */
+export interface ValidationVoucherSummary {
+  id: string
+  code?: string
+  benefit_name: string
+  /** Centavos inteiros. */
+  value_snapshot: number
+  quantitative_reference?: boolean
+  /** O status DEPOIS da tentativa. */
+  status: VoucherStatus
+}
+
 export interface ReadVoucherResult {
   idempotency_key: string
   validation_event_id: string
@@ -30,6 +45,8 @@ export interface ReadVoucherResult {
   replayed: boolean
   /** Só em recusa, quando a API (PP-523) devolve o motivo. */
   rejection_reason?: string
-  /** Só num `SUCCESS` de `READ`. */
+  /** Ausente em `UNKNOWN_CODE` e `WRONG_ESTABLISHMENT`. */
+  voucher?: ValidationVoucherSummary
+  /** Só em `READ` e só com `voucher` presente (também nas recusas). */
   voucher_details?: ReadVoucherDetails
 }

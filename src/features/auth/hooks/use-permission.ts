@@ -8,6 +8,7 @@ import {
   type RemotePermissionDefinition,
 } from '../permissions/permission-requirement'
 import { usePermissionsCatalog } from './use-permissions-catalog'
+import { indexCatalog } from '../permissions/permission-catalog'
 
 const EMPTY_PERMISSIONS: string[] = []
 const EMPTY_DEFINITIONS: RemotePermissionDefinition[] = []
@@ -24,10 +25,7 @@ export function usePermission() {
     refetch: refetchPermissionsCatalog,
   } = usePermissionsCatalog(Boolean(user) && !noActiveMembership)
   const definitions = data ?? EMPTY_DEFINITIONS
-  const catalog = useMemo(
-    () => new Map(definitions.map((definition) => [definition.name, definition])),
-    [definitions],
-  )
+  const catalog = useMemo(() => indexCatalog(definitions), [definitions])
 
   const can = useCallback(
     (requirement: PermissionRequirement): boolean => canUseRequirement(requirement, user, catalog),

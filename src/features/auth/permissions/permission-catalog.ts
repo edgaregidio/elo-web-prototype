@@ -77,10 +77,21 @@ export function isGrantable(definition: RemotePermissionDefinition): boolean {
 
 export type CatalogIndex = ReadonlyMap<PermissionName, RemotePermissionDefinition>
 
+// Um índice por resposta do catálogo (o array do cache do react-query é
+// estável): guardas de rota, apresentação e cada linha reaproveitam o mesmo Map.
+const indexes = new WeakMap<readonly RemotePermissionDefinition[], CatalogIndex>()
+const EMPTY_INDEX: CatalogIndex = new Map()
+
 export function indexCatalog(
   catalog: readonly RemotePermissionDefinition[] | undefined,
-): Map<PermissionName, RemotePermissionDefinition> {
-  return new Map((catalog ?? []).map((definition) => [definition.name, definition]))
+): CatalogIndex {
+  if (!catalog) return EMPTY_INDEX
+  let index = indexes.get(catalog)
+  if (!index) {
+    index = new Map(catalog.map((definition) => [definition.name, definition]))
+    indexes.set(catalog, index)
+  }
+  return index
 }
 
 /**
@@ -112,7 +123,9 @@ export function groupPermissions(
   categories: readonly PermissionCategory[] | undefined,
 ): PermissionGroup[] {
   if (names.length === 0) return []
-  if (!categories || categories.length === 0) {
+  // Sem categorias, ou sem o catálogo para saber a de cada nome (ainda
+  // carregando, ou falhou): tudo cairia em "Outras", o que diria errado.
+  if (!categories || categories.length === 0 || catalog.size === 0) {
     return [{ key: UNGROUPED_KEY, label: null, names: [...names] }]
   }
   const byCategory = new Map<string, PermissionName[]>()
@@ -165,6 +178,32 @@ export function missingPrerequisites<T extends PermissionName>(
     }
   }
   return missing
+}
+
+/**
+ * O inverso de `missingPrerequisites`: as de `selected` que deixam de valer
+ * quando `removed` sai — as que exigem alguma delas, em qualquer nível.
+ */
+export function dependentsOf<T extends PermissionName>(
+  removed: readonly T[],
+  selected: readonly T[],
+  requiresOf: (name: T) => readonly T[],
+): Set<T> {
+  const gone = new Set<T>(removed)
+  const dependents = new Set<T>()
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const item of selected) {
+      if (gone.has(item)) continue
+      if (requiresOf(item).some((required) => gone.has(required))) {
+        gone.add(item)
+        dependents.add(item)
+        grew = true
+      }
+    }
+  }
+  return dependents
 }
 
 /**

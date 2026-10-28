@@ -426,9 +426,9 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
     expect(read).toBeDisabled()
     expect(screen.getByText('Exigida por Ver extrato detalhado.')).toBeInTheDocument()
 
-    // Tirar a dependente destrava o pré-requisito (que segue marcado).
+    // Tirar a dependente tira junto o pré-requisito que veio com ela.
     await userEvent.click(detailed)
-    expect(read).toBeChecked()
+    expect(read).not.toBeChecked()
     expect(read).toBeEnabled()
   })
 
@@ -518,6 +518,26 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
     await userEvent.click(audit)
     expect(audit).not.toBeChecked()
     expect(issue).not.toBeChecked()
+  })
+
+  it('desmarcar desfaz o marcar: os pré-requisitos que vieram junto saem', async () => {
+    renderWithProviders(<ProfileForm />, withApi)
+    const detailed = await screen.findByRole('checkbox', { name: /Ver extrato detalhado/ })
+    const read = screen.getByRole('checkbox', { name: /Ler QR Code e código/ })
+    await userEvent.click(detailed)
+    expect(read).toBeChecked()
+    await userEvent.click(detailed)
+    expect(read).not.toBeChecked()
+  })
+
+  it('o pré-requisito marcado à mão antes fica quando a dependente sai', async () => {
+    renderWithProviders(<ProfileForm />, withApi)
+    const read = await screen.findByRole('checkbox', { name: /Ler QR Code e código/ })
+    const detailed = screen.getByRole('checkbox', { name: /Ver extrato detalhado/ })
+    await userEvent.click(read)
+    await userEvent.click(detailed)
+    await userEvent.click(detailed)
+    expect(read).toBeChecked()
   })
 
   it('nada some por `scope`: a da GAV fica visível (desabilitada, com o motivo) num perfil de parceiro', async () => {

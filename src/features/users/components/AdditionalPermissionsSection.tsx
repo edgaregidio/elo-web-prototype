@@ -312,7 +312,9 @@ function AdditionalRow({
   const status = grantStatusOf(grant)
   const expired = status === 'EXPIRED'
   const { labelOf, channelOf } = usePermissionPresentation()
-  const label = labelOf(grant.permission)
+  // Sem nada que a nomeie (catálogo carregando ou fora dele), nunca o código cru.
+  const named = labelOf(grant.permission)
+  const label = named === grant.permission ? 'Permissão do sistema' : named
   const channel = channelOf(grant.permission, grant.channel)
   const expiresAt = formatGrantDate(grant.expiresAt)
   const origin = grantOriginText(grant)

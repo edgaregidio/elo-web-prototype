@@ -4,6 +4,7 @@ import { Archive, ArrowLeft, Check, Save, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   isGrantable,
+  dependentsOf,
   missingPrerequisites,
   permissionLabel,
   type PermissionName,
@@ -80,6 +81,9 @@ export function ProfileForm() {
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<'gav' | 'partner'>('gav')
   const [permissions, setPermissions] = useState<PermissionName[]>([])
+  // Os pré-requisitos que o editor marcou sozinho (PP-473 AC2): saem de novo
+  // quando nada marcado os exige mais, para desmarcar desfazer o marcar.
+  const [autoAdded, setAutoAdded] = useState<ReadonlySet<PermissionName>>(new Set())
   const [confirming, setConfirming] = useState(false)
   // As permissões como estão GRAVADAS no servidor: o diff do modal e o "mudou?"
   // comparam com isto. O rascunho só é hidratado uma vez (um refetch não apaga
@@ -115,6 +119,7 @@ export function ProfileForm() {
       setDescription(profile.data.description)
       setKind(profile.data.kind)
       setPermissions(profile.data.permissions ?? [])
+      setAutoAdded(new Set())
       setHydratedPermissions(profile.data.permissions ?? [])
       setHydratedText({ label: profile.data.label, description: profile.data.description })
     }
@@ -212,31 +217,37 @@ export function ProfileForm() {
     }
   }
   // O tipo de perfil recusa a permissão (a API devolve 400/409 no salvar).
+  // Só `scope: 'gav'` explícito: uma v2 ou um nome desconhecido não tem
+  // `scope` (ADR-0034 D1) e não é, por isso, da GAV.
   const forbiddenFor = (flag: PermissionName) =>
-    (kind === 'partner' && (remoteDefinitions.get(flag)?.scope ?? 'gav') === 'gav') ||
+    (kind === 'partner' && remoteDefinitions.get(flag)?.scope === 'gav') ||
     (kind === 'gav' && flag === GAV_FORBIDDEN_FLAG)
-  const toggle = (flag: PermissionName) =>
-    setPermissions((current) => {
-      if (current.includes(flag)) {
-        // Só chega aqui um pré-requisito destravado — o que o tipo de perfil
-        // recusa —: as marcadas que dependem dele (em qualquer nível) saem
-        // junto, senão o salvar levaria a dependente sem ele (409).
-        const removed = new Set([flag])
-        let grew = true
-        while (grew) {
-          grew = false
-          for (const item of current) {
-            if (!removed.has(item) && requiresOf(item).some((required) => removed.has(required))) {
-              removed.add(item)
-              grew = true
-            }
-          }
-        }
-        return current.filter((item) => !removed.has(item))
+  const toggle = (flag: PermissionName) => {
+    if (!permissions.includes(flag)) {
+      const missing = [...missingPrerequisites([flag], new Set(permissions), requiresOf).keys()]
+      setPermissions([...permissions, flag, ...missing])
+      setAutoAdded(new Set([...autoAdded, ...missing].filter((item) => item !== flag)))
+      return
+    }
+    // Só se desmarca um pré-requisito destravado — o que o tipo de perfil
+    // recusa —: as marcadas que dependem dele (em qualquer nível) saem junto,
+    // senão o salvar levaria a dependente sem ele (409).
+    const gone = new Set([flag, ...dependentsOf([flag], permissions, requiresOf)])
+    let next = permissions.filter((item) => !gone.has(item))
+    // E os que o editor marcou sozinho e ninguém mais exige saem também.
+    let pruned = true
+    while (pruned) {
+      pruned = false
+      const needed = new Set(next.flatMap((item) => [...requiresOf(item)]))
+      const orphan = next.filter((item) => autoAdded.has(item) && !needed.has(item))
+      if (orphan.length > 0) {
+        next = next.filter((item) => !orphan.includes(item))
+        pruned = true
       }
-      const missing = missingPrerequisites([flag], new Set(current), requiresOf)
-      return [...current, flag, ...missing.keys()]
-    })
+    }
+    setPermissions(next)
+    setAutoAdded(new Set([...autoAdded].filter((item) => next.includes(item))))
+  }
   // As concedíveis do catálogo (as legadas até o PP-474) e, no fim, qualquer
   // permissão gravada no perfil que não está entre elas — fora do catálogo ou
   // uma chave v2 —: ela aparece e pode ser desmarcada, nunca some calada
@@ -389,7 +400,7 @@ export function ProfileForm() {
                 <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
                   {group.names.map((flag) => {
                     const definition = remoteDefinitions.get(flag)
-                    const scope = definition?.scope ?? 'gav'
+                    const scope = definition?.scope
                     const selected = permissions.includes(flag)
                     const partnerOnly = kind === 'gav' && flag === GAV_FORBIDDEN_FLAG
                     // Marcada num perfil já existente (GAV com a flag de parceiro, ou

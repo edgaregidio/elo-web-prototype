@@ -55,6 +55,7 @@ import { useLiveGrants } from '../features/users/live-grants'
 import { grantStatusOf, userGrantsKey } from '../features/users/user-grants'
 import { AdditionalPermissionsSection } from '../features/users/components/AdditionalPermissionsSection'
 import { profileSwitchErrorMessages } from '../features/users/grant-errors'
+import { usePermissionPresentation } from '../features/auth/hooks/use-permission-presentation'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
 interface MembershipDraft {
@@ -93,6 +94,7 @@ function GavUserForm({ userId }: { userId?: string }) {
   const { search } = useLocation()
   const queryClient = useQueryClient()
   const { hasPermission, isPagana, user: currentUser } = usePermission()
+  const { labelOf: permissionLabelOf } = usePermissionPresentation()
   const canManageStructure = hasPermission('canManageCompanyMembers')
   // Quem edita a PRÓPRIA conta não mexe no próprio acesso (perfil, situação,
   // concessões, vínculos, cidades): se desativar, rebaixar ou se conceder algo,
@@ -576,7 +578,7 @@ function GavUserForm({ userId }: { userId?: string }) {
             ...USER_WRITE_CODE_MESSAGES,
             ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
             // PP-504: trocar o perfil deixaria uma adicional ativa sem pré-requisito.
-            ...profileSwitchErrorMessages(error),
+            ...profileSwitchErrorMessages(error, permissionLabelOf),
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise os dados e tente novamente.',

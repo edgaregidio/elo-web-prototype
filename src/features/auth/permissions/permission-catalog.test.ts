@@ -9,6 +9,7 @@ import {
   groupPermissions,
   indexCatalog,
   isGrantable,
+  dependentsOf,
   missingPrerequisites,
   permissionIncludes,
   permissionLabel,
@@ -119,6 +120,12 @@ describe('groupPermissions', () => {
     }
   })
 
+  it('categorias carregadas mas catálogo vazio: grupo único, nunca tudo em "Outras"', () => {
+    expect(groupPermissions(['canViewAudit'], indexCatalog([]), API_PERMISSION_CATEGORIES)).toEqual(
+      [{ key: UNGROUPED_KEY, label: null, names: ['canViewAudit'] }],
+    )
+  })
+
   it('sem nomes, nenhum grupo', () => {
     expect(groupPermissions([], catalog, API_PERMISSION_CATEGORIES)).toEqual([])
   })
@@ -149,6 +156,14 @@ describe('missingPrerequisites (fecho transitivo, PP-473 AC2)', () => {
       missingPrerequisites(['canValidateVouchers', 'canReadQrCodeAndCode'], new Set(), requiresOf)
         .size,
     ).toBe(0)
+  })
+})
+
+describe('dependentsOf', () => {
+  it('as que deixam de valer, em qualquer nível', () => {
+    const requires: Record<string, string[]> = { b: ['a'], c: ['b'], d: [] }
+    const requiresOf = (name: string) => requires[name] ?? []
+    expect([...dependentsOf(['a'], ['a', 'b', 'c', 'd'], requiresOf)].sort()).toEqual(['b', 'c'])
   })
 })
 

@@ -73,6 +73,9 @@ export function SendVoucherEmailModal({
 
   const sendEmailMutation = useMutation({
     mutationFn: sendVoucherEmail,
+    // O erro é tratado aqui; sem a flag o default global do MutationCache
+    // também dispara e o toast dobra (CLAUDE.md).
+    meta: { skipGlobalErrorToast: true },
     onSuccess: (_data, variables) => {
       const codeOrId = voucher?.code || variables.voucherId.slice(0, 8)
       // A rota é 202: o envio foi aceito, não feito. O registro em "Envios"

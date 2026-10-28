@@ -1,7 +1,8 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { renderWithProviders } from '../../../test/renderWithProviders'
+import { createTestQueryClient, renderWithProviders } from '../../../test/renderWithProviders'
+import { sendVoucherEmail } from '../api/vouchers-api'
 import { SendVoucherEmailModal } from './SendVoucherEmailModal'
 import type { Voucher } from '../types/voucher.types'
 
@@ -141,5 +142,27 @@ describe('SendVoucherEmailModal — StrictMode', () => {
     await vi.waitFor(() => expect(success).toHaveBeenCalled())
     expect(onClose).toHaveBeenCalledTimes(1)
     success.mockRestore()
+  })
+
+  it('trata o próprio erro: a mutation leva meta.skipGlobalErrorToast (sem isso o toast dobra)', async () => {
+    const user = userEvent.setup()
+    const queryClient = createTestQueryClient()
+    vi.mocked(sendVoucherEmail).mockRejectedValueOnce(new Error('falhou'))
+    renderWithProviders(
+      <SendVoucherEmailModal
+        voucher={{
+          ...base,
+          beneficiary: { id: 'b-1', name: 'Maria', email: 'maria@example.com' } as never,
+        }}
+        onClose={vi.fn()}
+      />,
+      { queryClient },
+    )
+
+    await user.click(enviar())
+
+    const [mutation] = queryClient.getMutationCache().getAll()
+    expect(mutation).toBeDefined()
+    expect(mutation.meta).toMatchObject({ skipGlobalErrorToast: true })
   })
 })

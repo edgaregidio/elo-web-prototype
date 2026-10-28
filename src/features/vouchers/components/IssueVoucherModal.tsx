@@ -64,7 +64,7 @@ function benefitLabel(benefit: Benefit): string {
  */
 export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: IssueVoucherModalProps) {
   const queryClient = useQueryClient()
-  const { user, isPagana, hasPermission } = usePermission()
+  const { user, isPagana, isCentral, hasPermission } = usePermission()
   const [pickedBeneficiary, setPickedBeneficiary] = useState<Beneficiary | null>(null)
   const [benefitId, setBenefitId] = useState('')
   const [pickedBenefit, setPickedBenefit] = useState<Benefit | null>(null)
@@ -85,9 +85,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   // Ajuste durante o render (sem useEffect, mesmo padrão de VoucherDetails.tsx):
   // trocar de beneficiário no picker invalida justificativa/troca/aviso da
   // escolha anterior.
-  const [lastBeneficiaryId, setLastBeneficiaryId] = useState<string | null>(
-    beneficiary?.id ?? null,
-  )
+  const [lastBeneficiaryId, setLastBeneficiaryId] = useState<string | null>(beneficiary?.id ?? null)
   if ((beneficiary?.id ?? null) !== lastBeneficiaryId) {
     setLastBeneficiaryId(beneficiary?.id ?? null)
     setJustification('')
@@ -248,6 +246,8 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     return (
       <ActiveVoucherWarningDialog
         items={activeVouchers}
+        // `replaceVoucherId` é só da central (403 REPLACE_RESTRICTED_TO_CENTRAL).
+        canReplace={isCentral}
         onReplace={(voucherId) => {
           const chosen = activeVouchers.find((item) => item.id === voucherId)
           setReplaceVoucherId(voucherId)

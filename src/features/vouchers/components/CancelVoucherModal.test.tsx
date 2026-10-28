@@ -1,7 +1,10 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { createTestQueryClient, renderWithProviders } from '../../../test/renderWithProviders'
+import { renderWithProviders } from '../../../test/renderWithProviders'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
+import { presentMutationErrorGlobally } from '../../../lib/query/query-client'
+import { webErrorPresenter } from '../../../lib/errors'
 import { CancelVoucherModal } from './CancelVoucherModal'
 import { cancelVoucher } from '../api/vouchers-api'
 import type { Voucher } from '../types/voucher.types'
@@ -84,9 +87,14 @@ describe('CancelVoucherModal', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('trata o próprio erro e desliga o toast global (sem isso o toast dobra)', async () => {
+  it('trata o próprio erro e o default global do MutationCache fica mudo (sem isso o toast dobra)', async () => {
     const user = userEvent.setup()
-    const queryClient = createTestQueryClient()
+    // O MESMO default global da aplicação (`query-client.ts`), num client de teste.
+    const queryClient = new QueryClient({
+      mutationCache: new MutationCache({ onError: presentMutationErrorGlobally }),
+      defaultOptions: { mutations: { retry: false } },
+    })
+    const present = vi.spyOn(webErrorPresenter, 'present').mockImplementation(() => {})
     vi.mocked(notify.error).mockClear()
     vi.mocked(cancelVoucher).mockRejectedValueOnce(
       new ApiError({ message: 'x', status: 409, code: 'VOUCHER_IN_USE' }),
@@ -99,8 +107,8 @@ describe('CancelVoucherModal', () => {
     await user.click(confirmar())
 
     await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
-    const [mutation] = queryClient.getMutationCache().getAll()
-    expect(mutation.meta).toMatchObject({ skipGlobalErrorToast: true })
+    expect(present).not.toHaveBeenCalled()
+    present.mockRestore()
   })
 
   it('Escape e "Voltar" chamam onClose', async () => {

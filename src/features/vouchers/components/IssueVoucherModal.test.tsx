@@ -1,11 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  createTestQueryClient,
-  paganaUser,
-  renderWithProviders,
-} from '../../../test/renderWithProviders'
+import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
+import { presentMutationErrorGlobally } from '../../../lib/query/query-client'
+import { webErrorPresenter } from '../../../lib/errors'
 import { IssueVoucherModal } from './IssueVoucherModal'
 import type { Membership } from '../../auth/types/auth.types'
 import type { Beneficiary } from '../../beneficiaries/types/beneficiary.types'
@@ -419,7 +418,12 @@ describe('IssueVoucherModal', () => {
             active: true,
             activatable: true,
             tseId: null,
-            policy: { status: 'ACTIVE', syncVouchers: true, sendIssuedEmail: false, syncFrom: null },
+            policy: {
+              status: 'ACTIVE',
+              syncVouchers: true,
+              sendIssuedEmail: false,
+              syncFrom: null,
+            },
             policyRow: null,
             scopeEntry: { included: false, syncFrom: null, syncFromInherited: false },
             createdAt: '',
@@ -567,15 +571,48 @@ describe('IssueVoucherModal', () => {
       await screen.findByText('Beneficiário já tem voucher ativo')
       const trocar = screen.getByRole('button', { name: 'Trocar' })
       expect(trocar).toBeDisabled()
-      expect(trocar).toHaveAttribute('title', expect.stringContaining('reservado no balcão'))
+      expect(trocar).toHaveAccessibleDescription(/Reservado no balcão/)
+      expect(screen.getByText(/Nenhum dos ativos pode ser trocado agora/)).toBeInTheDocument()
       // Emitir um segundo continua possível.
       await user.click(screen.getByRole('button', { name: 'Emitir um segundo' }))
       expect(await screen.findByLabelText('Justificativa')).toBeInTheDocument()
     })
 
-    it('trata o próprio erro e desliga o toast global (sem isso o toast dobra)', async () => {
+    it('operador de parceiro não vê "Trocar": a troca é só da central (403 REPLACE_RESTRICTED_TO_CENTRAL)', async () => {
       const user = userEvent.setup()
-      const queryClient = createTestQueryClient()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        {
+          user: paganaUser({
+            pagana: false,
+            establishmentId: 'est-1',
+            memberships: UM_VINCULO,
+            permissions: [...ISSUING_PERMISSIONS, 'canGenerateCorporateGifts'],
+          }),
+        },
+      )
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      expect(screen.queryByRole('button', { name: 'Trocar' })).toBeNull()
+      expect(screen.getByText(/A troca é feita pela central/)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Emitir um segundo' }))
+      expect(await screen.findByLabelText('Justificativa')).toBeInTheDocument()
+    })
+
+    it('trata o próprio erro e o default global do MutationCache fica mudo (sem isso o toast dobra)', async () => {
+      const user = userEvent.setup()
+      const queryClient = new QueryClient({
+        mutationCache: new MutationCache({ onError: presentMutationErrorGlobally }),
+        defaultOptions: {
+          queries: { retry: false, staleTime: 0, gcTime: Infinity },
+          mutations: { retry: false },
+        },
+      })
+      const present = vi.spyOn(webErrorPresenter, 'present').mockImplementation(() => {})
       vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
         active: [],
         justificationRequired: true,
@@ -602,9 +639,9 @@ describe('IssueVoucherModal', () => {
       await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
       await user.click(botaoEmitir())
 
-      await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
-      const [mutation] = queryClient.getMutationCache().getAll()
-      expect(mutation.meta).toMatchObject({ skipGlobalErrorToast: true })
+      await waitFor(() => expect(notify.error).toHaveBeenCalled())
+      expect(present).not.toHaveBeenCalled()
+      present.mockRestore()
     })
 
     it('"Desfazer troca" volta ao aviso e solta o replaceVoucherId', async () => {

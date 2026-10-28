@@ -369,7 +369,7 @@ describe('StatementDetailPage — correções da main portadas (PP-471, PP-22)',
     expect(notify.success).not.toHaveBeenCalled()
   })
 
-  it('PP-22: o 400 da requisição não manda revisar uma seleção que não existe', async () => {
+  it('PP-22/PP-104 AC7: o 400 da requisição não fala de seleção nem de lista', async () => {
     const user = userEvent.setup()
     vi.mocked(transitionStatementsBatch).mockRejectedValue(
       new ApiError({ message: 'A API respondeu com status 400', status: 400 }),
@@ -379,7 +379,8 @@ describe('StatementDetailPage — correções da main portadas (PP-471, PP-22)',
     await waitFor(() => expect(notify.error).toHaveBeenCalled())
     const [title, description] = vi.mocked(notify.error).mock.calls[0]
     expect(title).toBe('Nenhum extrato foi movido')
-    expect(description).toBe('O pedido não foi aceito. Atualize a lista e tente de novo.')
+    expect(description).toBe('O pedido não foi aceito. Recarregue a página do extrato e tente de novo.')
+    expect(description).not.toMatch(/lista|seleção/)
   })
 })
 
@@ -536,6 +537,19 @@ describe('StatementDetailPage — vouchers do mês (PP-59)', () => {
 
     expect(await screen.findByText('Total da busca (1 vouchers)')).toBeInTheDocument()
     expect(lastVoucherQuery()).toMatchObject({ search: 'ABC' })
+  })
+
+  it('não restaura a busca de uma visita anterior: a lista do detalhe não persiste estado', async () => {
+    vi.mocked(listVouchers).mockResolvedValue(
+      vouchersPage([voucher()], { count: 1, sumCents: 40000, quantitativeCount: 0 }, 1),
+    )
+    renderMonth({ url: '/financeiro/extratos/est-1/2026-08?q=ABC' })
+
+    await waitFor(() => expect(lastVoucherQuery()).toMatchObject({ search: 'ABC' }))
+    const persisted = Object.keys(window.sessionStorage).filter((key) =>
+      key.includes('/financeiro/extratos/est-1/2026-08'),
+    )
+    expect(persisted).toEqual([])
   })
 
   it('sem canViewMonetaryTotals não mostra valor: sem coluna, subtotal, soma nem decomposição', async () => {

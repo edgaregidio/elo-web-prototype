@@ -56,7 +56,7 @@ import { useListState } from '../hooks/use-list-state'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatCentsBRL } from '../lib/format'
-import { FIRST_PERIOD, currentPeriod, formatPeriodLabel, isPeriodWithin } from '../lib/period'
+import { FIRST_PERIOD, formatPeriodLabel, isPeriodWithin, latestStatementPeriod } from '../lib/period'
 import { queryKeys } from '../lib/query/query-keys'
 
 /** A tradução da recusa de leitura — a frase é da tela, nunca o texto cru do servidor. */
@@ -128,7 +128,8 @@ export function StatementDetailPage() {
   const navigate = useNavigate()
   const { canViewMonetaryTotals } = usePermission()
 
-  const maxPeriod = currentPeriod()
+  // O mês UTC pode estar à frente do local: o extrato dele já existe (PP-59).
+  const maxPeriod = latestStatementPeriod()
   // Um período fora do formato ou do intervalo do seletor é tratado como mês
   // sem extrato — nunca vira consulta à API (PP-59).
   const validPeriod = isPeriodWithin(period, FIRST_PERIOD, maxPeriod)
@@ -154,6 +155,9 @@ export function StatementDetailPage() {
 
   const list = useListState({
     filters: [],
+    // Lista dentro de página de detalhe: nada de restaurar busca/página de uma
+    // visita anterior — uma busca esquecida esconderia o aviso de divergência.
+    persist: false,
     // Ordem cronológica pela data de USO, feita pela própria consulta —
     // reordenar só a página corrente quebraria entre páginas.
     defaultSort: 'consumedAt',
@@ -294,7 +298,7 @@ export function StatementDetailPage() {
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
     } catch (err) {
-      const described = describeBatchRequestRefusal(err, 'APPROVE', 'single')
+      const described = describeBatchRequestRefusal(err, 'APPROVE', 'page')
       // A recusa de senha mantém o modal ABERTO — fechá-lo obrigaria a
       // refazer a conferência inteira por um erro de digitação.
       if (described.password) {

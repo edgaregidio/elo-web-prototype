@@ -1388,6 +1388,21 @@ describe('MonthlyClosing — o nome do parceiro abre o extrato do mês (PP-59)',
     const link = await screen.findByRole('link', { name: 'Parceiro a' })
     expect(link).toHaveAttribute('href', '/financeiro/extratos/est-a/2026-08')
   })
+
+  it('sem o id do parceiro, o nome continua na célula, sem link', async () => {
+    mockList.mockResolvedValue(
+      page([
+        statement({
+          id: 'a',
+          establishment: { name: 'Parceiro sem id', city: 'Goiânia' } as never,
+        }),
+      ]),
+    )
+    renderScreen()
+
+    expect(await screen.findByText('Parceiro sem id')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Parceiro sem id' })).not.toBeInTheDocument()
+  })
 })
 
 describe('MonthlyClosing — o cartão "Não fechados"', () => {

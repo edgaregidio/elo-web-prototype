@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { clampPeriod, currentPeriod, formatPeriodLabel, isPeriod, isPeriodWithin } from './period'
+import {
+  clampPeriod,
+  currentPeriod,
+  formatPeriodLabel,
+  isPeriod,
+  isPeriodWithin,
+  latestStatementPeriod,
+} from './period'
 
 describe('period', () => {
   it('currentPeriod formata o mês com dois dígitos', () => {
     expect(currentPeriod(new Date(2026, 0, 15))).toBe('2026-01')
     expect(currentPeriod(new Date(2026, 9, 6))).toBe('2026-10')
+  })
+
+  it('latestStatementPeriod acompanha o mês UTC quando ele já virou', () => {
+    // 31/10 22:00 em São Paulo (UTC-3) = 01/11 01:00 UTC: o extrato de
+    // novembro já existe na API.
+    expect(latestStatementPeriod(new Date('2026-11-01T01:00:00Z'))).toBe('2026-11')
+    expect(latestStatementPeriod(new Date('2026-10-15T12:00:00Z'))).toBe('2026-10')
   })
 
   it('isPeriod só aceita AAAA-MM com mês válido', () => {

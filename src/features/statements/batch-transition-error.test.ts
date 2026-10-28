@@ -51,6 +51,13 @@ describe('describeBatchRequestRefusal', () => {
     )
   })
 
+  it('na página do extrato (PP-104 AC7), o 400 não fala de lista nem de seleção', () => {
+    for (const action of ['APPROVE', 'REJECT'] as const) {
+      const { description } = describeBatchRequestRefusal(apiError(400), action, 'page')
+      expect(description).not.toMatch(/lista|seleção|A API respondeu/)
+    }
+  })
+
   it('senha ausente mantém o modal aberto independente da ação', () => {
     const { password, title } = describeBatchRequestRefusal(
       apiError(403, 'APPROVAL_PASSWORD_REQUIRED'),

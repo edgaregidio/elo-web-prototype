@@ -12,33 +12,66 @@ interface DetectedBarcode {
   rawValue: string
 }
 interface BarcodeDetectorLike {
-  detect(source: HTMLVideoElement): Promise<DetectedBarcode[]>
+  detect(source: HTMLVideoElement | HTMLCanvasElement): Promise<DetectedBarcode[]>
 }
 type BarcodeDetectorCtor = new (opts: { formats: string[] }) => BarcodeDetectorLike
 
 type Detect = (video: HTMLVideoElement) => Promise<string | null>
 
-/** `BarcodeDetector` (Chrome/Edge) ou, sem ele, `@zxing/browser` (carregado só se preciso). */
+/**
+ * O quadro atual num canvas, espelhado na horizontal. Algumas webcams (driver
+ * ou câmera virtual com "espelhar" ligado) entregam a imagem espelhada, e o QR
+ * espelhado não é lido pelo detector — o operador teria de inverter o QR.
+ */
+function drawMirrored(canvas: HTMLCanvasElement, video: HTMLVideoElement): boolean {
+  if (!video.videoWidth) return false
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return false
+  canvas.width = video.videoWidth
+  canvas.height = video.videoHeight
+  ctx.save()
+  ctx.translate(canvas.width, 0)
+  ctx.scale(-1, 1)
+  ctx.drawImage(video, 0, 0)
+  ctx.restore()
+  return true
+}
+
+/**
+ * `BarcodeDetector` (Chrome/Edge) ou, sem ele, `@zxing/browser` (carregado só se
+ * preciso). Em ambos, se o quadro normal não tem QR, tenta o quadro espelhado.
+ */
 async function createDetector(): Promise<Detect> {
+  const mirror = document.createElement('canvas')
   const Native = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector
   if (Native) {
     const detector = new Native({ formats: ['qr_code'] })
-    return async (video) => (await detector.detect(video))[0]?.rawValue ?? null
+    return async (video) => {
+      const direct = (await detector.detect(video))[0]?.rawValue
+      if (direct) return direct
+      if (!drawMirrored(mirror, video)) return null
+      return (await detector.detect(mirror))[0]?.rawValue ?? null
+    }
   }
   const { BrowserQRCodeReader } = await import('@zxing/browser')
   const reader = new BrowserQRCodeReader()
   const canvas = document.createElement('canvas')
+  const decode = (source: HTMLCanvasElement): string | null => {
+    try {
+      return reader.decodeFromCanvas(source).getText()
+    } catch {
+      // NotFoundException e afins: nenhum QR neste quadro.
+      return null
+    }
+  }
   return async (video) => {
     if (!video.videoWidth) return null
     canvas.width = video.videoWidth
     canvas.height = video.videoHeight
     canvas.getContext('2d')?.drawImage(video, 0, 0)
-    try {
-      return reader.decodeFromCanvas(canvas).getText()
-    } catch {
-      // NotFoundException e afins: nenhum QR neste quadro.
-      return null
-    }
+    const direct = decode(canvas)
+    if (direct) return direct
+    return drawMirrored(mirror, video) ? decode(mirror) : null
   }
 }
 

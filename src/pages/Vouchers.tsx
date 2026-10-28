@@ -272,10 +272,11 @@ export function Vouchers() {
       {
         id: 'beneficiary',
         header: 'Beneficiário',
-        // PP-425: a API ordena por esse campo desde PP-414; `valor`/`parceiro`
-        // próprios/`validade` ainda não têm coluna separada nesta lista (PP-320,
-        // o redesenho que criaria essas colunas, ainda em análise) — sem
-        // coluna própria não há cabeçalho para receber o sortKey.
+        // PP-425: a API ordena por esse campo desde PP-414. O PP-320 (Done)
+        // entrou sem coluna nova: valor, parceiro, emissão, uso e validade
+        // seguem dentro das células `voucher`/`benefit`, então só Beneficiário
+        // e Benefício recebem sortKey. Ordenar pelas demais exige colunas
+        // próprias (tarefa de redesenho à parte).
         meta: { sortKey: 'beneficiary.name' },
         cell: ({ row }) => {
           const v = row.original

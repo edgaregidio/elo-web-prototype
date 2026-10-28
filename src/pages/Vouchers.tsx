@@ -24,7 +24,11 @@ import { SendVoucherEmailModal } from '../features/vouchers/components/SendVouch
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status-badge'
-import { isConsumedStatus, isRenderableStatus } from '../features/vouchers/voucher-status'
+import {
+  isConsumedStatus,
+  isRenderableStatus,
+  VOUCHER_CANCEL_REASON_LABELS,
+} from '../features/vouchers/voucher-status'
 import { formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
@@ -284,7 +288,17 @@ export function Vouchers() {
             tone: 'slate' as const,
             label: row.original.status,
           }
-          return <StatusBadge tone={badge.tone} label={badge.label} />
+          const cancellation = row.original.cancellation
+          return (
+            <div className="flex flex-col items-start gap-1">
+              <StatusBadge tone={badge.tone} label={badge.label} />
+              {cancellation && (
+                <span className="text-[10px] text-text-muted">
+                  {VOUCHER_CANCEL_REASON_LABELS[cancellation.reason] ?? cancellation.reason}
+                </span>
+              )}
+            </div>
+          )
         },
       },
       {
@@ -348,6 +362,7 @@ export function Vouchers() {
               { id: 'AVAILABLE', label: 'Disponíveis' },
               { id: 'CONSUMED', label: 'Consumidos' },
               { id: 'EXPIRED', label: 'Expirados' },
+              { id: 'CANCELLED', label: 'Cancelados' },
               { id: 'BLOCKED', label: 'Bloqueados' },
             ].map((tab) => {
               const isActive = (list.filters.status ?? 'AVAILABLE') === tab.id

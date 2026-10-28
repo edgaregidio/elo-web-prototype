@@ -1077,3 +1077,54 @@ describe('Vouchers — "Utilizado em"', () => {
     expect(await screen.findByText(/Utilizado em:/)).toHaveTextContent('Utilizado em: 15/01/2026')
   })
 })
+
+describe('Vouchers — Cancelados (PP-147)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const listar = (v: Partial<Voucher>) => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [{ ...VOUCHER_DISPONIVEL, ...v }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+  }
+
+  it('a aba "Cancelados" filtra por status=CANCELLED na API', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    await user.click(await screen.findByRole('button', { name: 'Cancelados' }))
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'CANCELLED' }),
+      ),
+    )
+  })
+
+  it('linha CANCELLED mostra "Cancelado" e o motivo curto; nunca "Bloqueado"', async () => {
+    listar({
+      status: 'CANCELLED',
+      cancellation: {
+        reason: 'ELO_REPLACED',
+        at: '2026-10-20T12:00:00.000Z',
+        byUserId: null,
+        replacedBy: null,
+        justification: 'texto interno da troca',
+      },
+    })
+
+    expect(await screen.findByText('Substituído pela central')).toBeInTheDocument()
+    expect(screen.getAllByText('Cancelado').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Bloqueado', { selector: 'span' })).toBeNull()
+    expect(screen.queryByText('texto interno da troca')).toBeNull()
+  })
+
+  it('linha BLOCKED continua "Bloqueado"', async () => {
+    listar({ status: 'BLOCKED' })
+
+    expect(await screen.findByText('Bloqueado', { selector: 'span' })).toBeInTheDocument()
+  })
+})

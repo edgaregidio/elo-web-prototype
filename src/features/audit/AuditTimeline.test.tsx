@@ -84,6 +84,30 @@ describe('AuditTimeline', () => {
     expect(await screen.findByText('Ana Operadora')).toBeInTheDocument()
   })
 
+  it('nome vazio cai para o e-mail (PP-250), como os outros rótulos de autor', async () => {
+    mockListAudit.mockResolvedValue(
+      page([entry({ action: 'voucher.consumed', actorUserId: 'u1' })]),
+    )
+    mockGetUser.mockResolvedValue({
+      id: 'u1',
+      name: '',
+      email: 'ana@exemplo.test',
+      login: 'ana.login',
+    } as never)
+    renderWithProviders(<AuditTimeline entity="Voucher" entityId="v1" />, {
+      user: paganaUser({ permissions: ['canViewAudit', 'canManageUsers'] }),
+    })
+
+    expect(await screen.findByText('ana@exemplo.test')).toBeInTheDocument()
+  })
+
+  it('anexos do extrato aparecem em pt-BR', async () => {
+    mockListAudit.mockResolvedValue(page([entry({ action: 'statement.attachment_added' })]))
+    renderWithProviders(<AuditTimeline entity="Statement" entityId="s1" />)
+
+    expect(await screen.findByText('Anexo adicionado ao extrato')).toBeInTheDocument()
+  })
+
   it('AC8: sem canManageUsers não chama GET /users/{id} (a API responde 403)', async () => {
     mockListAudit.mockResolvedValue(
       page([entry({ action: 'voucher.consumed', actorUserId: 'u1' })]),

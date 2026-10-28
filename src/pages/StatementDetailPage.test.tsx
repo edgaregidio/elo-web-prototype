@@ -824,6 +824,31 @@ describe('StatementDetailPage — histórico de auditoria (PP-108)', () => {
     expect(vi.mocked(listAudit)).toHaveBeenCalledTimes(1)
   })
 
+  it('uma transição relê o histórico (a transição grava na auditoria)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listStatements).mockResolvedValue(page([st({ status: 'SUBMITTED' })]))
+    vi.mocked(getStatementDetail).mockResolvedValue(detail({ status: 'SUBMITTED' }))
+    vi.mocked(transitionStatement).mockResolvedValue(detail({ status: 'IN_REVIEW' }))
+    vi.mocked(listAudit).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/financeiro/extratos/:establishmentId/:period"
+          element={<StatementDetailPage />}
+        />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canReviewStatements', 'canViewAudit'] }),
+        initialEntries: ['/financeiro/extratos/est-1/2026-09'],
+      },
+    )
+
+    await screen.findByText('Histórico de auditoria')
+    await waitFor(() => expect(vi.mocked(listAudit)).toHaveBeenCalledTimes(1))
+    await user.click(await screen.findByRole('button', { name: /iniciar análise/i }))
+    await waitFor(() => expect(vi.mocked(listAudit)).toHaveBeenCalledTimes(2))
+  })
+
   it('sem canViewAudit: nem a seção nem a chamada', async () => {
     renderAs(['canReviewStatements'])
     await screen.findByText('Vouchers do mês')

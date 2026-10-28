@@ -59,11 +59,14 @@ export function ExceptionDetailPage() {
 
   const adjudicateMutation = useMutation({
     mutationFn: (input: AdjudicateExceptionInput) => adjudicateException(id, input),
+    // O onError abaixo já trata tudo (aviso inline no 409, toast no resto).
+    meta: { skipGlobalErrorToast: true },
     onSuccess: () => {
       setShowForm(false)
       setStaleNotice(false)
       notify.success('Exceção adjudicada')
       void queryClient.invalidateQueries({ queryKey: queryKeys.exceptions.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
     },
     onError: async (err) => {
       const isAlreadyAdjudicated =

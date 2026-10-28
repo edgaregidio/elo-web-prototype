@@ -17,6 +17,13 @@ describe('maskPayload', () => {
     expect(masked.cnpj).toMatch(/^11\*+$/)
   })
 
+  it('review: a chave em inglês `document` e valores numéricos também são mascarados', () => {
+    const masked = maskPayload({ document: '11122233344', documentNumber: '99', cpf: 11122233344 })
+    expect(masked.document).toMatch(/^11\*+$/)
+    expect(masked.documentNumber).toBe('**')
+    expect(masked.cpf).toMatch(/^11\*+$/)
+  })
+
   it('não toca chaves não sensíveis', () => {
     const masked = maskPayload({ reason: 'ADMIN_RESET', expiresAt: '2026-10-01' })
     expect(masked).toEqual({ reason: 'ADMIN_RESET', expiresAt: '2026-10-01' })
@@ -30,7 +37,7 @@ describe('maskPayload', () => {
     expect((masked.details as { nested: { email: string } }).nested.email).not.toContain(
       'ana@exemplo.test',
     )
-    expect(((masked.list as { telefone: string }[])[0]).telefone).not.toContain('62999990000')
+    expect((masked.list as { telefone: string }[])[0].telefone).not.toContain('62999990000')
   })
 
   it('valor curto (≤2 chars) não revela nada', () => {

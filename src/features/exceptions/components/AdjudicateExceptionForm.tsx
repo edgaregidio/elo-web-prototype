@@ -51,7 +51,9 @@ export function AdjudicateExceptionForm({
     onConfirm({
       decision: decisionFor(decision),
       valueSettledCents: decision === 'APPROVE_PARTIAL' ? (valueCents ?? undefined) : undefined,
-      reason: reason.trim() || undefined,
+      // O campo de motivo só existe em Rejeitar/Parcial: um texto deixado
+      // para trás ao trocar para Aprovar integral não pode ir no veredito.
+      reason: reasonRequired ? reason.trim() || undefined : undefined,
     })
   }
 
@@ -61,7 +63,10 @@ export function AdjudicateExceptionForm({
 
       <div className="flex flex-col gap-2">
         {DECISION_OPTIONS.map((option) => (
-          <label key={option.id} className="flex items-center gap-2 text-sm font-bold text-text-base">
+          <label
+            key={option.id}
+            className="flex items-center gap-2 text-sm font-bold text-text-base"
+          >
             <input
               type="radio"
               name="decision"

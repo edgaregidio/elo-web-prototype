@@ -9,7 +9,7 @@
  * valor: mais barato, e os nomes de campo do domínio já são previsíveis
  * (`email`, `phone`, `document`, `cpf`, `cnpj`...).
  */
-const SENSITIVE_KEY_PATTERN = /e-?mail|telefone|phone|celular|documento|cpf|cnpj/i
+const SENSITIVE_KEY_PATTERN = /e-?mail|telefone|phone|celular|document|cpf|cnpj/i
 
 export function maskPayload(payload: Record<string, unknown>): Record<string, unknown> {
   return maskValue(payload) as Record<string, unknown>
@@ -20,7 +20,10 @@ function maskValue(value: unknown): unknown {
   if (value !== null && typeof value === 'object') {
     const masked: Record<string, unknown> = {}
     for (const [key, v] of Object.entries(value)) {
-      masked[key] = SENSITIVE_KEY_PATTERN.test(key) && typeof v === 'string' ? maskString(v) : maskValue(v)
+      masked[key] =
+        SENSITIVE_KEY_PATTERN.test(key) && (typeof v === 'string' || typeof v === 'number')
+          ? maskString(String(v))
+          : maskValue(v)
     }
     return masked
   }

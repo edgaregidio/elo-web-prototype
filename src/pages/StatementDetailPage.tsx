@@ -197,6 +197,8 @@ export function StatementDetailPage() {
     onSuccess: async (updated, variables) => {
       queryClient.setQueryData(queryKeys.statements.detail(statementId as string), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+      // A transição grava na auditoria: o Histórico relê (PP-108).
+      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
       setInvoiceToConfirm(false)
       setRejecting(false)
       setRejectionReasonInput('')
@@ -298,6 +300,7 @@ export function StatementDetailPage() {
         )
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
     } catch (err) {
       const described = describeBatchRequestRefusal(err, 'APPROVE', 'single')
       // A recusa de senha mantém o modal ABERTO — fechá-lo obrigaria a

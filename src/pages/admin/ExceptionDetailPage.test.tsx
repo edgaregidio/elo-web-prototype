@@ -180,6 +180,30 @@ describe('ExceptionDetailPage', () => {
     )
   })
 
+  it('review: motivo digitado em Rejeitar não vai junto se a decisão virar Aprovar integral', async () => {
+    mockGetException.mockResolvedValue(detail())
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    mockAdjudicate.mockResolvedValue(detail({ status: 'APPROVED', decision: 'APPROVED' }))
+    render('e1', ['canAdjudicateExceptions', 'canViewAudit'])
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByLabelText('Rejeitar'))
+    await userEvent.type(screen.getByRole('textbox', { name: /Motivo/ }), 'nota ilegível')
+    await userEvent.click(screen.getByLabelText('Aprovar integral'))
+    await userEvent.click(screen.getByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar veredito' }))
+
+    await waitFor(() =>
+      expect(mockAdjudicate).toHaveBeenCalledWith('e1', {
+        decision: 'APPROVED',
+        valueSettledCents: undefined,
+        reason: undefined,
+      }),
+    )
+    // O Histórico relê depois do veredito (a adjudicação grava na auditoria).
+    await waitFor(() => expect(mockListAudit).toHaveBeenCalledTimes(2))
+  })
+
   it('rejeitar exige motivo', async () => {
     mockGetException.mockResolvedValue(detail())
     mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })

@@ -27,7 +27,9 @@ export function useActorLabel(actorUserId: string | null): string {
     queryKey: queryKeys.users.label(actorUserId ?? ''),
     queryFn: async () => {
       const actor = await getUser(actorUserId!)
-      return actor.name || actor.login
+      // Mesmo valor que `useUserLabel` grava na chave compartilhada
+      // `users.label`: nome, e-mail (PP-250) e, por último, login.
+      return actor.name || actor.email || actor.login
     },
     enabled: actorUserId !== null && canReadUsers,
     retry: false,

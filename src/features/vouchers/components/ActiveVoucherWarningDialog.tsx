@@ -58,6 +58,11 @@ export function ActiveVoucherWarningDialog({
               tone: 'slate' as const,
               label: item.status,
             }
+            // A API lista o VALIDATED (reserva em andamento no balcão) entre os
+            // ativos, mas recusa trocá-lo com 409 VOUCHER_IN_USE: o botão fica
+            // desabilitado em vez de levar o operador a preencher tudo para
+            // receber a recusa.
+            const inUse = item.status === 'VALIDATED'
             return (
               <li
                 key={item.id}
@@ -78,7 +83,13 @@ export function ActiveVoucherWarningDialog({
                   <button
                     type="button"
                     onClick={() => onReplace(item.id)}
-                    className="px-3 py-2 rounded-xl border border-border text-xs font-black text-primary hover:bg-primary/10 transition-colors cursor-pointer whitespace-nowrap"
+                    disabled={inUse}
+                    title={
+                      inUse
+                        ? 'Este voucher está reservado no balcão e não pode ser trocado agora.'
+                        : undefined
+                    }
+                    className="px-3 py-2 rounded-xl border border-border text-xs font-black text-primary hover:bg-primary/10 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                   >
                     Trocar
                   </button>

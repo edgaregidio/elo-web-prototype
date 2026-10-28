@@ -1,7 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
+import {
+  createTestQueryClient,
+  paganaUser,
+  renderWithProviders,
+} from '../../../test/renderWithProviders'
 import { IssueVoucherModal } from './IssueVoucherModal'
 import type { Membership } from '../../auth/types/auth.types'
 import type { Beneficiary } from '../../beneficiaries/types/beneficiary.types'
@@ -547,6 +551,60 @@ describe('IssueVoucherModal', () => {
 
       await waitFor(() => expect(notify.error).toHaveBeenCalled())
       await waitFor(() => expect(campo).toHaveFocus())
+    })
+
+    it('VALIDATED (reservado no balcão) aparece no aviso, mas "Trocar" fica desabilitado', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
+        active: [{ ...ATIVO, status: 'VALIDATED' }],
+        justificationRequired: true,
+      })
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      const trocar = screen.getByRole('button', { name: 'Trocar' })
+      expect(trocar).toBeDisabled()
+      expect(trocar).toHaveAttribute('title', expect.stringContaining('reservado no balcão'))
+      // Emitir um segundo continua possível.
+      await user.click(screen.getByRole('button', { name: 'Emitir um segundo' }))
+      expect(await screen.findByLabelText('Justificativa')).toBeInTheDocument()
+    })
+
+    it('trata o próprio erro e desliga o toast global (sem isso o toast dobra)', async () => {
+      const user = userEvent.setup()
+      const queryClient = createTestQueryClient()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
+        active: [],
+        justificationRequired: true,
+      })
+      vi.mocked(issueVoucher).mockRejectedValueOnce(
+        new ApiError({
+          message: 'A API respondeu com status 422',
+          status: 422,
+          code: 'JUSTIFICATION_REQUIRED',
+        }),
+      )
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        {
+          user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }),
+          queryClient,
+        },
+      )
+
+      await user.type(
+        await screen.findByLabelText('Justificativa'),
+        'Segundo voucher pedido pelo financeiro',
+      )
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
+      const [mutation] = queryClient.getMutationCache().getAll()
+      expect(mutation.meta).toMatchObject({ skipGlobalErrorToast: true })
     })
 
     it('"Desfazer troca" volta ao aviso e solta o replaceVoucherId', async () => {

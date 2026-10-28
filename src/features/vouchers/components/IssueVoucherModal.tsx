@@ -146,6 +146,9 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
 
   const mutation = useMutation({
     mutationFn: issueVoucher,
+    // O erro é tratado aqui (toast com a mensagem do código); sem a flag o
+    // default global do MutationCache também dispara e o toast dobra (CLAUDE.md).
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (voucher) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
       // O aviso de "já tem voucher ativo" lê esta consulta: marca como velha

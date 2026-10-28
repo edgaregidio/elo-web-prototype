@@ -32,6 +32,9 @@ export function CancelVoucherModal({
   const valid = trimmedLength >= REASON_MIN_LENGTH && trimmedLength <= REASON_MAX_LENGTH
   const mutation = useMutation({
     mutationFn: cancelVoucher,
+    // O erro é tratado aqui (toast com a mensagem do código); sem a flag o
+    // default global do MutationCache também dispara e o toast dobra (CLAUDE.md).
+    meta: { skipGlobalErrorToast: true },
     onSuccess: async (cancelled) => {
       notify.success('Voucher cancelado', 'O beneficiário foi avisado.')
       // `all` cobre listas, totais, detalhe (id e código) e linha do tempo.

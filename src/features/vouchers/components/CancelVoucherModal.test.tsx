@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { renderWithProviders } from '../../../test/renderWithProviders'
+import { createTestQueryClient, renderWithProviders } from '../../../test/renderWithProviders'
 import { CancelVoucherModal } from './CancelVoucherModal'
 import { cancelVoucher } from '../api/vouchers-api'
 import type { Voucher } from '../types/voucher.types'
@@ -82,6 +82,25 @@ describe('CancelVoucherModal', () => {
       ),
     )
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('trata o próprio erro e desliga o toast global (sem isso o toast dobra)', async () => {
+    const user = userEvent.setup()
+    const queryClient = createTestQueryClient()
+    vi.mocked(notify.error).mockClear()
+    vi.mocked(cancelVoucher).mockRejectedValueOnce(
+      new ApiError({ message: 'x', status: 409, code: 'VOUCHER_IN_USE' }),
+    )
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={vi.fn()} />, {
+      queryClient,
+    })
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
+    const [mutation] = queryClient.getMutationCache().getAll()
+    expect(mutation.meta).toMatchObject({ skipGlobalErrorToast: true })
   })
 
   it('Escape e "Voltar" chamam onClose', async () => {

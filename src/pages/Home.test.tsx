@@ -7,6 +7,8 @@ import { Home } from './Home'
 import { getDashboardSummary } from '../features/dashboard/api/get-dashboard-summary'
 import { listStatements } from '../features/statements/api/statements-api'
 import { listVouchers } from '../features/vouchers/api/vouchers-api'
+import { getAging, getDashboardSeries } from '../features/reports/api/reports-api'
+import type { EstablishmentDashboardSummary } from '../features/dashboard/types/dashboard-summary.types'
 import type { User } from '../features/auth/types/auth.types'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 
@@ -42,22 +44,31 @@ vi.mock('../features/auth/hooks/use-permission', () => ({
   }),
 }))
 
-// O Início só usa `period` do contexto de trabalho; mockar o hook direto
-// evita montar o `WorkContextProvider` inteiro (empresas/salas) só para isso.
+// O contexto de trabalho controlado pelo teste (empresa, salas, período):
+// mockar o hook evita montar o `WorkContextProvider` inteiro.
+const ctx = vi.hoisted(() => ({
+  mode: 'choice' as string,
+  companyId: null as string | null,
+  unitIds: [] as string[],
+  period: '2026-09' as string | null,
+}))
 vi.mock('../features/context/use-work-context', () => ({
   useWorkContext: () => ({
-    mode: 'fixed',
+    ...ctx,
     companies: [],
-    companyId: null,
+    companyExplicit: false,
     setCompanyId: vi.fn(),
     units: [],
     unitsLoading: false,
-    unitIds: [],
     setUnitIds: vi.fn(),
-    period: null,
     setPeriod: vi.fn(),
     supports: { company: true, unit: true, period: true },
   }),
+}))
+
+vi.mock('../features/reports/api/reports-api', () => ({
+  getDashboardSeries: vi.fn(() => Promise.resolve([])),
+  getAging: vi.fn(() => Promise.resolve({ rows: [], totals: { count: 0 } })),
 }))
 
 vi.mock('../features/dashboard/api/get-dashboard-summary', () => ({
@@ -121,7 +132,35 @@ function renderHome() {
   )
 }
 
+function establishment(
+  overrides: Partial<EstablishmentDashboardSummary> = {},
+): EstablishmentDashboardSummary {
+  return {
+    establishment: { id: 'e1', name: 'Estabelecimento 1' },
+    active: true,
+    issuedCount: 5,
+    consumedCount: 2,
+    expiredCount: 1,
+    quantitativeConsumedCount: 0,
+    quantitativeIssuedCount: 0,
+    usageRate: 40,
+    exceptionRate: 0,
+    lastConsumptionAt: null,
+    statements: [{ period: '2026-09', status: 'PAID', totalDueCents: 5000 }],
+    ...overrides,
+  }
+}
+
+function sectionOf(name: string): Promise<HTMLElement> {
+  return screen
+    .findByRole('heading', { name })
+    .then((heading) => heading.closest('section') as HTMLElement)
+}
+
 beforeEach(() => {
+  Object.assign(ctx, { mode: 'choice', companyId: null, unitIds: [], period: '2026-09' })
+  vi.mocked(getDashboardSeries).mockResolvedValue([])
+  vi.mocked(getAging).mockResolvedValue({ rows: [], totals: { count: 0 } })
   currentFlags = []
   currentUser = centralUser()
   currentCanViewMonetaryTotals = false
@@ -218,9 +257,10 @@ describe('Home — Início por perfil (PP-98)', () => {
     renderHome()
 
     // Bloco Administrativo mostra o erro com "Tentar de novo"...
-    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
-    expect(screen.getByRole('alert')).toHaveTextContent(/não foi possível carregar o resumo/i)
-    expect(screen.getByRole('button', { name: /tentar de novo/i })).toBeInTheDocument()
+    // (o resumo e os faturamentos recentes leem o mesmo summary: dois alertas)
+    expect(await screen.findByText(/não foi possível carregar o resumo/i)).toBeInTheDocument()
+    expect(screen.getAllByRole('alert').length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('button', { name: /tentar de novo/i }).length).toBeGreaterThan(0)
 
     // ...enquanto o Operacional segue mostrando seus dados normalmente.
     expect(await screen.findByText('ABC123')).toBeInTheDocument()
@@ -350,7 +390,7 @@ describe('Home — Início por perfil (PP-98)', () => {
     expect(screen.queryByText('Consumido')).not.toBeInTheDocument()
   })
 
-  it('Financeiro: mostra a contagem por status com rótulo pt-BR', async () => {
+  it('Financeiro: a fila por status, com o rótulo da aba e link para /financeiro?status=', async () => {
     currentFlags = ['canReviewStatements']
     vi.mocked(listStatements).mockImplementation((params = {}) =>
       Promise.resolve({
@@ -364,8 +404,11 @@ describe('Home — Início por perfil (PP-98)', () => {
 
     const heading = await screen.findByRole('heading', { name: 'Financeiro' })
     const section = heading.closest('section') as HTMLElement
-    await waitFor(() => expect(within(section).getByText('Pago')).toBeInTheDocument())
-    expect(within(section).getByText('3')).toBeInTheDocument()
+    await waitFor(() => expect(within(section).getByText('3')).toBeInTheDocument())
+    expect(within(section).getByText('Pagas').closest('a')).toHaveAttribute(
+      'href',
+      '/financeiro?status=PAID',
+    )
   })
 
   // Sem tudo-ou-nada: cada status aparece (ou falha) por conta própria.
@@ -373,7 +416,7 @@ describe('Home — Início por perfil (PP-98)', () => {
     const user = userEvent.setup()
     currentFlags = ['canReviewStatements']
     vi.mocked(listStatements).mockImplementation((params = {}) =>
-      params.status === 'OPEN'
+      params.status === 'REJECTED'
         ? Promise.reject(new Error('falhou'))
         : Promise.resolve({
             items: [],
@@ -390,21 +433,20 @@ describe('Home — Início por perfil (PP-98)', () => {
     const alert = await within(section).findByRole('alert')
     expect(alert).toHaveTextContent('Falha ao carregar')
     expect(within(section).getAllByRole('alert')).toHaveLength(1)
-    expect(within(section).queryByText('Nenhum extrato encontrado.')).not.toBeInTheDocument()
 
     // "Tentar de novo" refaz só o status que falhou.
     vi.mocked(listStatements).mockClear()
     vi.mocked(listStatements).mockResolvedValue({ items: [], total: 5, limit: 1, offset: 0 })
-    await user.click(within(section).getByRole('button', { name: 'Tentar de novo: Aberto' }))
-    await waitFor(() => expect(within(section).getByText('5')).toBeInTheDocument())
+    await user.click(within(section).getByRole('button', { name: 'Tentar de novo: Rejeitadas' }))
+    await waitFor(() => expect(within(section).getAllByText('5').length).toBeGreaterThan(0))
     expect(listStatements).toHaveBeenCalledTimes(1)
-    expect(listStatements).toHaveBeenCalledWith({ status: 'OPEN', limit: 1 })
+    expect(listStatements).toHaveBeenCalledWith({ status: 'REJECTED', limit: 1 })
   })
 
   it('Financeiro: um status lento não segura os que já chegaram', async () => {
     currentFlags = ['canReviewStatements']
     vi.mocked(listStatements).mockImplementation((params = {}) =>
-      params.status === 'OPEN'
+      params.status === 'REJECTED'
         ? new Promise(() => {})
         : Promise.resolve({
             items: [],
@@ -418,10 +460,12 @@ describe('Home — Início por perfil (PP-98)', () => {
     const heading = await screen.findByRole('heading', { name: 'Financeiro' })
     const section = heading.closest('section') as HTMLElement
     await waitFor(() => expect(within(section).getByText('3')).toBeInTheDocument())
-    expect(within(section).getByRole('status', { name: 'Carregando Aberto' })).toBeInTheDocument()
+    expect(
+      within(section).getByRole('status', { name: 'Carregando Rejeitadas' }),
+    ).toBeInTheDocument()
   })
 
-  it('Financeiro: sem nenhum extrato, mostra a mensagem de vazio', async () => {
+  it('Financeiro: sem nenhum extrato mudado, a lista diz que não há nenhum', async () => {
     currentFlags = ['canReviewStatements']
     renderHome()
 
@@ -464,7 +508,7 @@ describe('Home — Início por perfil (PP-98)', () => {
 
       await screen.findByRole('heading', { name: 'Operacional' })
       expect(screen.getByRole('button', { name: /emitir voucher/i })).toBeInTheDocument()
-      expect(screen.queryByText('Últimos vouchers')).not.toBeInTheDocument()
+      expect(screen.queryByText(/^Últimos vouchers/)).not.toBeInTheDocument()
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(listVouchers).not.toHaveBeenCalled()
     })
@@ -474,8 +518,281 @@ describe('Home — Início por perfil (PP-98)', () => {
       renderHome()
 
       await screen.findByRole('heading', { name: 'Operacional' })
-      expect(screen.getByText('Últimos vouchers')).toBeInTheDocument()
+      expect(screen.getByText('Últimos vouchers da sala')).toBeInTheDocument()
       await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    })
+  })
+  // ——— PP-106 ———
+
+  describe('PP-106 — Início com os números do contexto', () => {
+    it('Administrativo: indicadores do mês, com empresa e salas do contexto, e ativos só os ativos (AC2)', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      currentCanViewMonetaryTotals = true
+      Object.assign(ctx, { companyId: 'c1', unitIds: ['u1'] })
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: false,
+        establishments: [
+          establishment({
+            issuedCount: 10,
+            consumedCount: 4,
+            quantitativeConsumedCount: 2,
+            quantitativeIssuedCount: 2,
+          }),
+          establishment({
+            establishment: { id: 'e2', name: 'Inativo' },
+            active: false,
+            issuedCount: 0,
+            consumedCount: 0,
+          }),
+          establishment({
+            establishment: { id: 'e3', name: 'Outro' },
+            issuedCount: 0,
+            consumedCount: 0,
+          }),
+        ],
+      })
+      renderHome()
+
+      const section = await sectionOf('Administrativo')
+      await waitFor(() =>
+        expect(getDashboardSummary).toHaveBeenCalledWith({
+          from: '2026-09',
+          to: '2026-09',
+          company: 'c1',
+          salesUnit: ['u1'],
+        }),
+      )
+      const metric = (label: string) =>
+        within(section).getByText(label).closest('div') as HTMLElement
+      await waitFor(() => expect(metric('Vouchers emitidos')).toHaveTextContent('10'))
+      expect(metric('Vouchers consumidos')).toHaveTextContent('+ 2 quantitativos')
+      // 4 / (10 − 2 quantitativos emitidos) = 50%.
+      expect(metric('Taxa de uso')).toHaveTextContent('50,0%')
+      expect(metric('Estabelecimentos ativos')).toHaveTextContent(/^Estabelecimentos ativos2/)
+      expect(metric('Estabelecimentos ativos')).toHaveTextContent(
+        '+1 inativo com extrato no período',
+      )
+      expect(metric('Repasse do mês')).toHaveTextContent('R$ 150,00')
+      // Mini-gráfico: os últimos 6 meses até o período, no mesmo recorte.
+      expect(getDashboardSeries).toHaveBeenCalledWith({
+        from: '2026-04',
+        to: '2026-09',
+        company: 'c1',
+        salesUnit: ['u1'],
+      })
+    })
+
+    it('vínculo único: a empresa não vai (o token já recorta) e o repasse não fica recortado', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      Object.assign(ctx, { mode: 'fixed', companyId: 'c1' })
+      renderHome()
+      await waitFor(() =>
+        expect(getDashboardSummary).toHaveBeenCalledWith({ from: '2026-09', to: '2026-09' }),
+      )
+    })
+
+    it('com recorte de empresa/sala, o repasse do mês diz que está indisponível (D-T16-12)', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      currentCanViewMonetaryTotals = true
+      Object.assign(ctx, { companyId: 'c1' })
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: true,
+        establishments: [
+          establishment({
+            statements: [{ period: '2026-09', status: 'OPEN', totalDueCents: null }],
+          }),
+        ],
+      })
+      renderHome()
+      expect(
+        await screen.findByText('Indisponível com recorte de empresa/sala'),
+      ).toBeInTheDocument()
+    })
+
+    it('Administrativo com extratos: pendências de NF (há mais de 7 dias e recebidas)', async () => {
+      currentFlags = ['canManageUsers', 'canReviewStatements']
+      const old = new Date(Date.now() - 10 * 86_400_000).toISOString()
+      const recent = new Date(Date.now() - 86_400_000).toISOString()
+      vi.mocked(listStatements).mockImplementation((params = {}) =>
+        Promise.resolve(
+          params.status === 'PENDING_ATTACHMENT'
+            ? {
+                items: [
+                  { id: 's1', statusChangedAt: old },
+                  { id: 's2', statusChangedAt: recent },
+                ] as never,
+                total: 2,
+                limit: 200,
+                offset: 0,
+              }
+            : { items: [], total: params.status === 'SUBMITTED' ? 4 : 0, limit: 1, offset: 0 },
+        ),
+      )
+      renderHome()
+      const section = await sectionOf('Administrativo')
+      const awaiting = await within(section).findByText('Aguardando NF há mais de 7 dias')
+      await waitFor(() => expect(awaiting.closest('a')).toHaveTextContent(/dias1$/))
+      expect(awaiting.closest('a')).toHaveAttribute('href', '/financeiro?status=PENDING_ATTACHMENT')
+      expect(listStatements).toHaveBeenCalledWith({
+        status: 'PENDING_ATTACHMENT',
+        sort: 'statusChangedAt',
+        limit: 200,
+      })
+      const received = within(section).getByText('NF recebida aguardando análise')
+      await waitFor(() => expect(received.closest('a')).toHaveTextContent(/análise4$/))
+    })
+
+    it('Admin + Financeiro: "Repasse do mês" aparece uma vez só (blocos somados, sem repetir)', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory', 'canReviewStatements']
+      currentCanViewMonetaryTotals = true
+      renderHome()
+      await sectionOf('Financeiro')
+      expect(screen.getAllByText('Repasse do mês')).toHaveLength(1)
+      const admin = await sectionOf('Administrativo')
+      expect(within(admin).getByText('Repasse do mês')).toBeInTheDocument()
+      // Mini-gráfico também uma vez só.
+      expect(screen.getAllByText('Últimos 6 meses')).toHaveLength(1)
+    })
+
+    it('Financeiro: repasse, pendente de pagamento, aging e extratos mudados recentemente', async () => {
+      currentFlags = ['canReviewStatements', 'canViewMonthlyHistory']
+      currentCanViewMonetaryTotals = true
+      vi.mocked(getAging).mockResolvedValue({
+        rows: [
+          { bucket: '0-30', count: 2, totalDueCents: 1000 },
+          { bucket: '31-60', count: 0, totalDueCents: 0 },
+          { bucket: '60+', count: 1, totalDueCents: 500 },
+        ],
+        totals: { count: 3, totalDueCents: 1500 },
+      })
+      vi.mocked(listStatements).mockImplementation((params = {}) =>
+        Promise.resolve(
+          params.sort === '-statusChangedAt'
+            ? {
+                items: [
+                  {
+                    id: 's9',
+                    period: '2026-09',
+                    status: 'APPROVED',
+                    statusChangedAt: '2026-10-01T00:00:00Z',
+                    establishment: { id: 'e1', name: 'Bar do Lago', city: 'X' },
+                  },
+                ] as never,
+                total: 1,
+                limit: 5,
+                offset: 0,
+              }
+            : params.withTotals
+              ? {
+                  items: [],
+                  total: 2,
+                  limit: 1,
+                  offset: 0,
+                  totals: {
+                    count: 2,
+                    consumedCount: 0,
+                    issuedCount: 0,
+                    expiredCount: 0,
+                    sumCents: 25000,
+                  },
+                }
+              : { items: [], total: 0, limit: 1, offset: 0 },
+        ),
+      )
+      renderHome()
+      const section = await sectionOf('Financeiro')
+      expect(await within(section).findByText('R$ 250,00')).toBeInTheDocument()
+      expect(within(section).getByText('2 extratos aprovados')).toBeInTheDocument()
+      expect(await within(section).findByText('Mais de 60 dias')).toBeInTheDocument()
+      expect(await within(section).findByText('Bar do Lago · 2026-09')).toHaveAttribute(
+        'href',
+        '/financeiro/extratos/e1/2026-09',
+      )
+      expect(within(section).getByText('Repasse do mês')).toBeInTheDocument()
+      expect(getAging).toHaveBeenCalledWith()
+    })
+
+    it('Financeiro sem canViewMonthlyHistory: nem aging nem resumo são chamados (sem 403)', async () => {
+      currentFlags = ['canReviewStatements']
+      renderHome()
+      await sectionOf('Financeiro')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(getAging).not.toHaveBeenCalled()
+      expect(getDashboardSummary).not.toHaveBeenCalled()
+      expect(getDashboardSeries).not.toHaveBeenCalled()
+    })
+
+    it('Administrativo: summary que falha não vira "Nenhum faturamento no período"', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      vi.mocked(getDashboardSummary).mockRejectedValue(new Error('falhou'))
+      renderHome()
+      expect(
+        await screen.findByText('Não foi possível carregar os faturamentos.'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText('Nenhum faturamento no período.')).not.toBeInTheDocument()
+    })
+
+    it('Financeiro: "Pendente de pagamento" que falha mostra erro com retry, não um "—"', async () => {
+      currentFlags = ['canReviewStatements']
+      vi.mocked(listStatements).mockImplementation((params = {}) =>
+        params.status === 'APPROVED' && params.withTotals
+          ? Promise.reject(new Error('falhou'))
+          : Promise.resolve({ items: [], total: 0, limit: 1, offset: 0 }),
+      )
+      renderHome()
+      const section = await sectionOf('Financeiro')
+      await waitFor(() => {
+        const label = within(section).getByText('Pendente de pagamento (todos os meses)')
+        const card = label.closest('div') as HTMLElement
+        expect(within(card).getByRole('alert')).toHaveTextContent('Falha ao carregar')
+      })
+    })
+
+    it('Operacional: emitidos e consumidos da sala no mês, e a vencer em 7 dias', async () => {
+      currentFlags = ['canIssueVouchers', 'canReadQrCodeAndCode']
+      Object.assign(ctx, { companyId: 'c1', unitIds: ['u1'] })
+      const soon = new Date(Date.now() + 2 * 86_400_000).toISOString()
+      const later = new Date(Date.now() + 30 * 86_400_000).toISOString()
+      vi.mocked(listVouchers).mockImplementation((params = {}) =>
+        Promise.resolve(
+          params.sort === 'expiresAt'
+            ? {
+                items: [voucher({ expiresAt: soon }), voucher({ id: 'v2', expiresAt: later })],
+                total: 2,
+                limit: 50,
+                offset: 0,
+              }
+            : params.status === 'CONSUMED'
+              ? { items: [], total: 7, limit: 1, offset: 0 }
+              : { items: [], total: params.limit === 1 ? 12 : 0, limit: 1, offset: 0 },
+        ),
+      )
+      renderHome()
+      const section = await sectionOf('Operacional')
+      const metric = (label: string) =>
+        within(section).getByText(label).closest('div') as HTMLElement
+      await waitFor(() => expect(metric('Emitidos pela sala')).toHaveTextContent('12'))
+      expect(metric('Consumidos na sala')).toHaveTextContent('7')
+      await waitFor(() =>
+        expect(
+          within(section).getByText('Vouchers a vencer em 7 dias').closest('a'),
+        ).toHaveTextContent(/dias1$/),
+      )
+      expect(listVouchers).toHaveBeenCalledWith({
+        period: '2026-09',
+        limit: 1,
+        company: 'c1',
+        salesUnit: ['u1'],
+      })
+      expect(listVouchers).toHaveBeenCalledWith({
+        status: 'CONSUMED',
+        period: '2026-09',
+        limit: 1,
+        company: 'c1',
+        salesUnit: ['u1'],
+      })
     })
   })
 })

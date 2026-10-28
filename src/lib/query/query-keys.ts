@@ -5,11 +5,21 @@ export const queryKeys = {
   },
   dashboard: {
     all: ['dashboard'] as const,
-    // Um mês só: o backend (`DashboardQueryDto`) não aceita intervalo, `from`
-    // e `to` são sempre o mesmo valor (ver Dashboard.tsx). `selection` saiu
-    // — existia só para o intervalo que o cabeçalho de contexto (PP-98)
-    // substituiu por um único período.
-    summary: (period?: string) => [...queryKeys.dashboard.all, 'summary', { period }] as const,
+    // O resumo do mês do Início: `from` e `to` são o mesmo período, e
+    // `scope` leva empresa/salas do contexto (PP-106).
+    summary: (period?: string, scope?: Record<string, unknown>) =>
+      [...queryKeys.dashboard.all, 'summary', { period, ...scope }] as const,
+    /** Intervalo de resumo (Relatórios: mapa id→nome dos parceiros). */
+    summaryRange: (params: Record<string, unknown>) =>
+      [...queryKeys.dashboard.all, 'summary-range', params] as const,
+    series: (params: Record<string, unknown>) =>
+      [...queryKeys.dashboard.all, 'series', params] as const,
+  },
+  reports: {
+    all: ['reports'] as const,
+    /** `report` é a rota (`usage`, `payouts`...); `params`, todo filtro mandado. */
+    detail: (report: string, params: Record<string, unknown>) =>
+      [...queryKeys.reports.all, report, params] as const,
   },
   establishments: {
     all: ['establishments'] as const,
@@ -153,6 +163,20 @@ export const queryKeys = {
     /** Só as entradas de senha de um usuário (PP-46) — invalidada pelo prefixo `forEntity`. */
     passwordTrail: (userId: string) =>
       [...queryKeys.audit.forEntity('User', userId), 'password-trail'] as const,
+    /** A aba Trilha de `/auditoria` (PP-108): filtros livres, não por objeto. */
+    list: (params?: Record<string, unknown>) =>
+      [...queryKeys.audit.all, 'list', params] as const,
+  },
+  securityEvents: {
+    all: ['security-events'] as const,
+    list: (params?: Record<string, unknown>) =>
+      [...queryKeys.securityEvents.all, 'list', params] as const,
+  },
+  exceptions: {
+    all: ['exceptions'] as const,
+    list: (params?: Record<string, unknown>) =>
+      [...queryKeys.exceptions.all, 'list', params] as const,
+    detail: (id: string) => [...queryKeys.exceptions.all, 'detail', id] as const,
   },
   // A conta do parceiro (PP-141). `all` é por parceiro: lançar um ajuste invalida o
   // resumo E a listagem dele numa chamada só, e nenhuma outra conta.

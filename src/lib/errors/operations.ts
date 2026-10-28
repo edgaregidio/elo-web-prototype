@@ -55,6 +55,7 @@ export const API_OPERATIONS = [
   'statement.attach',
   'statement.removeAttachment',
   'statement.batchTransition',
+  'statement.export',
   // account (conta do parceiro)
   'account.summary',
   'account.entries',
@@ -92,7 +93,21 @@ export const API_OPERATIONS = [
   'structure.pending',
   // observabilidade
   'dashboard.summary',
+  // relatórios (PP-106 sobre PP-401/PP-402)
+  'dashboard.series',
+  'reports.usage',
+  'reports.payouts',
+  'reports.ranking',
+  'reports.byBenefit',
+  'reports.aging',
   'health.get',
+  // auditoria e segurança (PP-108)
+  'audit.list',
+  'securityEvent.list',
+  // exceções manuais (PP-108)
+  'exception.list',
+  'exception.get',
+  'exception.adjudicate',
   // reenvio do TSE por chave (PP-344) — só superadmin Pagana; a Web é a única
   // cliente destas rotas.
   'syncOps.replayContext',

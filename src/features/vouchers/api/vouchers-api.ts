@@ -39,6 +39,9 @@ export interface IssueVoucherInput {
 
 export interface ListVouchersParams {
   establishment?: string
+  /** Recorte de estrutura (PP-105): empresa e salas (repetidas na URL). Só a lista. */
+  company?: string
+  salesUnit?: string[]
   /** Filtra pelo CARIMBO do voucher, nunca pelo tipo atual do beneficiário. */
   beneficiaryKind?: BeneficiaryKind
   /**
@@ -126,6 +129,8 @@ function appendVoucherFilters(
 export async function listVouchers(params: ListVouchersParams = {}): Promise<ListVouchersResult> {
   const searchParams = new URLSearchParams()
   appendVoucherFilters(searchParams, params)
+  if (params.company) searchParams.set('company', params.company)
+  for (const unit of params.salesUnit ?? []) searchParams.append('salesUnit', unit)
   if (params.sort) searchParams.set('sort', params.sort)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))

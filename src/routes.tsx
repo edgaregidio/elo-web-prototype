@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import {
   Routes,
   Route,
@@ -9,7 +10,6 @@ import {
   useParams,
 } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
-import { Dashboard } from './pages/Dashboard'
 import { Structure } from './pages/Structure'
 import { DefaultLayout } from './components/@core/DefaultLayout'
 import { RedirectTo } from './components/@core/RedirectTo'
@@ -39,6 +39,9 @@ import { StatementDetailPage } from './pages/StatementDetailPage'
 import { FinanceQueue } from './pages/FinanceQueue'
 import { UserPage } from './pages/user/UserPage'
 import { stripTabSuffix } from './pages/user/user-page-utils'
+import { AuditPage } from './pages/admin/AuditPage'
+import { ExceptionsPage } from './pages/admin/ExceptionsPage'
+import { ExceptionDetailPage } from './pages/admin/ExceptionDetailPage'
 import {
   allowsClassificationFilter,
   legacyPresetFor,
@@ -73,6 +76,18 @@ import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-
 import { requirementForPath } from './features/auth/permissions/route-permissions'
 import { PARTNERS_LIST, PARTNERS_READ } from './components/@core/nav-items'
 import { COMPANY_PARAM, PERIOD_PARAM, UNIT_PARAM } from './features/context/context-params'
+
+// Relatórios carrega sob demanda (PP-106): a camada de gráficos (visx) fica
+// fora do bundle inicial.
+const ReportsPage = lazy(() => import('./pages/reports/ReportsPage'))
+
+function ReportsFallback() {
+  return (
+    <p role="status" className="p-6 text-sm font-bold text-text-muted">
+      Carregando relatórios...
+    </p>
+  )
+}
 
 function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
   const { logout } = useAuth()
@@ -464,6 +479,17 @@ export function MainRoutes() {
                 </Route>
               </Route>
 
+              {/* Auditoria e exceções (PP-108) */}
+              <Route
+                element={<RequirePermission requirement={requirementForPath('/auditoria')!} />}
+              >
+                <Route path="auditoria" element={<AuditPage />} />
+              </Route>
+              <Route element={<RequirePermission requirement={requirementForPath('/excecoes')!} />}>
+                <Route path="excecoes" element={<ExceptionsPage />} />
+                <Route path="excecoes/:id" element={<ExceptionDetailPage />} />
+              </Route>
+
               {/* Brindes (PP-100): uma página por preset. São componentes
                   distintos, então trocar entre elas já remonta a lista. */}
               <Route element={<RequirePermission requirement="canManageMasterData" />}>
@@ -512,7 +538,14 @@ export function MainRoutes() {
 
               {/* Relatórios */}
               <Route element={<RequirePermission requirement="canViewMonthlyHistory" />}>
-                <Route path="relatorios" element={<Dashboard />} />
+                <Route
+                  path="relatorios"
+                  element={
+                    <Suspense fallback={<ReportsFallback />}>
+                      <ReportsPage />
+                    </Suspense>
+                  }
+                />
               </Route>
 
               {/* Extrato detalhado (PP-72) */}
@@ -552,7 +585,8 @@ export function MainRoutes() {
               </Route>
 
               {/* Caminhos antigos: redirecionam mantendo query e hash. */}
-              <Route path="dashboard" element={<RedirectTo to="/relatorios" />} />
+              {/* O Dashboard antigo saiu (PP-106): o resumo do mês mora no Início. */}
+              <Route path="dashboard" element={<RedirectTo to="/" />} />
               <Route path="partners" element={<RedirectTo to="/parceiros" />} />
               <Route
                 path="partners/:partnerId"

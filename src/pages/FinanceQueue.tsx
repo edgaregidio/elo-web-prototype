@@ -23,23 +23,9 @@ import { InvoiceStatus } from '../features/partners/statement-flow/InvoiceStatus
 import { formatCentsBRL, formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
+import { FINANCE_QUEUE_TABS as TABS } from '../features/statements/finance-queue-tabs'
 
-/**
- * As 7 abas do PP-428 — a fila inteira é só isto reagrupado. "A fechar" junta
- * `OPEN`/`CLOSED`: são status da projeção automática, não do fluxo de revisão
- * (mesmo recorte de `NOT_CLOSED_STATUSES`, monthly-closing.ts), mas aqui viram
- * aba própria em vez de sumirem, porque a fila é o lugar de notar que o
- * fechamento automático não rodou para aquele parceiro.
- */
-const TABS: readonly { key: string; label: string; statuses: readonly StatementStatus[] }[] = [
-  { key: 'A_FECHAR', label: 'A fechar', statuses: ['OPEN', 'CLOSED'] },
-  { key: 'PENDING_ATTACHMENT', label: 'Aguardando NF', statuses: ['PENDING_ATTACHMENT'] },
-  { key: 'SUBMITTED', label: 'NF recebida', statuses: ['SUBMITTED'] },
-  { key: 'IN_REVIEW', label: 'Em análise', statuses: ['IN_REVIEW'] },
-  { key: 'APPROVED', label: 'Aprovadas', statuses: ['APPROVED'] },
-  { key: 'PAID', label: 'Pagas', statuses: ['PAID'] },
-  { key: 'REJECTED', label: 'Rejeitadas', statuses: ['REJECTED'] },
-]
+// As abas moram em `finance-queue-tabs.ts`: o Início (PP-106) linka para elas.
 const DEFAULT_TAB = 'SUBMITTED'
 
 interface QueueTableMeta {
@@ -222,7 +208,9 @@ export function FinanceQueue() {
         id: 'period',
         header: 'Período',
         meta: { sortKey: 'period' },
-        cell: ({ row }) => <span className="text-sm">{formatPeriodLabel(row.original.period)}</span>,
+        cell: ({ row }) => (
+          <span className="text-sm">{formatPeriodLabel(row.original.period)}</span>
+        ),
       },
       {
         id: 'status',

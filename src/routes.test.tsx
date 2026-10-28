@@ -237,7 +237,8 @@ afterEach(() => {
 
 describe('rotas em pt-BR (PP-98)', () => {
   it.each([
-    ['/dashboard', '/relatorios'],
+    // PP-106: o Dashboard saiu; o resumo do mês mora no Início.
+    ['/dashboard', '/'],
     ['/partners', '/parceiros'],
     ['/partners/abc', '/parceiros/abc'],
     // "Benefícios" saiu do menu e da rota (PP-101, decisão do dono do
@@ -308,6 +309,8 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/perfis',
       '/sync-config',
       '/sincronizacao/reenviar-tse',
+      '/auditoria',
+      '/excecoes',
     ])
   })
 
@@ -341,7 +344,7 @@ describe('rotas em pt-BR (PP-98)', () => {
     ).toBeInTheDocument()
   })
 
-  it('/relatorios abre o Dashboard', async () => {
+  it('/relatorios abre a área de Relatórios', async () => {
     const { location } = renderAt('/relatorios')
     expect(await screen.findByRole('heading', { level: 1, name: 'Relatórios' })).toBeInTheDocument()
     expect(location().pathname).toBe('/relatorios')

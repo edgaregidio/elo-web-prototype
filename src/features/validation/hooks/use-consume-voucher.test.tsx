@@ -39,6 +39,7 @@ function setup() {
 }
 
 const keyOf = (call: number) => vi.mocked(consumeVoucher).mock.calls[call][0].idempotency_key
+const occurredAtOf = (call: number) => vi.mocked(consumeVoucher).mock.calls[call][0].occurred_at
 
 describe('useConsumeVoucher', () => {
   beforeEach(() => {
@@ -100,6 +101,8 @@ describe('useConsumeVoucher', () => {
       await result.current.mutateAsync()
     })
     expect(keyOf(1)).toBe(keyOf(0))
+    // Mesma chave, mesmo corpo: senão a API vê payload diferente e responde 409.
+    expect(occurredAtOf(1)).toBe(occurredAtOf(0))
     await waitFor(() => expect(result.current.maybeRecorded).toBe(false))
   })
 

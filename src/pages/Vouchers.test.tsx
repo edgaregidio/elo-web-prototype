@@ -957,7 +957,7 @@ describe('Vouchers — navegação para o detalhe', () => {
 })
 
 describe('Vouchers — resposta sem code (sem canConsumeByCode)', () => {
-  it('mostra "—" no lugar do código e nenhum botão de copiar', async () => {
+  it('troca o código por um link "Ver voucher" e não mostra botão de copiar', async () => {
     const { code: _omitido, ...semCode } = VOUCHER_DISPONIVEL
     void _omitido
     vi.mocked(listVouchers).mockResolvedValue({
@@ -968,8 +968,9 @@ describe('Vouchers — resposta sem code (sem canConsumeByCode)', () => {
     })
     renderVouchers(<Vouchers />, { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] })
 
-    const celula = await screen.findByText('—', { selector: '[data-slot="voucher-code-empty"]' })
-    expect(celula.closest('tr')).not.toBeNull()
+    const link = await screen.findByRole('link', { name: 'Ver voucher' })
+    expect(link).toHaveAttribute('href', `/vouchers/${VOUCHER_DISPONIVEL.id}`)
+    expect(link.closest('tr')).not.toBeNull()
     expect(screen.queryByRole('button', { name: 'Copiar código' })).toBeNull()
   })
 })

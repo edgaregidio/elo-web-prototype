@@ -142,6 +142,32 @@ describe('ExceptionDetailPage', () => {
     expect(confirmButton).toBeEnabled()
   })
 
+  it('evidência PRESENT sem link assinado não vira "Arquivo não encontrado"', async () => {
+    mockGetException.mockResolvedValue(detail({ attachments: [{ key: 'k1', status: 'PRESENT' }] }))
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    render()
+
+    expect(
+      await screen.findByText(/Não foi possível consultar o arquivo agora/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Arquivo não encontrado')).not.toBeInTheDocument()
+  })
+
+  it('na confirmação os campos travam; "Voltar" destrava', async () => {
+    mockGetException.mockResolvedValue(detail())
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByLabelText('Aprovar integral'))
+    await userEvent.click(screen.getByRole('button', { name: 'Adjudicar' }))
+
+    expect(screen.getByLabelText('Rejeitar')).toBeDisabled()
+    expect(screen.getByLabelText('Aprovar parcial')).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(screen.getByLabelText('Rejeitar')).toBeEnabled()
+  })
+
   it('aprovar integral não manda valueSettledCents nem exige motivo', async () => {
     mockGetException.mockResolvedValue(detail())
     mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })

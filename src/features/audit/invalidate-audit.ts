@@ -7,20 +7,22 @@ import { queryKeys } from '../../lib/query/query-keys'
  * é gravada DEPOIS, pelo consumidor da fila `voucher-audit` — a releitura
  * imediata só pega as escritas síncronas (`statement.approval_confirmed`).
  */
-export const AUDIT_CONSUMER_LAG_MS = 3000
+export const AUDIT_CONSUMER_LAG_MS = [3000, 10_000] as const
 
 /**
  * Relê o histórico de auditoria agora e de novo depois do atraso do
- * consumidor, para a ação que acabou de acontecer aparecer sem recarregar a
- * página (PP-108). A segunda releitura não roda se ninguém mais observa a
- * consulta (`invalidateQueries` só refaz as ativas).
+ * consumidor (duas vezes: o normal e uma fila atrasada), para a ação que
+ * acabou de acontecer aparecer sem recarregar a página (PP-108). As
+ * releituras atrasadas só refazem consultas ativas (`invalidateQueries`).
  */
 export function invalidateAuditSoon(
   queryClient: QueryClient,
-  lagMs: number = AUDIT_CONSUMER_LAG_MS,
+  lagsMs: readonly number[] = AUDIT_CONSUMER_LAG_MS,
 ): void {
   void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
-  setTimeout(() => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
-  }, lagMs)
+  for (const lag of lagsMs) {
+    setTimeout(() => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
+    }, lag)
+  }
 }

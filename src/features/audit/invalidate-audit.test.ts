@@ -17,10 +17,13 @@ describe('invalidateAuditSoon', () => {
     expect(spy).toHaveBeenCalledTimes(1)
     expect(spy).toHaveBeenLastCalledWith({ queryKey: queryKeys.audit.all })
 
-    vi.advanceTimersByTime(AUDIT_CONSUMER_LAG_MS - 1)
+    const [first, second] = AUDIT_CONSUMER_LAG_MS
+    vi.advanceTimersByTime(first - 1)
     expect(spy).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(1)
     expect(spy).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(second - first)
+    expect(spy).toHaveBeenCalledTimes(3)
     expect(spy).toHaveBeenLastCalledWith({ queryKey: queryKeys.audit.all })
   })
 })

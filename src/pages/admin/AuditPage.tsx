@@ -17,7 +17,15 @@ export function AuditPage() {
   const { hasPermission } = usePermission()
   const canViewAudit = hasPermission('canViewAudit')
   const canViewSecurityEvents = hasPermission('canViewSecurityEvents')
-  const [tab, setTab] = useState<Tab>(canViewAudit ? 'trilha' : 'seguranca')
+  const [chosenTab, setTab] = useState<Tab>(canViewAudit ? 'trilha' : 'seguranca')
+  // Derivada: se as permissões mudarem depois da montagem (catálogo ainda
+  // carregando), a aba cai na que o usuário pode ver, nunca num corpo vazio.
+  const tab: Tab =
+    chosenTab === 'trilha' && !canViewAudit
+      ? 'seguranca'
+      : chosenTab === 'seguranca' && !canViewSecurityEvents
+        ? 'trilha'
+        : chosenTab
 
   if (!canViewAudit && !canViewSecurityEvents) {
     return <Navigate to="/" replace />

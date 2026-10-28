@@ -76,7 +76,8 @@ export function ExceptionDetailPage() {
       if (isAlreadyAdjudicated) {
         setShowForm(false)
         setStaleNotice(true)
-        await queryClient.invalidateQueries({ queryKey: queryKeys.exceptions.detail(id) })
+        // Outra pessoa decidiu: a fila e o contador do menu também mudaram.
+        await queryClient.invalidateQueries({ queryKey: queryKeys.exceptions.all })
         return
       }
       const description = describeApiError(err, {
@@ -256,7 +257,9 @@ export function ExceptionDetailPage() {
                       />
                       Abrir evidência
                     </a>
-                  ) : exceptionAttachmentAvailability(attachment) === 'UNAVAILABLE' ? (
+                  ) : exceptionAttachmentAvailability(attachment) !== 'ABSENT' ? (
+                    // UNAVAILABLE, ou PRESENT sem link assinado: o arquivo existe
+                    // ou pode existir — nunca "não encontrado".
                     // O storage não respondeu: o arquivo pode existir. Não é
                     // "sem evidência" — a decisão é irreversível (PP-62).
                     <p className="text-sm font-bold text-amber-600">

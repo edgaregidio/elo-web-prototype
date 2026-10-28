@@ -184,13 +184,21 @@ describe('AuditPage — aba Segurança', () => {
         },
       ]),
     )
-    renderWithProviders(<AuditPage />, {
-      user: paganaUser({ permissions: ['canViewSecurityEvents'] }),
+    const { unmount } = renderWithProviders(<AuditPage />, {
+      user: paganaUser({ permissions: ['canViewSecurityEvents', 'canReadQrCodeAndCode'] }),
     })
 
     const link = await screen.findByRole('link', { name: /v-9/ })
     expect(link).toHaveAttribute('href', '/vouchers/v-9')
     expect(screen.getByText('Assinatura inválida')).toBeInTheDocument()
+    unmount()
+
+    // Sem o requisito de /vouchers: o id aparece, sem link para um beco sem saída.
+    renderWithProviders(<AuditPage />, {
+      user: paganaUser({ permissions: ['canViewSecurityEvents'] }),
+    })
+    expect(await screen.findByText('v-9')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /v-9/ })).not.toBeInTheDocument()
   })
 })
 

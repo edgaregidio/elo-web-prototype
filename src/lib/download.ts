@@ -21,3 +21,47 @@ export function downloadBlob(blob: Blob, filename: string): void {
   // (principalmente no Firefox).
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
+
+/**
+ * O nome do arquivo que o servidor mandou em `Content-Disposition`
+ * (`filename*=UTF-8''...` tem prioridade sobre `filename=`), ou `undefined`
+ * quando o header falta, é lixo ou o nome fica vazio. Barras são removidas: o
+ * nome vai para `<a download>` e não pode carregar caminho.
+ */
+export function parseContentDispositionFilename(header: string | null): string | undefined {
+  if (!header) return undefined
+
+  const clean = (raw: string): string | undefined => {
+    const name = raw.replace(/[/\\]/g, '').trim()
+    return name || undefined
+  }
+
+  const extended = /filename\*\s*=\s*[^']*'[^']*'([^;]+)/i.exec(header)
+  if (extended) {
+    try {
+      const decoded = clean(decodeURIComponent(extended[1].trim()))
+      if (decoded) return decoded
+    } catch {
+      // percent-encoding inválido: cai no `filename=` simples.
+    }
+  }
+
+  const plain = /filename\s*=\s*(?:"([^"]*)"|([^;]+))/i.exec(header)
+  if (!plain) return undefined
+  return clean(plain[1] ?? plain[2])
+}
+
+/**
+ * O mesmo `slugify` com que a API monta o nome do extrato
+ * (`extrato-<slug>-<AAAA-MM>.<fmt>`): NFD sem diacríticos, tudo fora de
+ * `[a-z0-9]` vira `-`, sem hífens nas pontas, vazio vira `estabelecimento`.
+ */
+export function slugifyFilename(name: string): string {
+  const slug = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return slug || 'estabelecimento'
+}

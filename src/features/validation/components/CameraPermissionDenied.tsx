@@ -32,13 +32,13 @@ export function CameraPermissionDenied({
   const { title, body } = COPY[failure]
   return (
     <div
-      aria-live="polite"
-      className="rounded-3xl border border-border bg-card p-6 shadow-sm flex items-start gap-4"
+      role="status"
+      className="rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-sm flex items-start gap-4"
     >
       <div className="w-14 h-14 rounded-full flex items-center justify-center shrink-0 bg-page text-text-muted">
         <CameraOff size={24} aria-hidden="true" />
       </div>
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4">
         <div>
           <h2 className="text-xl font-black text-text-base">{title}</h2>
           <p className="text-sm font-medium text-text-muted mt-1">{body}</p>
@@ -46,7 +46,7 @@ export function CameraPermissionDenied({
         <button
           type="button"
           onClick={onUseGun}
-          className="self-start rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-black uppercase"
+          className="self-start min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-black uppercase"
         >
           {canConsumeByCode ? 'Usar pistola ou código' : 'Usar pistola'}
         </button>

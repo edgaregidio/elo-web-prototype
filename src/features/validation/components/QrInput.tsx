@@ -168,14 +168,14 @@ export function QrInput({
               }
             }}
             placeholder="Aponte a pistola para o QR do voucher"
-            className="w-full rounded-xl border border-border bg-card py-4 pl-12 pr-12 font-mono text-base text-text-base outline-none transition-all focus:border-primary"
+            className="min-h-11 w-full rounded-xl border border-border bg-card py-4 pl-12 pr-12 font-mono text-base text-text-base outline-none transition-all focus:border-primary"
           />
           {value && (
             <button
               type="button"
               onClick={clear}
               aria-label="Limpar leitura"
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base transition-colors"
+              className="absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center text-text-muted hover:text-text-base transition-colors"
             >
               <X size={18} aria-hidden="true" />
             </button>
@@ -183,7 +183,7 @@ export function QrInput({
         </div>
       )}
       {message && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {message}
         </p>
       )}

@@ -118,4 +118,11 @@ describe('ValidationResult', () => {
     setup(make('SUCCESS', { voucher_details: { ...details, valueSnapshotCents: 1005 } }))
     expect(screen.getByText(/10,05/)).toBeInTheDocument()
   })
+
+  it('modo consulta: SUCCESS é "Disponível para entrega" e não tem botão, mesmo com onConclude', () => {
+    render(<ValidationResult lookup result={make('SUCCESS')} onRetry={vi.fn()} onConclude={vi.fn()} />)
+    expect(screen.getByRole('heading', { name: 'Disponível para entrega' })).toBeInTheDocument()
+    expect(screen.queryByText('Brinde validado!')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
 })

@@ -37,4 +37,10 @@ describe('resolveOutcomeCopy', () => {
   it('outcome desconhecido não quebra', () => {
     expect(resolveOutcomeCopy({ outcome: 'X' as ValidationOutcome }).title).toBe('Código inválido')
   })
+
+  it('consulta: SUCCESS vira "Disponível para entrega"; recusas não mudam', () => {
+    expect(resolveOutcomeCopy({ outcome: 'SUCCESS', lookup: true }).title).toBe('Disponível para entrega')
+    expect(resolveOutcomeCopy({ outcome: 'SUCCESS' }).title).toBe('Brinde validado!')
+    expect(resolveOutcomeCopy({ outcome: 'EXPIRED', lookup: true })).toEqual(OUTCOME_COPY.EXPIRED)
+  })
 })

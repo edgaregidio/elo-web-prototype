@@ -73,6 +73,18 @@ export const CANCELLED_COPY: OutcomeCopy = {
   hidesVoucher: false,
 }
 
+/**
+ * Consulta sem baixa (PP-672): `SUCCESS` só diz que o brinde está disponível.
+ * Nunca "Brinde validado" — nada foi consumido.
+ */
+export const LOOKUP_SUCCESS_COPY: OutcomeCopy = {
+  title: 'Disponível para entrega',
+  subtitle: 'Este voucher está válido. A consulta não dá baixa.',
+  tone: 'success',
+  icon: 'check',
+  hidesVoucher: false,
+}
+
 const NOT_ISSUED_BY_PLATFORM = 'Este QR não foi emitido pela plataforma'
 
 /** Texto adicional por `rejection_reason` (PP-523). Razão fora daqui cai no texto do outcome. */
@@ -87,13 +99,17 @@ export interface ResolveOutcomeInput {
   outcome: ValidationOutcome
   rejection_reason?: string
   voucherStatus?: string
+  /** Consulta sem baixa: `SUCCESS` vira "Disponível para entrega". */
+  lookup?: boolean
 }
 
 export function resolveOutcomeCopy({
   outcome,
   rejection_reason,
   voucherStatus,
+  lookup,
 }: ResolveOutcomeInput): OutcomeCopy {
+  if (lookup && outcome === 'SUCCESS') return LOOKUP_SUCCESS_COPY
   if (outcome === 'BLOCKED' && voucherStatus === 'CANCELLED') return CANCELLED_COPY
   const base = OUTCOME_COPY[outcome] ?? OUTCOME_COPY.UNKNOWN_CODE
   const extra =

@@ -16,6 +16,7 @@ import {
   type SecurityEvent,
   type SecurityEventType,
 } from '../api/security-events-api'
+import { LIST_IDS } from '../../../components/list/list-ids'
 
 const SECURITY_EVENT_LABELS: Record<SecurityEventType, string> = {
   DUPLICATE_USE_ATTEMPT: 'Tentativa de reuso',
@@ -156,6 +157,7 @@ export function SecurityEventsTab() {
       />
 
       <DataTable
+        listId={LIST_IDS.securityEvents}
         columns={columns}
         data={query.data?.items ?? []}
         total={query.data?.total ?? 0}

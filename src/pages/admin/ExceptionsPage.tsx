@@ -19,6 +19,7 @@ import {
   type ExceptionStatus,
   type ListExceptionsParams,
 } from '../../features/exceptions/api/exceptions-api'
+import { LIST_IDS } from '../../components/list/list-ids'
 
 const STATUS_TABS: { id: ExceptionStatus; label: string }[] = [
   { id: 'OPEN', label: 'Abertas' },
@@ -191,6 +192,7 @@ export function ExceptionsPage() {
       />
 
       <DataTable
+        listId={LIST_IDS.exceptions}
         columns={columns}
         data={query.data?.items ?? []}
         total={query.data?.total ?? 0}

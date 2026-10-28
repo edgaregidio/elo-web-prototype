@@ -15,6 +15,7 @@ import {
 } from '../audit-action-labels'
 import { maskPayload } from '../payload-mask'
 import { useActorLabel } from '../use-actor-label'
+import { LIST_IDS } from '../../../components/list/list-ids'
 
 function ActorCell({ actorUserId }: { actorUserId: string | null }) {
   return <span>{useActorLabel(actorUserId)}</span>
@@ -135,6 +136,7 @@ export function AuditTrailTab() {
       />
 
       <DataTable
+        listId={LIST_IDS.auditTrail}
         columns={columns}
         data={query.data?.items ?? []}
         total={query.data?.total ?? 0}

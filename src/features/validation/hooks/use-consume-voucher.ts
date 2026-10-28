@@ -11,18 +11,22 @@ import type { ReadVoucherDetails, ReadVoucherResult, ScanInput } from '../types/
  * Baixa do voucher conferido (`POST /validations` CONSUME). Sem confirmação de
  * senha: a sessão identifica quem baixa.
  *
- * A `idempotency_key` nasce com a conferência e é mantida entre tentativas;
- * só o 409 `IDEMPOTENCY_KEY_CONFLICT` a troca (e desfaz a dúvida). Falha de
+ * A `idempotency_key` nasce com a conferência e é mantida entre tentativas,
+ * junto com o `occurred_at` (o corpo precisa ser idêntico para a API reconhecer
+ * o replay); só o 409 `IDEMPOTENCY_KEY_CONFLICT` troca os dois (e desfaz a
+ * dúvida). Falha de
  * rede/servidor deixa `maybeRecorded`. Depois do `SUCCESS`, `GET /vouchers/:id`
  * completa os dados, com fallback para o voucher da leitura.
  */
 export function useConsumeVoucher(scan: ScanInput, previewed: ReadVoucherDetails) {
   const keyRef = useRef<string>(crypto.randomUUID())
+  const occurredAtRef = useRef<string | null>(null)
   const [maybeRecorded, setMaybeRecorded] = useState(false)
 
   const mutation = useMutation({
     mutationFn: async (): Promise<ReadVoucherResult> => {
-      const occurredAt = new Date().toISOString()
+      // Fixado na 1ª tentativa: o retry com a mesma chave leva o mesmo corpo.
+      const occurredAt = (occurredAtRef.current ??= new Date().toISOString())
       const result = await consumeVoucher({
         ...scan,
         idempotency_key: keyRef.current,
@@ -56,6 +60,7 @@ export function useConsumeVoucher(scan: ScanInput, previewed: ReadVoucherDetails
       if (isIdempotencyKeyConflict(appError)) {
         // Nada foi gravado com essa chave: a próxima tentativa vai com chave nova.
         keyRef.current = crypto.randomUUID()
+        occurredAtRef.current = null
         setMaybeRecorded(false)
       } else if (mayHaveBeenRecorded(appError)) {
         setMaybeRecorded(true)

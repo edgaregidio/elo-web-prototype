@@ -149,6 +149,37 @@ describe('ExceptionDetailPage', () => {
     )
   })
 
+  it('AC5: parcial sem motivo não confirma; só espaços também não (regra de produto, a API só exige em REJECTED)', async () => {
+    mockGetException.mockResolvedValue(detail({ valueClaimedCents: 5000 }))
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    mockAdjudicate.mockResolvedValue(detail({ status: 'SETTLED_PARTIAL' }))
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByLabelText('Aprovar parcial'))
+    await userEvent.type(screen.getByPlaceholderText('0,00'), '30,00')
+
+    const confirmButton = screen.getByRole('button', { name: 'Adjudicar' })
+    expect(confirmButton).toBeDisabled()
+    await userEvent.type(screen.getByRole('textbox', { name: /Motivo/ }), '   ')
+    expect(confirmButton).toBeDisabled()
+    await userEvent.click(confirmButton)
+    expect(mockAdjudicate).not.toHaveBeenCalled()
+
+    await userEvent.type(screen.getByRole('textbox', { name: /Motivo/ }), 'Acordo com o parceiro')
+    expect(confirmButton).toBeEnabled()
+    await userEvent.click(confirmButton)
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar veredito' }))
+
+    await waitFor(() =>
+      expect(mockAdjudicate).toHaveBeenCalledWith('e1', {
+        decision: 'SETTLED_PARTIAL',
+        valueSettledCents: 3000,
+        reason: 'Acordo com o parceiro',
+      }),
+    )
+  })
+
   it('rejeitar exige motivo', async () => {
     mockGetException.mockResolvedValue(detail())
     mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })

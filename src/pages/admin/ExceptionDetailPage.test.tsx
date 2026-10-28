@@ -168,6 +168,41 @@ describe('ExceptionDetailPage', () => {
     expect(screen.getByLabelText('Rejeitar')).toBeEnabled()
   })
 
+  it('veredito parcial mostra o motivo obrigatório', async () => {
+    mockGetException.mockResolvedValue(
+      detail({
+        status: 'SETTLED_PARTIAL',
+        decision: 'SETTLED_PARTIAL',
+        valueSettledCents: 1800,
+        reason: 'comprovante ilegível',
+        adjudicatedByUser: { id: 'u2', name: 'Carlos GAV' },
+        adjudicatedAt: '2026-10-02T09:00:00.000Z',
+      }),
+    )
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    render()
+
+    expect(await screen.findByText('Motivo: comprovante ilegível')).toBeInTheDocument()
+  })
+
+  it('veredito aceito entra no cache na hora: o "Adjudicar" não volta', async () => {
+    mockGetException.mockResolvedValueOnce(detail())
+    mockGetException.mockImplementation(() => new Promise(() => {}))
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    mockAdjudicate.mockResolvedValue(
+      detail({ status: 'APPROVED', decision: 'APPROVED', valueSettledCents: 5000 }),
+    )
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByLabelText('Aprovar integral'))
+    await userEvent.click(screen.getByRole('button', { name: 'Adjudicar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar veredito' }))
+
+    expect(await screen.findByText(/Aprovada integralmente/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Adjudicar' })).not.toBeInTheDocument()
+  })
+
   it('aprovar integral não manda valueSettledCents nem exige motivo', async () => {
     mockGetException.mockResolvedValue(detail())
     mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })

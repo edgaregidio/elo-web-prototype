@@ -14,6 +14,7 @@ import {
   adjudicateException,
   getException,
   type AdjudicateExceptionInput,
+  type ExceptionDetail,
   type ExceptionStatus,
 } from '../../features/exceptions/api/exceptions-api'
 import { ApiError } from '../../lib/api/api-error'
@@ -63,7 +64,13 @@ export function ExceptionDetailPage() {
     mutationFn: (input: AdjudicateExceptionInput) => adjudicateException(id, input),
     // O onError abaixo já trata tudo (aviso inline no 409, toast no resto).
     meta: { skipGlobalErrorToast: true },
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      // O veredito entra no cache já: até a releitura voltar, a página não
+      // pode mostrar a exceção como aberta (e o "Adjudicar" de novo).
+      // A resposta do PATCH não traz as evidências; ficam as do cache.
+      queryClient.setQueryData<ExceptionDetail>(queryKeys.exceptions.detail(id), (current) =>
+        current ? { ...current, ...updated, attachments: current.attachments } : current,
+      )
       setShowForm(false)
       setStaleNotice(false)
       notify.success('Exceção adjudicada')
@@ -96,7 +103,8 @@ export function ExceptionDetailPage() {
     )
   }
 
-  if (detailQuery.isError || !exception) {
+  // Erro só sem dado: uma releitura de fundo que falha não apaga a exceção.
+  if (!exception) {
     return (
       <div className={`${CARD_CLASS} p-10 text-center`}>
         <p className="text-sm font-bold text-red-500">Não foi possível carregar a exceção.</p>
@@ -211,6 +219,10 @@ export function ExceptionDetailPage() {
                   ? `Rejeitada — ${exception.reason ?? 'sem motivo registrado'}`
                   : `${exception.decision === 'SETTLED_PARTIAL' ? 'Parcial' : 'Aprovada integralmente'} — ${formatCentsBRL(exception.valueSettledCents ?? 0)}`}
               </p>
+              {/* No parcial o motivo é obrigatório (AC5): tem de aparecer aqui. */}
+              {exception.decision === 'SETTLED_PARTIAL' && exception.reason && (
+                <p className="text-sm font-medium text-text-base">Motivo: {exception.reason}</p>
+              )}
               <p className="text-xs text-text-muted font-medium">
                 por {exception.adjudicatedByUser?.name ?? 'Usuário desconhecido'} em{' '}
                 {exception.adjudicatedAt ? formatDateTime(exception.adjudicatedAt) : '—'}
@@ -258,10 +270,8 @@ export function ExceptionDetailPage() {
                       Abrir evidência
                     </a>
                   ) : exceptionAttachmentAvailability(attachment) !== 'ABSENT' ? (
-                    // UNAVAILABLE, ou PRESENT sem link assinado: o arquivo existe
-                    // ou pode existir — nunca "não encontrado".
-                    // O storage não respondeu: o arquivo pode existir. Não é
-                    // "sem evidência" — a decisão é irreversível (PP-62).
+                    // UNAVAILABLE, ou PRESENT sem link assinado: o arquivo existe ou
+                    // pode existir — nunca "não encontrado" numa decisão irreversível (PP-62).
                     <p className="text-sm font-bold text-amber-600">
                       Não foi possível consultar o arquivo agora. Recarregue a página antes de
                       decidir.

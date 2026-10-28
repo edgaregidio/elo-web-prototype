@@ -75,7 +75,8 @@ export function AuditTimeline({
     )
   }
 
-  if (query.isError) {
+  // Só sem dado: um refetch de fundo que falha mantém o histórico na tela.
+  if (query.isError && query.data === undefined) {
     return (
       <p role="alert" className="text-sm font-bold text-red-500">
         Não foi possível carregar o histórico.

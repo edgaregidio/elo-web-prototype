@@ -101,8 +101,8 @@ export const OPERATION_MESSAGES = {
     429: EXPORT_RATE_LIMITED,
   },
 
-  // PP-555. Textos de `POST /validations` (a leitura é chamada
-  // desde o PP-611; a baixa ainda não). Os 403 sem `code` não dizem qual permissão falta, e o genérico não
+  // PP-555. Textos de `POST /validations` (a leitura desde o PP-611, a baixa desde o PP-618).
+  // Os 403 sem `code` não dizem qual permissão falta, e o genérico não
   // diz O QUE falta nem a quem pedir. O 403 com `CODE_CONSUME_FORBIDDEN` (código
   // digitado) é da camada 1 e não passa por aqui.
   'validation.read': {

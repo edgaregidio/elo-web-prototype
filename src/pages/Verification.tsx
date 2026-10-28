@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Cpu, Printer, Scissors, Search, ShieldCheck, X, XCircle } from 'lucide-react'
 import { getVoucher } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { VOUCHER_CANCEL_REASON_LABELS } from '../features/vouchers/voucher-status'
 import { PageHeader } from '../components/@core/PageHeader'
 import { usePermission } from '../features/auth/hooks/use-permission'
 
@@ -96,6 +97,7 @@ export function Verification() {
       case 'EXPIRED':
         return { label: 'Expirado', color: 'text-red-600' }
       case 'CANCELLED':
+        return { label: 'Cancelado', color: 'text-red-600' }
       case 'BLOCKED':
         return { label: 'Bloqueado', color: 'text-red-600' }
       default:
@@ -285,6 +287,26 @@ export function Verification() {
                             'GAV Central'}
                         </p>
                       </div>
+
+                      {validationResult.cancellation && (
+                        // Só motivo curto e data: a justificativa e o código do
+                        // voucher substituto não saem desta tela (o código é
+                        // credencial).
+                        <div>
+                          <p className="text-[9px] font-black text-red-600/60 uppercase tracking-widest leading-none">
+                            Motivo
+                          </p>
+                          <p className="text-sm font-bold text-red-600 uppercase mt-1">
+                            {VOUCHER_CANCEL_REASON_LABELS[validationResult.cancellation.reason] ??
+                              validationResult.cancellation.reason}
+                          </p>
+                          {validationResult.cancellation.at && (
+                            <p className="text-xs font-bold text-red-600/80 mt-1">
+                              Cancelado em {formatDate(validationResult.cancellation.at)}
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                       {validationResult.consumedAt && (
                         <div className="flex items-center gap-2">

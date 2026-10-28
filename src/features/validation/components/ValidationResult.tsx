@@ -35,6 +35,8 @@ interface ValidationResultProps {
   onRetry: () => void
   /** Sucesso: "Concluir entrega". Sem o callback o botão não aparece (a conferência liga: PP-618). */
   onConclude?: () => void
+  /** Consulta sem baixa (PP-672): `SUCCESS` é "Disponível para entrega" e não há botão de baixa. */
+  lookup?: boolean
   /** Rodapé extra opcional. */
   children?: ReactNode
 }
@@ -48,12 +50,14 @@ export function ValidationResult({
   result,
   onRetry,
   onConclude,
+  lookup,
   children,
 }: ValidationResultProps) {
   const copy = resolveOutcomeCopy({
     outcome: result.outcome,
     rejection_reason: result.rejection_reason,
     voucherStatus: result.voucher?.status ?? result.voucher_details?.status,
+    lookup,
   })
   const Icon = ICONS[copy.icon]
   const isSuccess = result.outcome === 'SUCCESS'
@@ -108,7 +112,8 @@ export function ValidationResult({
       {children}
 
       {isSuccess
-        ? onConclude && (
+        ? !lookup &&
+          onConclude && (
             <button
               type="button"
               onClick={onConclude}

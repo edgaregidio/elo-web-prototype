@@ -29,6 +29,18 @@ export function currentPeriod(now: Date = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
+/**
+ * O mês mais recente que pode ter extrato: o mais tardio entre o mês local e o
+ * mês em UTC. A API resolve o período do extrato em UTC (veja
+ * `consumed-day-groups.ts`), e na noite do último dia do mês em São Paulo o
+ * extrato do mês seguinte já existe — o relógio local ainda não chegou lá.
+ */
+export function latestStatementPeriod(now: Date = new Date()): string {
+  const local = currentPeriod(now)
+  const utc = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
+  return utc > local ? utc : local
+}
+
 export function isPeriod(value: string | null | undefined): value is string {
   return typeof value === 'string' && PERIOD_PATTERN.test(value)
 }

@@ -44,7 +44,8 @@ function renderCell(id: ConsumedVoucherColumnId, voucher: Voucher): ReactNode {
         />
       )
     case 'beneficiaryKind':
-      return voucher.beneficiaryKind ? BENEFICIARY_KIND_LABELS[voucher.beneficiaryKind] : '—'
+      // Um tipo que esta versão não conhece também cai no traço, nunca em célula vazia.
+      return (voucher.beneficiaryKind && BENEFICIARY_KIND_LABELS[voucher.beneficiaryKind]) || '—'
     case 'benefit':
       return (
         <TruncatedText

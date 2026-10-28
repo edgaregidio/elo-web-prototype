@@ -694,7 +694,7 @@ export function MonthlyClosing() {
                                 já é atrás de `canReviewStatements`, o mesmo requisito
                                 da rota de destino. Sem o parceiro na linha não há
                                 endereço a montar. */}
-                            {item.establishment?.id ? (
+                            {item.establishment?.id && item.establishment.name ? (
                               <Link
                                 to={`/financeiro/extratos/${item.establishment.id}/${item.period}`}
                                 className="truncate hover:text-primary hover:underline"
@@ -703,7 +703,9 @@ export function MonthlyClosing() {
                                 {item.establishment.name}
                               </Link>
                             ) : (
-                              <span className="truncate">—</span>
+                              <span className="truncate" title={item.establishment?.name}>
+                                {item.establishment?.name ?? '—'}
+                              </span>
                             )}
                             {blockers.length > 0 && (
                               <span

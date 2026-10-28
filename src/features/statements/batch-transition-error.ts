@@ -70,14 +70,17 @@ export interface BatchRequestRefusal {
  * significado: "informe o motivo da rejeição" só faz sentido para `REJECT` —
  * nas demais ações cai no fallback genérico.
  *
- * `scope: 'single'` é o pedido de UM extrato (o menu da linha do Fechamento,
- * a aprovação unitária do parceiro), como em `describeBatchItemFailure`: ali
- * não há seleção a revisar, e o 400 não pode mandar o operador revisá-la.
+ * `scope: 'single'` é o pedido de UM extrato feito de uma lista (o menu da
+ * linha do Fechamento), como em `describeBatchItemFailure`: ali não há seleção
+ * a revisar, e o 400 não pode mandar o operador revisá-la.
+ *
+ * `scope: 'page'` é o mesmo pedido feito da página do extrato (PP-104 AC7):
+ * não há lista a atualizar, então o 400 manda recarregar a página.
  */
 export function describeBatchRequestRefusal(
   err: unknown,
   action: BatchStatementAction,
-  scope: 'batch' | 'single' = 'batch',
+  scope: 'batch' | 'single' | 'page' = 'batch',
 ): BatchRequestRefusal {
   const code = err instanceof ApiError ? err.code : undefined
 
@@ -110,9 +113,12 @@ export function describeBatchRequestRefusal(
       byCode: { ...COMMON_API_ERROR_MESSAGES },
       byStatus: {
         400:
-          scope === 'single'
-            ? 'O pedido não foi aceito. Atualize a lista e tente de novo.'
-            : 'O pedido não foi aceito — revise a seleção e tente de novo.',
+          scope === 'page'
+            ? // PP-104 AC7: na página do extrato não existe lista a atualizar.
+              'O pedido não foi aceito. Recarregue a página do extrato e tente de novo.'
+            : scope === 'single'
+              ? 'O pedido não foi aceito. Atualize a lista e tente de novo.'
+              : 'O pedido não foi aceito — revise a seleção e tente de novo.',
         403: 'Seu perfil não tem permissão para revisar extratos.',
         ...(action === 'REJECT'
           ? {
@@ -120,7 +126,7 @@ export function describeBatchRequestRefusal(
               // limite — pela tela não acontece (o campo já limita), mas cobre
               // a divergência com a API. A frase cobre as duas causas.
               400:
-                scope === 'single'
+                scope !== 'batch'
                   ? `O pedido não foi aceito — confira se o motivo tem no máximo ${STATEMENT_REJECTION_REASON_MAX_LENGTH} caracteres e tente de novo.`
                   : `O pedido não foi aceito — confira se o motivo tem no máximo ${STATEMENT_REJECTION_REASON_MAX_LENGTH} caracteres e revise a seleção.`,
               422: 'Informe o motivo da rejeição.',

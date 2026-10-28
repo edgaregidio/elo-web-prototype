@@ -93,6 +93,13 @@ export const API_OPERATIONS = [
   // observabilidade
   'dashboard.summary',
   'health.get',
+  // auditoria e segurança (PP-108)
+  'audit.list',
+  'securityEvent.list',
+  // exceções manuais (PP-108)
+  'exception.list',
+  'exception.get',
+  'exception.adjudicate',
   // reenvio do TSE por chave (PP-344) — só superadmin Pagana; a Web é a única
   // cliente destas rotas.
   'syncOps.replayContext',

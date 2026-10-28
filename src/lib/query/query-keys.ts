@@ -153,6 +153,20 @@ export const queryKeys = {
     /** Só as entradas de senha de um usuário (PP-46) — invalidada pelo prefixo `forEntity`. */
     passwordTrail: (userId: string) =>
       [...queryKeys.audit.forEntity('User', userId), 'password-trail'] as const,
+    /** A aba Trilha de `/auditoria` (PP-108): filtros livres, não por objeto. */
+    list: (params?: Record<string, unknown>) =>
+      [...queryKeys.audit.all, 'list', params] as const,
+  },
+  securityEvents: {
+    all: ['security-events'] as const,
+    list: (params?: Record<string, unknown>) =>
+      [...queryKeys.securityEvents.all, 'list', params] as const,
+  },
+  exceptions: {
+    all: ['exceptions'] as const,
+    list: (params?: Record<string, unknown>) =>
+      [...queryKeys.exceptions.all, 'list', params] as const,
+    detail: (id: string) => [...queryKeys.exceptions.all, 'detail', id] as const,
   },
   // A conta do parceiro (PP-141). `all` é por parceiro: lançar um ajuste invalida o
   // resumo E a listagem dele numa chamada só, e nenhuma outra conta.

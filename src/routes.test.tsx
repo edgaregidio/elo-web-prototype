@@ -308,6 +308,8 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/perfis',
       '/sync-config',
       '/sincronizacao/reenviar-tse',
+      '/auditoria',
+      '/excecoes',
     ])
   })
 

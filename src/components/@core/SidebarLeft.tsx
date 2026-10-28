@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { contextHref } from '../../features/context/context-href'
 import { useWorkContext } from '../../features/context/use-work-context'
+import { listExceptions } from '../../features/exceptions/api/exceptions-api'
+import { queryKeys } from '../../lib/query/query-keys'
 import { type NavEntry, type NavGroup, type NavLeaf, visibleNav } from './nav-items'
 import { mostSpecificActiveTo } from './nav-active'
 
@@ -16,6 +19,8 @@ interface SidebarLeftProps {
 
 /** `to` de cada folha → o href já com o contexto de trabalho (PP-98). */
 type NavHrefs = ReadonlyMap<string, string>
+/** `to` de cada folha → contador do badge (PP-108), quando há um. */
+type NavBadges = ReadonlyMap<string, number>
 
 function groupContainsLeaf(group: NavGroup, activeTo: string | undefined): boolean {
   return activeTo !== undefined && group.children.some((child) => child.to === activeTo)
@@ -37,6 +42,7 @@ function SidebarNavLeaf({
   indent,
   onNavigate,
   href,
+  badge,
 }: {
   entry: NavLeaf
   activeTo: string | undefined
@@ -44,6 +50,7 @@ function SidebarNavLeaf({
   indent?: boolean
   onNavigate: () => void
   href: string
+  badge?: number
 }) {
   const active = entry.to === activeTo
   const Icon = entry.icon
@@ -70,6 +77,15 @@ function SidebarNavLeaf({
       <span className={`whitespace-nowrap font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
         {entry.label}
       </span>
+      {Boolean(badge) && (
+        <span
+          className={`ml-auto rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-black text-white ${
+            isRetracted ? 'lg:hidden' : ''
+          }`}
+        >
+          {badge}
+        </span>
+      )}
     </Link>
   )
 }
@@ -82,6 +98,7 @@ function SidebarNavGroup({
   onHeaderClick,
   onNavigate,
   hrefs,
+  badges,
 }: {
   entry: NavGroup
   activeTo: string | undefined
@@ -90,6 +107,7 @@ function SidebarNavGroup({
   onHeaderClick: () => void
   onNavigate: () => void
   hrefs: NavHrefs
+  badges: NavBadges
 }) {
   const Icon = entry.icon
   const active = groupContainsLeaf(entry, activeTo)
@@ -131,6 +149,7 @@ function SidebarNavGroup({
               indent
               onNavigate={onNavigate}
               href={hrefs.get(child.to) ?? child.to}
+              badge={badges.get(child.to)}
             />
           ))}
         </div>
@@ -162,6 +181,22 @@ export function SidebarLeft({
     }
     return map
   }, [items, companyId, companyExplicit, period, unitIds, can])
+  // Contador de abertas no item do menu (PP-108). A mesma flag que decide se
+  // o item aparece decide se a contagem é buscada — sem isso, a consulta
+  // bateria 403 pra quem não tem nenhuma das duas permissões de exceção.
+  const canSeeExceptions = can('canRegisterManualException') || can('canAdjudicateExceptions')
+  const openExceptionsQuery = useQuery({
+    queryKey: queryKeys.exceptions.list({ status: 'OPEN', limit: 1 }),
+    queryFn: () => listExceptions({ status: 'OPEN', limit: 1 }),
+    enabled: canSeeExceptions,
+    staleTime: 60_000,
+  })
+  const badges = useMemo<NavBadges>(() => {
+    const map = new Map<string, number>()
+    const openExceptionsCount = openExceptionsQuery.data?.total ?? 0
+    if (openExceptionsCount > 0) map.set('/excecoes', openExceptionsCount)
+    return map
+  }, [openExceptionsQuery.data?.total])
   const activeTo = mostSpecificActiveTo(items, location.pathname)
   const activeLabel = activeGroupLabel(items, activeTo)
 
@@ -274,6 +309,7 @@ export function SidebarLeft({
                 isRetracted={isRetracted}
                 onNavigate={handleNavigate}
                 href={hrefs.get(entry.to) ?? entry.to}
+                badge={badges.get(entry.to)}
               />
             ) : (
               <SidebarNavGroup
@@ -285,6 +321,7 @@ export function SidebarLeft({
                 onHeaderClick={() => handleGroupHeaderClick(entry.label)}
                 onNavigate={handleNavigate}
                 hrefs={hrefs}
+                badges={badges}
               />
             ),
           )}

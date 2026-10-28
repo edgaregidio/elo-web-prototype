@@ -1,0 +1,154 @@
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { paganaUser, renderWithProviders } from '../../test/renderWithProviders'
+import { AuditPage } from './AuditPage'
+import { listAudit } from '../../features/audit/api/audit-api'
+import { listSecurityEvents } from '../../features/audit/api/security-events-api'
+
+vi.mock('../../features/audit/api/audit-api', () => ({ listAudit: vi.fn() }))
+vi.mock('../../features/audit/api/security-events-api', () => ({ listSecurityEvents: vi.fn() }))
+vi.mock('../../features/users/api/users-api', () => ({ getUser: vi.fn() }))
+
+const mockListAudit = vi.mocked(listAudit)
+const mockListSecurityEvents = vi.mocked(listSecurityEvents)
+
+function page<T>(items: T[] = []) {
+  return { items, total: items.length, limit: 50, offset: 0 }
+}
+
+afterEach(() => vi.clearAllMocks())
+
+describe('AuditPage — abas por permissão', () => {
+  it('as duas flags mostram as duas abas, Trilha ativa por padrão', async () => {
+    mockListAudit.mockResolvedValue(page())
+    renderWithProviders(<AuditPage />, {
+      user: paganaUser({ permissions: ['canViewAudit', 'canViewSecurityEvents'] }),
+    })
+
+    expect(await screen.findByRole('tab', { name: 'Trilha' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByRole('tab', { name: 'Segurança' })).toBeInTheDocument()
+  })
+
+  it('só canViewAudit: nenhuma aba Segurança', async () => {
+    mockListAudit.mockResolvedValue(page())
+    renderWithProviders(<AuditPage />, { user: paganaUser({ permissions: ['canViewAudit'] }) })
+
+    await screen.findByRole('tab', { name: 'Trilha' })
+    expect(screen.queryByRole('tab', { name: 'Segurança' })).not.toBeInTheDocument()
+    expect(mockListSecurityEvents).not.toHaveBeenCalled()
+  })
+
+  it('só canViewSecurityEvents: Segurança ativa, sem aba Trilha', async () => {
+    mockListSecurityEvents.mockResolvedValue(page())
+    renderWithProviders(<AuditPage />, {
+      user: paganaUser({ permissions: ['canViewSecurityEvents'] }),
+    })
+
+    expect(await screen.findByRole('tab', { name: 'Segurança' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.queryByRole('tab', { name: 'Trilha' })).not.toBeInTheDocument()
+    expect(mockListAudit).not.toHaveBeenCalled()
+  })
+
+  it('sem nenhuma das duas, redireciona (não renderiza a página)', async () => {
+    renderWithProviders(<AuditPage />, { user: paganaUser({ permissions: [] }) })
+
+    await waitFor(() => {
+      expect(screen.queryByText('Auditoria')).not.toBeInTheDocument()
+    })
+    expect(mockListAudit).not.toHaveBeenCalled()
+    expect(mockListSecurityEvents).not.toHaveBeenCalled()
+  })
+})
+
+describe('AuditPage — aba Trilha', () => {
+  it('filtros de entidade/id/período vão pra query de GET /audit', async () => {
+    mockListAudit.mockResolvedValue(page())
+    renderWithProviders(<AuditPage />, { user: paganaUser({ permissions: ['canViewAudit'] }) })
+
+    await waitFor(() => expect(mockListAudit).toHaveBeenCalled())
+
+    await userEvent.click(screen.getByRole('button', { name: /Filtros/i }))
+    await userEvent.type(screen.getByLabelText('Id do objeto'), 'v-123')
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+
+    await waitFor(() =>
+      expect(mockListAudit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ entityId: 'v-123' }),
+      ),
+    )
+  })
+
+  it('ação em pt-BR e payload mascarado aparecem na linha', async () => {
+    mockListAudit.mockResolvedValue(
+      page([
+        {
+          id: 'a1',
+          entity: 'Voucher',
+          entityId: 'v-1',
+          action: 'voucher.issued',
+          actorUserId: null,
+          payload: { recipientEmail: 'maria@exemplo.test' },
+          occurredAt: '2026-10-01T12:00:00.000Z',
+        },
+      ]),
+    )
+    renderWithProviders(<AuditPage />, { user: paganaUser({ permissions: ['canViewAudit'] }) })
+
+    expect(await screen.findByText('Voucher emitido')).toBeInTheDocument()
+    await userEvent.click(screen.getByText('Ver payload'))
+    expect(screen.queryByText(/maria@exemplo\.test/)).not.toBeInTheDocument()
+    expect(screen.getByText(/ma\*+/)).toBeInTheDocument()
+  })
+})
+
+describe('AuditPage — aba Segurança', () => {
+  it('filtro de tipo vai pra query de GET /security-events', async () => {
+    mockListSecurityEvents.mockResolvedValue(page())
+    renderWithProviders(<AuditPage />, {
+      user: paganaUser({ permissions: ['canViewSecurityEvents'] }),
+    })
+
+    await waitFor(() => expect(mockListSecurityEvents).toHaveBeenCalled())
+
+    await userEvent.click(screen.getByRole('button', { name: /Filtros/i }))
+    await userEvent.click(screen.getByLabelText('Tipo'))
+    await userEvent.click(await screen.findByRole('option', { name: 'Assinatura inválida' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+
+    await waitFor(() =>
+      expect(mockListSecurityEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: 'SIGNATURE_FAILURE' }),
+      ),
+    )
+  })
+
+  it('SIGNATURE_FAILURE tem destaque, e o voucher linka pro voucher', async () => {
+    mockListSecurityEvents.mockResolvedValue(
+      page([
+        {
+          id: 's1',
+          type: 'SIGNATURE_FAILURE',
+          voucherId: 'v-9',
+          establishmentId: null,
+          validationEventId: null,
+          details: null,
+          occurredAt: '2026-10-01T12:00:00.000Z',
+        },
+      ]),
+    )
+    renderWithProviders(<AuditPage />, {
+      user: paganaUser({ permissions: ['canViewSecurityEvents'] }),
+    })
+
+    const link = await screen.findByRole('link', { name: /v-9/ })
+    expect(link).toHaveAttribute('href', '/vouchers/v-9')
+    expect(screen.getByText('Assinatura inválida')).toBeInTheDocument()
+  })
+})

@@ -12,22 +12,37 @@ export interface AuditEntry {
 }
 
 export interface ListAuditParams {
-  entity: string
-  entityId: string
+  /**
+   * Opcional pra permitir a Trilha de `/auditoria` (PP-108) sem recorte de
+   * objeto — `entity`/`entityId` continuam obrigatórios pra quem busca o
+   * histórico de UM objeto (`AuditTimeline`).
+   */
+  entity?: string
+  entityId?: string
   /**
    * Só estas ações. Filtro `multi` do `defineListSpec` do voucher-api: vai
    * como parâmetro REPETIDO (`action=a&action=b`), mapeado para `$in`.
    */
   actions?: readonly string[]
+  /** `YYYY-MM-DDTHH:mm:ss.sssZ` (ou `YYYY-MM-DD`) — intervalo em `occurredAt`. */
+  occurredFrom?: string
+  occurredTo?: string
+  /** `occurredAt` ou `-occurredAt` (padrão da API). */
+  sort?: string
   limit?: number
   offset?: number
 }
 
 /** `GET /audit` — exige `canViewAudit`. Mais recente primeiro. */
 export function listAudit(params: ListAuditParams): Promise<PageResult<AuditEntry>> {
-  const search = new URLSearchParams({ entity: params.entity, entityId: params.entityId })
+  const search = new URLSearchParams()
+  if (params.entity) search.set('entity', params.entity)
+  if (params.entityId) search.set('entityId', params.entityId)
   for (const action of params.actions ?? []) search.append('action', action)
+  if (params.occurredFrom) search.set('occurredFrom', params.occurredFrom)
+  if (params.occurredTo) search.set('occurredTo', params.occurredTo)
+  if (params.sort) search.set('sort', params.sort)
   if (params.limit !== undefined) search.set('limit', String(params.limit))
   if (params.offset !== undefined) search.set('offset', String(params.offset))
-  return apiRequest<PageResult<AuditEntry>>(`/audit?${search.toString()}`)
+  return apiRequest<PageResult<AuditEntry>>(`/audit?${search.toString()}`, { op: 'audit.list' })
 }

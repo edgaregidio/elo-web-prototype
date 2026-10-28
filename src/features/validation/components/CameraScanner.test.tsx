@@ -122,6 +122,55 @@ describe('CameraScanner', () => {
     expect(onRead).toHaveBeenCalledWith(QR)
   })
 
+  describe('quadro espelhado (webcam com "espelhar" ligado)', () => {
+    beforeEach(() => {
+      Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', {
+        configurable: true,
+        get: () => 640,
+      })
+      HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+        drawImage: vi.fn(),
+        save: vi.fn(),
+        restore: vi.fn(),
+        translate: vi.fn(),
+        scale: vi.fn(),
+      })
+    })
+
+    it('BarcodeDetector: sem QR no quadro normal, lê o quadro espelhado', async () => {
+      detect.mockImplementation(async (source: unknown) =>
+        source instanceof HTMLCanvasElement ? [{ rawValue: QR }] : [],
+      )
+      const { onRead } = setup()
+      await flush()
+      await tick(2)
+      expect(onRead).toHaveBeenCalledTimes(1)
+      expect(onRead).toHaveBeenCalledWith(QR)
+    })
+
+    it('BarcodeDetector: o quadro normal tem prioridade e não espelha à toa', async () => {
+      detect.mockResolvedValue([{ rawValue: QR }])
+      const { onRead } = setup()
+      await flush()
+      await tick(2)
+      expect(onRead).toHaveBeenCalledWith(QR)
+      expect(detect.mock.calls.every(([source]) => source instanceof HTMLVideoElement)).toBe(true)
+    })
+
+    it('zxing: sem QR no quadro normal, lê o quadro espelhado', async () => {
+      delete (window as unknown as Record<string, unknown>).BarcodeDetector
+      decodeFromCanvas
+        .mockImplementationOnce(() => {
+          throw new Error('NotFoundException')
+        })
+        .mockReturnValue({ getText: () => QR })
+      const { onRead } = setup()
+      await flush()
+      await tick(2)
+      expect(onRead).toHaveBeenCalledWith(QR)
+    })
+  })
+
   it.each([
     ['NotAllowedError', 'Câmera bloqueada'],
     ['NotFoundError', 'Nenhuma câmera encontrada'],

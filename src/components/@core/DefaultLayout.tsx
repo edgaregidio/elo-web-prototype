@@ -3,7 +3,12 @@ import { SidebarLeft } from './SidebarLeft'
 import { Navbar } from './Navbar'
 import { Outlet } from 'react-router-dom'
 import { EmailVerificationBanner } from '../../features/auth/components/EmailVerificationBanner'
-import { PartnerNav } from '../../features/partner/components/PartnerNav'
+import {
+  PARTNER_CONTENT_CLASS,
+  PARTNER_MAIN_CLASS,
+  PartnerHeader,
+  PartnerShell,
+} from '../../features/partner/components/PartnerShell'
 import { usePartnerArea } from '../../features/auth/permissions/use-partner-area'
 import { WorkContextProvider } from '../../features/context/WorkContextProvider'
 
@@ -15,6 +20,7 @@ import { WorkContextProvider } from '../../features/context/WorkContextProvider'
  */
 export function DefaultLayout({ bare = false }: { bare?: boolean }) {
   const partnerArea = usePartnerArea()
+  const partnerFrame = partnerArea && !bare
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isRetracted, setIsRetracted] = useState(false)
 
@@ -60,24 +66,36 @@ export function DefaultLayout({ bare = false }: { bare?: boolean }) {
   return (
     <WorkContextProvider>
       <div className="flex h-screen overflow-hidden bg-page transition-colors duration-300">
-        {!bare && (partnerArea ? <PartnerNav {...menuProps} /> : <SidebarLeft {...menuProps} />)}
+        {!bare && (partnerArea ? <PartnerShell {...menuProps} /> : <SidebarLeft {...menuProps} />)}
 
         <div className="flex-1 flex flex-col min-w-0">
-          {!bare && (
-            <Navbar
-              toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
-              theme={theme}
-              toggleTheme={toggleTheme}
-            />
-          )}
+          {!bare &&
+            (partnerArea ? (
+              <PartnerHeader
+                isOpen={isSidebarOpen}
+                toggleMobile={menuProps.toggleMobile}
+                theme={theme}
+                toggleTheme={toggleTheme}
+              />
+            ) : (
+              <Navbar
+                toggleMobile={() => setIsSidebarOpen(!isSidebarOpen)}
+                theme={theme}
+                toggleTheme={toggleTheme}
+              />
+            ))}
 
           {/* PP-248: em toda tela autenticada, inclusive no modo `bare` (`/conta`
               sem vínculo) — o aviso é da conta, não do menu. */}
           <EmailVerificationBanner />
 
           {/* Contém os elementos absolutos (inclusive sr-only) na área de rolagem. */}
-          <main className="relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-6 md:p-10">
-            <div className="max-w-7xl mx-auto">
+          <main
+            className={`relative min-w-0 flex-1 overflow-x-hidden overflow-y-auto ${
+              partnerFrame ? PARTNER_MAIN_CLASS : 'p-6 md:p-10'
+            }`}
+          >
+            <div className={partnerFrame ? PARTNER_CONTENT_CLASS : 'max-w-7xl mx-auto'}>
               <Outlet />
             </div>
           </main>

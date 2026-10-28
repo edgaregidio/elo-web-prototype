@@ -86,8 +86,8 @@ export const API_OPERATIONS = [
   'syncPolicy.status',
   'syncPolicy.writeCompany',
   'syncPolicy.writeUnit',
-  // validação de vouchers no balcão (PP-555). A Web ainda não chama
-  // `POST /validations`; o par existe para o dicionário já cobrir a rota.
+  // validação de vouchers no balcão (PP-555). `POST /validations`:
+  // `validation.read` é chamada pela tela Validar (PP-611); `consume` ainda não.
   'validation.read',
   /** Baixa unitária e em lote: mesma rota, mesma operação. */
   'validation.consume',

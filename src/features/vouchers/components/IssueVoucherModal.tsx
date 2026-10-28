@@ -174,8 +174,9 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
         setReplaceVoucherId(null)
         setReplaceVoucherCode(null)
         setWarningDismissed(false)
+        // reset (não só invalidate): a lista velha não pode voltar ao aviso.
         if (beneficiary) {
-          void queryClient.invalidateQueries({
+          void queryClient.resetQueries({
             queryKey: queryKeys.beneficiaries.activeVouchers(beneficiary.id),
           })
         }
@@ -262,6 +263,11 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
           setWarningDismissed(false)
           setServerRequiresJustification(false)
           setJustification('')
+          if (beneficiary) {
+            void queryClient.resetQueries({
+              queryKey: queryKeys.beneficiaries.activeVouchers(beneficiary.id),
+            })
+          }
           setPickedBeneficiary(null)
         }}
       />

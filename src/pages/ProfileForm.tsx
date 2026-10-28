@@ -22,6 +22,7 @@ import {
 import { PERMISSION_CHANNEL_LABEL } from '../features/profiles/permission-channel'
 import { PermissionGroups } from '../features/profiles/components/PermissionGroups'
 import { useRequiresOf } from '../features/users/use-requires-of'
+import { permissionLabelsOf } from '../features/users/grant-errors'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { ConfirmProfilePermissionsModal } from '../features/profiles/components/ConfirmProfilePermissionsModal'
@@ -56,12 +57,7 @@ function requiredByGrantedMessage(
   const users = (Array.isArray(body.users) ? body.users : [])
     .map((user) => (user as { name?: unknown } | null)?.name)
     .filter((name): name is string => typeof name === 'string' && name.trim() !== '')
-  // Um nome que nada sabe nomear (o rótulo voltaria cru) fica de fora.
-  const flags = (Array.isArray(body.permissions) ? body.permissions : [])
-    .filter((flag): flag is string => typeof flag === 'string' && flag !== '')
-    .map((flag) => ({ flag, label: labelOf(flag) }))
-    .filter(({ flag, label }) => label !== '' && label !== flag)
-    .map(({ label }) => label)
+  const flags = permissionLabelsOf(body.permissions, labelOf)
   const parts = [base]
   if (users.length > 0) parts.push(`Usuários com concessão adicional: ${named(users)}.`)
   if (flags.length > 0) parts.push(`Permissões que dependem dela: ${named(flags)}.`)
@@ -190,9 +186,7 @@ export function ProfileForm() {
       ),
   })
   const immutable = Boolean(profile.data?.immutable)
-  const remoteDefinitions = new Map(
-    (permissionsCatalog.data ?? []).map((permission) => [permission.name, permission]),
-  )
+  const remoteDefinitions = presentation.catalog
   // PP-368: editar o conjunto de permissões vale já para os usuários do perfil
   // e encerra as sessões deles — só com a confirmação. Criar não pede.
   const baseline = profile.data?.permissions ?? NO_PERMISSIONS
@@ -219,6 +213,10 @@ export function ProfileForm() {
         requiredBy.set(required, flag)
     }
   }
+  // O tipo de perfil recusa a permissão (a API devolve 400/409 no salvar).
+  const forbiddenFor = (flag: PermissionName) =>
+    (kind === 'partner' && (remoteDefinitions.get(flag)?.scope ?? 'gav') === 'gav') ||
+    (kind === 'gav' && flag === GAV_FORBIDDEN_FLAG)
   const toggle = (flag: PermissionName) =>
     setPermissions((current) => {
       if (current.includes(flag)) return current.filter((item) => item !== flag)
@@ -226,15 +224,14 @@ export function ProfileForm() {
       return [...current, flag, ...missing.keys()]
     })
   // As concedíveis do catálogo (as legadas até o PP-474) e, no fim, qualquer
-  // permissão gravada no perfil que o catálogo não traz: ela aparece em
-  // "Outras" e pode ser desmarcada, nunca some calada (PP-473 AC3).
+  // permissão gravada no perfil que não está entre elas — fora do catálogo ou
+  // uma chave v2 —: ela aparece e pode ser desmarcada, nunca some calada
+  // (PP-473 AC3).
   const grantableNames = (permissionsCatalog.data ?? [])
     .filter(isGrantable)
     .map((definition) => definition.name)
-  const gridNames = [
-    ...grantableNames,
-    ...permissions.filter((flag) => !remoteDefinitions.has(flag)),
-  ]
+  const grantableSet = new Set(grantableNames)
+  const gridNames = [...grantableNames, ...permissions.filter((flag) => !grantableSet.has(flag))]
   return (
     <main className="mx-auto min-w-0 w-full max-w-7xl overflow-x-hidden">
       <div className="mb-6">
@@ -385,11 +382,20 @@ export function ProfileForm() {
                     // parceiro legado com uma flag da GAV): deixa desmarcar, senão o
                     // perfil nunca mais salvaria — a API recusa o conjunto com ela.
                     const gavOnPartner = kind === 'partner' && scope === 'gav'
+                    // Pré-requisito de outra marcada: travado até ela sair — mas
+                    // nunca uma que o tipo de perfil recusa (essa sempre sai).
                     const dependent = requiredBy.get(flag)
+                    const locked = selected && dependent !== undefined && !forbiddenFor(flag)
+                    // Marcá-la traria junto um pré-requisito que o tipo recusa.
+                    const needsForbidden =
+                      !selected &&
+                      [
+                        ...missingPrerequisites([flag], new Set(permissions), requiresOf).keys(),
+                      ].some(forbiddenFor)
                     const disabled =
                       immutable ||
-                      ((gavOnPartner || partnerOnly) && !selected) ||
-                      (selected && dependent !== undefined)
+                      ((gavOnPartner || partnerOnly || needsForbidden) && !selected) ||
+                      locked
                     const channel = presentation.channelOf(flag)
                     const includes = presentation.includesOf(flag)
 
@@ -449,7 +455,12 @@ export function ProfileForm() {
                               Exclusiva de perfis da central GAV.
                             </small>
                           )}
-                          {selected && dependent !== undefined && (
+                          {needsForbidden && !gavOnPartner && !partnerOnly && (
+                            <small className="font-semibold text-amber-700">
+                              Exige uma permissão que este tipo de perfil não aceita.
+                            </small>
+                          )}
+                          {locked && (
                             <small className="font-semibold text-text-muted">
                               {`Exigida por ${presentation.labelOf(dependent)}.`}
                             </small>

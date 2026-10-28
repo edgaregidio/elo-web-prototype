@@ -58,6 +58,9 @@ export const API_OPERATIONS = [
   'account.entries',
   'account.adjust',
   'account.export',
+  // catálogo de permissões (PP-472/PP-473)
+  'permission.list',
+  'permission.categories',
   // catalog
   'benefit.list',
   'benefit.get',

@@ -11,10 +11,17 @@ import type {
  * só olham os nomes que declaram (`PermissionFlag`).
  */
 export async function listPermissions(): Promise<RemotePermissionDefinition[]> {
-  return apiRequest<RemotePermissionDefinition[]>('/permissions')
+  return apiRequest<RemotePermissionDefinition[]>('/permissions', { op: 'permission.list' })
 }
 
-/** As categorias do catálogo v2, na ordem de apresentação (`GET /permissions/categories`). */
+/**
+ * As categorias do catálogo v2, na ordem de apresentação
+ * (`GET /permissions/categories`). Só apresentação: uma falha aqui não avisa
+ * "sistema indisponível" (`skipHealthNotification`), a tela só não agrupa.
+ */
 export async function listPermissionCategories(): Promise<PermissionCategory[]> {
-  return apiRequest<PermissionCategory[]>('/permissions/categories')
+  return apiRequest<PermissionCategory[]>('/permissions/categories', {
+    op: 'permission.categories',
+    skipHealthNotification: true,
+  })
 }

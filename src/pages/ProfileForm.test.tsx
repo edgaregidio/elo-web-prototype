@@ -456,6 +456,42 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
     expect(unknown).not.toBeChecked()
   })
 
+  it('perfil com uma chave v2 gravada: aparece (no grupo dela) e pode sair', async () => {
+    const profile: PermissionProfile = {
+      id: 'p8',
+      name: 'Y',
+      label: 'Y',
+      description: 'Y',
+      kind: 'gav',
+      immutable: false,
+      permissions: ['voucher.view'],
+    }
+    vi.mocked(getProfile).mockReset().mockResolvedValue(profile)
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { ...withApi, initialEntries: ['/perfis/p8'] },
+    )
+    const v2 = await screen.findByRole('checkbox', { name: /^Ver vouchers e seu histórico/ })
+    expect(v2).toBeChecked()
+    await userEvent.click(v2)
+    expect(v2).not.toBeChecked()
+  })
+
+  it('não deixa marcar uma permissão cujo pré-requisito o tipo de perfil recusa', async () => {
+    const catalog = API_PERMISSION_CATALOG.map((item) =>
+      item.name === 'canIssueVouchers' ? { ...item, requires: ['canViewAudit'] } : item,
+    )
+    renderWithProviders(<ProfileForm />, { ...withApi, permissionsCatalog: catalog })
+    await screen.findAllByTestId('permission-group')
+    await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'partner')
+    expect(screen.getByRole('checkbox', { name: /Emitir vouchers/ })).toBeDisabled()
+    expect(
+      screen.getByText('Exige uma permissão que este tipo de perfil não aceita.'),
+    ).toBeInTheDocument()
+  })
+
   it('nada some por `scope`: a da GAV fica visível (desabilitada, com o motivo) num perfil de parceiro', async () => {
     renderWithProviders(<ProfileForm />, withApi)
     await screen.findAllByTestId('permission-group')

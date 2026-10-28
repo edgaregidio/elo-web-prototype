@@ -21,8 +21,16 @@ export type PermissionLabelOf = (name: string) => string
 function flagLabelsOf(error: unknown, labelOf: PermissionLabelOf): string[] {
   if (!(error instanceof ApiError)) return []
   const body = (error.responseBody ?? {}) as { permissions?: unknown }
-  if (!Array.isArray(body.permissions)) return []
-  return body.permissions
+  return permissionLabelsOf(body.permissions, labelOf)
+}
+
+/**
+ * Os rótulos de uma lista de permissões vinda de um corpo de erro (qualquer
+ * coisa que não seja lista vira vazio). Também usado pelo editor de perfil.
+ */
+export function permissionLabelsOf(list: unknown, labelOf: PermissionLabelOf): string[] {
+  if (!Array.isArray(list)) return []
+  return list
     .filter((flag): flag is string => typeof flag === 'string' && flag !== '')
     .map((flag) => ({ flag, label: labelOf(flag) }))
     .filter(({ flag, label }) => label !== '' && label !== flag)

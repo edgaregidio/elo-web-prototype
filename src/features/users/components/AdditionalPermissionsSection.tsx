@@ -63,7 +63,16 @@ export function AdditionalPermissionsSection({
   const rows = useMemo(() => grantsQuery.data ?? [], [grantsQuery.data])
   const presentation = usePermissionPresentation()
   // PP-473: as concessões em grupos, como no seletor (ordem da API, "Outras" no fim).
-  const groups = presentation.group([...new Set(rows.map((grant) => grant.permission))])
+  const rowsByPermission = useMemo(() => {
+    const byPermission = new Map<PermissionName, { grant: PermissionGrant; index: number }[]>()
+    rows.forEach((grant, index) => {
+      const bucket = byPermission.get(grant.permission) ?? []
+      bucket.push({ grant, index })
+      byPermission.set(grant.permission, bucket)
+    })
+    return byPermission
+  }, [rows])
+  const groups = presentation.group([...rowsByPermission.keys()])
   // Estável entre renders: o formulário memoriza o que já é tido sobre ela.
   const activeGrants = useMemo(
     () =>
@@ -175,8 +184,8 @@ export function AdditionalPermissionsSection({
         <PermissionGroups groups={groups}>
           {(group) => (
             <div className="space-y-3">
-              {rows.map((grant, index) =>
-                group.names.includes(grant.permission) ? (
+              {group.names.flatMap((permission) =>
+                (rowsByPermission.get(permission) ?? []).map(({ grant, index }) => (
                   <AdditionalRow
                     key={grant.id ?? `${grant.permission}:${index}`}
                     grant={grant}
@@ -190,7 +199,7 @@ export function AdditionalPermissionsSection({
                       })
                     }
                   />
-                ) : null,
+                )),
               )}
             </div>
           )}

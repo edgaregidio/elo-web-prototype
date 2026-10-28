@@ -3,12 +3,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Send } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
-import type { PermissionName } from '../../auth/permissions/permission-catalog'
+import {
+  missingPrerequisites,
+  type PermissionName,
+} from '../../auth/permissions/permission-catalog'
 import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { PermissionGroups } from '../../profiles/components/PermissionGroups'
 import { createGrantRequest } from '../api/grant-requests-api'
-import { missingPrerequisites } from '../grant-rules'
 import { useRequiresOf } from '../use-requires-of'
 import { additionalGrantErrorMessages } from '../grant-errors'
 

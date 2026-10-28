@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useAuth } from '../context/use-auth'
 import { usePermissionsCatalog } from './use-permissions-catalog'
 import { usePermissionCategories } from './use-permission-categories'
 import {
@@ -68,12 +69,28 @@ export interface PermissionPresentation {
 
 const NO_DEFINITIONS: RemotePermissionDefinition[] = []
 
+// Um índice por resposta do catálogo (o array do cache é estável): as linhas
+// que chamam o hook cada uma reaproveitam o mesmo Map.
+const indexes = new WeakMap<readonly RemotePermissionDefinition[], CatalogIndex>()
+function cachedIndex(definitions: readonly RemotePermissionDefinition[]): CatalogIndex {
+  let index = indexes.get(definitions)
+  if (!index) {
+    index = indexCatalog(definitions)
+    indexes.set(definitions, index)
+  }
+  return index
+}
+
 /** A apresentação ligada aos catálogos em cache (permissões e categorias). */
 export function usePermissionPresentation(): PermissionPresentation {
-  const definitions = usePermissionsCatalog(true).data ?? NO_DEFINITIONS
-  const categories = usePermissionCategories(true).data
+  // O mesmo portão de `usePermission`: sem vínculo ativo, as duas rotas
+  // respondem 403 NO_ACTIVE_MEMBERSHIP, e não adianta pedir.
+  const { user, noActiveMembership } = useAuth()
+  const enabled = Boolean(user) && !noActiveMembership
+  const definitions = usePermissionsCatalog(enabled).data ?? NO_DEFINITIONS
+  const categories = usePermissionCategories(enabled).data
   return useMemo(() => {
-    const catalog = indexCatalog(definitions)
+    const catalog = cachedIndex(definitions)
     return {
       catalog,
       definitions,

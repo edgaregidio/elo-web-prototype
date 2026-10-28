@@ -26,9 +26,3 @@ export const SUPERADMIN_RESERVED_FLAGS: readonly PermissionFlag[] = [
 export function isReservedForSuperadmin(flag: PermissionName): boolean {
   return (SUPERADMIN_RESERVED_FLAGS as readonly string[]).includes(flag)
 }
-
-/**
- * Os pré-requisitos que faltam para a seleção valer (PP-170), fechados sob
- * transitividade: a API só declara os diretos. Ver `permission-catalog.ts`.
- */
-export { missingPrerequisites } from '../auth/permissions/permission-catalog'

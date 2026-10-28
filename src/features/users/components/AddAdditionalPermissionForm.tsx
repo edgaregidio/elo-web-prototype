@@ -5,13 +5,17 @@ import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
-import { isGrantable, type PermissionName } from '../../auth/permissions/permission-catalog'
+import {
+  isGrantable,
+  missingPrerequisites,
+  type PermissionName,
+} from '../../auth/permissions/permission-catalog'
 import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
 import { PermissionChannelBadge } from '../../profiles/components/PermissionChannelBadge'
 import { PermissionGroups } from '../../profiles/components/PermissionGroups'
 import { grantUserPermissions } from '../api/user-access-api'
 import { additionalGrantErrorMessages } from '../grant-errors'
-import { isReservedForSuperadmin, missingPrerequisites } from '../grant-rules'
+import { isReservedForSuperadmin } from '../grant-rules'
 import { userGrantsKey } from '../user-grants'
 import { useRequiresOf } from '../use-requires-of'
 import { USER_ACCESS_STATUS_MESSAGES } from '../user-errors'

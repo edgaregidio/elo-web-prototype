@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, type Location } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
 import { apiRequest } from './lib/api/api-client'
 import { createLocationTracker } from './test/renderWithProviders'
@@ -30,6 +30,21 @@ import {
 vi.mock('./lib/api/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./lib/api/api-client')>()
   return { ...actual, apiRequest: vi.fn(() => new Promise(() => {})) }
+})
+
+// `VITE_PARTNER_WEB` (PP-526): lida a cada render, então cada teste liga ou
+// desliga a área do parceiro mexendo em `envState`.
+const envState = vi.hoisted(() => ({ partnerWeb: false }))
+vi.mock('../config/env', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../config/env')>()
+  return {
+    env: {
+      ...actual.env,
+      get partnerWeb() {
+        return envState.partnerWeb
+      },
+    },
+  }
 })
 
 vi.mock('./components/@core/CustomToast', () => ({
@@ -142,7 +157,8 @@ function FakeAuthProvider({
         dismissRestoreNotice: () => {},
         logout: () => setUser(null),
         refreshProfile: async () => {},
-        settleSessionAfterEmailConfirm: async () => user ? 'alive' as const : 'signedOut' as const,
+        settleSessionAfterEmailConfirm: async () =>
+          user ? ('alive' as const) : ('signedOut' as const),
       }}
     >
       {children}
@@ -155,7 +171,8 @@ function renderAt(
   {
     authenticated = true,
     noActiveMembership = false,
-  }: { authenticated?: boolean; noActiveMembership?: boolean } = {},
+    user = TEST_USER,
+  }: { authenticated?: boolean; noActiveMembership?: boolean; user?: User } = {},
 ) {
   const tracker = createLocationTracker()
   const queryClient = new QueryClient({
@@ -171,7 +188,7 @@ function renderAt(
         path: '*',
         element: (
           <FakeAuthProvider
-            initialUser={authenticated ? TEST_USER : null}
+            initialUser={authenticated ? user : null}
             noActiveMembership={noActiveMembership}
           >
             <MainRoutes />
@@ -230,6 +247,8 @@ afterEach(() => {
   permState.pagana = true
   permState.catalogLoading = false
   permState.catalogError = false
+  permState.isCentral = true
+  envState.partnerWeb = false
   vi.mocked(getUser).mockReset()
   vi.clearAllMocks()
 })
@@ -747,5 +766,138 @@ describe('/parceiros/:partnerId tem uma rota por aba (PP-102)', () => {
       'aria-current',
       'page',
     )
+  })
+})
+
+describe('área do parceiro /parceiro (PP-526)', () => {
+  // Conta de estabelecimento: o token traz `establishmentId`, e `usePermission`
+  // (mockado acima) responde `isCentral: false`.
+  const PARTNER_USER: User = {
+    id: 'u-parceiro',
+    tenant: 'gav',
+    establishmentId: 'est-1',
+    establishment: { id: 'est-1', name: 'Restaurante Exemplo' },
+    permissions: ['canValidateVouchers', 'canViewPartnerStatementPage'],
+    pagana: false,
+  }
+
+  function asPartner() {
+    permState.flags = ['canValidateVouchers', 'canViewPartnerStatementPage']
+    permState.pagana = false
+    permState.isCentral = false
+  }
+
+  describe('com VITE_PARTNER_WEB ligada', () => {
+    beforeEach(() => {
+      envState.partnerWeb = true
+    })
+
+    it('conta de parceiro em / cai em /parceiro, com o nome do estabelecimento', async () => {
+      asPartner()
+      const { location } = renderAt('/', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro'))
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Restaurante Exemplo' }),
+      ).toBeInTheDocument()
+    })
+
+    it('sem o nome do estabelecimento (usuário só do token), o título é genérico', async () => {
+      asPartner()
+      renderAt('/parceiro', { user: { ...PARTNER_USER, establishment: undefined } })
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Área do parceiro' }),
+      ).toBeInTheDocument()
+    })
+
+    it.each(['/consultar', '/relatorios', '/usuarios', '/parceiros', '/dashboard'])(
+      'conta de parceiro em %s (rota da central) vai para /parceiro',
+      async (from) => {
+        asPartner()
+        const { location } = renderAt(from, { user: PARTNER_USER })
+        await waitFor(() => expect(location().pathname).toBe('/parceiro'))
+      },
+    )
+
+    it('subcaminho desconhecido de /parceiro volta para /parceiro', async () => {
+      asPartner()
+      const { location } = renderAt('/parceiro/nao-existe', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro'))
+    })
+
+    it('/conta segue acessível à conta de parceiro', async () => {
+      asPartner()
+      const { location } = renderAt('/conta', { user: PARTNER_USER })
+      expect(
+        await screen.findByRole('heading', { level: 1, name: /minha conta/i }),
+      ).toBeInTheDocument()
+      expect(location().pathname).toBe('/conta')
+    })
+
+    it('conta central em / continua na Início', async () => {
+      const { location } = renderAt('/')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+      expect(location().pathname).toBe('/')
+    })
+
+    it.each(['/parceiro', '/parceiro/qualquer'])(
+      'conta central digitando %s volta para /',
+      async (from) => {
+        const { location } = renderAt(from)
+        await waitFor(() => expect(location().pathname).toBe('/'))
+        expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+      },
+    )
+
+    it('conta central segue abrindo as rotas da central', async () => {
+      const { location } = renderAt('/relatorios')
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Relatórios' }),
+      ).toBeInTheDocument()
+      expect(location().pathname).toBe('/relatorios')
+    })
+
+    it('sem sessão em /parceiro/x → /login guardando o from', async () => {
+      const { location } = renderAt('/parceiro/x?aba=1', { authenticated: false })
+      await waitFor(() => expect(location().pathname).toBe('/login'))
+      const from = (location().state as { from?: Location } | null)?.from
+      expect(from?.pathname).toBe('/parceiro/x')
+      expect(from?.search).toBe('?aba=1')
+    })
+
+    it('sem sessão em /parceiro → /login e, após login, volta para /parceiro', async () => {
+      asPartner()
+      const { location } = renderAt('/parceiro?aba=1', { authenticated: false })
+      await waitFor(() => expect(location().pathname).toBe('/login'))
+      expect((location().state as { from?: Location } | null)?.from?.pathname).toBe('/parceiro')
+
+      await entrar()
+
+      await waitFor(() => expect(location().pathname + location().search).toBe('/parceiro?aba=1'))
+    })
+  })
+
+  describe('com VITE_PARTNER_WEB desligada (padrão)', () => {
+    it('/parceiro não existe: a conta de parceiro cai em /', async () => {
+      asPartner()
+      const { location } = renderAt('/parceiro', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/'))
+      expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    })
+
+    it('conta de parceiro segue abrindo a Início e as rotas da central que a permissão libera', async () => {
+      asPartner()
+      const { location } = renderAt('/consultar', { user: PARTNER_USER })
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Consultar voucher' }),
+      ).toBeInTheDocument()
+      expect(location().pathname).toBe('/consultar')
+    })
+
+    it('conta de parceiro em / fica na Início', async () => {
+      asPartner()
+      const { location } = renderAt('/', { user: PARTNER_USER })
+      expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+      expect(location().pathname).toBe('/')
+    })
   })
 })

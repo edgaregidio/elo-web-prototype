@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/use-auth'
 import { usePermission } from '../hooks/use-permission'
 import { getFirstAllowedRoute } from '../permissions/first-allowed-route'
+import { usePartnerArea } from '../permissions/use-partner-area'
 import { AuthPageShell } from './AuthPageShell'
 import { AuthSubmitButton } from './form'
 
@@ -16,6 +17,7 @@ export type OpenSessionKind = 'session' | 'pending'
 export function SignedInResetNotice({ kind }: { kind: OpenSessionKind }) {
   const { user, logout, cancelPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
+  const partnerArea = usePartnerArea()
   // Primeiro valor não vazio (string vazia não identifica ninguém). PP-250: o
   // e-mail é a identidade; o `login` só numa conta legada.
   const who = [user?.email, user?.login, user?.name].find((value) => value?.trim()) ?? 'outra conta'
@@ -25,7 +27,7 @@ export function SignedInResetNotice({ kind }: { kind: OpenSessionKind }) {
     session: {
       message: `Você está conectado como ${who}.`,
       signOut: logout,
-      back: { to: getFirstAllowedRoute(hasPermission), label: 'Voltar ao painel' },
+      back: { to: getFirstAllowedRoute(hasPermission, { partnerArea }), label: 'Voltar ao painel' },
     },
     pending: {
       message: 'Há uma troca de senha obrigatória em andamento nesta aba.',

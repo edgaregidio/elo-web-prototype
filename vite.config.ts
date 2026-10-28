@@ -11,6 +11,15 @@ export default defineConfig(({ mode }) => {
     throw new Error('VITE_API_URL precisa ser definida no arquivo .env')
   }
 
+  // Mesmo contrato de `config/env.ts`: sem isto, um valor digitado errado só
+  // estouraria no navegador, depois do deploy, em vez de falhar o build.
+  const partnerWeb = env.VITE_PARTNER_WEB?.trim()
+  if (partnerWeb && !['true', '1', 'false', '0'].includes(partnerWeb)) {
+    throw new Error(
+      `VITE_PARTNER_WEB com valor inválido no arquivo .env: "${partnerWeb}" (use true, false, 1 ou 0)`,
+    )
+  }
+
   return {
     plugins: [react(), tailwindcss()],
     server: {

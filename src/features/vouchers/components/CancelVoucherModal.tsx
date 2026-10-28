@@ -39,6 +39,11 @@ export function CancelVoucherModal({
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.detail(voucher.id) })
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.detail(voucher.code) })
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.timeline(voucher.id) })
+      if (voucher.beneficiary?.id) {
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
+        })
+      }
       onCancelled?.(cancelled)
       onClose()
     },

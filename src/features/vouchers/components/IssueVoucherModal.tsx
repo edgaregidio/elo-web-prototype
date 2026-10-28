@@ -129,6 +129,13 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     mutationFn: issueVoucher,
     onSuccess: async (voucher) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
+      // O aviso de "já tem voucher ativo" lê esta consulta: sem invalidar, a
+      // próxima emissão para o mesmo beneficiário enxerga a lista velha.
+      if (beneficiary) {
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.beneficiaries.activeVouchers(beneficiary.id),
+        })
+      }
       if (beneficiary) await onIssued(voucher, beneficiary)
       onClose()
     },
@@ -194,6 +201,12 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
             onClose()
             return
           }
+          // Zera a escolha de troca/aviso/justificativa: re-escolher o mesmo
+          // beneficiário não muda o id, e o reset por id não rodaria.
+          setReplaceVoucherId(null)
+          setReplaceVoucherCode(null)
+          setWarningDismissed(false)
+          setJustification('')
           setPickedBeneficiary(null)
         }}
       />

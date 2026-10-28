@@ -56,7 +56,12 @@ import { useListState } from '../hooks/use-list-state'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatCentsBRL } from '../lib/format'
-import { FIRST_PERIOD, formatPeriodLabel, isPeriodWithin, latestStatementPeriod } from '../lib/period'
+import {
+  FIRST_PERIOD,
+  formatPeriodLabel,
+  isPeriodWithin,
+  latestStatementPeriod,
+} from '../lib/period'
 import { queryKeys } from '../lib/query/query-keys'
 
 /** A tradução da recusa de leitura — a frase é da tela, nunca o texto cru do servidor. */
@@ -124,6 +129,25 @@ export function StatementDetailPage() {
     establishmentId: string
     period: string
   }>()
+  // Um mês é uma página nova: o seletor troca a rota sem desmontar o
+  // componente, e sem a `key` uma busca digitada (ainda no debounce) ou um
+  // modal aberto atravessaria para o mês seguinte.
+  return (
+    <StatementMonthView
+      key={`${establishmentId}/${period}`}
+      establishmentId={establishmentId}
+      period={period}
+    />
+  )
+}
+
+function StatementMonthView({
+  establishmentId,
+  period,
+}: {
+  establishmentId: string
+  period: string
+}) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { canViewMonetaryTotals } = usePermission()
@@ -194,7 +218,9 @@ export function StatementDetailPage() {
       transitionStatement(statementId as string, { action, reason }),
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated, variables) => {
-      queryClient.setQueryData(queryKeys.statements.detail(statementId as string), updated)
+      // Pela resposta, não pelo id do render: o PATCH pode voltar depois de o
+      // seletor já ter trocado de mês.
+      queryClient.setQueryData(queryKeys.statements.detail(updated.id), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
       setInvoiceToConfirm(false)
       setRejecting(false)
@@ -336,11 +362,15 @@ export function StatementDetailPage() {
     // ignora, e a consulta do detalhe sem id (ou a do extrato de um período
     // inválido) seria um pedido ruim.
     if (establishmentQuery.isError) void establishmentQuery.refetch()
-    if (establishmentId && validPeriod) void resolveQuery.refetch()
+    if (establishmentId && validPeriod && resolveQuery.isError) void resolveQuery.refetch()
     if (statementId) void detailQuery.refetch()
   }
 
-  const notFound = !validPeriod || (resolveQuery.isSuccess && resolveQuery.data.items.length === 0)
+  // Só depois do parceiro resolvido: antes disso um 404/403 ainda pode chegar,
+  // e "sem movimento" seria uma afirmação falsa (veja `readError`).
+  const notFound =
+    establishmentQuery.isSuccess &&
+    (!validPeriod || (resolveQuery.isSuccess && resolveQuery.data.items.length === 0))
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">

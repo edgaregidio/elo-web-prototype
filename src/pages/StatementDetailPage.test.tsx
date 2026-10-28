@@ -2,7 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { createTestQueryClient, paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { queryKeys } from '../lib/query/query-keys'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
 import { listVouchers } from '../features/vouchers/api/vouchers-api'
 import type { ListVouchersResult } from '../features/vouchers/api/vouchers-api'
@@ -132,6 +133,49 @@ describe('StatementDetailPage', () => {
     expect(await screen.findByText('Sem movimento neste mês')).toBeInTheDocument()
     expect(getStatementDetail).not.toHaveBeenCalled()
     expect(listVouchers).not.toHaveBeenCalled()
+  })
+
+  it('a resposta de uma transição que volta depois da troca de mês fica no extrato dela', async () => {
+    const user = userEvent.setup()
+    let resolveTransition: (value: StatementDetail) => void = () => {}
+    vi.mocked(transitionStatement).mockImplementation(
+      () => new Promise<StatementDetail>((resolve) => (resolveTransition = resolve)),
+    )
+    vi.mocked(listStatements).mockImplementation(async (params) =>
+      page([params?.period === '2026-08' ? st({ id: 's0', period: '2026-08' }) : st({})]),
+    )
+    vi.mocked(getStatementDetail).mockImplementation(async (id) =>
+      id === 's0' ? detail({ id: 's0', period: '2026-08' }) : detail({}),
+    )
+    const queryClient = createTestQueryClient()
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/financeiro/extratos/:establishmentId/:period"
+          element={<StatementDetailPage />}
+        />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canReviewStatements'] }),
+        initialEntries: ['/financeiro/extratos/est-1/2026-09'],
+        queryClient,
+      },
+    )
+
+    await screen.findByText('Extrato de Setembro')
+    await user.click(screen.getByRole('button', { name: /iniciar análise/i }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Mês' }), '08')
+    await screen.findByText('Extrato de Agosto')
+
+    resolveTransition(detail({ status: 'IN_REVIEW' }))
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<StatementDetail>(queryKeys.statements.detail('s1'))?.status,
+      ).toBe('IN_REVIEW'),
+    )
+    expect(
+      queryClient.getQueryData<StatementDetail>(queryKeys.statements.detail('s0'))?.id,
+    ).not.toBe('s1')
   })
 
   it('SUBMITTED: só "Iniciar análise"; clicar chama START_REVIEW', async () => {
@@ -379,7 +423,9 @@ describe('StatementDetailPage — correções da main portadas (PP-471, PP-22)',
     await waitFor(() => expect(notify.error).toHaveBeenCalled())
     const [title, description] = vi.mocked(notify.error).mock.calls[0]
     expect(title).toBe('Nenhum extrato foi movido')
-    expect(description).toBe('O pedido não foi aceito. Recarregue a página do extrato e tente de novo.')
+    expect(description).toBe(
+      'O pedido não foi aceito. Recarregue a página do extrato e tente de novo.',
+    )
     expect(description).not.toMatch(/lista|seleção/)
   })
 })
@@ -674,6 +720,30 @@ describe('StatementDetailPage — seletor de período e mês vazio (PP-59)', () 
     await userEvent.click(await screen.findByRole('button', { name: 'Tentar novamente' }))
     await waitFor(() => expect(getEstablishment).toHaveBeenCalledTimes(2))
     expect(getStatementDetail).not.toHaveBeenCalled()
+  })
+
+  it('enquanto o parceiro não resolve, não afirma "sem movimento" (nem em período inválido)', async () => {
+    vi.mocked(getEstablishment).mockImplementationOnce(() => new Promise(() => {}))
+    renderMonth({ url: '/financeiro/extratos/est-1/2999-01' })
+
+    expect(await screen.findByRole('combobox', { name: 'Mês' })).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByText('Sem movimento neste mês')).not.toBeInTheDocument()
+  })
+
+  it('uma busca ainda no debounce não atravessa para o mês escolhido', async () => {
+    const user = userEvent.setup()
+    renderMonth({})
+
+    await screen.findByText('Extrato de Agosto')
+    await user.type(screen.getByPlaceholderText(/Pesquisar por código/), 'ABC')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Mês' }), '07')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe('/financeiro/extratos/est-1/2026-07'),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(screen.getByTestId('location').textContent).toBe('/financeiro/extratos/est-1/2026-07')
   })
 
   it('mês sem extrato mostra "Sem movimento" com o seletor, sem buscar vouchers', async () => {

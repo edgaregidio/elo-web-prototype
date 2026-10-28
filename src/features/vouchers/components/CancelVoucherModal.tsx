@@ -30,8 +30,6 @@ export function CancelVoucherModal({
   const inputId = useId()
   const trimmedLength = [...reason.trim()].length
   const valid = trimmedLength >= REASON_MIN_LENGTH && trimmedLength <= REASON_MAX_LENGTH
-  useEscapeKey(onClose)
-
   const mutation = useMutation({
     mutationFn: cancelVoucher,
     onSuccess: async (cancelled) => {
@@ -50,6 +48,8 @@ export function CancelVoucherModal({
       notify.error('Erro ao cancelar', describeCancelVoucherError(err))
     },
   })
+
+  useEscapeKey(onClose, !mutation.isPending)
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
@@ -76,6 +76,7 @@ export function CancelVoucherModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={mutation.isPending}
             aria-label="Fechar"
             className="p-2 text-text-muted hover:text-text-base rounded-xl hover:bg-input transition-colors cursor-pointer"
           >
@@ -114,7 +115,8 @@ export function CancelVoucherModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
+            disabled={mutation.isPending}
+            className="disabled:opacity-50 px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
           >
             Voltar
           </button>

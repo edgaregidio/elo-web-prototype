@@ -124,6 +124,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   // for o caso — este aviso é só UX antecipada, nunca a única trava.
   const needsDecision =
     activeVouchersQuery.isSuccess &&
+    !activeVouchersQuery.isFetching &&
     activeVouchers.length > 0 &&
     !warningDismissed &&
     replaceVoucherId === null
@@ -163,6 +164,12 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
       // PP-147: 422 JUSTIFICATION_REQUIRED leva o foco ao campo.
       if (err instanceof ApiError && err.code === 'JUSTIFICATION_REQUIRED') {
         setServerRequiresJustification(true)
+        // A lista pode ter mudado desde a consulta: refaz para oferecer a troca.
+        if (beneficiary) {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.beneficiaries.activeVouchers(beneficiary.id),
+          })
+        }
         // O campo só existe depois do render; foca no próximo quadro.
         requestAnimationFrame(() => justificationRef.current?.focus())
       }
@@ -186,6 +193,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     !!benefitId &&
     scope.isReady &&
     !activeVouchersQuery.isPending &&
+    !activeVouchersQuery.isFetching &&
     !mutation.isPending &&
     (!needsValue || valueCents !== null) &&
     justificationValid
@@ -305,7 +313,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
             </p>
           )}
 
-          {beneficiary && activeVouchersQuery.isPending && (
+          {beneficiary && activeVouchersQuery.isFetching && (
             <p className="text-xs font-semibold text-text-muted">
               Verificando vouchers ativos deste beneficiário...
             </p>

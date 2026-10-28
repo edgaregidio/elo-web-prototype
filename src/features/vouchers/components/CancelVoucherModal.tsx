@@ -28,7 +28,7 @@ export function CancelVoucherModal({
   const queryClient = useQueryClient()
   const [reason, setReason] = useState('')
   const inputId = useId()
-  const trimmedLength = reason.trim().length
+  const trimmedLength = [...reason.trim()].length
   const valid = trimmedLength >= REASON_MIN_LENGTH && trimmedLength <= REASON_MAX_LENGTH
   useEscapeKey(onClose)
 
@@ -36,6 +36,7 @@ export function CancelVoucherModal({
     mutationFn: cancelVoucher,
     onSuccess: async (cancelled) => {
       notify.success('Voucher cancelado', 'O beneficiário foi avisado.')
+      await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.detail(voucher.id) })
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.detail(voucher.code) })
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.timeline(voucher.id) })

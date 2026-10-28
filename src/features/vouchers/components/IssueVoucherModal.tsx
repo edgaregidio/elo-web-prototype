@@ -76,6 +76,9 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   // Aviso de "já tem voucher ativo" descartado (o operador escolheu "Emitir
   // um segundo" em vez de trocar um).
   const [warningDismissed, setWarningDismissed] = useState(false)
+  // A API recusou com 422 JUSTIFICATION_REQUIRED: o campo aparece mesmo que a
+  // consulta de ativos tenha falhado ou chegado velha.
+  const [serverRequiresJustification, setServerRequiresJustification] = useState(false)
 
   const beneficiary = fixedBeneficiary ?? pickedBeneficiary
 
@@ -91,6 +94,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     setReplaceVoucherId(null)
     setReplaceVoucherCode(null)
     setWarningDismissed(false)
+    setServerRequiresJustification(false)
   }
 
   const scope = useIssueScope({
@@ -105,6 +109,9 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     queryKey: queryKeys.beneficiaries.activeVouchers(beneficiary?.id ?? ''),
     queryFn: () => getBeneficiaryActiveVouchers(beneficiary?.id as string),
     enabled: Boolean(beneficiary) && hasPermission('canIssueVouchers'),
+    // Trava de segurança: a lista não pode vir velha do cache de outra sessão.
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
   const activeVouchers: ActiveVoucherItem[] = activeVouchersQuery.data?.active ?? []
   // Enquanto pendente ou com erro, trata como "sem ativos conhecidos": a API
@@ -116,24 +123,30 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     !warningDismissed &&
     replaceVoucherId === null
   const justificationRequired =
-    replaceVoucherId !== null || Boolean(activeVouchersQuery.data?.justificationRequired)
-  const justificationTrimmedLength = justification.trim().length
+    replaceVoucherId !== null ||
+    serverRequiresJustification ||
+    Boolean(activeVouchersQuery.data?.justificationRequired)
+  // A API conta code points Unicode, não unidades UTF-16.
+  const justificationTrimmedLength = [...justification.trim()].length
   const justificationValid =
     !justificationRequired ||
     (justificationTrimmedLength >= JUSTIFICATION_MIN_LENGTH &&
       justificationTrimmedLength <= JUSTIFICATION_MAX_LENGTH)
 
-  useEscapeKey(onClose)
+  // Com o aviso na tela, o Esc é do "Voltar" dele (que registra o próprio).
+  useEscapeKey(onClose, !needsDecision)
 
   const mutation = useMutation({
     mutationFn: issueVoucher,
     onSuccess: async (voucher) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
-      // O aviso de "já tem voucher ativo" lê esta consulta: sem invalidar, a
-      // próxima emissão para o mesmo beneficiário enxerga a lista velha.
+      // O aviso de "já tem voucher ativo" lê esta consulta: marca como velha
+      // para a próxima abertura, mas sem refazer agora — o modal ainda está
+      // montado e o refetch traria o voucher recém-emitido, reabrindo o aviso.
       if (beneficiary) {
         await queryClient.invalidateQueries({
           queryKey: queryKeys.beneficiaries.activeVouchers(beneficiary.id),
+          refetchType: 'none',
         })
       }
       if (beneficiary) await onIssued(voucher, beneficiary)
@@ -144,7 +157,9 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
       notify.error(title, description)
       // PP-147: 422 JUSTIFICATION_REQUIRED leva o foco ao campo.
       if (err instanceof ApiError && err.code === 'JUSTIFICATION_REQUIRED') {
-        justificationRef.current?.focus()
+        setServerRequiresJustification(true)
+        // O campo só existe depois do render; foca no próximo quadro.
+        requestAnimationFrame(() => justificationRef.current?.focus())
       }
     },
   })

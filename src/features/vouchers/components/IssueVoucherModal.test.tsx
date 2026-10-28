@@ -549,6 +549,72 @@ describe('IssueVoucherModal', () => {
       await waitFor(() => expect(campo).toHaveFocus())
     })
 
+    it('Esc no aviso aciona só o "Voltar" dele, sem fechar o modal', async () => {
+      const user = userEvent.setup()
+      const onClose = vi.fn()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      renderWithProviders(<IssueVoucherModal onClose={onClose} onIssued={vi.fn()} />, {
+        user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }),
+      })
+
+      await escolherOpcao(user, 'Beneficiário', /Padaria Bela Vista/)
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      await user.keyboard('{Escape}')
+
+      expect(onClose).not.toHaveBeenCalled()
+      expect(screen.queryByText('Beneficiário já tem voucher ativo')).toBeNull()
+    })
+
+    it('422 JUSTIFICATION_REQUIRED mostra o campo mesmo que a consulta de ativos tenha dito que não precisa', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
+        active: [],
+        justificationRequired: false,
+      })
+      vi.mocked(issueVoucher).mockRejectedValueOnce(
+        new ApiError({
+          message: 'A API respondeu com status 422',
+          status: 422,
+          code: 'JUSTIFICATION_REQUIRED',
+        }),
+      )
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      expect(screen.queryByLabelText('Justificativa')).toBeNull()
+      await user.click(botaoEmitir())
+
+      const campo = await screen.findByLabelText('Justificativa')
+      await waitFor(() => expect(campo).toHaveFocus())
+    })
+
+    it('depois de emitir, o aviso de voucher ativo não reabre com o voucher recém-emitido', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers)
+        .mockResolvedValueOnce({ active: [], justificationRequired: false })
+        .mockResolvedValue({ active: [ATIVO], justificationRequired: true })
+      vi.mocked(issueVoucher).mockResolvedValueOnce(VOUCHER)
+      let liberar: () => void = () => {}
+      const onIssued = vi.fn(() => new Promise<void>((resolve) => (liberar = resolve)))
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={onIssued} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(onIssued).toHaveBeenCalled())
+      expect(screen.queryByText('Beneficiário já tem voucher ativo')).toBeNull()
+      liberar()
+    })
+
     it('"Voltar" no aviso, sem beneficiário fixo, limpa a escolha e volta ao picker', async () => {
       const user = userEvent.setup()
       vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({

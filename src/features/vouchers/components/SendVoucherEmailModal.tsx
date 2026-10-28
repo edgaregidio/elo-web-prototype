@@ -7,6 +7,7 @@ import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/de
 import { queryKeys } from '../../../lib/query/query-keys'
 import { sendVoucherEmail } from '../api/vouchers-api'
 import type { Voucher } from '../types/voucher.types'
+import { VoucherCode } from './VoucherCode'
 
 /**
  * O que mostrar em "Destinatário padrão". A chave `email` só vem no
@@ -143,7 +144,7 @@ export function SendVoucherEmailModal({
             <div>
               <h3 className="font-black text-lg text-text-base">Enviar Voucher por E-mail</h3>
               <p className="text-xs text-text-muted font-medium">
-                Código: <span className="font-mono font-bold text-primary">{voucher.code}</span>
+                Código: <VoucherCode code={voucher.code} copyable={false} className="font-bold text-primary" />
               </p>
             </div>
           </div>

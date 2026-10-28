@@ -143,3 +143,20 @@ describe('SendVoucherEmailModal — StrictMode', () => {
     success.mockRestore()
   })
 })
+
+describe('SendVoucherEmailModal — código do voucher (PP-681)', () => {
+  it('mostra o código quando a API o envia', () => {
+    render({ id: 'b-1', name: 'Fulano' })
+    expect(screen.getByText('K7M2QX')).toBeInTheDocument()
+  })
+
+  it('sem canConsumeByCode (code omitido) mostra "—" e nenhum botão de copiar', () => {
+    const { code: _omitido, ...semCodigo } = base
+    renderWithProviders(
+      <SendVoucherEmailModal voucher={semCodigo as Voucher} onClose={vi.fn()} />,
+    )
+    expect(screen.queryByText('K7M2QX')).not.toBeInTheDocument()
+    expect(document.querySelector('[data-slot="voucher-code-empty"]')).toHaveTextContent('—')
+    expect(screen.queryByRole('button', { name: 'Copiar código' })).not.toBeInTheDocument()
+  })
+})

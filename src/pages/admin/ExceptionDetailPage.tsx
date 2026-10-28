@@ -5,8 +5,10 @@ import { FileWarning } from 'lucide-react'
 import { notify } from '../../components/@core/CustomToast'
 import { StatusBadge } from '../../components/list/StatusBadge'
 import { AuditTimeline } from '../../features/audit/AuditTimeline'
+import { invalidateAuditSoon } from '../../features/audit/invalidate-audit'
 import { Can } from '../../features/auth/components/Can'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { exceptionAttachmentAvailability } from '../../features/exceptions/attachment-availability'
 import { AdjudicateExceptionForm } from '../../features/exceptions/components/AdjudicateExceptionForm'
 import {
   adjudicateException,
@@ -66,7 +68,7 @@ export function ExceptionDetailPage() {
       setStaleNotice(false)
       notify.success('Exceção adjudicada')
       void queryClient.invalidateQueries({ queryKey: queryKeys.exceptions.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
+      invalidateAuditSoon(queryClient)
     },
     onError: async (err) => {
       const isAlreadyAdjudicated =
@@ -235,7 +237,8 @@ export function ExceptionDetailPage() {
             <div className="flex flex-col gap-3">
               {exception.attachments.map((attachment) => (
                 <div key={attachment.key} className="rounded-2xl border border-border/60 p-3">
-                  {attachment.present && attachment.viewUrl ? (
+                  {exceptionAttachmentAvailability(attachment) === 'PRESENT' &&
+                  attachment.viewUrl ? (
                     <a
                       href={attachment.viewUrl}
                       target="_blank"
@@ -253,8 +256,15 @@ export function ExceptionDetailPage() {
                       />
                       Abrir evidência
                     </a>
+                  ) : exceptionAttachmentAvailability(attachment) === 'UNAVAILABLE' ? (
+                    // O storage não respondeu: o arquivo pode existir. Não é
+                    // "sem evidência" — a decisão é irreversível (PP-62).
+                    <p className="text-sm font-bold text-amber-600">
+                      Não foi possível consultar o arquivo agora. Recarregue a página antes de
+                      decidir.
+                    </p>
                   ) : (
-                    <p className="text-sm font-bold text-text-muted">Arquivo indisponível</p>
+                    <p className="text-sm font-bold text-text-muted">Arquivo não encontrado</p>
                   )}
                 </div>
               ))}

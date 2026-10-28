@@ -120,6 +120,33 @@ describe('AuditPage — aba Trilha', () => {
     expect(screen.queryByText(/maria@exemplo\.test/)).not.toBeInTheDocument()
     expect(screen.getByText(/ma\*+/)).toBeInTheDocument()
   })
+
+  it('o objeto só vira link com o requisito da página de destino', async () => {
+    const row = {
+      id: 'a1',
+      entity: 'Voucher',
+      entityId: 'v-123456789',
+      action: 'voucher.issued',
+      actorUserId: null,
+      payload: {},
+      occurredAt: '2026-10-01T12:00:00.000Z',
+    }
+    mockListAudit.mockResolvedValue(page([row]))
+    const { unmount } = renderWithProviders(<AuditPage />, {
+      user: paganaUser({ permissions: ['canViewAudit'] }),
+    })
+    expect(await screen.findByText('Voucher · v-123456')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Voucher · v-123456' })).not.toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(<AuditPage />, {
+      user: paganaUser({ permissions: ['canViewAudit', 'canReadQrCodeAndCode'] }),
+    })
+    expect(await screen.findByRole('link', { name: 'Voucher · v-123456' })).toHaveAttribute(
+      'href',
+      '/vouchers/v-123456789',
+    )
+  })
 })
 
 describe('AuditPage — aba Segurança', () => {

@@ -20,7 +20,7 @@ export function AuditPage() {
   const [tab, setTab] = useState<Tab>(canViewAudit ? 'trilha' : 'seguranca')
 
   if (!canViewAudit && !canViewSecurityEvents) {
-    return <Navigate to="/no-access" replace />
+    return <Navigate to="/" replace />
   }
 
   return (

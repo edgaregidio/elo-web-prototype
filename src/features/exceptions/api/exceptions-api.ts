@@ -48,9 +48,17 @@ export interface ExceptionListItem extends ManualException {
   codeDuplicated: boolean
 }
 
+export type ExceptionAttachmentStatus = 'PRESENT' | 'ABSENT' | 'UNAVAILABLE'
+
 export interface ExceptionAttachment {
   key: string
-  present: boolean
+  /** Disponibilidade do arquivo (PP-62). Some numa API antiga: leia por
+   * `exceptionAttachmentAvailability`. */
+  status?: ExceptionAttachmentStatus
+  /** `STORAGE_UNAVAILABLE` quando `status` é `UNAVAILABLE`. */
+  error?: string
+  /** Obsoleto: ausente em `UNAVAILABLE`. Nunca leia direto. */
+  present?: boolean
   viewUrl?: string
 }
 

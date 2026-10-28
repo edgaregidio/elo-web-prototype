@@ -67,12 +67,25 @@ describe('ExceptionDetailPage', () => {
     )
   })
 
-  it('evidência ausente mostra "Arquivo indisponível"', async () => {
+  it('evidência ausente mostra "Arquivo não encontrado"', async () => {
     mockGetException.mockResolvedValue(detail({ attachments: [{ key: 'k1', present: false }] }))
     mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
     render()
 
-    expect(await screen.findByText('Arquivo indisponível')).toBeInTheDocument()
+    expect(await screen.findByText('Arquivo não encontrado')).toBeInTheDocument()
+  })
+
+  it('PP-62: storage sem resposta (UNAVAILABLE, sem `present`) não vira "sem evidência"', async () => {
+    mockGetException.mockResolvedValue(
+      detail({ attachments: [{ key: 'k1', status: 'UNAVAILABLE', error: 'STORAGE_UNAVAILABLE' }] }),
+    )
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    render()
+
+    expect(
+      await screen.findByText(/Não foi possível consultar o arquivo agora/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Arquivo não encontrado')).not.toBeInTheDocument()
   })
 
   it('AC8: sem canViewAudit não mostra o Histórico nem chama GET /audit', async () => {

@@ -205,7 +205,13 @@ export function ExceptionsPage() {
         isError={query.isError}
         onRetry={() => void query.refetch()}
         onRowClick={(item) => navigate(`/excecoes/${item.id}`)}
-        emptyMessage="Nenhuma exceção com esses filtros."
+        emptyMessage={
+          // `period` é o mês de ADJUDICAÇÃO: a API nunca devolve Abertas nem
+          // Rejeitadas com ele — sem a explicação, a aba vazia pareceria "não há".
+          list.filters.period && ['OPEN', 'REJECTED'].includes(list.filters.status ?? 'OPEN')
+            ? 'O mês de adjudicação só traz exceções aprovadas ou parciais. Troque de aba ou limpe o mês.'
+            : 'Nenhuma exceção com esses filtros.'
+        }
       />
     </div>
   )

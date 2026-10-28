@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { requirementForPath } from '../../features/auth/permissions/route-permissions'
 import { contextHref } from '../../features/context/context-href'
 import { useWorkContext } from '../../features/context/use-work-context'
 import { listExceptions } from '../../features/exceptions/api/exceptions-api'
@@ -184,7 +185,8 @@ export function SidebarLeft({
   // Contador de abertas no item do menu (PP-108). A mesma flag que decide se
   // o item aparece decide se a contagem é buscada — sem isso, a consulta
   // bateria 403 pra quem não tem nenhuma das duas permissões de exceção.
-  const canSeeExceptions = can('canRegisterManualException') || can('canAdjudicateExceptions')
+  const exceptionsRequirement = requirementForPath('/excecoes')
+  const canSeeExceptions = exceptionsRequirement ? can(exceptionsRequirement) : false
   const openExceptionsQuery = useQuery({
     queryKey: queryKeys.exceptions.list({ status: 'OPEN', limit: 1 }),
     queryFn: () => listExceptions({ status: 'OPEN', limit: 1 }),

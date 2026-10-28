@@ -184,10 +184,11 @@ function EstablishmentCell({ establishmentId }: { establishmentId: string | null
   const { can } = usePermission()
   const canReadEstablishments = can(PARTNERS_READ)
   const query = useQuery({
-    queryKey: ['establishment-label', establishmentId],
+    // A chave do app inteiro: aproveita o cache e acompanha a invalidação
+    // de `establishments.all` (um parceiro renomeado não fica velho aqui).
+    queryKey: queryKeys.establishments.detail(establishmentId ?? ''),
     queryFn: () => getEstablishment(establishmentId!),
     enabled: establishmentId !== null && canReadEstablishments,
-    staleTime: Infinity,
   })
   if (!establishmentId) return <span className="text-text-muted">—</span>
   return <span>{query.data?.name ?? establishmentId.slice(0, 8)}</span>

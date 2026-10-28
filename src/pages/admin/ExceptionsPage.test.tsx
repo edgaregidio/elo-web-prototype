@@ -67,6 +67,15 @@ describe('ExceptionsPage', () => {
     )
   })
 
+  it('mês de adjudicação na aba Abertas explica por que a lista vem vazia', async () => {
+    mockListExceptions.mockResolvedValue(page())
+    render(['canAdjudicateExceptions'], '/excecoes?period=2026-09')
+
+    expect(
+      await screen.findByText(/O mês de adjudicação só traz exceções aprovadas ou parciais/),
+    ).toBeInTheDocument()
+  })
+
   it('mostra protocolo, estabelecimento, valor e o ícone de offline', async () => {
     mockListExceptions.mockResolvedValue(page([exception({ offline: true })]))
     render()

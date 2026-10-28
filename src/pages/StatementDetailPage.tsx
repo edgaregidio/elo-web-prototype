@@ -18,6 +18,7 @@ import { MonthYearPicker } from '../components/common/MonthYearPicker'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { AuditTimeline } from '../features/audit/AuditTimeline'
+import { invalidateAuditSoon } from '../features/audit/invalidate-audit'
 import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
@@ -229,8 +230,8 @@ function StatementMonthView({
       // seletor já ter trocado de mês.
       queryClient.setQueryData(queryKeys.statements.detail(updated.id), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      // A transição grava na auditoria: o Histórico relê (PP-108).
-      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
+      // A transição grava na auditoria (pela fila): o Histórico relê (PP-108).
+      invalidateAuditSoon(queryClient)
       setInvoiceToConfirm(false)
       setRejecting(false)
       setRejectionReasonInput('')
@@ -341,7 +342,7 @@ function StatementMonthView({
         )
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
+      invalidateAuditSoon(queryClient)
     } catch (err) {
       const described = describeBatchRequestRefusal(err, 'APPROVE', 'page')
       // A recusa de senha mantém o modal ABERTO — fechá-lo obrigaria a

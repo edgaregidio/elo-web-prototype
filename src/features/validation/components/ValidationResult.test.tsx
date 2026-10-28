@@ -53,6 +53,37 @@ describe('ValidationResult', () => {
     expect(screen.queryByRole('button', { name: 'Tentar novamente' })).toBeNull()
   })
 
+  it('cortesia mostra "Cortesia" e nunca R$ 0,00; zero sem cortesia mostra R$ 0,00', () => {
+    const { unmount } = render(
+      <ValidationResult
+        result={make('SUCCESS', {
+          voucher_details: {
+            ...details,
+            valueSnapshotCents: 0,
+            quantitativeReferenceSnapshot: true,
+          },
+        })}
+        onRetry={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Cortesia')).toBeInTheDocument()
+    expect(screen.queryByText(/0,00/)).toBeNull()
+    unmount()
+    setup(
+      make('SUCCESS', {
+        voucher: {
+          id: 'v',
+          benefit_name: 'X',
+          value_snapshot: 0,
+          quantitative_reference: false,
+          status: 'CONSUMED',
+        },
+      }),
+    )
+    expect(screen.getByText(/R\$\s0,00/)).toBeInTheDocument()
+    expect(screen.queryByText('Cortesia')).toBeNull()
+  })
+
   it('sem onConclude o botão de concluir não aparece', () => {
     setup(make('SUCCESS', { voucher_details: details }))
     expect(screen.queryByRole('button', { name: 'Concluir entrega' })).toBeNull()
@@ -65,7 +96,11 @@ describe('ValidationResult', () => {
   })
 
   it('código ausente não é exigido; usa o resumo `voucher` quando não há detalhes', () => {
-    setup(make('EXPIRED', { voucher: { id: 'v', benefit_name: 'Café', value_snapshot: 500, status: 'EXPIRED' } }))
+    setup(
+      make('EXPIRED', {
+        voucher: { id: 'v', benefit_name: 'Café', value_snapshot: 500, status: 'EXPIRED' },
+      }),
+    )
     expect(screen.getByText('Café')).toBeInTheDocument()
     expect(screen.getByText(/5,00/)).toBeInTheDocument()
     expect(screen.queryByText('Código')).toBeNull()
@@ -73,7 +108,10 @@ describe('ValidationResult', () => {
 
   it('ALREADY_CONSUMED mostra a data de utilização só quando conhecida', () => {
     const { unmount } = render(
-      <ValidationResult result={make('ALREADY_CONSUMED', { voucher_details: details })} onRetry={vi.fn()} />,
+      <ValidationResult
+        result={make('ALREADY_CONSUMED', { voucher_details: details })}
+        onRetry={vi.fn()}
+      />,
     )
     expect(screen.getByText('Data de utilização')).toBeInTheDocument()
     unmount()
@@ -86,12 +124,20 @@ describe('ValidationResult', () => {
     expect(screen.queryByText('Data de utilização')).toBeNull()
   })
 
-  it.each(['WRONG_ESTABLISHMENT', 'UNKNOWN_CODE'] as const)('%s não exibe dados do voucher', (outcome) => {
-    setup(make(outcome, { voucher_details: details, voucher: { id: 'v', benefit_name: 'Segredo', value_snapshot: 1, status: 'AVAILABLE' } }))
-    expect(screen.queryByText('Segredo')).toBeNull()
-    expect(screen.queryByText('Vale Refeição')).toBeNull()
-    expect(screen.queryByText('K7M2QX')).toBeNull()
-  })
+  it.each(['WRONG_ESTABLISHMENT', 'UNKNOWN_CODE'] as const)(
+    '%s não exibe dados do voucher',
+    (outcome) => {
+      setup(
+        make(outcome, {
+          voucher_details: details,
+          voucher: { id: 'v', benefit_name: 'Segredo', value_snapshot: 1, status: 'AVAILABLE' },
+        }),
+      )
+      expect(screen.queryByText('Segredo')).toBeNull()
+      expect(screen.queryByText('Vale Refeição')).toBeNull()
+      expect(screen.queryByText('K7M2QX')).toBeNull()
+    },
+  )
 
   it('recusa tem "Tentar novamente"', () => {
     const { onRetry } = setup(make('EXPIRED'))
@@ -101,16 +147,30 @@ describe('ValidationResult', () => {
 
   it('rejection_reason troca o texto; desconhecido mantém o do outcome', () => {
     const { unmount } = render(
-      <ValidationResult result={make('UNKNOWN_CODE', { rejection_reason: 'SIGNATURE_INVALID' })} onRetry={vi.fn()} />,
+      <ValidationResult
+        result={make('UNKNOWN_CODE', { rejection_reason: 'SIGNATURE_INVALID' })}
+        onRetry={vi.fn()}
+      />,
     )
     expect(screen.getByText('Este QR não foi emitido pela plataforma')).toBeInTheDocument()
     unmount()
-    render(<ValidationResult result={make('UNKNOWN_CODE', { rejection_reason: 'XYZ' })} onRetry={vi.fn()} />)
-    expect(screen.getByText('Não encontramos esse código na base da GAV Resorts.')).toBeInTheDocument()
+    render(
+      <ValidationResult
+        result={make('UNKNOWN_CODE', { rejection_reason: 'XYZ' })}
+        onRetry={vi.fn()}
+      />,
+    )
+    expect(
+      screen.getByText('Não encontramos esse código na base da GAV Resorts.'),
+    ).toBeInTheDocument()
   })
 
   it('BLOCKED + status CANCELLED aparece como cancelado', () => {
-    setup(make('BLOCKED', { voucher: { id: 'v', benefit_name: 'X', value_snapshot: 100, status: 'CANCELLED' } }))
+    setup(
+      make('BLOCKED', {
+        voucher: { id: 'v', benefit_name: 'X', value_snapshot: 100, status: 'CANCELLED' },
+      }),
+    )
     expect(screen.getByRole('heading', { name: 'Voucher cancelado' })).toBeInTheDocument()
   })
 

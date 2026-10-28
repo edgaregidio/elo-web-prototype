@@ -270,6 +270,10 @@ function StatementMonthView({
     !searching &&
     detail !== undefined &&
     detail.status !== 'OPEN' &&
+    // As duas leituras assentadas: um cache antigo de uma delas, no meio do
+    // refetch, acusaria uma divergência que não existe.
+    !vouchersQuery.isFetching &&
+    !detailQuery.isFetching &&
     voucherTotals?.sumCents !== undefined &&
     voucherTotals.sumCents !== detail.consumedTotalCents
       ? { vouchersCents: voucherTotals.sumCents, consumedCents: detail.consumedTotalCents }
@@ -343,33 +347,36 @@ function StatementMonthView({
   // O parceiro vem primeiro: sem ele (id errado, sem acesso) a busca do extrato
   // volta vazia, e "sem movimento neste mês" afirmaria algo falso sobre um
   // parceiro que não existe.
-  const readError = establishmentQuery.isError
-    ? describeApiError(establishmentQuery.error, {
-        byStatus: {
-          403: 'Seu perfil não tem acesso a este parceiro.',
-          404: 'Parceiro não encontrado.',
-        },
-        byCode: { ...COMMON_API_ERROR_MESSAGES },
-        fallback: 'Não foi possível carregar o parceiro.',
-      })
-    : resolveQuery.isError
-      ? describeApiError(resolveQuery.error, READ_ERRORS)
-      : detailQuery.isError
-        ? describeApiError(detailQuery.error, READ_ERRORS)
-        : null
+  // Só sem dado: um refetch de fundo que falha com o parceiro já carregado
+  // não derruba a página inteira.
+  const readError =
+    establishmentQuery.isError && establishmentQuery.data === undefined
+      ? describeApiError(establishmentQuery.error, {
+          byStatus: {
+            403: 'Seu perfil não tem acesso a este parceiro.',
+            404: 'Parceiro não encontrado.',
+          },
+          byCode: { ...COMMON_API_ERROR_MESSAGES },
+          fallback: 'Não foi possível carregar o parceiro.',
+        })
+      : resolveQuery.isError
+        ? describeApiError(resolveQuery.error, READ_ERRORS)
+        : detailQuery.isError
+          ? describeApiError(detailQuery.error, READ_ERRORS)
+          : null
   const retryRead = () => {
     // Cada releitura com a MESMA condição do seu `enabled`: `refetch()` a
     // ignora, e a consulta do detalhe sem id (ou a do extrato de um período
     // inválido) seria um pedido ruim.
     if (establishmentQuery.isError) void establishmentQuery.refetch()
-    if (establishmentId && validPeriod && resolveQuery.isError) void resolveQuery.refetch()
+    if (resolveQuery.isError) void resolveQuery.refetch()
     if (statementId) void detailQuery.refetch()
   }
 
   // Só depois do parceiro resolvido: antes disso um 404/403 ainda pode chegar,
   // e "sem movimento" seria uma afirmação falsa (veja `readError`).
   const notFound =
-    establishmentQuery.isSuccess &&
+    establishmentQuery.data !== undefined &&
     (!validPeriod || (resolveQuery.isSuccess && resolveQuery.data.items.length === 0))
 
   return (

@@ -746,6 +746,42 @@ describe('StatementDetailPage — seletor de período e mês vazio (PP-59)', () 
     expect(screen.getByTestId('location').textContent).toBe('/financeiro/extratos/est-1/2026-07')
   })
 
+  it('um refetch do parceiro que falha com o parceiro já carregado não derruba a página', async () => {
+    const queryClient = createTestQueryClient()
+    vi.mocked(listStatements).mockResolvedValue(
+      page([st({ period: '2026-08', status: 'IN_REVIEW' })]),
+    )
+    vi.mocked(getStatementDetail).mockResolvedValue(
+      detail({ period: '2026-08', status: 'IN_REVIEW' }),
+    )
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/financeiro/extratos/:establishmentId/:period"
+          element={<StatementDetailPage />}
+        />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canReviewStatements'] }),
+        initialEntries: ['/financeiro/extratos/est-1/2026-08'],
+        queryClient,
+      },
+    )
+    await screen.findByText('Extrato de Agosto')
+
+    vi.mocked(getEstablishment).mockRejectedValueOnce(new ApiError({ message: 'x', status: 503 }))
+    await queryClient.refetchQueries({ queryKey: queryKeys.establishments.detail('est-1') })
+    await waitFor(() =>
+      expect(queryClient.getQueryState(queryKeys.establishments.detail('est-1'))?.status).toBe(
+        'error',
+      ),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('Extrato de Agosto')).toBeInTheDocument()
+  })
+
   it('mês sem extrato mostra "Sem movimento" com o seletor, sem buscar vouchers', async () => {
     renderMonth({ statements: [] })
 

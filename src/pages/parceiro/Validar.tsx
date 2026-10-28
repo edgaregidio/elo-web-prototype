@@ -3,14 +3,14 @@ import { PageHeader } from '../../components/@core/PageHeader'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
 import { QrInput } from '../../features/validation/components/QrInput'
+import { ValidationResult } from '../../features/validation/components/ValidationResult'
 import { useReadVoucher } from '../../features/validation/hooks/use-read-voucher'
 import type { ReadVoucherResult, ScanInput } from '../../features/validation/types/validation.types'
 
 /**
  * `/parceiro/validar` (PP-611): leitura do QR com a pistola. O resultado da
- * leitura (`SUCCESS` com `voucher_details`, ou recusa) fica aqui; as telas de
- * conferência (PP-614) e de resultado (PP-616) entram no lugar do painel
- * provisório abaixo, sem nova chamada à API.
+ * leitura vira o `ValidationResult` (PP-616), sem nova chamada à API. A
+ * conferência/"Concluir entrega" é do PP-618: até lá o botão não é ligado.
  */
 export function Validar() {
   const { can } = usePermission()
@@ -33,22 +33,7 @@ export function Validar() {
         subtitle="Leia o QR do voucher com a pistola."
       />
       <QrInput canConsumeByCode={can('canConsumeByCode')} onRead={onRead} />
-      {result && (
-        <section
-          role="status"
-          data-outcome={result.outcome}
-          className="rounded-3xl border border-border bg-card p-6 shadow-sm"
-        >
-          {result.outcome === 'SUCCESS' && result.voucher_details ? (
-            <p className="font-mono font-bold text-text-base">
-              {result.voucher_details.benefit?.name}
-              {result.voucher_details.code ? ` · ${result.voucher_details.code}` : ''}
-            </p>
-          ) : (
-            <p className="font-mono text-sm text-text-muted">{result.outcome}</p>
-          )}
-        </section>
-      )}
+      {result && <ValidationResult result={result} onRetry={() => setResult(null)} />}
     </div>
   )
 }

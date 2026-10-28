@@ -44,6 +44,18 @@ describe('AuditTimeline', () => {
     )
   })
 
+  it('aceita várias entidades numa consulta só (extrato: Statement + MonthlyStatement)', async () => {
+    mockListAudit.mockResolvedValue(page([]))
+    renderWithProviders(<AuditTimeline entity={['Statement', 'MonthlyStatement']} entityId="s1" />)
+
+    await waitFor(() =>
+      expect(mockListAudit).toHaveBeenCalledWith(
+        expect.objectContaining({ entity: ['Statement', 'MonthlyStatement'], entityId: 's1' }),
+      ),
+    )
+    expect(mockListAudit).toHaveBeenCalledTimes(1)
+  })
+
   it('sem eventos mostra mensagem neutra', async () => {
     mockListAudit.mockResolvedValue(page([]))
     renderWithProviders(<AuditTimeline entity="Voucher" entityId="v1" />)

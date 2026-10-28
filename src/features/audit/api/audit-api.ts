@@ -17,7 +17,8 @@ export interface ListAuditParams {
    * objeto — `entity`/`entityId` continuam obrigatórios pra quem busca o
    * histórico de UM objeto (`AuditTimeline`).
    */
-  entity?: string
+  /** Uma entidade ou várias: `entity` é filtro `multi` na API (repetido). */
+  entity?: string | readonly string[]
   entityId?: string
   /**
    * Só estas ações. Filtro `multi` do `defineListSpec` do voucher-api: vai
@@ -36,7 +37,8 @@ export interface ListAuditParams {
 /** `GET /audit` — exige `canViewAudit`. Mais recente primeiro. */
 export function listAudit(params: ListAuditParams): Promise<PageResult<AuditEntry>> {
   const search = new URLSearchParams()
-  if (params.entity) search.set('entity', params.entity)
+  const entities = typeof params.entity === 'string' ? [params.entity] : (params.entity ?? [])
+  for (const entity of entities) search.append('entity', entity)
   if (params.entityId) search.set('entityId', params.entityId)
   for (const action of params.actions ?? []) search.append('action', action)
   if (params.occurredFrom) search.set('occurredFrom', params.occurredFrom)

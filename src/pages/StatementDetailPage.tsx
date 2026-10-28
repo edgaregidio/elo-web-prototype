@@ -17,6 +17,7 @@ import { notify } from '../components/@core/CustomToast'
 import { MonthYearPicker } from '../components/common/MonthYearPicker'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { ListToolbar } from '../components/list/ListToolbar'
+import { AuditTimeline } from '../features/audit/AuditTimeline'
 import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
@@ -58,6 +59,10 @@ import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe
 import { formatCentsBRL } from '../lib/format'
 import { FIRST_PERIOD, currentPeriod, formatPeriodLabel, isPeriodWithin } from '../lib/period'
 import { queryKeys } from '../lib/query/query-keys'
+
+/** A aprovação com senha é gravada sob `MonthlyStatement` (mesmo `entityId`);
+ * as transições do descritor, sob `Statement`. As duas numa consulta só (PP-108). */
+const STATEMENT_AUDIT_ENTITIES = ['Statement', 'MonthlyStatement'] as const
 
 /** A tradução da recusa de leitura — a frase é da tela, nunca o texto cru do servidor. */
 const READ_ERRORS = {
@@ -645,6 +650,15 @@ export function StatementDetailPage() {
               )}
             </div>
           </section>
+
+          <Can requirement="canViewAudit">
+            <section data-slot="statement-audit" className={`${CARD_CLASS} p-6`}>
+              <h2 className="mb-4 text-sm font-black uppercase tracking-widest text-text-muted">
+                Histórico de auditoria
+              </h2>
+              <AuditTimeline entity={STATEMENT_AUDIT_ENTITIES} entityId={statement.id} />
+            </section>
+          </Can>
         </>
       )}
 

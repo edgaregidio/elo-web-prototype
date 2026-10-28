@@ -47,12 +47,21 @@ function AuditTimelineRow({ entry }: { entry: AuditEntry }) {
  * de voucher, extrato e usuário. Sempre `GET /audit?entity=&entityId=`,
  * cronológica (mais antigo primeiro, como uma linha do tempo de verdade).
  * Só renderiza algo pra quem tem `canViewAudit` — a página que a embute é
- * quem decide isso (ver `StatementPage.tsx`), não este componente.
+ * quem decide isso (ver `StatementDetailPage.tsx`), não este componente.
  */
-export function AuditTimeline({ entity, entityId }: { entity: string; entityId: string }) {
+export function AuditTimeline({
+  entity,
+  entityId,
+}: {
+  /** Uma ou várias entidades com o mesmo `entityId` (ex.: o extrato grava
+   * transições sob `Statement` e a aprovação com senha sob `MonthlyStatement`). */
+  entity: string | readonly string[]
+  entityId: string
+}) {
+  const entities = typeof entity === 'string' ? [entity] : entity
   const params = { entity, entityId, sort: 'occurredAt', limit: TIMELINE_LIMIT }
   const query = useQuery({
-    queryKey: queryKeys.audit.forEntity(entity, entityId),
+    queryKey: queryKeys.audit.forEntity(entities.join('+'), entityId),
     queryFn: () => listAudit(params),
   })
 

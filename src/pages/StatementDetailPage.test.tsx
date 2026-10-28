@@ -20,6 +20,9 @@ import type {
 } from '../features/statements/types/statement.types'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { listAudit } from '../features/audit/api/audit-api'
+
+vi.mock('../features/audit/api/audit-api', () => ({ listAudit: vi.fn() }))
 
 vi.mock('../features/statements/api/statements-api', () => ({
   listStatements: vi.fn(),
@@ -777,5 +780,54 @@ describe('StatementDetailPage — conflito de status 409 (PP-104 AC7)', () => {
     expect(description).not.toMatch(/lista/)
     expect(notify.success).not.toHaveBeenCalled()
     await waitFor(() => expect(getStatementDetail).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('StatementDetailPage — histórico de auditoria (PP-108)', () => {
+  beforeEach(() => vi.mocked(listAudit).mockReset())
+
+  function renderAs(permissions: string[]) {
+    vi.mocked(listStatements).mockResolvedValue(page([st({ status: 'IN_REVIEW' })]))
+    vi.mocked(getStatementDetail).mockResolvedValue(detail({ status: 'IN_REVIEW' }))
+    vi.mocked(listAudit).mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    return renderWithProviders(
+      <Routes>
+        <Route
+          path="/financeiro/extratos/:establishmentId/:period"
+          element={<StatementDetailPage />}
+        />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: permissions as never }),
+        initialEntries: ['/financeiro/extratos/est-1/2026-09'],
+      },
+    )
+  }
+
+  it('canViewAudit: histórico depois de "Vouchers do mês", Statement + MonthlyStatement numa consulta', async () => {
+    renderAs(['canReviewStatements', 'canViewAudit'])
+    const heading = await screen.findByText('Histórico de auditoria')
+    const vouchers = screen.getByText('Vouchers do mês')
+    expect(
+      vouchers.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    // A aprovação com senha é gravada sob MonthlyStatement (mesmo entityId):
+    // só com as duas entidades a timeline mostra a confirmação.
+    await waitFor(() =>
+      expect(vi.mocked(listAudit)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entity: ['Statement', 'MonthlyStatement'],
+          entityId: 's1',
+        }),
+      ),
+    )
+    expect(vi.mocked(listAudit)).toHaveBeenCalledTimes(1)
+  })
+
+  it('sem canViewAudit: nem a seção nem a chamada', async () => {
+    renderAs(['canReviewStatements'])
+    await screen.findByText('Vouchers do mês')
+    expect(screen.queryByText('Histórico de auditoria')).not.toBeInTheDocument()
+    expect(vi.mocked(listAudit)).not.toHaveBeenCalled()
   })
 })

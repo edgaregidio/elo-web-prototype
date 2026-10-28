@@ -69,6 +69,7 @@ import { usePartnerArea } from './features/auth/permissions/use-partner-area'
 import { env } from '../config/env'
 import { PartnerHome } from './pages/parceiro/PartnerHome'
 import { PartnerPlaceholder } from './pages/parceiro/PartnerPlaceholder'
+import { Validar } from './pages/parceiro/Validar'
 import { PARTNER_ROUTES } from './features/partner/partner-routes'
 import { RestrictedCard } from './features/partner/components/RestrictedCard'
 import { requirementForPath } from './features/auth/permissions/route-permissions'
@@ -459,7 +460,13 @@ export function MainRoutes() {
                     >
                       <Route
                         path={route.path.slice('/parceiro/'.length)}
-                        element={<PartnerPlaceholder title={route.menu.label} />}
+                        element={
+                          route.path === '/parceiro/validar' ? (
+                            <Validar />
+                          ) : (
+                            <PartnerPlaceholder title={route.menu.label} />
+                          )
+                        }
                       />
                     </Route>
                   ))}

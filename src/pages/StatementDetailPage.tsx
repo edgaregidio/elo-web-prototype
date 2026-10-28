@@ -8,9 +8,11 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Download,
   FileCheck,
   FileUp,
   Info,
+  Loader2,
   Play,
 } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
@@ -22,6 +24,8 @@ import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
 import {
+  exportStatement,
+  type StatementExportFormat,
   getStatementDetail,
   listStatements,
   transitionStatement,
@@ -56,6 +60,8 @@ import {
 import { useListState } from '../hooks/use-list-state'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
+import { slugifyFilename } from '../lib/download'
+import { describeExportRateLimit } from '../lib/errors/exportRateLimit'
 import { formatCentsBRL } from '../lib/format'
 import { FIRST_PERIOD, currentPeriod, formatPeriodLabel, isPeriodWithin } from '../lib/period'
 import { queryKeys } from '../lib/query/query-keys'
@@ -189,6 +195,7 @@ export function StatementDetailPage() {
   const [rejecting, setRejecting] = useState(false)
   const [rejectionReasonInput, setRejectionReasonInput] = useState('')
   const [approveRefusal, setApproveRefusal] = useState<string | null>(null)
+  const [exporting, setExporting] = useState<StatementExportFormat | null>(null)
 
   const transitionMutation = useMutation({
     mutationFn: ({ action, reason }: { action: StatementTransitionAction; reason?: string }) =>
@@ -344,6 +351,37 @@ export function StatementDetailPage() {
     if (statementId) void detailQuery.refetch()
   }
 
+  // PP-283: o MESMO `statementId` que alimenta cabeçalho e rodapé. O nome de
+  // fallback segue o formato do servidor (`extrato-<slug>-<AAAA-MM>.<fmt>`);
+  // quando a API expõe o `Content-Disposition`, o nome dela prevalece.
+  const handleExport = async (format: StatementExportFormat) => {
+    if (exporting || !statementId) return
+    setExporting(format)
+    try {
+      const slug = slugifyFilename(establishmentQuery.data?.name ?? '')
+      await exportStatement(statementId, format, `extrato-${slug}-${period}.${format}`)
+      notify.success(
+        'Download concluído',
+        `Extrato em ${format === 'pdf' ? 'PDF' : 'Excel'} gerado.`,
+      )
+    } catch (err) {
+      notify.error(
+        'Erro no download',
+        describeApiError(err, {
+          byCode: { ...COMMON_API_ERROR_MESSAGES },
+          byStatus: {
+            403: 'Seu perfil não tem acesso ao download do extrato.',
+            404: 'Extrato não encontrado.',
+            429: describeExportRateLimit(err),
+          },
+          fallback: 'Não foi possível baixar o extrato.',
+        }),
+      )
+    } finally {
+      setExporting(null)
+    }
+  }
+
   const notFound = !validPeriod || (resolveQuery.isSuccess && resolveQuery.data.items.length === 0)
 
   return (
@@ -365,11 +403,50 @@ export function StatementDetailPage() {
               Competência {validPeriod ? formatPeriodLabel(period) : 'inválida'}
             </p>
           </div>
-          <MonthYearPicker
-            value={validPeriod ? period : maxPeriod}
-            max={maxPeriod}
-            onChange={(next) => navigate(`/financeiro/extratos/${establishmentId}/${next}`)}
-          />
+          <div className="flex flex-col gap-3 lg:items-end">
+            <MonthYearPicker
+              value={validPeriod ? period : maxPeriod}
+              max={maxPeriod}
+              onChange={(next) => navigate(`/financeiro/extratos/${establishmentId}/${next}`)}
+            />
+            {!readError && !notFound && statement && (
+              <Can perform={['canViewPartnerStatementPage', 'canReviewStatements']}>
+                <div data-slot="statement-export" className="flex flex-col gap-2 lg:items-end">
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        ['pdf', 'Baixar PDF'],
+                        ['xlsx', 'Baixar Excel'],
+                      ] as const
+                    ).map(([format, label]) => (
+                      <button
+                        key={format}
+                        type="button"
+                        onClick={() => void handleExport(format)}
+                        disabled={exporting !== null}
+                        className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {exporting === format ? (
+                          <Loader2 size={18} className="animate-spin" />
+                        ) : (
+                          <Download size={18} />
+                        )}
+                        {exporting === format ? 'Gerando...' : label}
+                      </button>
+                    ))}
+                  </div>
+                  {detail?.status === 'OPEN' && (
+                    <p
+                      data-slot="export-partial-notice"
+                      className="text-xs font-bold text-text-muted"
+                    >
+                      O mês ainda não fechou; o arquivo é parcial.
+                    </p>
+                  )}
+                </div>
+              </Can>
+            )}
+          </div>
         </div>
       </header>
 

@@ -1,3 +1,4 @@
+import { COURTESY_LABEL } from '../features/vouchers/voucher-value'
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -201,7 +202,7 @@ function EntryRow({ entry, showValues }: { entry: AccountEntry; showValues: bool
           <td className={`${TD_CLASS} text-right font-bold`}>
             {amount ?? (
               <span className="text-xs font-black uppercase tracking-wide text-text-muted">
-                Cortesia
+                {COURTESY_LABEL}
               </span>
             )}
           </td>

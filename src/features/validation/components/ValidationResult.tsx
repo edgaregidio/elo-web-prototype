@@ -1,7 +1,8 @@
 import { AlertCircle, Ban, CheckCircle2, Clock, MapPinOff, XCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
-import { formatCentsBRL, formatDate } from '../../../lib/format'
+import { formatDate } from '../../../lib/format'
+import { formatVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
 import { resolveOutcomeCopy, type OutcomeIcon, type OutcomeTone } from '../outcomes'
 import type { ReadVoucherResult } from '../types/validation.types'
 
@@ -66,6 +67,7 @@ export function ValidationResult({
   const summary = copy.hidesVoucher ? undefined : result.voucher
   const benefit = details?.benefit?.name ?? details?.benefitName ?? summary?.benefit_name
   const cents = details?.valueSnapshotCents ?? summary?.value_snapshot
+  const quantitative = isQuantitativeVoucher(details) || summary?.quantitative_reference === true
   const code = details?.code ?? summary?.code
   const beneficiary = details?.beneficiary?.name ?? details?.beneficiaryName
   const client = beneficiary
@@ -102,7 +104,12 @@ export function ValidationResult({
           {benefit && <Row label="Brinde" value={benefit} />}
           {code && <Row label="Código" value={code} />}
           {client && <Row label="Cliente" value={client} />}
-          {cents !== undefined && cents !== null && <Row label="Valor" value={formatCentsBRL(cents)} />}
+          {cents !== undefined && cents !== null && (
+            <Row
+              label="Valor"
+              value={formatVoucherValue({ valueCents: cents, quantitativeReference: quantitative })}
+            />
+          )}
           {details?.issuedAt && <Row label="Data de emissão" value={formatDate(details.issuedAt)} />}
           {details?.expiresAt && <Row label="Data de vencimento" value={formatDate(details.expiresAt)} />}
           {details?.consumedAt && <Row label="Data de utilização" value={formatDate(details.consumedAt)} />}

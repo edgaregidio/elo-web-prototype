@@ -24,7 +24,10 @@ export interface EstablishmentDashboardSummary {
   issuedCount: number
   consumedCount: number
   expiredCount: number
-  /** Consumos de referência quantitativa (PP-94) — fora de `consumedCount`. Opcional: API anterior. */
+  /**
+   * Consumos de referência quantitativa (PP-94), fora de `consumedCount`.
+   * Opcional: a API anterior não manda.
+   */
   quantitativeConsumedCount?: number
   quantitativeIssuedCount?: number
   usageRate: number | null

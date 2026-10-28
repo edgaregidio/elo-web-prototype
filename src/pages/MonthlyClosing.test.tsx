@@ -1380,6 +1380,16 @@ describe('MonthlyClosing — o atalho para a página do extrato (3.16)', () => {
   })
 })
 
+describe('MonthlyClosing — o nome do parceiro abre o extrato do mês (PP-59)', () => {
+  it('leva à página do extrato mensal daquele parceiro e mês', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))
+    renderScreen()
+
+    const link = await screen.findByRole('link', { name: 'Parceiro a' })
+    expect(link).toHaveAttribute('href', '/financeiro/extratos/est-a/2026-08')
+  })
+})
+
 describe('MonthlyClosing — o cartão "Não fechados"', () => {
   it('soma OPEN e CLOSED, em destaque, separado das etapas da revisão', async () => {
     mockList.mockResolvedValue(

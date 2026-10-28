@@ -63,16 +63,15 @@ export function AdditionalPermissionsSection({
   const rows = useMemo(() => grantsQuery.data ?? [], [grantsQuery.data])
   const presentation = usePermissionPresentation()
   // PP-473: as concessões em grupos, como no seletor (ordem da API, "Outras" no fim).
-  const rowsByPermission = useMemo(() => {
-    const byPermission = new Map<PermissionName, { grant: PermissionGrant; index: number }[]>()
-    rows.forEach((grant, index) => {
-      const bucket = byPermission.get(grant.permission) ?? []
-      bucket.push({ grant, index })
-      byPermission.set(grant.permission, bucket)
-    })
-    return byPermission
-  }, [rows])
-  const groups = presentation.group([...rowsByPermission.keys()])
+  // Cada linha vai para o grupo da sua permissão, na ordem em que a API a
+  // mandou (sem categorias, a lista fica exatamente como veio).
+  const groups = presentation.group([...new Set(rows.map((grant) => grant.permission))])
+  const groupOf = new Map(groups.flatMap((group) => group.names.map((name) => [name, group.key])))
+  const rowsByGroup = new Map<string, { grant: PermissionGrant; index: number }[]>()
+  rows.forEach((grant, index) => {
+    const key = groupOf.get(grant.permission) ?? ''
+    rowsByGroup.set(key, [...(rowsByGroup.get(key) ?? []), { grant, index }])
+  })
   // Estável entre renders: o formulário memoriza o que já é tido sobre ela.
   const activeGrants = useMemo(
     () =>
@@ -184,23 +183,21 @@ export function AdditionalPermissionsSection({
         <PermissionGroups groups={groups}>
           {(group) => (
             <div className="space-y-3">
-              {group.names.flatMap((permission) =>
-                (rowsByPermission.get(permission) ?? []).map(({ grant, index }) => (
-                  <AdditionalRow
-                    key={grant.id ?? `${grant.permission}:${index}`}
-                    grant={grant}
-                    canRevoke={canRevoke}
-                    busy={revoke.isPending}
-                    onRevoke={(label) =>
-                      setConfirming({
-                        permission: grant.permission,
-                        label,
-                        lapsed: grantStatusOf(grant) === 'EXPIRED',
-                      })
-                    }
-                  />
-                )),
-              )}
+              {(rowsByGroup.get(group.key) ?? []).map(({ grant, index }) => (
+                <AdditionalRow
+                  key={grant.id ?? `${grant.permission}:${index}`}
+                  grant={grant}
+                  canRevoke={canRevoke}
+                  busy={revoke.isPending}
+                  onRevoke={(label) =>
+                    setConfirming({
+                      permission: grant.permission,
+                      label,
+                      lapsed: grantStatusOf(grant) === 'EXPIRED',
+                    })
+                  }
+                />
+              ))}
             </div>
           )}
         </PermissionGroups>

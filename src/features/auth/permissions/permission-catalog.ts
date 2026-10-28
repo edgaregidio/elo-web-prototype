@@ -207,16 +207,23 @@ export function dependentsOf<T extends PermissionName>(
 }
 
 /**
- * O rótulo de uma permissão, numa ordem só: rótulo pt-BR da legada → o
- * `description` da API (nas v2 é o rótulo pt-BR do Anexo B) → o próprio nome.
- * Nunca some: um nome desconhecido aparece cru, não em branco.
+ * O rótulo de uma permissão, numa ordem só: rótulo pt-BR da legada → numa v2
+ * (ou nome sem geração, API antiga), o `description` da API, que nas v2 é o
+ * rótulo pt-BR do Anexo B → numa legada sem rótulo local, o rótulo da v2
+ * principal que a substitui (o `description` da legada é inglês e não vai
+ * para a tela) → o próprio nome. Nunca some: no pior caso aparece o código.
  */
 export function permissionLabel(name: PermissionName, catalog?: CatalogIndex): string {
   // `hasOwn`: um nome como `constructor` não pode cair no protótipo do objeto.
   const legacy = Object.hasOwn(LEGACY_PERMISSION_LABELS, name)
     ? LEGACY_PERMISSION_LABELS[name]
     : undefined
-  return legacy ?? (catalog?.get(name)?.description || name)
+  if (legacy) return legacy
+  const definition = catalog?.get(name)
+  if (!definition) return name
+  if (definition.deprecated !== true) return definition.description || name
+  const primary = definition.replacedBy?.[0]
+  return (primary && catalog?.get(primary)?.description) || name
 }
 
 /**

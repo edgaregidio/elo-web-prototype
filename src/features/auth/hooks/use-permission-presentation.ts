@@ -5,6 +5,7 @@ import { usePermissionCategories } from './use-permission-categories'
 import {
   groupPermissions,
   indexCatalog,
+  isGrantable,
   permissionChannel,
   permissionIncludes,
   permissionLabel,
@@ -15,11 +16,10 @@ import {
   type RemotePermissionDefinition,
 } from '../permissions/permission-catalog'
 
-export { permissionChannel, permissionIncludes, permissionLabel }
-
 export interface PermissionPresentation {
   catalog: CatalogIndex
-  definitions: readonly RemotePermissionDefinition[]
+  /** As concedíveis hoje, na ordem da API (PP-474 muda `isGrantable`). */
+  grantable: readonly PermissionName[]
   labelOf: (name: PermissionName) => string
   includesOf: (name: PermissionName) => string | undefined
   channelOf: (
@@ -44,7 +44,7 @@ export function usePermissionPresentation(): PermissionPresentation {
     const catalog = indexCatalog(definitions)
     return {
       catalog,
-      definitions,
+      grantable: definitions.filter(isGrantable).map((definition) => definition.name),
       labelOf: (name) => permissionLabel(name, catalog),
       includesOf: (name) => permissionIncludes(name, catalog),
       channelOf: (name, grantChannel) => permissionChannel(name, catalog, grantChannel),

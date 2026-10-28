@@ -6,7 +6,6 @@ import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/de
 import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
 import {
-  isGrantable,
   missingPrerequisites,
   type PermissionName,
 } from '../../auth/permissions/permission-catalog'
@@ -83,8 +82,8 @@ export function AddAdditionalPermissionForm({
 
   // Só o vocabulário concedível hoje (as legadas, até o PP-474: a API recusa
   // uma chave v2 com 400) e nada escondido por `scope` (PP-473 AC4).
-  const options = (catalog.data ?? []).filter((item) => isGrantable(item) && !held.has(item.name))
-  const groups = presentation.group(options.map((item) => item.name))
+  const options = presentation.grantable.filter((name) => !held.has(name))
+  const groups = presentation.group(options)
   const blocked = (flag: PermissionName) =>
     !isPagana &&
     (isReservedForSuperadmin(flag) ||

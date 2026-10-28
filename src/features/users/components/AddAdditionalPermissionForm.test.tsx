@@ -398,7 +398,7 @@ describe('AddAdditionalPermissionForm — catálogo v2 (PP-473)', () => {
         scope: 'gav',
         channel: 'web',
         exposesMonetaryTotals: false,
-        description: 'Fazer algo novo',
+        description: 'Do something new',
         requires: [],
         deprecated: true,
         replacedBy: [],
@@ -407,7 +407,8 @@ describe('AddAdditionalPermissionForm — catálogo v2 (PP-473)', () => {
     const groups = await screen.findAllByTestId('permission-group')
     const last = groups.at(-1)!
     expect(last).toHaveAttribute('aria-label', 'Outras')
-    expect(within(last).getByRole('checkbox', { name: 'Fazer algo novo' })).toBeInTheDocument()
+    // Legada sem rótulo local nem replacedBy: o código, nunca o inglês da API.
+    expect(within(last).getByRole('checkbox', { name: 'canDoSomethingNew' })).toBeInTheDocument()
   })
 
   it('o pré-requisito vai junto, também o de segundo nível', async () => {

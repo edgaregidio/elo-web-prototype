@@ -17,6 +17,7 @@ import {
   type RemotePermissionDefinition,
 } from './permission-catalog'
 import { PERMISSION_FLAGS } from './permissions.catalog'
+import { LEGACY_PERMISSION_LABELS } from './legacy-permission-labels'
 
 const catalog = indexCatalog(API_PERMISSION_CATALOG)
 const grantable = API_PERMISSION_CATALOG.filter(isGrantable).map((item) => item.name)
@@ -178,6 +179,28 @@ describe('rótulos', () => {
     expect(permissionIncludes('canValidateVouchers', catalog)).toBe(
       `Inclui: ${catalog.get('validation.consume')!.description}; ${catalog.get('voucher.view')!.description}.`,
     )
+  })
+
+  it('toda flag declarada pela web tem rótulo pt-BR', () => {
+    expect(
+      PERMISSION_FLAGS.filter((flag) => !Object.hasOwn(LEGACY_PERMISSION_LABELS, flag)),
+    ).toEqual([])
+  })
+
+  it('legada sem rótulo local usa o rótulo da v2 principal, nunca o inglês', () => {
+    const extra = indexCatalog([
+      ...API_PERMISSION_CATALOG,
+      {
+        name: 'canFooBar',
+        category: null,
+        channel: 'web',
+        exposesMonetaryTotals: false,
+        description: 'Allows foo bar',
+        deprecated: true,
+        replacedBy: ['voucher.cancel'],
+      },
+    ])
+    expect(permissionLabel('canFooBar', extra)).toBe(catalog.get('voucher.cancel')!.description)
   })
 
   it('nome que coincide com o protótipo do objeto não vira função', () => {

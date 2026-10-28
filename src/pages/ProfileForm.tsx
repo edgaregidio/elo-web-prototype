@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArrowLeft, Check, Save, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
-  isGrantable,
   dependentsOf,
   missingPrerequisites,
   permissionLabel,
@@ -83,7 +82,8 @@ export function ProfileForm() {
   const [permissions, setPermissions] = useState<PermissionName[]>([])
   // Os pré-requisitos que o editor marcou sozinho (PP-473 AC2): saem de novo
   // quando nada marcado os exige mais, para desmarcar desfazer o marcar.
-  const [autoAdded, setAutoAdded] = useState<ReadonlySet<PermissionName>>(new Set())
+  // Ref, não estado: não desenha nada, e o `toggle` lê o valor do momento.
+  const autoAdded = useRef<Set<PermissionName>>(new Set())
   const [confirming, setConfirming] = useState(false)
   // As permissões como estão GRAVADAS no servidor: o diff do modal e o "mudou?"
   // comparam com isto. O rascunho só é hidratado uma vez (um refetch não apaga
@@ -119,7 +119,7 @@ export function ProfileForm() {
       setDescription(profile.data.description)
       setKind(profile.data.kind)
       setPermissions(profile.data.permissions ?? [])
-      setAutoAdded(new Set())
+      autoAdded.current = new Set()
       setHydratedPermissions(profile.data.permissions ?? [])
       setHydratedText({ label: profile.data.label, description: profile.data.description })
     }
@@ -222,41 +222,62 @@ export function ProfileForm() {
   const forbiddenFor = (flag: PermissionName) =>
     (kind === 'partner' && remoteDefinitions.get(flag)?.scope === 'gav') ||
     (kind === 'gav' && flag === GAV_FORBIDDEN_FLAG)
+  // Atualização funcional: dois cliques antes de um render não se atropelam.
   const toggle = (flag: PermissionName) => {
-    if (!permissions.includes(flag)) {
-      const missing = [...missingPrerequisites([flag], new Set(permissions), requiresOf).keys()]
-      setPermissions([...permissions, flag, ...missing])
-      setAutoAdded(new Set([...autoAdded, ...missing].filter((item) => item !== flag)))
+    const current = permissions
+    if (!current.includes(flag)) {
+      setPermissions((latest) => {
+        if (latest.includes(flag)) return latest
+        const missing = [...missingPrerequisites([flag], new Set(latest), requiresOf).keys()]
+        autoAdded.current.delete(flag)
+        for (const item of missing) autoAdded.current.add(item)
+        return [...latest, flag, ...missing]
+      })
       return
     }
     // Só se desmarca um pré-requisito destravado — o que o tipo de perfil
     // recusa —: as marcadas que dependem dele (em qualquer nível) saem junto,
-    // senão o salvar levaria a dependente sem ele (409).
-    const gone = new Set([flag, ...dependentsOf([flag], permissions, requiresOf)])
-    let next = permissions.filter((item) => !gone.has(item))
-    // E os que o editor marcou sozinho e ninguém mais exige saem também.
-    let pruned = true
-    while (pruned) {
-      pruned = false
-      const needed = new Set(next.flatMap((item) => [...requiresOf(item)]))
-      const orphan = next.filter((item) => autoAdded.has(item) && !needed.has(item))
-      if (orphan.length > 0) {
-        next = next.filter((item) => !orphan.includes(item))
-        pruned = true
-      }
+    // senão o salvar levaria a dependente sem ele (409). O operador é avisado.
+    const cascaded = dependentsOf([flag], current, requiresOf)
+    if (cascaded.size > 0) {
+      notify.warning(
+        'Permissões retiradas junto',
+        `Dependiam da que você desmarcou: ${named([...cascaded].map(presentation.labelOf))}.`,
+      )
     }
-    setPermissions(next)
-    setAutoAdded(new Set([...autoAdded].filter((item) => next.includes(item))))
+    setPermissions((latest) => {
+      const gone = new Set([flag, ...dependentsOf([flag], latest, requiresOf)])
+      let next = latest.filter((item) => !gone.has(item))
+      // E os que o editor marcou sozinho e ninguém mais exige saem também.
+      let pruned = true
+      while (pruned) {
+        pruned = false
+        const needed = new Set(next.flatMap((item) => [...requiresOf(item)]))
+        const orphan = next.filter((item) => autoAdded.current.has(item) && !needed.has(item))
+        if (orphan.length > 0) {
+          next = next.filter((item) => !orphan.includes(item))
+          pruned = true
+        }
+      }
+      for (const item of [...autoAdded.current])
+        if (!next.includes(item)) autoAdded.current.delete(item)
+      return next
+    })
   }
   // As concedíveis do catálogo (as legadas até o PP-474) e, no fim, qualquer
   // permissão gravada no perfil que não está entre elas — fora do catálogo ou
   // uma chave v2 —: ela aparece e pode ser desmarcada, nunca some calada
   // (PP-473 AC3).
-  const grantableNames = (permissionsCatalog.data ?? [])
-    .filter(isGrantable)
-    .map((definition) => definition.name)
+  // Inclui as gravadas: desmarcada por engano, a permissão continua na grade
+  // para voltar a ser marcada.
+  const grantableNames = presentation.grantable
   const grantableSet = new Set(grantableNames)
-  const gridNames = [...grantableNames, ...permissions.filter((flag) => !grantableSet.has(flag))]
+  const gridNames = [
+    ...grantableNames,
+    ...[...new Set([...hydratedPermissions, ...permissions])].filter(
+      (flag) => !grantableSet.has(flag),
+    ),
+  ]
   return (
     <main className="mx-auto min-w-0 w-full max-w-7xl overflow-x-hidden">
       <div className="mb-6">

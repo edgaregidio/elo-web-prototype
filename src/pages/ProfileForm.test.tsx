@@ -518,6 +518,10 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
     await userEvent.click(audit)
     expect(audit).not.toBeChecked()
     expect(issue).not.toBeChecked()
+    expect(notify.warning).toHaveBeenCalledWith(
+      'Permissões retiradas junto',
+      expect.stringContaining('Emitir vouchers'),
+    )
   })
 
   it('desmarcar desfaz o marcar: os pré-requisitos que vieram junto saem', async () => {
@@ -538,6 +542,29 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
     await userEvent.click(detailed)
     await userEvent.click(detailed)
     expect(read).toBeChecked()
+  })
+
+  it('permissão gravada fora das concedíveis continua na grade depois de desmarcada', async () => {
+    const profile: PermissionProfile = {
+      id: 'p6',
+      name: 'W',
+      label: 'W',
+      description: 'W',
+      kind: 'gav',
+      immutable: false,
+      permissions: ['canNuncaVista'],
+    }
+    vi.mocked(getProfile).mockReset().mockResolvedValue(profile)
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { ...withApi, initialEntries: ['/perfis/p6'] },
+    )
+    const unknown = await screen.findByRole('checkbox', { name: /canNuncaVista/ })
+    await userEvent.click(unknown)
+    await userEvent.click(screen.getByRole('checkbox', { name: /canNuncaVista/ }))
+    expect(screen.getByRole('checkbox', { name: /canNuncaVista/ })).toBeChecked()
   })
 
   it('nada some por `scope`: a da GAV fica visível (desabilitada, com o motivo) num perfil de parceiro', async () => {

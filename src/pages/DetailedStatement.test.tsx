@@ -125,6 +125,17 @@ describe('DetailedStatement — gate de permissão (5.2)', () => {
 })
 
 describe('DetailedStatement — colunas e ordem (5.3)', () => {
+  it('resposta sem code: a coluna Código mostra "—" e a linha continua com cliente e valor', async () => {
+    const { code: _omitido, ...semCode } = voucher({ id: 'v1', code: 'X' })
+    void _omitido
+    mockListVouchers.mockResolvedValue(page([semCode as Voucher]))
+    renderTela()
+
+    const traco = await screen.findByText('—', { selector: '[data-slot="voucher-code-empty"]' })
+    expect(traco.closest('tr')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Copiar código' })).toBeNull()
+  })
+
   it('apresenta as seis colunas do contrato, nessa ordem', async () => {
     mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'ABC-123' })]))
     renderTela()

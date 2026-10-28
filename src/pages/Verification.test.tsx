@@ -44,6 +44,19 @@ describe('Verification', () => {
     expect(screen.queryByText('Código não encontrado no sistema GAV.')).toBeNull()
   })
 
+  it('resposta sem code: o ticket mostra "—" e nenhum botão de copiar', async () => {
+    const { code: _omitido, ...semCode } = VOUCHER as Voucher & { code?: string }
+    void _omitido
+    vi.mocked(getVoucher).mockResolvedValue(semCode as unknown as Voucher)
+    renderVerification()
+
+    consult('ABC123')
+
+    await waitFor(() => expect(getVoucher).toHaveBeenCalled())
+    expect((await screen.findAllByText('—')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Copiar código' })).toBeNull()
+  })
+
   it('código inexistente: mostra "Código não encontrado no sistema GAV."', async () => {
     vi.mocked(getVoucher).mockRejectedValue(new Error('404'))
     renderVerification()

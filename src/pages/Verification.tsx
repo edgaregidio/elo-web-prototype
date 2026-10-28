@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Cpu, Printer, Scissors, Search, ShieldCheck, X, XCircle } from 'lucide-react'
 import { getVoucher } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { VoucherCode } from '../features/vouchers/components/VoucherCode'
 import { PageHeader } from '../components/@core/PageHeader'
 import { usePermission } from '../features/auth/hooks/use-permission'
 
@@ -315,9 +316,11 @@ export function Verification() {
                           <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
                             Código Voucher
                           </p>
-                          <p className="text-[11px] font-mono font-bold text-slate-800 uppercase mt-1 truncate">
-                            {validationResult.code}
-                          </p>
+                          <VoucherCode
+                            code={validationResult.code}
+                            copyable={false}
+                            className="block text-[11px] font-bold text-slate-800 uppercase mt-1 truncate"
+                          />
                         </div>
                       </div>
                     </div>
@@ -340,9 +343,11 @@ export function Verification() {
                       </div>
 
                       <div className="h-10 w-full bg-[repeating-linear-gradient(90deg,#000,#000_1px,transparent_1px,transparent_4px)] opacity-10 mb-2" />
-                      <p className="font-mono text-[10px] font-bold tracking-[0.4em] text-slate-600 uppercase">
-                        {validationResult.code}
-                      </p>
+                      <VoucherCode
+                        code={validationResult.code}
+                        copyable={false}
+                        className="block text-[10px] font-bold tracking-[0.4em] text-slate-600 uppercase"
+                      />
                     </div>
                   </div>
                 )

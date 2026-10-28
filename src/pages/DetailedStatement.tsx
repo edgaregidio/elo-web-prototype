@@ -18,6 +18,7 @@ import type { ListVouchersParams, VoucherExportParams } from '../features/vouche
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { describeExportRateLimit } from '../lib/errors/exportRateLimit'
+import { VoucherCode } from '../features/vouchers/components/VoucherCode'
 import { formatCentsBRL, formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
@@ -149,7 +150,9 @@ function VoucherRow({ voucher, dimmed }: { voucher: Voucher; dimmed?: boolean })
       data-slot={quantitative ? 'quantitative-row' : 'voucher-row'}
       className={`hover:bg-primary/5 transition-colors ${dimmed ? 'opacity-70' : ''}`}
     >
-      <td className={`${TD_CLASS} font-mono font-black`}>{voucher.code}</td>
+      <td className={TD_CLASS}>
+        <VoucherCode code={voucher.code} className="font-black" />
+      </td>
       <td className={`${TD_CLASS} text-text-muted`}>{formatDate(voucher.issuedAt)}</td>
       <td className={`${TD_CLASS} text-text-muted`}>
         {voucher.consumedAt ? formatDate(voucher.consumedAt) : '—'}

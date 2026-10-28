@@ -20,7 +20,7 @@ const TONES: Record<OutcomeTone, string> = {
   danger: 'bg-red-500/10 text-red-500',
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+export function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between gap-4 py-2 border-b border-border/50 last:border-0">
       <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</dt>
@@ -33,7 +33,7 @@ interface ValidationResultProps {
   result: ReadVoucherResult
   /** Recusa: "Tentar novamente". */
   onRetry: () => void
-  /** Sucesso: "Concluir entrega". Sem o callback o botão não aparece (conferência: PP-618). */
+  /** Sucesso: "Concluir entrega". Sem o callback o botão não aparece (a conferência liga: PP-618). */
   onConclude?: () => void
   /** Consulta sem baixa (PP-672): `SUCCESS` é "Disponível para entrega" e não há botão de baixa. */
   lookup?: boolean

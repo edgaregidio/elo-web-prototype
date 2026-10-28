@@ -27,6 +27,16 @@ describe('VoucherCode', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
+  it('sem código mas com "to" mantém a navegação para o voucher', () => {
+    render(
+      <MemoryRouter>
+        <VoucherCode to="/vouchers/1" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('link', { name: 'Ver voucher' })).toHaveAttribute('href', '/vouchers/1')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
   it('código vazio também é tratado como ausente', () => {
     render(<VoucherCode code="" />)
     expect(screen.queryByRole('button')).toBeNull()

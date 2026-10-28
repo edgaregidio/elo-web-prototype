@@ -18,11 +18,15 @@ export interface ReportTableProps<Row> {
 
 type Sort = { key: string; dir: 'asc' | 'desc' } | null
 
-function compare(a: CellValue, b: CellValue): number {
+/** Vazios sempre no fim, nas duas direções (o "—" nunca sobe para o topo). */
+function compare(a: CellValue, b: CellValue, dir: 'asc' | 'desc'): number {
   if (a === null) return b === null ? 0 : 1
   if (b === null) return -1
-  if (typeof a === 'number' && typeof b === 'number') return a - b
-  return String(a).localeCompare(String(b), 'pt-BR')
+  const order =
+    typeof a === 'number' && typeof b === 'number'
+      ? a - b
+      : String(a).localeCompare(String(b), 'pt-BR')
+  return dir === 'asc' ? order : -order
 }
 
 /**
@@ -45,8 +49,7 @@ export function ReportTable<Row>({
     if (!sort) return rows
     const column = columns.find((c) => c.key === sort.key)
     if (!column) return rows
-    const sorted = [...rows].sort((a, b) => compare(column.value(a), column.value(b)))
-    return sort.dir === 'desc' ? sorted.reverse() : sorted
+    return [...rows].sort((a, b) => compare(column.value(a), column.value(b), sort.dir))
   }, [rows, columns, sort])
 
   const exportCsv = () => {

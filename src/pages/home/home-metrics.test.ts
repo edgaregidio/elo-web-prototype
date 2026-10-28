@@ -21,6 +21,16 @@ describe('countPastCutoff', () => {
     expect(formatCount(result)).toBe('2+')
   })
 
+  it('vencidos no começo da página não escondem os que vencem logo depois', () => {
+    const items = [
+      { at: '2026-10-01T00:00:00Z' },
+      { at: '2026-10-02T00:00:00Z' },
+      { at: '2026-10-29T00:00:00Z' },
+    ]
+    const result = countPastCutoff(items, 90, (i) => i.at, withinNextDays(NOW, 7))
+    expect(formatCount(result)).toBe('1+')
+  })
+
   it('a vencer: entre agora e agora + N dias', () => {
     const items = [
       { at: '2026-10-27T00:00:00Z' },

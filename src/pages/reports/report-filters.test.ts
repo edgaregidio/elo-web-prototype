@@ -9,6 +9,7 @@ describe('parseReportFilters', () => {
       to: '2026-10',
       partner: undefined,
       group: undefined,
+      order: undefined,
     })
   })
 

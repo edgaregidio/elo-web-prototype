@@ -6,6 +6,7 @@ import { StatusBadge } from '../../components/list/StatusBadge'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { inactiveNote } from '../../features/dashboard/establishment-count'
 import { recentBillings } from '../../features/dashboard/recent-billings'
+import { AGING_LABELS } from '../../features/reports/aging-labels'
 import { formatCell } from '../../features/reports/report-columns'
 import { FINANCE_QUEUE_TABS, financeQueueHref } from '../../features/statements/finance-queue-tabs'
 import { STATEMENT_STATUS_LABELS } from '../../features/statements/types/statement.types'
@@ -196,10 +197,21 @@ function VoucherCountMetric({ id }: { id: 'issued' | 'consumed' }) {
   const query = useHomeVouchers(
     id === 'issued' ? { period, limit: 1 } : { status: 'CONSUMED', period, limit: 1 },
   )
+  const label = id === 'issued' ? 'Emitidos pela sala' : 'Consumidos na sala'
+  if (query.isError) {
+    return (
+      <div>
+        <dt className={labelClass}>{label}</dt>
+        <dd>
+          <Retry message="Falha ao carregar" onRetry={() => void query.refetch()} />
+        </dd>
+      </div>
+    )
+  }
   return (
     <Metric
-      label={id === 'issued' ? 'Emitidos pela sala' : 'Consumidos na sala'}
-      value={query.data ? int(query.data.total) : query.isError ? DASH : DASH}
+      label={label}
+      value={query.data ? int(query.data.total) : DASH}
       pending={query.isPending}
     />
   )
@@ -288,12 +300,6 @@ function ExpiringVouchersMetric() {
 }
 
 // ——— Aging, fila, mini-gráfico, listas ———
-
-const AGING_LABELS: Record<string, string> = {
-  '0-30': '0 a 30 dias',
-  '31-60': '31 a 60 dias',
-  '60+': 'Mais de 60 dias',
-}
 
 function AgingWidget() {
   const query = useHomeAging()
@@ -446,8 +452,10 @@ function MiniChartWidget() {
 
 function RecentBillingsWidget() {
   const { canViewMonetaryTotals } = usePermission()
-  const { query } = useHomeSummary()
+  const { query, structureFiltered } = useHomeSummary()
   const rows = recentBillings(query.data?.establishments ?? [])
+  // Com recorte de empresa/sala o repasse vem `null` de propósito: nada de "R$ 0,00".
+  const showValue = canViewMonetaryTotals && !structureFiltered
   return (
     <Section title="Faturamentos recentes">
       {query.isPending ? (
@@ -466,7 +474,7 @@ function RecentBillingsWidget() {
               </span>
               <span className="text-text-muted">
                 {formatDateTime(row.lastConsumptionAt)}
-                {canViewMonetaryTotals && ` · ${formatCentsBRL(row.totalDueCents)}`}
+                {showValue && ` · ${formatCentsBRL(row.totalDueCents)}`}
               </span>
             </li>
           ))}

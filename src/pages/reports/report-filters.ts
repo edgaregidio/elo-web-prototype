@@ -17,6 +17,7 @@ export const FROM_PARAM = 'de'
 export const TO_PARAM = 'ate'
 export const PARTNER_PARAM = 'parceiro'
 export const GROUP_PARAM = 'agrupar'
+export const ORDER_PARAM = 'ordem'
 
 /** Meses do intervalo padrão: os últimos 6, terminando no mês atual. */
 export const DEFAULT_RANGE_MONTHS = 6
@@ -74,6 +75,7 @@ export interface ReportFilters {
   to: string
   partner?: string
   group?: string
+  order?: string
 }
 
 /**
@@ -95,6 +97,7 @@ export function parseReportFilters(params: URLSearchParams, current: string): Re
     to,
     partner: params.get(PARTNER_PARAM) || undefined,
     group: params.get(GROUP_PARAM) || undefined,
+    order: params.get(ORDER_PARAM) || undefined,
   }
 }
 

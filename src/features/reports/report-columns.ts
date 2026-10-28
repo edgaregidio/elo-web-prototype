@@ -55,11 +55,27 @@ function csvEscape(cell: string): string {
   return /[";\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell
 }
 
+/**
+ * Texto que o Excel leria como fórmula (`=`, `+`, `-`, `@`, tab, CR no
+ * início) ganha um apóstrofo: nome de parceiro ou brinde vem do TSE e não
+ * pode virar fórmula no arquivo de quem o abre (CSV injection).
+ */
+function neutralizeFormula(cell: string): string {
+  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell
+}
+
 /** O CSV da tabela: BOM UTF-8, `;`, CRLF, uma linha por linha exibida e o Total (se houver). */
 export function toCsv<Row>(columns: ReportColumn<Row>[], rows: Row[], totalRow?: Row): string {
   const lines = [columns.map((c) => csvEscape(c.header)).join(';')]
   for (const row of totalRow ? [...rows, totalRow] : rows) {
-    lines.push(columns.map((c) => csvEscape(formatCell(c.kind, c.value(row), 'csv'))).join(';'))
+    lines.push(
+      columns
+        .map((c) => {
+          const cell = formatCell(c.kind, c.value(row), 'csv')
+          return csvEscape(c.kind === 'text' ? neutralizeFormula(cell) : cell)
+        })
+        .join(';'),
+    )
   }
   return CSV_BOM + lines.join('\r\n')
 }

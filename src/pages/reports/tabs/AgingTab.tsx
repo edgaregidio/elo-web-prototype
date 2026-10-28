@@ -2,17 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { StackedBar } from '../../../components/charts/StackedBar'
 import { getAging } from '../../../features/reports/api/reports-api'
 import { hasField, type ReportColumn } from '../../../features/reports/report-columns'
+import { AGING_LABELS } from '../../../features/reports/aging-labels'
 import { ReportTable } from '../../../features/reports/ReportTable'
 import type { AgingRow } from '../../../features/reports/types/reports.types'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { ReportState } from '../ReportState'
 import type { ReportContext } from '../use-report-context'
-
-const AGING_LABELS: Record<string, string> = {
-  '0-30': '0 a 30 dias',
-  '31-60': '31 a 60 dias',
-  '60+': 'Mais de 60 dias',
-}
 
 type Row = Omit<AgingRow, 'bucket'> & { bucket: string; label: string }
 

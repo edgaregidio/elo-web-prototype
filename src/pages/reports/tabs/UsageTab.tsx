@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { BarSeries } from '../../../components/charts/BarSeries'
 import { Donut } from '../../../components/charts/Donut'
-import { useWorkContext } from '../../../features/context/use-work-context'
 import { getUsage } from '../../../features/reports/api/reports-api'
 import { formatCell, type ReportColumn } from '../../../features/reports/report-columns'
 import { ReportTable } from '../../../features/reports/ReportTable'
@@ -11,6 +10,7 @@ import { GROUP_PARAM, monthLabel } from '../report-filters'
 import { ReportState } from '../ReportState'
 import { GroupToggle } from '../GroupToggle'
 import { unknownName } from '../use-partner-names'
+import { useUnitNames } from '../use-unit-names'
 import type { ReportContext } from '../use-report-context'
 
 type Row = UsageRow & { label: string }
@@ -18,14 +18,14 @@ type Row = UsageRow & { label: string }
 const pct = (fraction: number) => formatCell('pct', fraction)
 
 export function UsageTab({ ctx }: { ctx: ReportContext }) {
-  const { units } = useWorkContext()
   const groupBy: UsageGroupBy = ctx.filters.group === 'sala' ? 'salesUnit' : 'period'
   const params = { from: ctx.filters.from, to: ctx.filters.to, groupBy }
   const query = useQuery({
     queryKey: queryKeys.reports.detail('usage', params),
     queryFn: () => getUsage(params),
   })
-  const unitName = (id: string) => units.find((u) => u.id === id)?.name ?? unknownName('sala', id)
+  const unitNames = useUnitNames(groupBy === 'salesUnit')
+  const unitName = (id: string) => unitNames.get(id) ?? unknownName('sala', id)
 
   return (
     <div className="flex flex-col gap-4">

@@ -14,8 +14,6 @@ export interface ReportContext {
   /** Empresa/salas do contexto, antes do corte por aba. */
   companyId: string | null
   unitIds: string[]
-  /** A empresa vem só do vínculo único (sem escolha): o token já recorta. */
-  companyImplicit: boolean
 }
 
 /**
@@ -48,10 +46,12 @@ export function useReportContext(): ReportContext {
       from: support.period ? filters.from : undefined,
       to: support.period ? filters.to : undefined,
       establishment: support.partner ? filters.partner : undefined,
-      company: support.structure ? (companyId ?? undefined) : undefined,
+      // Vínculo único: a empresa não vai — o token já recorta, e mandá-la
+      // marcaria a resposta como recortada (R$ da série e do resumo em null).
+      company: support.structure && mode !== 'fixed' ? (companyId ?? undefined) : undefined,
       salesUnit: support.structure && unitIds.length > 0 ? unitIds : undefined,
     }
-  }, [filters, companyId, unitIds])
+  }, [filters, companyId, unitIds, mode])
 
-  return { filters, setParam, scope, companyId, unitIds, companyImplicit: mode === 'fixed' }
+  return { filters, setParam, scope, companyId, unitIds }
 }

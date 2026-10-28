@@ -8,7 +8,7 @@ import type { PayoutsRow } from '../../../features/reports/types/reports.types'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { GROUP_PARAM } from '../report-filters'
 import {
-  PARTNER_GROUP_BLOCKED,
+  PARTNER_GROUP_STRUCTURE_NOTE,
   PARTNER_GROUP_VISIBILITY_NOTE,
   payoutsRequest,
 } from './payouts-request'
@@ -23,12 +23,13 @@ const brl = (cents: number) => formatCell('brl', cents)
 
 export function PayoutsTab({ ctx }: { ctx: ReportContext }) {
   const { companies } = useWorkContext()
-  const { params, groupBy, partnerBlocked } = payoutsRequest(ctx)
+  const { params, groupBy, structureInScope } = payoutsRequest(ctx)
   const query = useQuery({
     queryKey: queryKeys.reports.detail('payouts', params as Record<string, unknown>),
     queryFn: () => getPayouts(params),
   })
-  const names = usePartnerNames(ctx.scope)
+  // Os nomes do mesmo recorte que a rota recebeu (por parceiro, sem estrutura).
+  const names = usePartnerNames(params)
   const nameOf = (id: string) =>
     groupBy === 'company'
       ? (companies.find((c) => c.id === id)?.name ?? unknownName('empresa', id))
@@ -40,17 +41,13 @@ export function PayoutsTab({ ctx }: { ctx: ReportContext }) {
         label="Agrupar por"
         value={groupBy === 'company' ? 'empresa' : 'parceiro'}
         options={[
-          {
-            value: 'parceiro',
-            label: 'Parceiro',
-            disabledReason: partnerBlocked ? PARTNER_GROUP_BLOCKED : undefined,
-          },
+          { value: 'parceiro', label: 'Parceiro' },
           { value: 'empresa', label: 'Empresa' },
         ]}
-        onChange={(v) => ctx.setParam(GROUP_PARAM, v === 'parceiro' ? null : v)}
+        onChange={(v) => ctx.setParam(GROUP_PARAM, v)}
       />
-      {partnerBlocked && (
-        <p className="text-xs font-bold text-text-muted">{PARTNER_GROUP_BLOCKED}</p>
+      {groupBy === 'establishment' && structureInScope && (
+        <p className="text-xs font-bold text-text-muted">{PARTNER_GROUP_STRUCTURE_NOTE}</p>
       )}
       {groupBy === 'establishment' && (
         <p className="text-xs font-bold text-text-muted">{PARTNER_GROUP_VISIBILITY_NOTE}</p>

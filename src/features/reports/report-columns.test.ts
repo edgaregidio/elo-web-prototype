@@ -48,4 +48,9 @@ describe('toCsv', () => {
       'Total;1.236;1.235,06;49,0%',
     ])
   })
+
+  it('texto que viraria fórmula no Excel ganha apóstrofo; número negativo não', () => {
+    const csv = toCsv(columns, [{ name: '=HYPERLINK("x")', count: -1, cents: -150, rate: null }])
+    expect(csv.split('\r\n')[1]).toBe('"\'=HYPERLINK(""x"")";-1;-1,50;')
+  })
 })

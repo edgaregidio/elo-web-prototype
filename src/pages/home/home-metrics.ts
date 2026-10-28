@@ -9,8 +9,11 @@ export const EXPIRING_PAGE = 50
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
- * Quantos itens de uma página ORDENADA passam do corte, e se a contagem é
- * só um piso ("200+": a página encheu e todos passaram, pode haver mais).
+ * Quantos itens de uma página ORDENADA pela data passam do corte, e se a
+ * contagem é só um piso ("200+"): há mais itens além da página e o ÚLTIMO
+ * dela ainda passa — os seguintes podem passar também. Itens que não passam
+ * no começo da página (um voucher já vencido cujo status ainda não virou,
+ * por exemplo) não escondem os que passam depois deles.
  */
 export function countPastCutoff<T>(
   items: T[],
@@ -18,11 +21,12 @@ export function countPastCutoff<T>(
   date: (item: T) => string | null | undefined,
   passes: (ms: number) => boolean,
 ): { count: number; atLeast: boolean } {
-  const count = items.filter((item) => {
-    const value = date(item)
+  const ok = (item: T | undefined) => {
+    const value = item ? date(item) : null
     return value ? passes(new Date(value).getTime()) : false
-  }).length
-  return { count, atLeast: count === items.length && total > items.length }
+  }
+  const count = items.filter(ok).length
+  return { count, atLeast: total > items.length && ok(items[items.length - 1]) }
 }
 
 export function olderThanDays(nowMs: number, days: number) {

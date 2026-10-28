@@ -28,7 +28,18 @@ const ctxState = {
 
 vi.mock('../../features/auth/hooks/use-permission', () => ({
   usePermission: () => ({
-    user: { id: 'u1', establishmentId: null, permissions: flags },
+    user: {
+      id: 'u1',
+      establishmentId: null,
+      permissions: flags,
+      memberships: [
+        {
+          company: { id: 'c2', name: 'OUTRA' },
+          allUnits: false,
+          units: [{ id: 'u-outra', name: 'SALA DE OUTRA EMPRESA' }],
+        },
+      ],
+    },
     isCentral: true,
     canViewMonetaryTotals: monetary,
     can: (r: unknown) => {
@@ -217,6 +228,12 @@ describe('ReportsPage (PP-106)', () => {
     )
   })
 
+  it('vínculo único: a série vai sem company (senão o valor consumido viria null)', async () => {
+    Object.assign(ctxState, { mode: 'fixed', companyId: 'c1' })
+    renderPage(`/relatorios?de=${RANGE.from}&ate=${RANGE.to}`)
+    await waitFor(() => expect(getDashboardSeries).toHaveBeenCalledWith(RANGE))
+  })
+
   it('trocar o período muda a URL e refaz a consulta', async () => {
     renderPage(`/relatorios?de=${RANGE.from}&ate=${RANGE.to}`)
     await waitFor(() => expect(getDashboardSeries).toHaveBeenCalledTimes(1))
@@ -254,21 +271,34 @@ describe('ReportsPage (PP-106)', () => {
       expect(total).toHaveTextContent('R$ 9.999,99')
     })
 
-    it('com empresa escolhida, força groupBy=company e nunca chama por parceiro', async () => {
-      Object.assign(ctxState, { companyId: 'c1' })
+    it('com empresa no recorte: padrão por empresa; "por parceiro" segue escolhível, sem a estrutura (nunca o 400)', async () => {
+      const user = userEvent.setup()
+      Object.assign(ctxState, { companyId: 'c1', unitIds: ['u1'] })
       renderPage(`/relatorios?aba=repasse&de=${RANGE.from}&ate=${RANGE.to}`)
       await waitFor(() =>
         expect(getPayouts).toHaveBeenCalledWith(
-          expect.objectContaining({ groupBy: 'company', company: 'c1' }),
+          expect.objectContaining({ groupBy: 'company', company: 'c1', salesUnit: ['u1'] }),
         ),
       )
-      expect(getPayouts).not.toHaveBeenCalledWith(
-        expect.objectContaining({ groupBy: 'establishment' }),
+      await user.click(screen.getByRole('button', { name: 'Parceiro' }))
+      expect(location.search).toContain('agrupar=parceiro')
+      await waitFor(() =>
+        expect(getPayouts).toHaveBeenLastCalledWith({
+          ...RANGE,
+          establishment: undefined,
+          groupBy: 'establishment',
+        }),
       )
-      expect(screen.getByRole('button', { name: 'Parceiro' })).toBeDisabled()
+      for (const [params] of vi.mocked(getPayouts).mock.calls) {
+        if (params?.groupBy === 'establishment') {
+          expect(params.company).toBeUndefined()
+          expect(params.salesUnit).toBeUndefined()
+        }
+      }
+      expect(screen.getByText(/a empresa e a sala do cabeçalho não se aplicam/)).toBeInTheDocument()
     })
 
-    it('vínculo único (empresa implícita): por parceiro, sem company', async () => {
+    it('vínculo único: a empresa não vai (o token já recorta); por parceiro', async () => {
       Object.assign(ctxState, { mode: 'fixed', companyId: 'c1' })
       renderPage(`/relatorios?aba=repasse&de=${RANGE.from}&ate=${RANGE.to}`)
       await waitFor(() =>
@@ -355,11 +385,36 @@ describe('ReportsPage (PP-106)', () => {
     renderPage(`/relatorios?aba=ranking&de=${RANGE.from}&ate=${RANGE.to}`)
     await waitFor(() =>
       expect(getRanking).toHaveBeenCalledWith(
-        expect.objectContaining({ limit: 20, orderBy: 'value' }),
+        expect.objectContaining({ limit: 20, orderBy: 'count' }),
       ),
     )
     await user.click(await screen.findByText('Bar do Lago', { selector: 'td' }))
     expect(location.pathname).toBe('/parceiros/e1')
+  })
+
+  it('Ranking por valor: sem o campo na resposta, avisa que a ordem é por um valor oculto', async () => {
+    vi.mocked(getRanking).mockResolvedValue({
+      range: RANGE,
+      rows: [{ establishment: 'e1', count: 7 }],
+      totals: { count: 7 },
+    })
+    renderPage(`/relatorios?aba=ranking&ordem=valor&de=${RANGE.from}&ate=${RANGE.to}`)
+    await waitFor(() =>
+      expect(getRanking).toHaveBeenCalledWith(expect.objectContaining({ orderBy: 'value' })),
+    )
+    expect(
+      await screen.findByText('Ordenado por valor consumido, que o seu acesso não exibe.'),
+    ).toBeInTheDocument()
+  })
+
+  it('Uso por sala: nomes das salas do vínculo, de qualquer empresa', async () => {
+    vi.mocked(getUsage).mockResolvedValue({
+      range: RANGE,
+      rows: [{ groupKey: 'u-outra', usageRate: 0.25, medianDaysToUse: 1, p90DaysToUse: 2 }],
+      totals: { usageRate: 0.25, medianDaysToUse: 1, p90DaysToUse: 2 },
+    })
+    renderPage(`/relatorios?aba=uso&agrupar=sala&de=${RANGE.from}&ate=${RANGE.to}`)
+    expect(await screen.findByText('SALA DE OUTRA EMPRESA', { selector: 'td' })).toBeInTheDocument()
   })
 
   it('Pendências: só o parceiro vai à rota; Total do totals', async () => {

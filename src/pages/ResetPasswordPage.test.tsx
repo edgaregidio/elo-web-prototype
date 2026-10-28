@@ -203,7 +203,7 @@ describe('/redefinir-senha#<token> (PP-45 parte 2)', () => {
     server.use(
       http.post('*/auth/refresh', () =>
         HttpResponse.json(
-          { statusCode: 401, message: 'Token has been revoked', code: 'SESSION_REVOKED' },
+          { statusCode: 401, message: 'Token is no longer valid', code: 'SESSION_INACTIVE' },
           { status: 401 },
         ),
       ),

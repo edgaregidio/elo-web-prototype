@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
-  Ban,
   Calendar,
   Clock,
   Layers,
@@ -11,50 +10,44 @@ import {
   Smartphone,
   UserRound,
 } from 'lucide-react'
-import { Dialog } from '../../../components/common/Dialog'
 import { PaginationControl } from '../../../components/common/PaginationControl'
-import { notify } from '../../../components/@core/CustomToast'
-import { ApiError } from '../../../lib/api/api-error'
-import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
+import { useListState } from '../../../hooks/use-list-state'
 import { normalizeError } from '../../../lib/errors'
-import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
-import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import {
   PERMISSION_CHANNEL_LABEL,
   PERMISSION_PRESENTATION,
 } from '../../profiles/permission-presentation'
 import { useUserLabel } from '../../sync-config/hooks/use-user-label'
-import {
-  listUserGrants,
-  revokeUserPermission,
-  type ListUserGrantsParams,
-} from '../api/user-access-api'
+import { listUserGrants, type ListUserGrantsParams } from '../api/user-access-api'
 import type { PermissionGrant, PermissionGrantStatus } from '../types/user.types'
-import { GRANTS_PAGE_SIZE, dayStartIso, grantStatusOf, userGrantsKey } from '../user-grants'
+import {
+  GRANTS_PAGE_SIZE,
+  GRANTS_PAGE_SIZES,
+  GRANTS_STATUS_FILTERS,
+  dayStartIso,
+  grantStatusOf,
+  userGrantsKey,
+  type GrantsStatusFilter,
+} from '../user-grants'
+import { formatGrantDate } from '../grant-display'
+import { resolvePermissionChannel } from '../../profiles/permission-channel'
 
-/** `''` = todas as situações (o servidor devolve as três). */
-type StatusFilter = PermissionGrantStatus | ''
+/** `ALL` = todas as situações (o servidor devolve as três; não vai `status`). */
+type StatusFilter = GrantsStatusFilter
 
 const STATUS_FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: 'ACTIVE', label: 'Ativas' },
   { value: 'EXPIRED', label: 'Vencidas' },
   { value: 'REVOKED', label: 'Revogadas' },
-  { value: '', label: 'Todas' },
+  { value: 'ALL', label: 'Todas' },
 ]
 
 const EMPTY_TEXT: Record<StatusFilter, string> = {
   ACTIVE: 'Nenhuma concessão ativa.',
   EXPIRED: 'Nenhuma concessão vencida.',
   REVOKED: 'Nenhuma concessão revogada.',
-  '': 'Nenhuma concessão registrada.',
-}
-
-function formatDate(value: string | null | undefined): string | null {
-  if (!value) return null
-  const date = new Date(value)
-  if (isNaN(date.getTime())) return null
-  return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  ALL: 'Nenhuma concessão registrada.',
 }
 
 const STATUS_STYLE: Record<
@@ -84,17 +77,17 @@ const STATUS_STYLE: Record<
   },
 }
 
+const ORIGIN_LABEL: Record<'manual' | 'request' | 'legacy', string | null> = {
+  manual: 'Concessão manual',
+  request: 'Por pedido aprovado',
+  legacy: null,
+}
+
 const fieldClass =
   'mt-1 h-10 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base'
-const buttonBase =
-  'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50'
 
 interface UserGrantsHistoryProps {
   userId: string
-  /** Nome da conta, para o texto da confirmação. */
-  userName?: string
-  /** Revogar é do superadmin Pagana, e nunca sobre a própria conta. */
-  canRevoke: boolean
 }
 
 /**
@@ -102,28 +95,34 @@ interface UserGrantsHistoryProps {
  * servidor (PP-288), com as revogadas no histórico (PP-384).
  *
  * Abre em "Ativas" — o que a conta pode fazer agora —, e "Vencidas",
- * "Revogadas" e "Todas" mostram o resto. Só uma concessão ATIVA pode ser
- * revogada: vencida já não vale nada, e revogada já foi; não existe "apagar".
+ * "Revogadas" e "Todas" mostram o resto. Só leitura (PP-370): revogar mora na
+ * seção "Permissões adicionais".
  */
-export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHistoryProps) {
-  const queryClient = useQueryClient()
-  const [status, setStatus] = useState<StatusFilter>('ACTIVE')
-  const [createdFrom, setCreatedFrom] = useState('')
-  const [createdTo, setCreatedTo] = useState('')
-  const [page, setPage] = useState(1)
-  const [confirming, setConfirming] = useState<{
-    permission: PermissionFlag
-    label: string
-  } | null>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
+export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
+  // Página, tamanho e filtros vivem na URL (e no sessionStorage da rota): voltar
+  // para a aba restaura o que estava, e o link compartilha o recorte (PP-297).
+  const list = useListState({
+    filters: ['status', 'createdFrom', 'createdTo'],
+    defaults: { status: 'ACTIVE' },
+    filterOptions: { status: GRANTS_STATUS_FILTERS },
+    defaultLimit: GRANTS_PAGE_SIZE,
+  })
+  const status = (list.filters.status ?? 'ACTIVE') as StatusFilter
+  const createdFrom = list.filters.createdFrom ?? ''
+  const createdTo = list.filters.createdTo ?? ''
+  const { page, setPage } = list
+  // Um `limit` fora dos tamanhos oferecidos (link velho, URL editada) vale o padrão.
+  const limit = GRANTS_PAGE_SIZES.some((size) => size === list.limit)
+    ? list.limit
+    : GRANTS_PAGE_SIZE
 
   const invertedRange = Boolean(createdFrom && createdTo && createdFrom > createdTo)
   const params: ListUserGrantsParams = {
-    ...(status && { status }),
+    ...(status !== 'ALL' && { status }),
     ...(createdFrom && { createdFrom: dayStartIso(createdFrom) }),
     ...(createdTo && { createdTo: dayStartIso(createdTo, 1) }),
-    limit: GRANTS_PAGE_SIZE,
-    offset: (page - 1) * GRANTS_PAGE_SIZE,
+    limit,
+    offset: (page - 1) * limit,
   }
   const grantsQuery = useQuery({
     queryKey: [...userGrantsKey(userId), 'page', params],
@@ -134,64 +133,22 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
   const permissionsCatalog = usePermissionsCatalog(true)
 
   const total = grantsQuery.data?.total ?? 0
-  const lastPage = Math.max(1, Math.ceil(total / GRANTS_PAGE_SIZE))
-  // Revogar o último item da última página (num filtro "Ativas") a esvazia:
-  // volta para a última página que ainda tem algo.
-  /* eslint-disable react-hooks/set-state-in-effect */
+  const lastPage = Math.max(1, Math.ceil(total / limit))
+  // A lista encolheu por fora (revogada na seção de adicionais, vencida,
+  // outra aba) e a página atual ficou vazia: volta para a última com algo.
   useEffect(() => {
     if (grantsQuery.isSuccess && !grantsQuery.isPlaceholderData && page > lastPage) {
       setPage(lastPage)
     }
-  }, [grantsQuery.isSuccess, grantsQuery.isPlaceholderData, page, lastPage])
-  /* eslint-enable react-hooks/set-state-in-effect */
+  }, [grantsQuery.isSuccess, grantsQuery.isPlaceholderData, page, lastPage, setPage])
 
-  const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: userGrantsKey(userId) })
-    await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
-  }
-
-  const revokeMutation = useMutation({
-    mutationFn: (permission: PermissionFlag) => revokeUserPermission(userId, permission),
-    meta: { skipGlobalErrorToast: true },
-    onSuccess: async () => {
-      setConfirming(null)
-      notify.success(
-        'Permissão revogada',
-        'A concessão fica registrada como revogada até ser concedida de novo, e as sessões do usuário foram encerradas.',
-      )
-      await refresh()
-    },
-    onError: async (error) => {
-      setConfirming(null)
-      // PP-384: revogar o que já está revogado (outra aba, outro
-      // administrador) é 404. O efeito pedido já vale: relê a lista.
-      if (error instanceof ApiError && error.status === 404) {
-        notify.info('Concessão já revogada', normalizeError(error).message)
-        await refresh()
-        return
-      }
-      notify.error(
-        'Não foi possível revogar a permissão',
-        describeApiError(error, {
-          byCode: {
-            ...COMMON_API_ERROR_MESSAGES,
-            PERMISSION_REQUIRED_BY_GRANTED:
-              'Esta permissão é pré-requisito de outra concessão ativa. Revogue aquela primeiro.',
-          },
-          byStatus: {
-            403: 'Seu usuário não tem permissão para revogar concessões.',
-          },
-          fallback: 'Revise a concessão e tente novamente.',
-        }),
-      )
-    },
-  })
-
+  // A mesma ordem de toda tela (`resolvePermissionChannel`): catálogo da API,
+  // depois o canal da concessão, depois a apresentação local.
   const channelOf = (grant: PermissionGrant) =>
-    grant.channel ??
-    permissionsCatalog.data?.find((item) => item.name === grant.permission)?.channel ??
-    PERMISSION_PRESENTATION[grant.permission]?.channel ??
-    'both'
+    resolvePermissionChannel(grant.permission, {
+      catalog: permissionsCatalog.data,
+      grantChannel: grant.channel,
+    }) ?? 'both'
 
   const filtered = Boolean(createdFrom || createdTo)
   const items = grantsQuery.data?.items ?? []
@@ -199,11 +156,7 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
   return (
     <div className="mt-8">
       <div>
-        <h3
-          ref={heading}
-          tabIndex={-1}
-          className="text-sm font-black uppercase tracking-tight text-text-base outline-none"
-        >
+        <h3 className="text-sm font-black uppercase tracking-tight text-text-base">
           Histórico de concessões
         </h3>
         <p className="mt-0.5 text-xs font-medium text-text-muted">
@@ -219,14 +172,11 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
           <select
             aria-label="Situação das concessões"
             value={status}
-            onChange={(event) => {
-              setStatus(event.target.value as StatusFilter)
-              setPage(1)
-            }}
+            onChange={(event) => list.setFilter('status', event.target.value)}
             className={fieldClass}
           >
             {STATUS_FILTER_OPTIONS.map((option) => (
-              <option key={option.value || 'all'} value={option.value}>
+              <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
@@ -239,10 +189,7 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
             aria-label="Primeira concessão a partir de"
             value={createdFrom}
             max={createdTo || undefined}
-            onChange={(event) => {
-              setCreatedFrom(event.target.value)
-              setPage(1)
-            }}
+            onChange={(event) => list.setFilter('createdFrom', event.target.value)}
             className={fieldClass}
           />
         </label>
@@ -253,10 +200,7 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
             aria-label="Primeira concessão até"
             value={createdTo}
             min={createdFrom || undefined}
-            onChange={(event) => {
-              setCreatedTo(event.target.value)
-              setPage(1)
-            }}
+            onChange={(event) => list.setFilter('createdTo', event.target.value)}
             className={fieldClass}
           />
         </label>
@@ -265,9 +209,8 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
         <button
           type="button"
           onClick={() => {
-            setCreatedFrom('')
-            setCreatedTo('')
-            setPage(1)
+            list.setFilter('createdFrom', null)
+            list.setFilter('createdTo', null)
           }}
           className="mt-2 text-xs font-bold text-primary hover:underline"
         >
@@ -281,6 +224,14 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
       )}
 
       <div className="mt-4 space-y-3" aria-busy={grantsQuery.isFetching}>
+        {!invertedRange && grantsQuery.isPending && (
+          <p
+            role="status"
+            className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm font-medium text-text-muted"
+          >
+            Carregando histórico…
+          </p>
+        )}
         {grantsQuery.isError && !invertedRange && (
           <div
             role="alert"
@@ -302,9 +253,6 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
               key={grant.id ?? `${grant.permission}:${grant.createdAt}:${index}`}
               grant={grant}
               channel={channelOf(grant)}
-              canRevoke={canRevoke}
-              revoking={revokeMutation.isPending}
-              onRevoke={(label) => setConfirming({ permission: grant.permission, label })}
             />
           ))}
         {!invertedRange && grantsQuery.isSuccess && items.length === 0 && (
@@ -317,82 +265,23 @@ export function UserGrantsHistory({ userId, userName, canRevoke }: UserGrantsHis
         )}
       </div>
 
-      {!invertedRange && total > GRANTS_PAGE_SIZE && (
+      {!invertedRange && total > 0 && (
         <div className="mt-4 overflow-hidden rounded-2xl border border-border">
           <PaginationControl
             total={total}
             page={Math.min(page, lastPage)}
-            limit={GRANTS_PAGE_SIZE}
+            limit={limit}
             onPageChange={setPage}
+            onLimitChange={list.setLimit}
+            pageSizeOptions={[...GRANTS_PAGE_SIZES]}
           />
         </div>
-      )}
-
-      {confirming && (
-        <Dialog
-          title="Revogar permissão"
-          returnFocusFallback={heading}
-          dismissible={!revokeMutation.isPending}
-          onClose={() => setConfirming(null)}
-          actions={
-            <>
-              <button
-                type="button"
-                className={`${buttonBase} border border-border`}
-                disabled={revokeMutation.isPending}
-                onClick={() => setConfirming(null)}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className={`${buttonBase} bg-red-600 text-white`}
-                disabled={revokeMutation.isPending}
-                onClick={() => revokeMutation.mutate(confirming.permission)}
-              >
-                {revokeMutation.isPending ? 'Revogando...' : 'Revogar'}
-              </button>
-            </>
-          }
-        >
-          <p>
-            Revogar <strong className="text-text-base">{confirming.label}</strong>
-            {userName ? (
-              <>
-                {' '}
-                de <strong className="text-text-base">{userName}</strong>
-              </>
-            ) : null}
-            ?
-          </p>
-          <ul className="mt-3 list-disc space-y-2 pl-5">
-            <li>
-              <strong className="text-text-base">
-                O usuário será desconectado de todas as sessões
-              </strong>{' '}
-              (Web e App) e precisará entrar de novo.
-            </li>
-            <li>A concessão fica registrada como revogada até ser concedida de novo.</li>
-          </ul>
-        </Dialog>
       )}
     </div>
   )
 }
 
-function GrantRow({
-  grant,
-  channel,
-  canRevoke,
-  revoking,
-  onRevoke,
-}: {
-  grant: PermissionGrant
-  channel: 'web' | 'app' | 'both'
-  canRevoke: boolean
-  revoking: boolean
-  onRevoke: (label: string) => void
-}) {
+function GrantRow({ grant, channel }: { grant: PermissionGrant; channel: 'web' | 'app' | 'both' }) {
   const status = grantStatusOf(grant)
   const style = STATUS_STYLE[status]
   // O autor vem só como id: o nome sai da mesma consulta de rótulo, em cache,
@@ -405,9 +294,11 @@ function GrantRow({
     description: 'Permissão do sistema',
     channel,
   }
-  const createdAt = formatDate(grant.createdAt)
-  const expiresAt = formatDate(grant.expiresAt)
-  const revokedAt = formatDate(grant.revokedAt)
+  const createdAt = formatGrantDate(grant.createdAt)
+  const expiresAt = formatGrantDate(grant.expiresAt)
+  const revokedAt = formatGrantDate(grant.revokedAt)
+  // Sem o nome de quem concedeu: o cartão já diz "Última concessão por X".
+  const origin = ORIGIN_LABEL[grant.origin?.kind ?? 'legacy']
 
   let dateText: string
   if (status === 'REVOKED') {
@@ -467,10 +358,14 @@ function GrantRow({
               {PERMISSION_CHANNEL_LABEL[channel]}
             </span>
 
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
-              <Layers size={12} className="text-text-muted/70" />
-              {grant.grantedVia ? `Perfil: ${grant.grantedVia}` : 'Individual'}
-            </span>
+            {/* PP-362: `grantedVia` é interno (`manual`, `request:<id>` ou, em linha
+                antiga, nome de perfil): só a origem classificada vira texto. */}
+            {origin && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
+                <Layers size={12} className="text-text-muted/70" />
+                {origin}
+              </span>
+            )}
 
             {/* Dois momentos diferentes (contrato da API): `createdAt` é a
                 PRIMEIRA concessão e não muda quando ela é concedida de novo;
@@ -505,19 +400,6 @@ function GrantRow({
             {dateText}
           </span>
         </div>
-
-        {canRevoke && status === 'ACTIVE' && (
-          <button
-            type="button"
-            aria-label={`Revogar ${presentation.label}`}
-            title={`Revogar ${presentation.label}`}
-            disabled={revoking}
-            onClick={() => onRevoke(presentation.label)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-bold text-text-muted transition-all hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 shrink-0"
-          >
-            <Ban size={14} /> Revogar
-          </button>
-        )}
       </div>
     </div>
   )

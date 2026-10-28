@@ -5,7 +5,6 @@ import {
   deactivateUser,
   generateCandidatePassword,
   getUser,
-  grantUserProfile,
   issueTemporaryPassword,
   listUsers,
   requirePasswordChange,
@@ -15,19 +14,6 @@ import {
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 
 describe('usersApi', () => {
-  it('aplica perfil pelo endpoint compartilhado, incluindo expiração somente quando informada', () => {
-    void grantUserProfile('user-1', 'profile-1')
-    void grantUserProfile('user-1', 'profile-1', '2027-01-01T00:00:00Z')
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/users/user-1/grants/from-profile', {
-      method: 'POST',
-      body: { profileId: 'profile-1' },
-    })
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/users/user-1/grants/from-profile', {
-      method: 'POST',
-      body: { profileId: 'profile-1', expiresAt: '2027-01-01T00:00:00Z' },
-    })
-  })
-
   beforeEach(() => vi.mocked(apiRequest).mockReset())
 
   it('mapeia as rotas de consulta de usuários', () => {

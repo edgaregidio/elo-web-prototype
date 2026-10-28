@@ -25,12 +25,29 @@ import {
 import { SessionGoneError } from '../lib/api/api-client'
 import { SessionEndedError } from '../features/auth/password-rules'
 import { notify } from '../components/@core/CustomToast'
+import type { PermissionProfile } from '../features/profiles/types/profile.types'
 
-vi.mock('../features/roles/api/roles-api', () => ({
-  listRoles: vi.fn(() =>
+vi.mock('../features/profiles/api/profiles-api', () => ({
+  listProfiles: vi.fn(() =>
     Promise.resolve([
-      { id: 'role-operator', name: 'PARTNER_OPERATOR', label: 'Operador de Balcão' },
-      { id: 'role-central', name: 'GAV_CENTRAL', label: 'GAV Central' },
+      {
+        id: 'role-operator',
+        name: 'PARTNER_OPERATOR',
+        label: 'Operador de Balcão',
+        description: '',
+        kind: 'partner',
+        immutable: true,
+        permissions: ['canValidateVouchers'],
+      },
+      {
+        id: 'role-central',
+        name: 'GAV_CENTRAL',
+        label: 'GAV Central',
+        description: '',
+        kind: 'gav',
+        immutable: false,
+        permissions: ['canViewAudit'],
+      },
     ]),
   ),
 }))
@@ -39,7 +56,6 @@ vi.mock('../features/users/api/users-api', () => ({
   createUser: vi.fn(),
   updateUser: vi.fn(),
   getUser: vi.fn(),
-  grantUserProfile: vi.fn(),
   requirePasswordChange: vi.fn(),
   issueTemporaryPassword: vi.fn(),
   generateCandidatePassword: vi.fn(),
@@ -78,8 +94,15 @@ async function preencherECriar() {
 // workers, estourava o `findByText` padrão de 1 s).
 function queryClientWithRoles() {
   const queryClient = createTestQueryClient()
-  queryClient.setQueryData(queryKeys.roles.list(), [
-    { id: 'role-operator', name: 'PARTNER_OPERATOR', label: 'Operador de Balcão' },
+  queryClient.setQueryData(queryKeys.profiles.list(), [
+    {
+      id: 'role-operator',
+      name: 'PARTNER_OPERATOR',
+      label: 'Operador de Balcão',
+      kind: 'partner',
+      description: '',
+      immutable: false,
+    },
   ])
   return queryClient
 }
@@ -303,6 +326,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
       roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       active: true,
       mustChangePassword: false,
@@ -328,6 +352,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
       roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       active: true,
       mustChangePassword: true,
@@ -385,8 +410,15 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
 
   it('criação com papel de parceiro e Parceiro vazio: não envia', async () => {
     const queryClient = createTestQueryClient()
-    queryClient.setQueryData(queryKeys.roles.list(), [
-      { id: 'role-parceiro', name: 'PARTNER_ADMIN', label: 'Parceiro' },
+    queryClient.setQueryData(queryKeys.profiles.list(), [
+      {
+        id: 'role-parceiro',
+        name: 'PARTNER_ADMIN',
+        label: 'Parceiro',
+        kind: 'partner',
+        description: '',
+        immutable: false,
+      },
     ])
     renderWithProviders(
       <Routes>
@@ -401,7 +433,7 @@ describe('UserCreatePage — senha temporária na criação (PP-204)', () => {
         queryClient,
       },
     )
-    await screen.findByText('Parceiro', { selector: 'h3' })
+    await screen.findByRole('combobox', { name: 'Perfil' })
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
@@ -713,6 +745,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       active: true,
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -1005,6 +1038,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       active: true,
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -1207,6 +1241,7 @@ describe('UserCreatePage — proteções da senha na criação (PP-204)', () => 
       roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       active: true,
       // Só a troca exigida, sem validade: não é senha temporária.
@@ -1274,6 +1309,7 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
       roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       active: true,
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -1300,6 +1336,7 @@ describe('UserCreatePage — senha e acesso (PP-46)', () => {
       roleId: 'role-operator',
       role: 'GAV CENTRAL',
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       active: true,
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -1342,6 +1379,7 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     roleId: 'role-operator',
     role: 'GAV CENTRAL',
     permissions: [],
+    additionalPermissions: [],
     establishmentId: null,
     active: true,
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -1401,11 +1439,25 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
 
   it('CRÍTICO: operador sem cadastros muda só o papel de um usuário do parceiro X — o PATCH não leva establishmentId', async () => {
     const roles = [
-      { id: 'role-parceiro', name: 'PARTNER_ADMIN', label: 'Parceiro' },
-      { id: 'role-parceiro-2', name: 'PARTNER_OPERATOR', label: 'Operador do parceiro' },
+      {
+        id: 'role-parceiro',
+        name: 'PARTNER_ADMIN',
+        label: 'Parceiro',
+        kind: 'partner',
+        description: '',
+        immutable: false,
+      },
+      {
+        id: 'role-parceiro-2',
+        name: 'PARTNER_OPERATOR',
+        label: 'Operador do parceiro',
+        kind: 'partner',
+        description: '',
+        immutable: false,
+      },
     ]
     const queryClient = createTestQueryClient()
-    queryClient.setQueryData(queryKeys.roles.list(), roles)
+    queryClient.setQueryData(queryKeys.profiles.list(), roles)
     vi.mocked(getUser).mockResolvedValueOnce({
       ...serverUser('u-1', 'Usuário do X'),
       roleId: 'role-parceiro',
@@ -1426,7 +1478,9 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
       },
     )
     await screen.findByDisplayValue('Usuário do X')
-    fireEvent.click(screen.getByText('Operador do parceiro'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Perfil' }), {
+      target: { value: 'role-parceiro-2' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
     expect(vi.mocked(updateUser).mock.calls[0]).toEqual(['u-1', { roleId: 'role-parceiro-2' }])
@@ -1596,6 +1650,29 @@ describe('UserCreatePage — hidratação do formulário (PP-46)', () => {
     expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
   })
 
+  it('edição: 409 PERMISSION_REQUIRED_BY_GRANTED da troca de perfil lista as adicionais afetadas', async () => {
+    vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
+    vi.mocked(updateUser).mockRejectedValueOnce(
+      new ApiError({
+        message: 'x',
+        status: 409,
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+        responseBody: { code: 'PERMISSION_REQUIRED_BY_GRANTED', permissions: ['canIssueVouchers'] },
+      }),
+    )
+    renderEdit()
+    const nameInput = await screen.findByDisplayValue('Nome do servidor')
+    fireEvent.change(nameInput, { target: { value: 'Nome novo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao atualizar',
+        expect.stringContaining('Emitir vouchers'),
+      ),
+    )
+    expect(vi.mocked(notify.error).mock.calls[0][1]).not.toMatch(/Já existe outro/)
+  })
+
   it('editar invalida as listas de usuários com qualquer filtro', async () => {
     vi.mocked(getUser).mockResolvedValueOnce(serverUser('u-1', 'Nome do servidor'))
     vi.mocked(updateUser).mockResolvedValueOnce(serverUser('u-1', 'Nome novo'))
@@ -1693,6 +1770,7 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     roleId: 'role-central',
     role: 'GAV CENTRAL',
     permissions: [],
+    additionalPermissions: [],
     establishmentId: null,
     active: true,
     pagana: true,
@@ -1730,14 +1808,23 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
   function renderEditSelf({
     writeOwnAccount = ownWrite(false),
     userId = 'u-eu',
-    roles = [{ id: 'role-central', name: 'GAV CENTRAL', label: 'GAV Central' }],
+    roles = [
+      {
+        id: 'role-central',
+        name: 'GAV CENTRAL',
+        label: 'GAV Central',
+        kind: 'gav',
+        description: '',
+        immutable: false,
+      },
+    ],
   }: {
     writeOwnAccount?: ReturnType<typeof vi.fn>
     userId?: string
-    roles?: { id: string; name: string; label: string }[]
+    roles?: PermissionProfile[]
   } = {}) {
     const queryClient = createTestQueryClient()
-    queryClient.setQueryData(queryKeys.roles.list(), roles)
+    queryClient.setQueryData(queryKeys.profiles.list(), roles)
     renderWithProviders(
       <Routes>
         <Route path="/usuarios" element={<div>Lista de usuários</div>} />
@@ -1800,12 +1887,24 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     const writeOwnAccount = ownWrite(true)
     renderEditSelf({
       writeOwnAccount,
-      roles: [{ id: 'role-parceiro', name: 'PARCEIRO', label: 'Parceiro' }],
+      roles: [
+        {
+          id: 'role-parceiro',
+          name: 'PARCEIRO',
+          label: 'Parceiro',
+          kind: 'gav',
+          description: '',
+          immutable: false,
+        },
+      ],
     })
     await screen.findByDisplayValue('Eu Mesmo')
 
     const user = userEvent.setup()
-    const partner = await screen.findByRole('combobox')
+    // O seletor de perfil também é um combobox (select); o do parceiro é o campo de busca.
+    const partner = (await screen.findAllByRole('combobox')).find(
+      (element) => element instanceof HTMLInputElement,
+    )!
     await user.clear(partner)
     await user.type(partner, 'Parceiro')
     await user.click(await screen.findByRole('option', { name: /Parceiro Y/ }))
@@ -2099,7 +2198,7 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     expect(screen.queryByText('Não foi possível carregar o usuário.')).toBeNull()
   })
 
-  it('GET antigo do detalhe que chega depois do PATCH (a página fica montada com o perfil trocado): não reverte', async () => {
+  it('GET antigo do detalhe que chega depois do PATCH (com o perfil trocado): não reverte o cache', async () => {
     vi.mocked(getEstablishment).mockResolvedValue({ id: 'est-x', name: 'Parceiro X' } as never)
     const outro = (overrides: Record<string, unknown> = {}) =>
       me({
@@ -2126,18 +2225,35 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     const queryClient = renderEditSelf({
       userId: 'u-outro',
       roles: [
-        { id: 'role-parceiro', name: 'PARTNER_ADMIN', label: 'Parceiro' },
-        { id: 'role-parceiro-2', name: 'PARTNER_OPERATOR', label: 'Operador do parceiro' },
+        {
+          id: 'role-parceiro',
+          name: 'PARTNER_ADMIN',
+          label: 'Parceiro',
+          kind: 'partner',
+          description: '',
+          immutable: false,
+        },
+        {
+          id: 'role-parceiro-2',
+          name: 'PARTNER_OPERATOR',
+          label: 'Operador do parceiro',
+          kind: 'partner',
+          description: '',
+          immutable: false,
+        },
       ],
     })
     await screen.findByDisplayValue('Outro')
     void queryClient.invalidateQueries({ queryKey: queryKeys.users.detail('u-outro') })
     await waitFor(() => expect(getUser).toHaveBeenCalledTimes(2))
 
-    fireEvent.click(screen.getByText('Operador do parceiro'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Perfil' }), {
+      target: { value: 'role-parceiro-2' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(notify.success).toHaveBeenCalled())
-    await screen.findByDisplayValue('Outro Atualizado')
+    // PP-367: o perfil trocado não deixa mais a página montada — ela sai para a lista.
+    await screen.findByText('Lista de usuários')
 
     // A conta de ANTES do PATCH chega agora: descartada.
     releaseStaleGet()
@@ -2147,10 +2263,9 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     expect(
       (queryClient.getQueryData(queryKeys.users.detail('u-outro')) as { name: string }).name,
     ).toBe('Outro Atualizado')
-    expect(screen.getByDisplayValue('Outro Atualizado')).toBeInTheDocument()
   })
 
-  it('servidor normaliza o que foi enviado (caixa do e-mail e do nome) com a página montada: o formulário mostra o valor dele e o próximo salvar não reenvia', async () => {
+  it('o PATCH com perfil trocado leva só o que mudou, e a página sai para a lista', async () => {
     vi.mocked(getEstablishment).mockResolvedValue({ id: 'est-x', name: 'Parceiro X' } as never)
     const outro = (overrides: Record<string, unknown> = {}) =>
       me({
@@ -2174,16 +2289,31 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
     renderEditSelf({
       userId: 'u-outro',
       roles: [
-        { id: 'role-parceiro', name: 'PARTNER_ADMIN', label: 'Parceiro' },
-        { id: 'role-parceiro-2', name: 'PARTNER_OPERATOR', label: 'Operador do parceiro' },
+        {
+          id: 'role-parceiro',
+          name: 'PARTNER_ADMIN',
+          label: 'Parceiro',
+          kind: 'partner',
+          description: '',
+          immutable: false,
+        },
+        {
+          id: 'role-parceiro-2',
+          name: 'PARTNER_OPERATOR',
+          label: 'Operador do parceiro',
+          kind: 'partner',
+          description: '',
+          immutable: false,
+        },
       ],
     })
     fireEvent.change(await screen.findByDisplayValue('Outro'), {
       target: { value: 'outro nome' },
     })
     fireEvent.change(screen.getByLabelText(/E-mail/), { target: { value: 'Novo@Example.com' } })
-    // Trocar o perfil deixa a página montada depois do salvamento.
-    fireEvent.click(screen.getByText('Operador do parceiro'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Perfil' }), {
+      target: { value: 'role-parceiro-2' },
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(notify.success).toHaveBeenCalled())
@@ -2192,17 +2322,7 @@ describe('UserCreatePage — edição da própria conta (PP-203)', () => {
       email: 'Novo@Example.com',
       roleId: 'role-parceiro-2',
     })
-    await screen.findByDisplayValue('Outro Nome')
-    expect(screen.getByDisplayValue('novo@example.com')).toBeInTheDocument()
-
-    // Salvar de novo sem editar: nada a reenviar.
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    await waitFor(() =>
-      expect(notify.info).toHaveBeenCalledWith(
-        'Nada a salvar',
-        'Nenhum dado do usuário foi alterado.',
-      ),
-    )
+    await screen.findByText('Lista de usuários')
     expect(updateUser).toHaveBeenCalledTimes(1)
   })
 
@@ -2282,6 +2402,7 @@ describe('UserCreatePage — e-mail validado (PP-248)', () => {
     roleId: 'role-operator',
     role: 'PARTNER_OPERATOR',
     permissions: [],
+    additionalPermissions: [],
     establishmentId: 'est-1',
     establishment: { id: 'est-1', name: 'Parceiro 1' },
     active: true,
@@ -2338,6 +2459,7 @@ describe('UserCreatePage — e-mail é o login (PP-250)', () => {
     roleId: 'role-operator',
     role: 'PARTNER_OPERATOR',
     permissions: [],
+    additionalPermissions: [],
     establishmentId: 'est-1',
     establishment: { id: 'est-1', name: 'Parceiro 1' },
     active: true,
@@ -2737,6 +2859,7 @@ describe('UserCreatePage — concorrência otimista (PP-240)', () => {
       roleId: 'role-central',
       role: 'GAV CENTRAL',
       permissions: [],
+      additionalPermissions: [],
       establishmentId: null,
       active: true,
       createdAt: '2026-01-01T00:00:00.000Z',

@@ -213,7 +213,9 @@ export function DetailedStatement() {
   // string e um tipo fechado não satisfaz essa assinatura. O tipo do
   // contrato entra na borda, no `listVouchers`, e não aqui.
   const apiParams = useMemo<Record<string, string | number | boolean>>(
-    () => ({ ...list.queryParams, withTotals: true }),
+    // `view` diz à API que este é o pedido da consulta do extrato detalhado,
+    // o que deixa a linha de log (PP-327).
+    () => ({ ...list.queryParams, withTotals: true, view: 'detailed_statement' }),
     [list.queryParams],
   )
 
@@ -249,6 +251,7 @@ export function DetailedStatement() {
         offset: _offset,
         sort: _sort,
         withTotals: _withTotals,
+        view: _view,
         ...exportFilters
       } = apiParams
       await downloadVoucherExport(format, exportFilters as VoucherExportParams)

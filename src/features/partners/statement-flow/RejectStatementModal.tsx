@@ -1,6 +1,11 @@
 import { Ban, X } from 'lucide-react'
+import { RejectionReasonField } from '../../statements/components/RejectionReasonField'
+import { isRejectionReasonSendable } from '../../statements/rejection-reason'
 
-/** Modal de Rejeição de Fatura (GAV): o motivo é obrigatório. */
+/**
+ * Modal de Rejeição de Fatura (GAV): o motivo é obrigatório e tem o limite da
+ * API (PP-471, `STATEMENT_REJECTION_REASON_MAX_LENGTH`).
+ */
 export function RejectStatementModal({
   reason,
   isPending,
@@ -39,15 +44,13 @@ export function RejectStatementModal({
         </p>
 
         <div className="mt-4">
-          <label className="mb-2 block text-xs font-black uppercase text-text-muted">
-            Motivo da Rejeição (obrigatório)
-          </label>
-          <textarea
-            rows={3}
+          <RejectionReasonField
             value={reason}
-            onChange={(e) => onReasonChange(e.target.value)}
+            onChange={onReasonChange}
+            label="Motivo da Rejeição (obrigatório)"
+            labelClassName="mb-1 block text-xs font-black uppercase text-text-muted"
             placeholder="Ex: Nota fiscal ilegível — reenvie o documento digitalizado."
-            className="w-full rounded-2xl border border-border bg-page p-4 text-sm text-text-base outline-none focus:border-primary transition-all resize-none"
+            textareaClassName="w-full rounded-2xl border border-border bg-page p-4 text-sm text-text-base outline-none focus:border-primary transition-all resize-none"
           />
         </div>
 
@@ -61,7 +64,7 @@ export function RejectStatementModal({
           </button>
           <button
             type="button"
-            disabled={!reason.trim() || isPending}
+            disabled={!isRejectionReasonSendable(reason) || isPending}
             onClick={onConfirm}
             className="cursor-pointer rounded-2xl bg-red-600 px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-red-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >

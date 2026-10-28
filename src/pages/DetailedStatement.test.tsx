@@ -195,6 +195,8 @@ describe('DetailedStatement — filtros no endereço (5.4)', () => {
       status: 'CONSUMED',
       search: 'maria',
       withTotals: true,
+      // O marcador da consulta do extrato detalhado (PP-327).
+      view: 'detailed_statement',
     })
   })
 
@@ -635,6 +637,53 @@ describe('DetailedStatement — export (5.8)', () => {
     expect(description).not.toMatch(/Rate limit|Não foi possível gerar/)
   })
 
+  it('o limite sem tempo na resposta dá o mesmo aviso, com a espera padrão — na planilha também', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))
+    // Sem `retryAfterSeconds`: um proxy que tira o cabeçalho, ou uma API que
+    // ainda não o expõe no CORS.
+    mockDownloadExport.mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 429',
+        status: 429,
+        responseBody: { statusCode: 429, message: 'Rate limit exceeded.' },
+      }),
+    )
+    renderTela()
+
+    await screen.findByText('P-1')
+    await user.click(screen.getByRole('button', { name: /planilha/i }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(description).toBe(
+      'Muitos downloads em sequência. Aguarde alguns minutos e tente de novo.',
+    )
+  })
+
+  it('outra falha de download continua com a mensagem de falha, não a de limite', async () => {
+    const user = userEvent.setup()
+    const { notify } = await import('../components/@core/CustomToast')
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))
+    mockDownloadExport.mockRejectedValueOnce(
+      new ApiError({
+        message: 'A API respondeu com status 418',
+        status: 418,
+        responseBody: { statusCode: 418, message: 'Unexpected failure.' },
+      }),
+    )
+    renderTela()
+
+    await screen.findByText('P-1')
+    await user.click(screen.getByRole('button', { name: /pdf/i }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(description).toBe('Não foi possível gerar o extrato detalhado.')
+    expect(description).not.toMatch(/Muitos downloads/)
+  })
+
   it('mostra "Gerando..." e desabilita os dois botões enquanto o export está em andamento', async () => {
     const user = userEvent.setup()
     mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'P-1' })]))
@@ -740,5 +789,36 @@ describe('DetailedStatement — atalho para a conta do parceiro (PP-142, 5.12)',
 
     await screen.findByText('ABC-123')
     expect(screen.queryByRole('link', { name: /ver conta do parceiro/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('DetailedStatement — chegada pelo atalho do Fechamento (PP-323)', () => {
+  it('abre com o filtro de parceiro preenchido com o NOME e lista só os dados dele', async () => {
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'ABC-123' })]))
+    // O endereço que `detailedStatementPath` monta para a linha do Fechamento.
+    renderTela({ url: '/financeiro/detalhado?establishment=est-1&period=2026-08&status=CONSUMED' })
+
+    expect(await screen.findByText('Parceiro: LAGOA DO PARAISO')).toBeInTheDocument()
+    expect(ultimoRecorte()).toMatchObject({
+      establishment: 'est-1',
+      period: '2026-08',
+      status: 'CONSUMED',
+    })
+    expect(document.body).not.toHaveTextContent('undefined')
+  })
+
+  it('um endereço antigo com `establishment=undefined` não vira filtro nem texto', async () => {
+    // O link que a lista do Fechamento montava antes da correção — ainda vivo
+    // em favorito, histórico e aba aberta.
+    mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'ABC-123' })]))
+    renderTela({
+      url: '/financeiro/detalhado?establishment=undefined&period=2026-08&status=CONSUMED',
+    })
+
+    await screen.findByText('ABC-123')
+    expect(ultimoRecorte()).not.toHaveProperty('establishment')
+    expect(ultimoRecorte()).toMatchObject({ period: '2026-08', status: 'CONSUMED' })
+    expect(screen.queryByRole('button', { name: 'Remover filtro Parceiro' })).toBeNull()
+    expect(document.body).not.toHaveTextContent('undefined')
   })
 })

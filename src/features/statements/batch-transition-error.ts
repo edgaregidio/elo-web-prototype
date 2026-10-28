@@ -1,5 +1,6 @@
 import { ApiError } from '../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
+import { STATEMENT_REJECTION_REASON_MAX_LENGTH } from './rejection-reason'
 import type { BatchStatementAction, BatchTransitionItem } from './types/statement.types'
 
 /**
@@ -13,8 +14,14 @@ import type { BatchStatementAction, BatchTransitionItem } from './types/statemen
  * e o lote sair, quase sempre porque outra pessoa o moveu. "Transição ilegal"
  * descreve o mecanismo; o que o operador precisa saber é que alguém chegou
  * antes e que a tela está velha.
+ *
+ * `scope: 'single'` é o pedido que só levou ESTE extrato (o menu de uma linha,
+ * PP-324): ali não existem "os demais", e o texto do 500 não pode prometê-los.
  */
-export function describeBatchItemFailure(item: BatchTransitionItem): string {
+export function describeBatchItemFailure(
+  item: BatchTransitionItem,
+  scope: 'batch' | 'single' = 'batch',
+): string {
   if (item.code === 'STATEMENT_ILLEGAL_TRANSITION') {
     return 'O status mudou desde que a lista foi carregada — outra pessoa moveu este extrato. Atualize e tente de novo.'
   }
@@ -29,7 +36,9 @@ export function describeBatchItemFailure(item: BatchTransitionItem): string {
     case 422:
       return 'Este extrato não atende a uma condição da ação.'
     case 500:
-      return 'Falha inesperada neste extrato. Os demais não foram afetados.'
+      return scope === 'single'
+        ? 'Falha inesperada ao mover este extrato.'
+        : 'Falha inesperada neste extrato. Os demais não foram afetados.'
     default:
       return 'Não foi possível mover este extrato.'
   }
@@ -53,10 +62,15 @@ export interface BatchRequestRefusal {
  * `action` entra porque o 422 de nível de requisição não tem um único
  * significado: "informe o motivo da rejeição" só faz sentido para `REJECT` —
  * nas demais ações cai no fallback genérico.
+ *
+ * `scope: 'single'` é o pedido de UM extrato (o menu da linha do Fechamento,
+ * a aprovação unitária do parceiro), como em `describeBatchItemFailure`: ali
+ * não há seleção a revisar, e o 400 não pode mandar o operador revisá-la.
  */
 export function describeBatchRequestRefusal(
   err: unknown,
   action: BatchStatementAction,
+  scope: 'batch' | 'single' = 'batch',
 ): BatchRequestRefusal {
   const code = err instanceof ApiError ? err.code : undefined
 
@@ -88,9 +102,23 @@ export function describeBatchRequestRefusal(
     description: describeApiError(err, {
       byCode: { ...COMMON_API_ERROR_MESSAGES },
       byStatus: {
-        400: 'O pedido não foi aceito — revise a seleção e tente de novo.',
+        400:
+          scope === 'single'
+            ? 'O pedido não foi aceito. Atualize a lista e tente de novo.'
+            : 'O pedido não foi aceito — revise a seleção e tente de novo.',
         403: 'Seu perfil não tem permissão para revisar extratos.',
-        ...(action === 'REJECT' ? { 422: 'Informe o motivo da rejeição.' } : {}),
+        ...(action === 'REJECT'
+          ? {
+              // PP-471: na rejeição o 400 pode ser também o motivo acima do
+              // limite — pela tela não acontece (o campo já limita), mas cobre
+              // a divergência com a API. A frase cobre as duas causas.
+              400:
+                scope === 'single'
+                  ? `O pedido não foi aceito — confira se o motivo tem no máximo ${STATEMENT_REJECTION_REASON_MAX_LENGTH} caracteres e tente de novo.`
+                  : `O pedido não foi aceito — confira se o motivo tem no máximo ${STATEMENT_REJECTION_REASON_MAX_LENGTH} caracteres e revise a seleção.`,
+              422: 'Informe o motivo da rejeição.',
+            }
+          : {}),
       },
       fallback: 'Não foi possível concluir a ação. Nenhum extrato foi movido.',
     }),

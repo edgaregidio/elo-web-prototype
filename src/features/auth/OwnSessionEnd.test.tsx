@@ -14,7 +14,7 @@ import { updateUser } from '../users/api/users-api'
 import { SESSION_REFUSAL_CODES } from './session-refusal'
 
 /** Access token legível de `sub`; `iat` distingue um par do outro. */
-function accessToken(iat: number, sub = 'user-123') {
+function accessToken(iat: number, sub = 'user-123', exp = 9999999999) {
   return `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
     JSON.stringify({
       sub,
@@ -23,7 +23,7 @@ function accessToken(iat: number, sub = 'user-123') {
       permissions: [],
       tokenVersion: 0,
       iat,
-      exp: 9999999999,
+      exp,
     }),
   ).replace(/=+$/, '')}.signature`
 }
@@ -31,6 +31,7 @@ function accessToken(iat: number, sub = 'user-123') {
 const OLD_ACCESS = accessToken(1785443691)
 const NEW_ACCESS = accessToken(1785443999)
 const OTHER_ACCOUNT = accessToken(1785443691, 'user-999')
+const EXPIRED_ACCESS = accessToken(1000, 'user-123', 2000)
 
 /** 401 com o corpo dado (os de `refuseSession`, com `code`, ou outro). */
 const unauthorized = (message: string, code?: string) => () =>
@@ -613,14 +614,33 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     expectKept()
   })
 
-  it('PATCH com a sessão já revogada antes dele (401 e refresh recusado): SessionEndedError e "expirou", como sempre', async () => {
+  it('PATCH com a sessão já revogada antes dele (401 `SESSION_REVOKED`): SessionEndedError e o aviso neutro de sessão revogada, sem refresh (PP-295)', async () => {
     server.use(http.patch('*/users/user-123', revoked))
     await renderSignedIn()
     await click('desativar a mim')
 
     await outcomeIs('SessionEndedError')
-    expectEnded('expired', PASSWORD_MESSAGES.sessionExpired)
+    expectEnded('session_revoked', PASSWORD_MESSAGES.sessionRevoked)
   })
+
+  it.each([
+    ['SESSION_REVOKED', revoked, 'session_revoked', PASSWORD_MESSAGES.sessionRevoked],
+    ['sem `code`', plain401, 'expired', PASSWORD_MESSAGES.sessionExpired],
+  ])(
+    'abrir com access token vencido e refresh recusado (%s): o login mostra o motivo gravado (PP-295)',
+    async (_label, response, reason, notice) => {
+      refresh.mockImplementation(response)
+      saveTokens({ accessToken: EXPIRED_ACCESS, refreshToken: 'r1' })
+      render(
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>,
+      )
+      await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('guest'))
+      expect(refresh).toHaveBeenCalledTimes(1)
+      expectEnded(reason, notice)
+    },
+  )
 
   it('"Sair" com o PATCH em voo: não sonda e o fim fica silencioso', async () => {
     const patch = gate()
@@ -978,6 +998,8 @@ describe('AuthProvider — escrita da própria conta (PP-203)', () => {
     ['email_changed', PASSWORD_MESSAGES.emailChanged],
     // PP-250: a outra aba viu a sessão revogada com troca pendente, sem prova.
     ['email_change_unconfirmed', PASSWORD_MESSAGES.emailChangeUnconfirmed],
+    // PP-295: a outra aba viu SESSION_REVOKED sem escrita própria.
+    ['session_revoked', PASSWORD_MESSAGES.sessionRevoked],
   ] as const)(
     'outra aba encerrou a sessão por %s (evento storage): esta aba sai com o mesmo aviso',
     async (reason, notice) => {

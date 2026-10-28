@@ -3,6 +3,13 @@ import type { PermissionGrant, PermissionGrantStatus } from './types/user.types'
 /** Concessões por página na aba do usuário. */
 export const GRANTS_PAGE_SIZE = 20
 
+/** Tamanhos de página oferecidos na aba (o `PaginationControl` usa os mesmos por padrão). */
+export const GRANTS_PAGE_SIZES = [10, 20, 50] as const
+
+/** Valores do filtro de situação na URL; `ALL` = todas (sem `status` na consulta). */
+export const GRANTS_STATUS_FILTERS = ['ACTIVE', 'EXPIRED', 'REVOKED', 'ALL'] as const
+export type GrantsStatusFilter = (typeof GRANTS_STATUS_FILTERS)[number]
+
 /** A chave-raiz das leituras de concessões da conta (todas as páginas e filtros). */
 export function userGrantsKey(userId: string) {
   return ['users', userId, 'grants'] as const

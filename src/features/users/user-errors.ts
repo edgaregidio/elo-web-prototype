@@ -32,6 +32,22 @@ export const USER_EMAIL_CODE_MESSAGES = {
 } as const
 
 /**
+ * PP-358/PP-367 — as recusas de atribuir um perfil (`POST /users`,
+ * `PATCH /users/{id}` com `roleId`): arquivado (409), de outro tipo que o
+ * da conta (400) ou com flag exclusiva da GAV numa conta de parceiro (403).
+ * `SUPERADMIN_REQUIRED` (perfil restrito) já vem de
+ * `COMMON_API_ERROR_MESSAGES`. Antes do `byStatus`, para não cair no 409 de
+ * "e-mail em uso".
+ */
+export const PROFILE_ASSIGNMENT_CODE_MESSAGES = {
+  PROFILE_ARCHIVED: API_CODE_MESSAGES.PROFILE_ARCHIVED,
+  PROFILE_KIND_MISMATCH: API_CODE_MESSAGES.PROFILE_KIND_MISMATCH,
+  // 403: o perfil carrega flag exclusiva da GAV e a conta é de parceiro. Sem
+  // isto cairia no 403 genérico ("sem permissão"), que não é o caso.
+  GAV_ONLY_FLAG_ON_PARTNER: API_CODE_MESSAGES.GAV_ONLY_FLAG_ON_PARTNER,
+} as const
+
+/**
  * A recusa é sobre o endereço digitado no campo "E-mail"? Então ela aparece
  * também embaixo do campo (além do toast): `EMAIL_TAKEN` — outro endereço
  * resolve — e `LOGIN_EMAIL_MISMATCH`. `EMAIL_CHANGE_UNAVAILABLE` não: nenhum
@@ -222,3 +238,41 @@ export function emailSaveNotice(
     caseOnlyEmailNotice(user, requested, before)
   )
 }
+
+/**
+ * PP-378 — as recusas de `POST /users/{id}/conversion`. Locais da web (o app
+ * não converte contas), por isso fora do catálogo compartilhado; os códigos
+ * que já estão lá usam o texto de lá (`FORBIDDEN_ESTABLISHMENT`,
+ * `PROFILE_*`, `GAV_ONLY_FLAG_ON_PARTNER` via
+ * `PROFILE_ASSIGNMENT_CODE_MESSAGES`). `SUPERADMIN_REQUIRED` vem de
+ * `COMMON_API_ERROR_MESSAGES` e `USER_VERSION_CONFLICT` de
+ * `USER_WRITE_CODE_MESSAGES`. Nenhum texto manda "tentar de novo": são
+ * recusas determinísticas.
+ */
+export const USER_CONVERSION_CODE_MESSAGES = {
+  ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
+  FORBIDDEN_ESTABLISHMENT: API_CODE_MESSAGES.FORBIDDEN_ESTABLISHMENT,
+  // Neutro: vale para os dois sentidos (a conta já está no tipo pedido,
+  // normalmente porque outra pessoa a converteu).
+  USER_CONVERSION_SAME_KIND:
+    'Este usuário já é do tipo escolhido, provavelmente convertido por outra pessoa. A tela foi atualizada.',
+  CANNOT_CONVERT_OWN_ACCOUNT:
+    'A própria conta não pode ser convertida. Peça a outro administrador.',
+  CANNOT_CONVERT_SUPERADMIN: 'Contas Pagana não podem ser convertidas.',
+  CENTRAL_MOVE_REQUIRES_SUPERADMIN:
+    'Só um superadmin Pagana converte um usuário de parceiro para GAV.',
+  SHARED_ESTABLISHMENT_REQUIRES_SUPERADMIN:
+    'Este estabelecimento é compartilhado entre empresas; só um superadmin Pagana pode converter um usuário para ele.',
+  UNCLASSIFIED_ESTABLISHMENT_REQUIRES_SUPERADMIN:
+    'Este estabelecimento ainda não está ligado a nenhuma empresa; só um superadmin Pagana pode converter um usuário para ele.',
+  ACCOUNT_SPANS_OUTSIDE_SCOPE:
+    'Esta conta tem vínculos com empresas fora do seu escopo; só um superadmin Pagana pode convertê-la.',
+  PERMISSION_PREREQUISITE_MISSING:
+    'O perfil escolhido inclui permissões que dependem de outras que ele não tem. Escolha outro perfil.',
+} as const
+
+/** 400 sem código e fallback da conversão: recusas, não falha passageira. */
+export const USER_CONVERSION_STATUS_MESSAGES = {
+  ...USER_ACCESS_STATUS_MESSAGES,
+  400: 'A API recusou os dados da conversão. Confira o estabelecimento e o perfil escolhidos.',
+} as const

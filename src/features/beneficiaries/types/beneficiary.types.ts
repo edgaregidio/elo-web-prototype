@@ -92,11 +92,12 @@ export function coupleProfileOf(b: Beneficiary): CoupleProfile | null {
 }
 
 /**
- * `kind` é OBRIGATÓRIO na criação: o backend recusa sem ele. Os dois perfis
- * são campos separados (e não um `profile` polimórfico) porque é assim que a
- * API os aceita, e porque manda o do tipo errado é 400, nunca silencioso.
+ * Estado do formulário do editor de beneficiário (só edição — o cadastro é do
+ * TSE, PP-497). Os dois perfis são campos separados (e não um `profile`
+ * polimórfico) porque é assim que a API os aceita no PATCH, e porque mandar o
+ * do tipo errado é 400, nunca silencioso.
  */
-export interface CreateBeneficiaryInput {
+export interface BeneficiaryFormState {
   kind: BeneficiaryKind
   name: string
   phone?: string | null

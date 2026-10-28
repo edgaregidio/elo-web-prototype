@@ -62,6 +62,12 @@ export interface StatementListItem {
   exceptionsApprovedCount: number
   totalDueCents: number
   attachment?: StatementAttachment | null
+  /**
+   * O motivo da rejeição mais recente — só num extrato `REJECTED` (PP-339).
+   *
+   * Opcional porque a lista só passou a devolvê-lo depois do detalhe: contra
+   * uma API anterior ele não vem, e a lista se comporta como antes.
+   */
   reason?: string | null
   rejectionReason?: string | null
   closedAt?: string | null

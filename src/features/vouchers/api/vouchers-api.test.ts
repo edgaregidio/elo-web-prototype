@@ -206,6 +206,22 @@ describe('vouchersApi', () => {
     })
   })
 
+  it('pede view=detailed_statement quando solicitado (PP-327), e nada quando não', () => {
+    void listVouchers({ withTotals: true, view: 'detailed_statement' })
+    void listVouchers({ withTotals: true })
+
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      1,
+      '/vouchers?withTotals=true&view=detailed_statement',
+      {
+        op: 'voucher.list',
+      },
+    )
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/vouchers?withTotals=true', {
+      op: 'voucher.list',
+    })
+  })
+
   it('leva os filtros e o format para o export, nunca limit/offset/sort, passando por downloadFile', async () => {
     vi.mocked(downloadFile).mockResolvedValueOnce(undefined)
 

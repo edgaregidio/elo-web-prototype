@@ -6,11 +6,11 @@ import { paganaUser, renderWithProviders } from '../../../test/renderWithProvide
 import { PartnerUsersTab } from './PartnerUsersTab'
 import { ApiError } from '../../../lib/api/api-error'
 import { listUsers } from '../../users/api/users-api'
-import { listRoles } from '../../roles/api/roles-api'
+import { listProfiles } from '../../profiles/api/profiles-api'
 import type { User } from '../../users/types/user.types'
 
 vi.mock('../../users/api/users-api', () => ({ listUsers: vi.fn() }))
-vi.mock('../../roles/api/roles-api', () => ({ listRoles: vi.fn() }))
+vi.mock('../../profiles/api/profiles-api', () => ({ listProfiles: vi.fn() }))
 
 function user(over: Partial<User>): User {
   return {
@@ -42,12 +42,12 @@ function render(route = '/parceiros/p1/usuarios') {
 
 afterEach(() => {
   vi.mocked(listUsers).mockReset()
-  vi.mocked(listRoles).mockReset()
+  vi.mocked(listProfiles).mockReset()
 })
 
 describe('PartnerUsersTab', () => {
   it('lista com rótulo do perfil, e-mail e status', async () => {
-    vi.mocked(listRoles).mockResolvedValue([
+    vi.mocked(listProfiles).mockResolvedValue([
       { id: 'r1', name: 'gerente', label: 'Gerente' },
     ] as never)
     vi.mocked(listUsers).mockResolvedValue(
@@ -69,7 +69,7 @@ describe('PartnerUsersTab', () => {
   })
 
   it('clicar na linha navega para /usuarios/:id', async () => {
-    vi.mocked(listRoles).mockResolvedValue([])
+    vi.mocked(listProfiles).mockResolvedValue([])
     vi.mocked(listUsers).mockResolvedValue(page([user({})]))
     render()
     await userEvent.click(await screen.findByText('Ana Souza'))
@@ -77,7 +77,7 @@ describe('PartnerUsersTab', () => {
   })
 
   it('botão leva a /usuarios/novo', async () => {
-    vi.mocked(listRoles).mockResolvedValue([])
+    vi.mocked(listProfiles).mockResolvedValue([])
     vi.mocked(listUsers).mockResolvedValue(page([user({})]))
     render()
     await userEvent.click(await screen.findByRole('button', { name: 'Novo usuário do parceiro' }))
@@ -85,14 +85,14 @@ describe('PartnerUsersTab', () => {
   })
 
   it('vazio mostra mensagem', async () => {
-    vi.mocked(listRoles).mockResolvedValue([])
+    vi.mocked(listProfiles).mockResolvedValue([])
     vi.mocked(listUsers).mockResolvedValue(page([]))
     render()
     expect(await screen.findByText('Nenhum usuário encontrado.')).toBeTruthy()
   })
 
   it('403 mostra o bloco sem permissão', async () => {
-    vi.mocked(listRoles).mockResolvedValue([])
+    vi.mocked(listProfiles).mockResolvedValue([])
     vi.mocked(listUsers).mockRejectedValue(new ApiError({ message: 'Forbidden', status: 403 }))
     render()
     expect(await screen.findByText('Sem permissão para ver este bloco.')).toBeTruthy()

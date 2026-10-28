@@ -12,7 +12,7 @@ import {
   getEstablishment,
   listEstablishments,
 } from '../features/establishments/api/establishments-api'
-import { listRoles } from '../features/roles/api/roles-api'
+import { listProfiles } from '../features/profiles/api/profiles-api'
 import { listUsers } from '../features/users/api/users-api'
 import type { ListUsersParams, PasswordStatusFilter } from '../features/users/api/users-api'
 import type { User } from '../features/users/types/user.types'
@@ -76,9 +76,11 @@ export function Users() {
   const receivedAtMs = usersQuery.dataUpdatedAt
   const nowMs = usePageNowMs(usersQuery.data?.items ?? NO_USERS, receivedAtMs)
 
+  // Só id e rótulo: `GET /profiles` traz os dois (sem os arquivados) e aceita
+  // `canManageUsers` OU `canManageCompanyMembers`.
   const rolesQuery = useQuery({
-    queryKey: queryKeys.roles.list(),
-    queryFn: listRoles,
+    queryKey: queryKeys.profiles.list(),
+    queryFn: listProfiles,
   })
 
   const roleLabelById = useMemo(() => {

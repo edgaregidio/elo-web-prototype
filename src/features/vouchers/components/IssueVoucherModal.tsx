@@ -112,6 +112,8 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     // Trava de segurança: a lista não pode vir velha do cache de outra sessão.
     staleTime: 0,
     refetchOnMount: 'always',
+    // Sem cache entre aberturas: a lista velha nunca é servida ao reabrir.
+    gcTime: 0,
     // Sem refetch por foco/reconexão (reabriria o aviso já decidido) e sem retry
     // (o formulário ficaria travado: a API reconfere tudo no POST).
     refetchOnWindowFocus: false,
@@ -124,9 +126,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   // for o caso — este aviso é só UX antecipada, nunca a única trava.
   const needsDecision =
     activeVouchersQuery.isSuccess &&
-    // O cache servido ao reabrir não vale: espera a primeira busca desta abertura.
-    // Depois disso, refetch em segundo plano não pisca o aviso.
-    activeVouchersQuery.isFetchedAfterMount &&
+    !activeVouchersQuery.isFetching &&
     activeVouchers.length > 0 &&
     !warningDismissed &&
     replaceVoucherId === null

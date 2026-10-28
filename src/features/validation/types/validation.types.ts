@@ -40,7 +40,10 @@ export interface ValidationVoucherSummary {
 
 export interface ReadVoucherResult {
   idempotency_key: string
-  validation_event_id: string
+  /** `null` só com `code: 'CODE_CONSUME_FORBIDDEN'` (lote misto): nada foi gravado. */
+  validation_event_id: string | null
+  /** Só num `BLOCKED` por falta de `canConsumeByCode` (PP-590); a Web manda lote de um evento e recebe 403. */
+  code?: string
   outcome: ValidationOutcome
   replayed: boolean
   /** Só em recusa, quando a API (PP-523) devolve o motivo. */

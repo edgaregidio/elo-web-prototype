@@ -257,9 +257,10 @@ describe('Home — Início por perfil (PP-98)', () => {
     renderHome()
 
     // Bloco Administrativo mostra o erro com "Tentar de novo"...
-    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
-    expect(screen.getByRole('alert')).toHaveTextContent(/não foi possível carregar o resumo/i)
-    expect(screen.getByRole('button', { name: /tentar de novo/i })).toBeInTheDocument()
+    // (o resumo e os faturamentos recentes leem o mesmo summary: dois alertas)
+    expect(await screen.findByText(/não foi possível carregar o resumo/i)).toBeInTheDocument()
+    expect(screen.getAllByRole('alert').length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('button', { name: /tentar de novo/i }).length).toBeGreaterThan(0)
 
     // ...enquanto o Operacional segue mostrando seus dados normalmente.
     expect(await screen.findByText('ABC123')).toBeInTheDocument()
@@ -721,6 +722,16 @@ describe('Home — Início por perfil (PP-98)', () => {
       expect(getAging).not.toHaveBeenCalled()
       expect(getDashboardSummary).not.toHaveBeenCalled()
       expect(getDashboardSeries).not.toHaveBeenCalled()
+    })
+
+    it('Administrativo: summary que falha não vira "Nenhum faturamento no período"', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      vi.mocked(getDashboardSummary).mockRejectedValue(new Error('falhou'))
+      renderHome()
+      expect(
+        await screen.findByText('Não foi possível carregar os faturamentos.'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText('Nenhum faturamento no período.')).not.toBeInTheDocument()
     })
 
     it('Financeiro: "Pendente de pagamento" que falha mostra erro com retry, não um "—"', async () => {

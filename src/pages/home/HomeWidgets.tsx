@@ -480,7 +480,13 @@ function RecentBillingsWidget() {
   const showValue = canViewMonetaryTotals && !structureFiltered
   return (
     <Section title="Faturamentos recentes">
-      {query.isPending ? (
+      {query.isError && query.data === undefined ? (
+        // Falha não é "nenhum faturamento".
+        <Retry
+          message="Não foi possível carregar os faturamentos."
+          onRetry={() => void query.refetch()}
+        />
+      ) : query.isPending ? (
         <p role="status" className="text-sm font-bold text-text-muted">
           Carregando...
         </p>

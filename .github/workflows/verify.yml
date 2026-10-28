@@ -31,6 +31,8 @@ jobs:
     env:
       VITE_API_URL: https://elo-api.ci.invalid
       VITE_API_TIMEOUT_MS: '15000'
+      # Flag ligada para testar e compilar a área do parceiro (PP-558).
+      VITE_PARTNER_WEB: 'true'
 
     steps:
       - uses: actions/checkout@v4

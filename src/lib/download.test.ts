@@ -14,6 +14,20 @@ describe('parseContentDispositionFilename', () => {
     )
   })
 
+  it('filename* em outro charset cai no filename simples', () => {
+    expect(
+      parseContentDispositionFilename(
+        'attachment; filename="extrato-pao.pdf"; filename*=ISO-8859-1\'\'extrato-p%E3o.pdf',
+      ),
+    ).toBe('extrato-pao.pdf')
+  })
+
+  it('aspa escapada dentro do filename entre aspas não corta o nome', () => {
+    expect(parseContentDispositionFilename('attachment; filename="extrato \\"A\\".pdf"')).toBe(
+      'extrato "A".pdf',
+    )
+  })
+
   it('prefere filename* (UTF-8) ao filename simples', () => {
     expect(
       parseContentDispositionFilename(

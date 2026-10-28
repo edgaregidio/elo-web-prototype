@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1085,6 +1085,24 @@ describe('StatementDetailPage — baixar extrato (PP-283)', () => {
     )
     // O id é o que alimenta o cabeçalho e o rodapé (AC2).
     expect(getStatementDetail).toHaveBeenCalledWith('s-777')
+  })
+
+  it('duas ativações no mesmo quadro disparam um pedido só', async () => {
+    vi.mocked(exportStatement).mockImplementation(() => new Promise(() => {}))
+    renderExport({})
+
+    const button = await screen.findByRole('button', { name: 'Baixar PDF' })
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(exportStatement).toHaveBeenCalledTimes(1)
+  })
+
+  it('sem o parceiro carregado os botões ficam desabilitados (o nome sairia genérico)', async () => {
+    vi.mocked(getEstablishment).mockImplementationOnce(() => new Promise(() => {}))
+    renderExport({})
+
+    expect(await screen.findByRole('button', { name: 'Baixar PDF' })).toBeDisabled()
   })
 
   it('canViewPartnerStatementPage sozinho também enxerga os botões', async () => {

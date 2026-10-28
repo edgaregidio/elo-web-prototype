@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -227,6 +227,7 @@ function StatementMonthView({
   const [rejectionReasonInput, setRejectionReasonInput] = useState('')
   const [approveRefusal, setApproveRefusal] = useState<string | null>(null)
   const [exporting, setExporting] = useState<StatementExportFormat | null>(null)
+  const exportLockRef = useRef(false)
 
   const transitionMutation = useMutation({
     mutationFn: ({ action, reason }: { action: StatementTransitionAction; reason?: string }) =>
@@ -400,7 +401,10 @@ function StatementMonthView({
   // fallback segue o formato do servidor (`extrato-<slug>-<AAAA-MM>.<fmt>`);
   // quando a API expõe o `Content-Disposition`, o nome dela prevalece.
   const handleExport = async (format: StatementExportFormat) => {
-    if (exporting || !statementId) return
+    // Trava síncrona: o `exporting` do render só bloqueia depois do re-render,
+    // e duas ativações no mesmo quadro gastariam duas vezes o limite de export.
+    if (exportLockRef.current || !statementId) return
+    exportLockRef.current = true
     setExporting(format)
     try {
       const slug = slugifyFilename(establishmentQuery.data?.name ?? '')
@@ -423,6 +427,7 @@ function StatementMonthView({
         }),
       )
     } finally {
+      exportLockRef.current = false
       setExporting(null)
     }
   }
@@ -472,7 +477,10 @@ function StatementMonthView({
                         key={format}
                         type="button"
                         onClick={() => void handleExport(format)}
-                        disabled={exporting !== null}
+                        // Sem o parceiro carregado o nome de fallback sairia
+                        // "extrato-estabelecimento-…" (o CORS ainda não expõe o
+                        // Content-Disposition).
+                        disabled={exporting !== null || !establishmentQuery.data}
                         className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {exporting === format ? (

@@ -36,19 +36,22 @@ export function parseContentDispositionFilename(header: string | null): string |
     return name || undefined
   }
 
-  const extended = /filename\*\s*=\s*[^']*'[^']*'([^;]+)/i.exec(header)
-  if (extended) {
+  // `decodeURIComponent` só sabe UTF-8: outro charset (RFC 5987 permite
+  // ISO-8859-1) cai no `filename=` simples em vez de virar mojibake.
+  const extended = /filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(header)
+  if (extended && extended[1].trim().toLowerCase() === 'utf-8') {
     try {
-      const decoded = clean(decodeURIComponent(extended[1].trim()))
+      const decoded = clean(decodeURIComponent(extended[2].trim()))
       if (decoded) return decoded
     } catch {
       // percent-encoding inválido: cai no `filename=` simples.
     }
   }
 
-  const plain = /filename\s*=\s*(?:"([^"]*)"|([^;]+))/i.exec(header)
+  // Entre aspas, `\"` é aspa escapada (RFC 6266), não o fim do nome.
+  const plain = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]+))/i.exec(header)
   if (!plain) return undefined
-  return clean(plain[1] ?? plain[2])
+  return clean(plain[1] !== undefined ? plain[1].replace(/\\(.)/g, '$1') : plain[2])
 }
 
 /**

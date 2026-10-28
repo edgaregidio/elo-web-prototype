@@ -18,6 +18,7 @@ import {
   PERMISSION_PRESENTATION,
 } from '../../profiles/permission-presentation'
 import { getGrantStatus } from './grant-status'
+import { userGrantsKey } from '../user-grants'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
@@ -78,12 +79,14 @@ export function UserGrantsPanel({
   const [permissionGrantExpiresAt, setPermissionGrantExpiresAt] = useState('')
 
   const grantsQuery = useQuery({
-    queryKey: queryKeys.users.grants(userId),
+    // Sob a raiz `userGrantsKey` (sync T27): é a chave que tudo que veio da
+    // main invalida (ConvertUserButton, adicionais, troca de perfil).
+    queryKey: [...userGrantsKey(userId), 'panel'],
     queryFn: () => listUserGrants(userId),
   })
 
   const invalidateGrants = async () => {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.users.grants(userId) })
+    await queryClient.invalidateQueries({ queryKey: userGrantsKey(userId) })
     await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
   }
 
@@ -292,7 +295,9 @@ export function UserGrantsPanel({
         {grantsQuery.isSuccess && visible.length === 0 && (
           <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm font-medium text-text-muted text-center">
             {variant === 'manage'
-              ? 'Nenhuma concessão ativa. Aplique um perfil ou adicione uma permissão avulsa.'
+              ? allowIndividualGrant
+                ? 'Nenhuma concessão ativa. Adicione uma permissão avulsa.'
+                : 'Nenhuma concessão ativa.'
               : 'Nenhuma concessão registrada.'}
           </div>
         )}

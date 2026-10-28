@@ -866,6 +866,77 @@ describe('UserCreatePage — editar', () => {
     expect(screen.queryByRole('button', { name: /Converter para usuário/ })).not.toBeInTheDocument()
   })
 
+  // Revisão do sync T27: o espelho do "Alteração de perfil não salva" da aba
+  // Dados. Salvar o perfil não pode descartar em silêncio um dado editado e
+  // não salvo na aba Dados — antes do PP-367 o Salvar do perfil nunca saía da
+  // página; agora sai, e por isso precisa desta trava.
+  it('editar Dados sem salvar e depois salvar o perfil não descarta os dados: fica na página e avisa', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
+    vi.mocked(updateUser).mockResolvedValueOnce(loadedPartnerUser('role-admin'))
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    fireEvent.change(await screen.findByDisplayValue('Ana Operadora'), {
+      target: { value: 'Nome não salvo' },
+    })
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await irParaAbaPermissoes()
+    confirmSpy.mockRestore()
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-operator'))
+    fireEvent.change(select, { target: { value: 'role-admin' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(updateUser).toHaveBeenCalledWith('user-1', { roleId: 'role-admin' })
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Alteração nos dados não salva',
+        expect.stringMatching(/aba Dados do usuário/i),
+      ),
+    )
+    expect(routerMocks.navigate).not.toHaveBeenCalled()
+  })
+
+  // PP-504 (main): o gatilho real é a TROCA de perfil, pela aba Permissões.
+  it('PP-504: trocar o perfil recusado por PERMISSION_REQUIRED_BY_GRANTED lista as adicionais afetadas', async () => {
+    saveTokens({ accessToken: 'access', refreshToken: 'refresh' })
+    onTestFinished(() => clearTokens())
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
+    vi.mocked(updateUser).mockRejectedValueOnce(
+      new ApiError({
+        message: 'x',
+        status: 409,
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+        responseBody: { code: 'PERMISSION_REQUIRED_BY_GRANTED', permissions: ['canIssueVouchers'] },
+      }),
+    )
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+    await irParaAbaPermissoes()
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-admin'))
+    fireEvent.change(select, { target: { value: 'role-operator' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao atualizar',
+        expect.stringContaining('Emitir vouchers'),
+      ),
+    )
+    expect(updateUser).toHaveBeenCalledWith('user-1', { roleId: 'role-operator' })
+  })
+
   // Por último: troca o mock de `listProfiles` para o resto do arquivo.
   it('sem `permissions` nos perfis: sem lista nem diff, e o aviso de sessões continua', async () => {
     vi.mocked(listProfiles).mockResolvedValue(

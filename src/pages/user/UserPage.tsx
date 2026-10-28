@@ -42,6 +42,7 @@ import { queryKeys } from '../../lib/query/query-keys'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { sameUserId } from '../../features/users/same-user-id'
+import { userGrantsKey } from '../../features/users/user-grants'
 import { handleOwnWriteError } from '../../features/users/own-write-error'
 import { collidesWithServer, pendingEmailState, rebaseForm } from '../../features/users/rebase-form'
 import {
@@ -775,9 +776,22 @@ export function UserPage() {
       if (outcome.kind === 'failed') return false
       if (outcome.kind === 'sessionEnded') return true
       notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
-      // Mesmo motivo da aba Dados: `permissoesDirty` ainda reflete o
-      // formulário ANTES deste PATCH, e o `navigate` não pode cair no
-      // `confirm` de saída.
+      // O perfil governa as concessões (PP-367): as abas Concessões/Histórico
+      // precisam reler. Uma falha no cache não desfaz o PATCH.
+      void queryClient.invalidateQueries({ queryKey: userGrantsKey(userId) }).catch(() => {})
+      // O espelho do aviso da aba Dados (revisão do sync T27): `dadosDirty`
+      // ainda reflete o formulário ANTES deste PATCH — um nome/telefone/status
+      // editado na aba Dados e nunca salvo não pode ser descartado em silêncio
+      // só porque o perfil salvou. Fica na página e avisa.
+      if (dadosDirty) {
+        notify.warning(
+          'Alteração nos dados não salva',
+          'Vá para a aba Dados do usuário e clique em Salvar para aplicar as outras alterações.',
+        )
+        return false
+      }
+      // Mesmo motivo da aba Dados: o `navigate` não pode cair no `confirm` de
+      // saída.
       allowNextNavigation()
       if (mounted.current) navigate('/usuarios')
       return true

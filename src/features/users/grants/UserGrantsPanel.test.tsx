@@ -6,6 +6,7 @@ import { UserGrantsPanel } from './UserGrantsPanel'
 import * as userAccessApi from '../api/user-access-api'
 import type { PermissionGrant } from '../types/user.types'
 import type { PageResult } from '../../../types/pagination.types'
+import { userGrantsKey } from '../user-grants'
 
 vi.mock('../api/user-access-api')
 
@@ -13,8 +14,11 @@ function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
   return { items, total: items.length, limit: 50, offset: 0 }
 }
 
+let lastQueryClient: QueryClient
+
 function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> = {}) {
   const queryClient = new QueryClient()
+  lastQueryClient = queryClient
   return render(
     <QueryClientProvider client={queryClient}>
       <UserGrantsPanel
@@ -136,6 +140,24 @@ describe('UserGrantsPanel', () => {
     )
     renderPanel({ variant: 'history', allowIndividualGrant: false })
     expect(await screen.findByText(/expirou em/i)).toBeInTheDocument()
+  })
+
+  // Sync T27: o que veio da main (ConvertUserButton, adicionais, troca de
+  // perfil) invalida a raiz `userGrantsKey`; o painel tem de morar sob ela.
+  it('reler as concessões da conta pela raiz userGrantsKey refaz a leitura do painel', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(grantsPage([]))
+    vi.mocked(userAccessApi.listUserGrants).mockClear()
+    renderPanel({ allowIndividualGrant: false })
+    await waitFor(() => expect(userAccessApi.listUserGrants).toHaveBeenCalledTimes(1))
+    await lastQueryClient.invalidateQueries({ queryKey: userGrantsKey('user-1') })
+    await waitFor(() => expect(userAccessApi.listUserGrants).toHaveBeenCalledTimes(2))
+  })
+
+  it('sem concessão ativa e sem cartão de avulsa, o vazio não manda aplicar perfil', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(grantsPage([]))
+    renderPanel({ allowIndividualGrant: false })
+    expect(await screen.findByText('Nenhuma concessão ativa.')).toBeInTheDocument()
+    expect(screen.queryByText(/Aplique um perfil/)).not.toBeInTheDocument()
   })
 
   it('allowIndividualGrant false: o modo manage fica só com a lista, sem cartão nenhum', async () => {

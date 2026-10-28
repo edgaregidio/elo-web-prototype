@@ -60,7 +60,7 @@ describe('ValidationResult', () => {
           voucher_details: {
             ...details,
             valueSnapshotCents: 0,
-            quantitativeReferenceSnapshot: true,
+            quantitativeReference: true,
           },
         })}
         onRetry={vi.fn()}

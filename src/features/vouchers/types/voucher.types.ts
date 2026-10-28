@@ -61,6 +61,8 @@ export interface Voucher {
    * mudança nenhuma aqui.
    */
   quantitativeReferenceSnapshot?: boolean
+  /** Nome real emitido por `GET /vouchers/:id` (`VoucherResponseDto`); mesmo fato do Snapshot. */
+  quantitativeReference?: boolean
   // Propriedades retrocompatíveis caso backend envie em flat
   benefitName?: string | null
   beneficiaryName?: string | null

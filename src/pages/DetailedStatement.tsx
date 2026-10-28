@@ -1,3 +1,4 @@
+import { isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import { Fragment, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Loader2 } from 'lucide-react'
@@ -83,7 +84,7 @@ interface DayGroup {
  * como hoje.
  */
 function isQuantitativeReference(voucher: Voucher): boolean {
-  return voucher.quantitativeReferenceSnapshot === true
+  return isQuantitativeVoucher(voucher)
 }
 
 /**

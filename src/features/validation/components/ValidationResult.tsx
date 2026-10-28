@@ -2,7 +2,7 @@ import { AlertCircle, Ban, CheckCircle2, Clock, MapPinOff, XCircle } from 'lucid
 import type { ReactNode } from 'react'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
 import { formatDate } from '../../../lib/format'
-import { formatVoucherValue } from '../../vouchers/voucher-value'
+import { formatVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
 import { resolveOutcomeCopy, type OutcomeIcon, type OutcomeTone } from '../outcomes'
 import type { ReadVoucherResult } from '../types/validation.types'
 
@@ -58,7 +58,7 @@ export function ValidationResult({ result, onRetry, onConclude, children }: Vali
   const summary = copy.hidesVoucher ? undefined : result.voucher
   const benefit = details?.benefit?.name ?? details?.benefitName ?? summary?.benefit_name
   const cents = details?.valueSnapshotCents ?? summary?.value_snapshot
-  const quantitative = details?.quantitativeReferenceSnapshot ?? summary?.quantitative_reference
+  const quantitative = isQuantitativeVoucher(details) || summary?.quantitative_reference === true
   const code = details?.code ?? summary?.code
   const beneficiary = details?.beneficiary?.name ?? details?.beneficiaryName
   const client = beneficiary

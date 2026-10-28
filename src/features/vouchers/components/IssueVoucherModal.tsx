@@ -112,6 +112,11 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     // Trava de segurança: a lista não pode vir velha do cache de outra sessão.
     staleTime: 0,
     refetchOnMount: 'always',
+    // Sem refetch por foco/reconexão (reabriria o aviso já decidido) e sem retry
+    // (o formulário ficaria travado: a API reconfere tudo no POST).
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
   })
   const activeVouchers: ActiveVoucherItem[] = activeVouchersQuery.data?.active ?? []
   // Enquanto pendente ou com erro, trata como "sem ativos conhecidos": a API

@@ -36,10 +36,8 @@ export function CancelVoucherModal({
     mutationFn: cancelVoucher,
     onSuccess: async (cancelled) => {
       notify.success('Voucher cancelado', 'O beneficiário foi avisado.')
+      // `all` cobre listas, totais, detalhe (id e código) e linha do tempo.
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.detail(voucher.id) })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.detail(voucher.code) })
-      await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.timeline(voucher.id) })
       if (voucher.beneficiary?.id) {
         await queryClient.invalidateQueries({
           queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),

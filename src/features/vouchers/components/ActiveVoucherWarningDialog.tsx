@@ -28,7 +28,12 @@ export function ActiveVoucherWarningDialog({
   useEscapeKey(onBack)
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Beneficiário já tem voucher ativo"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in"
+    >
       <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-5 animate-in zoom-in-95">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">

@@ -253,6 +253,65 @@ describe('UserCreatePage — criar', () => {
     )
   })
 
+  // PP-367 (main, sync T27): perfil restrito é só da Pagana. Na criação, a
+  // pré-seleção pega o primeiro perfil que o operador pode atribuir — antes
+  // era sempre o primeiro da lista, mesmo restrito.
+  it('PP-367: na criação, quem não é Pagana começa no primeiro perfil atribuível, não no restrito', async () => {
+    vi.mocked(listProfiles).mockResolvedValueOnce([
+      {
+        id: 'role-restrito',
+        name: 'PARTNER_SUPER',
+        label: 'Super Parceiro',
+        description: '',
+        kind: 'partner',
+        immutable: true,
+        restricted: true,
+        permissions: ['canValidateVouchers'],
+      },
+      {
+        id: 'role-operator',
+        name: 'PARTNER_OPERATOR',
+        label: 'Operador de Balcão',
+        description: '',
+        kind: 'partner',
+        immutable: true,
+        permissions: ['canValidateVouchers'],
+      },
+    ])
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        pagana: false,
+        permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
+      }),
+    })
+    await irParaAbaPermissoes()
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-operator'))
+    expect(screen.getByRole('option', { name: /Super Parceiro/ })).toBeDisabled()
+  })
+
+  it('PP-367: na criação, a Pagana pode começar no perfil restrito', async () => {
+    vi.mocked(listProfiles).mockResolvedValueOnce([
+      {
+        id: 'role-restrito',
+        name: 'PARTNER_SUPER',
+        label: 'Super Parceiro',
+        description: '',
+        kind: 'partner',
+        immutable: true,
+        restricted: true,
+        permissions: ['canValidateVouchers'],
+      },
+    ])
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers', 'canManageMasterData'] }),
+    })
+    await irParaAbaPermissoes()
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-restrito'))
+  })
+
   it('exige a seleção de parceiro para administrador mestre', async () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({

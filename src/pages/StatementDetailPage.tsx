@@ -328,9 +328,12 @@ export function StatementDetailPage() {
         ? describeApiError(detailQuery.error, READ_ERRORS)
         : null
   const retryRead = () => {
+    // Cada releitura com a MESMA condição do seu `enabled`: `refetch()` a
+    // ignora, e a consulta do detalhe sem id (ou a do extrato de um período
+    // inválido) seria um pedido ruim.
     if (establishmentQuery.isError) void establishmentQuery.refetch()
-    void resolveQuery.refetch()
-    void detailQuery.refetch()
+    if (establishmentId && validPeriod) void resolveQuery.refetch()
+    if (statementId) void detailQuery.refetch()
   }
 
   const notFound = !validPeriod || (resolveQuery.isSuccess && resolveQuery.data.items.length === 0)
@@ -363,7 +366,10 @@ export function StatementDetailPage() {
       </header>
 
       {readError && (
-        <div role="alert" className="rounded-[28px] border border-border bg-card/40 p-10 text-center">
+        <div
+          role="alert"
+          className="rounded-[28px] border border-border bg-card/40 p-10 text-center"
+        >
           <p className="text-sm font-bold text-red-500">{readError}</p>
           <button
             type="button"

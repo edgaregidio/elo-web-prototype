@@ -14,7 +14,10 @@ import {
   transitionStatement,
   transitionStatementsBatch,
 } from '../features/statements/api/statements-api'
-import type { StatementDetail, StatementListItem } from '../features/statements/types/statement.types'
+import type {
+  StatementDetail,
+  StatementListItem,
+} from '../features/statements/types/statement.types'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
 
@@ -636,6 +639,27 @@ describe('StatementDetailPage — seletor de período e mês vazio (PP-59)', () 
         limit: 1,
       }),
     )
+  })
+
+  it('trocar o mês zera página e busca: a URL nova não leva a query string do mês anterior', async () => {
+    renderMonth({ url: '/financeiro/extratos/est-1/2026-08?page=3&q=ABC' })
+
+    await screen.findByText('Extrato de Agosto')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Mês' }), '07')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe('/financeiro/extratos/est-1/2026-07'),
+    )
+  })
+
+  it('"Tentar novamente" após erro do parceiro não pede o detalhe de um extrato que não há', async () => {
+    vi.mocked(getEstablishment).mockClear()
+    vi.mocked(getEstablishment).mockRejectedValueOnce(new ApiError({ message: 'x', status: 404 }))
+    renderMonth({ statements: [], url: '/financeiro/extratos/nao-existe/2026-08' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Tentar novamente' }))
+    await waitFor(() => expect(getEstablishment).toHaveBeenCalledTimes(2))
+    expect(getStatementDetail).not.toHaveBeenCalled()
   })
 
   it('mês sem extrato mostra "Sem movimento" com o seletor, sem buscar vouchers', async () => {

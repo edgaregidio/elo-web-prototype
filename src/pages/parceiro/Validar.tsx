@@ -7,6 +7,8 @@ import { PARTNER_TODAY_QUERY_KEY } from '../../features/partner/query-keys'
 import { ConfirmDelivery } from '../../features/validation/components/ConfirmDelivery'
 import { QrInput } from '../../features/validation/components/QrInput'
 import { ValidationResult } from '../../features/validation/components/ValidationResult'
+import { readScanMode, writeScanMode } from '../../features/validation/scan-mode'
+import type { ScanMode } from '../../features/validation/scan-mode'
 import { useReadVoucher } from '../../features/validation/hooks/use-read-voucher'
 import { normalizeError, webErrorPresenter } from '../../lib/errors'
 import type {
@@ -33,6 +35,14 @@ export function Validar() {
   const [step, setStep] = useState<Step | null>(null)
   // Remonta o campo (foco + limpeza) ao fechar a conferência/entrega.
   const [fieldKey, setFieldKey] = useState(0)
+  const [mode, setMode] = useState<ScanMode>(readScanMode)
+  // QR da webcam que levou a conferência/resultado: não é relido até sair do quadro.
+  const [lastPayload, setLastPayload] = useState<string | null>(null)
+
+  const chooseMode = (next: ScanMode) => {
+    setMode(next)
+    writeScanMode(next)
+  }
 
   const backToField = useCallback(() => {
     setStep(null)
@@ -42,6 +52,7 @@ export function Validar() {
   const onRead = useCallback(
     async (scan: ScanInput) => {
       setStep(null)
+      setLastPayload(scan.method === 'QR' ? scan.qr_payload : null)
       const result = await mutateAsync(scan)
       if (result.outcome !== 'SUCCESS') {
         setStep({ kind: 'result', result })
@@ -67,10 +78,41 @@ export function Validar() {
       <PageHeader
         breadcrumb={[{ label: 'Início', to: PARTNER_HOME }, { label: 'Validar voucher' }]}
         title="Validar voucher"
-        subtitle="Leia o QR do voucher com a pistola."
+        subtitle={
+          mode === 'webcam'
+            ? 'Aponte o QR do voucher para a webcam.'
+            : 'Leia o QR do voucher com a pistola.'
+        }
       />
       {step?.kind !== 'confirm' && (
-        <QrInput key={fieldKey} canConsumeByCode={can('canConsumeByCode')} onRead={onRead} />
+        <div role="group" aria-label="Forma de leitura" className="flex gap-2">
+          {(['gun', 'webcam'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={mode === m}
+              onClick={() => chooseMode(m)}
+              className={`rounded-full border py-2 px-5 text-sm font-black uppercase ${
+                mode === m
+                  ? 'border-primary bg-primary text-white'
+                  : 'border-border bg-card text-text-base hover:bg-page'
+              }`}
+            >
+              {m === 'gun' ? 'Pistola' : 'Webcam'}
+            </button>
+          ))}
+        </div>
+      )}
+      {/* A câmera só existe na etapa de leitura: fora dela o QrInput desmonta e libera a stream. */}
+      {(mode === 'webcam' ? step === null : step?.kind !== 'confirm') && (
+        <QrInput
+          key={fieldKey}
+          canConsumeByCode={can('canConsumeByCode')}
+          onRead={onRead}
+          source={mode}
+          blockedPayload={lastPayload}
+          onUseGun={() => chooseMode('gun')}
+        />
       )}
       {step?.kind === 'confirm' && (
         <ConfirmDelivery

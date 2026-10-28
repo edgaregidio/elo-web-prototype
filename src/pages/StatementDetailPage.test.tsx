@@ -1,8 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Route, Routes, useLocation } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
+import { getEstablishment } from '../features/establishments/api/establishments-api'
+import { listVouchers } from '../features/vouchers/api/vouchers-api'
+import type { ListVouchersResult } from '../features/vouchers/api/vouchers-api'
+import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { StatementDetailPage } from './StatementDetailPage'
 import {
   getStatementDetail,
@@ -26,6 +30,11 @@ vi.mock('../features/statements/api/statements-api', () => ({
 vi.mock('../features/establishments/api/establishments-api', () => ({
   getEstablishment: vi.fn(() => Promise.resolve({ id: 'est-1', name: 'LUGANO' })),
 }))
+
+vi.mock('../features/vouchers/api/vouchers-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../features/vouchers/api/vouchers-api')>()
+  return { ...actual, listVouchers: vi.fn() }
+})
 
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
@@ -73,7 +82,18 @@ function render(status: StatementDetail['status'] = 'SUBMITTED') {
   )
 }
 
+beforeEach(() => {
+  vi.mocked(listVouchers).mockResolvedValue({
+    items: [],
+    total: 0,
+    limit: 50,
+    offset: 0,
+    totals: { count: 0, sumCents: 0, quantitativeCount: 0 },
+  })
+})
+
 afterEach(() => {
+  vi.mocked(listVouchers).mockReset()
   vi.mocked(listStatements).mockReset()
   vi.mocked(getStatementDetail).mockReset()
   vi.mocked(transitionStatement).mockReset()
@@ -106,10 +126,9 @@ describe('StatementDetailPage', () => {
         initialEntries: ['/financeiro/extratos/est-1/2026-09'],
       },
     )
-    expect(
-      await screen.findByText(/Não encontramos um extrato deste parceiro/),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Sem movimento neste mês')).toBeInTheDocument()
     expect(getStatementDetail).not.toHaveBeenCalled()
+    expect(listVouchers).not.toHaveBeenCalled()
   })
 
   it('SUBMITTED: só "Iniciar análise"; clicar chama START_REVIEW', async () => {
@@ -359,4 +378,300 @@ describe('StatementDetailPage — correções da main portadas (PP-471, PP-22)',
     expect(title).toBe('Nenhum extrato foi movido')
     expect(description).toBe('O pedido não foi aceito. Atualize a lista e tente de novo.')
   })
+})
+
+// PP-59: a tabela de vouchers do mês, o seletor de período e a conferência do
+// rodapé, portados da StatementPage do #108 para a página da release.
+const MONETARY_CATALOG = [
+  {
+    name: 'canReviewStatements',
+    scope: 'gav',
+    channel: 'web',
+    exposesMonetaryTotals: true,
+    description: '',
+  },
+] as never
+
+function voucher(overrides: Partial<Voucher> = {}): Voucher {
+  return {
+    id: 'v-1',
+    code: 'ABC123',
+    status: 'CONSUMED',
+    valueSnapshotCents: 40000,
+    issuedAt: '2026-07-20T12:00:00.000Z',
+    expiresAt: '2026-12-31T12:00:00.000Z',
+    consumedAt: '2026-08-10T15:00:00.000Z',
+    beneficiary: { id: 'b-1', name: 'Ana e Beto' } as Voucher['beneficiary'],
+    beneficiaryKind: 'COUPLE',
+    benefit: { id: 'bf-1', name: 'Jantar' },
+    ...overrides,
+  }
+}
+
+function vouchersPage(
+  items: Voucher[],
+  totals: ListVouchersResult['totals'],
+  total = items.length,
+): ListVouchersResult {
+  return { items, total, limit: 50, offset: 0, totals }
+}
+
+function LocationProbe() {
+  const location = useLocation()
+  return <output data-testid="location">{location.pathname + location.search}</output>
+}
+
+function renderMonth(opts: {
+  url?: string
+  monetary?: boolean
+  stmt?: Partial<StatementDetail>
+  statements?: StatementListItem[]
+}) {
+  const stmt = detail({
+    period: '2026-08',
+    status: 'IN_REVIEW',
+    consumedTotalCents: 120000,
+    exceptionsTotalCents: 30000,
+    totalDueCents: 150000,
+    ...opts.stmt,
+  })
+  vi.mocked(listStatements).mockResolvedValue(
+    page(opts.statements ?? [st({ period: '2026-08', status: stmt.status })]),
+  )
+  vi.mocked(getStatementDetail).mockResolvedValue(stmt)
+  return renderWithProviders(
+    <>
+      <Routes>
+        <Route
+          path="/financeiro/extratos/:establishmentId/:period"
+          element={<StatementDetailPage />}
+        />
+      </Routes>
+      <LocationProbe />
+    </>,
+    {
+      user: paganaUser({ permissions: ['canReviewStatements'] }),
+      initialEntries: [opts.url ?? '/financeiro/extratos/est-1/2026-08'],
+      ...(opts.monetary ? { permissionsCatalog: MONETARY_CATALOG } : {}),
+    },
+  )
+}
+
+function lastVoucherQuery() {
+  return vi.mocked(listVouchers).mock.calls.at(-1)?.[0]
+}
+
+describe('StatementDetailPage — vouchers do mês (PP-59)', () => {
+  it('lista com as colunas do extrato do parceiro e o valor por último', async () => {
+    vi.mocked(listVouchers).mockResolvedValue(
+      vouchersPage([voucher()], { count: 3, sumCents: 120000, quantitativeCount: 0 }, 3),
+    )
+    renderMonth({ monetary: true })
+
+    const table = await screen.findByRole('table')
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent),
+    ).toEqual(['Código', 'Emissão', 'Uso', 'Beneficiário', 'Tipo', 'Benefício', 'Valor'])
+    expect(await within(table).findByText('ABC123')).toBeInTheDocument()
+    expect(within(table).getByText('Casal')).toBeInTheDocument()
+    expect(within(table).getByText('Jantar')).toBeInTheDocument()
+  })
+
+  it('consulta os CONSUMIDOS do parceiro e do mês da rota, ordenados por uso, com totais', async () => {
+    renderMonth({})
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(lastVoucherQuery()).toMatchObject({
+      establishment: 'est-1',
+      period: '2026-08',
+      status: 'CONSUMED',
+      withTotals: true,
+      sort: 'consumedAt',
+      limit: 50,
+      offset: 0,
+    })
+  })
+
+  it('a query string nunca sobrescreve parceiro, mês ou status da rota', async () => {
+    renderMonth({
+      url: '/financeiro/extratos/est-1/2026-08?establishment=outro&period=2020-01&status=ISSUED',
+    })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(lastVoucherQuery()).toMatchObject({
+      establishment: 'est-1',
+      period: '2026-08',
+      status: 'CONSUMED',
+    })
+  })
+
+  it('pagina pelo servidor: a segunda página pede offset 50', async () => {
+    renderMonth({ url: '/financeiro/extratos/est-1/2026-08?page=2' })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(lastVoucherQuery()).toMatchObject({ limit: 50, offset: 50 })
+  })
+
+  it('o rodapé mostra contagem e soma do mês vindas da API', async () => {
+    vi.mocked(listVouchers).mockResolvedValue(
+      vouchersPage([voucher()], { count: 3, sumCents: 120000, quantitativeCount: 0 }, 3),
+    )
+    renderMonth({ monetary: true })
+
+    expect(await screen.findByText('Total do mês (3 vouchers)')).toBeInTheDocument()
+    const footer = screen.getByText('Total do mês (3 vouchers)').parentElement as HTMLElement
+    expect(footer).toHaveTextContent(/1\.200,00/)
+  })
+
+  it('a busca é repassada ao servidor e vira "Total da busca"', async () => {
+    vi.mocked(listVouchers).mockResolvedValue(
+      vouchersPage([voucher()], { count: 1, sumCents: 40000, quantitativeCount: 0 }, 1),
+    )
+    renderMonth({ url: '/financeiro/extratos/est-1/2026-08?q=ABC', monetary: true })
+
+    expect(await screen.findByText('Total da busca (1 vouchers)')).toBeInTheDocument()
+    expect(lastVoucherQuery()).toMatchObject({ search: 'ABC' })
+  })
+
+  it('sem canViewMonetaryTotals não mostra valor: sem coluna, subtotal, soma nem decomposição', async () => {
+    vi.mocked(listVouchers).mockResolvedValue(
+      vouchersPage([voucher()], { count: 3, sumCents: 120000, quantitativeCount: 0 }, 3),
+    )
+    const { container } = renderMonth({})
+
+    await screen.findByText('Total do mês (3 vouchers)')
+    const table = screen.getByRole('table')
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent),
+    ).not.toContain('Valor')
+    expect(container.textContent).not.toContain('R$')
+    expect(screen.queryByText('Total devido')).not.toBeInTheDocument()
+  })
+})
+
+describe('StatementDetailPage — cabeçalho e conferência (PP-59)', () => {
+  it('decompõe o total devido em consumo + exceções aprovadas', async () => {
+    renderMonth({ monetary: true })
+
+    expect(await screen.findByText('Total devido')).toBeInTheDocument()
+    expect(screen.getByText('Total devido').nextSibling).toHaveTextContent(/1\.500,00/)
+    expect(screen.getByText('Consumo').nextSibling).toHaveTextContent(/1\.200,00/)
+    expect(screen.getByText('Exceções aprovadas').nextSibling).toHaveTextContent(/300,00/)
+  })
+
+  it('avisa que os números são parciais num mês ainda aberto, e só nele', async () => {
+    renderMonth({ stmt: { status: 'OPEN' } })
+    expect(await screen.findByText(/os números abaixo são parciais/)).toBeInTheDocument()
+  })
+
+  it('num extrato fechado não mostra o aviso de parcial', async () => {
+    renderMonth({})
+    await screen.findByText('Extrato de Agosto')
+    expect(screen.queryByText(/parciais/)).not.toBeInTheDocument()
+  })
+
+  it('sem aviso quando a soma dos vouchers é igual à parcela de consumo (com exceção no total devido)', async () => {
+    vi.mocked(listVouchers).mockResolvedValue(
+      vouchersPage([voucher()], { count: 3, sumCents: 120000, quantitativeCount: 0 }, 3),
+    )
+    renderMonth({ monetary: true })
+
+    await screen.findByText('Total do mês (3 vouchers)')
+    // O total devido (1.500,00) é maior que a soma por causa da exceção: não é divergência.
+    expect(screen.queryByText(/difere da parcela de consumo/)).not.toBeInTheDocument()
+  })
+
+  it('declara a divergência, com os dois valores, quando a soma difere do consumo', async () => {
+    vi.mocked(listVouchers).mockResolvedValue(
+      vouchersPage([voucher()], { count: 3, sumCents: 110000, quantitativeCount: 0 }, 3),
+    )
+    renderMonth({ monetary: true })
+
+    const aviso = await screen.findByText(/difere da parcela de consumo/)
+    expect(aviso).toHaveTextContent(/1\.100,00/)
+    expect(aviso).toHaveTextContent(/1\.200,00/)
+  })
+
+  it('num mês ainda aberto a parcela não está congelada: sem aviso de divergência', async () => {
+    vi.mocked(listVouchers).mockResolvedValue(
+      vouchersPage([voucher()], { count: 3, sumCents: 110000, quantitativeCount: 0 }, 3),
+    )
+    renderMonth({ stmt: { status: 'OPEN' }, monetary: true })
+
+    await screen.findByText('Total do mês (3 vouchers)')
+    expect(screen.queryByText(/difere da parcela de consumo/)).not.toBeInTheDocument()
+  })
+
+  it('com busca aplicada a comparação não vale e o aviso não aparece', async () => {
+    vi.mocked(listVouchers).mockResolvedValue(
+      vouchersPage([voucher()], { count: 1, sumCents: 40000, quantitativeCount: 0 }, 1),
+    )
+    renderMonth({ url: '/financeiro/extratos/est-1/2026-08?q=ABC', monetary: true })
+
+    await screen.findByText('Total da busca (1 vouchers)')
+    expect(screen.queryByText(/difere da parcela de consumo/)).not.toBeInTheDocument()
+  })
+})
+
+describe('StatementDetailPage — seletor de período e mês vazio (PP-59)', () => {
+  it('trocar o mês navega para o mesmo parceiro no novo período e refaz a consulta', async () => {
+    renderMonth({})
+
+    await screen.findByText('Extrato de Agosto')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Mês' }), '07')
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/financeiro/extratos/est-1/2026-07',
+      ),
+    )
+    await waitFor(() =>
+      expect(listStatements).toHaveBeenLastCalledWith({
+        establishment: 'est-1',
+        period: '2026-07',
+        limit: 1,
+      }),
+    )
+  })
+
+  it('mês sem extrato mostra "Sem movimento" com o seletor, sem buscar vouchers', async () => {
+    renderMonth({ statements: [] })
+
+    expect(await screen.findByText('Sem movimento neste mês')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Mês' })).toBeInTheDocument()
+    expect(getStatementDetail).not.toHaveBeenCalled()
+    expect(listVouchers).not.toHaveBeenCalled()
+  })
+
+  it.each(['2026-13', 'agosto', '2024-12', '2999-01'])(
+    'período inválido ou fora do intervalo (%s) vira estado vazio, sem consultar a API',
+    async (period) => {
+      renderMonth({ url: `/financeiro/extratos/est-1/${period}` })
+
+      expect(await screen.findByText('Sem movimento neste mês')).toBeInTheDocument()
+      expect(listStatements).not.toHaveBeenCalled()
+      expect(listVouchers).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    [404, 'Parceiro não encontrado.'],
+    [403, 'Seu perfil não tem acesso a este parceiro.'],
+  ])(
+    'um parceiro que a API recusa (%s) é erro de carga, nunca "sem movimento"',
+    async (status, message) => {
+      vi.mocked(getEstablishment).mockRejectedValueOnce(
+        new ApiError({ message: `A API respondeu com status ${status}`, status }),
+      )
+      renderMonth({ statements: [], url: '/financeiro/extratos/nao-existe/2026-08' })
+
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      expect(screen.queryByText('Sem movimento neste mês')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+    },
+  )
 })

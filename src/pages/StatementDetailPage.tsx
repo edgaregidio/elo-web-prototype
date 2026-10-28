@@ -1,8 +1,22 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Ban, Check, CheckCircle2, Clock, FileCheck, FileUp, Play } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Ban,
+  Check,
+  CheckCircle2,
+  Clock,
+  FileCheck,
+  FileUp,
+  Info,
+  Play,
+} from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
+import { MonthYearPicker } from '../components/common/MonthYearPicker'
+import { PaginationControl } from '../components/common/PaginationControl'
+import { ListToolbar } from '../components/list/ListToolbar'
 import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
@@ -32,9 +46,17 @@ import { ConfirmPaymentModal } from '../features/partners/statement-flow/Confirm
 import { InvoiceStatus } from '../features/partners/statement-flow/InvoiceStatus'
 import { detailToMonthlyStatement } from '../features/partners/statement-flow/monthly-statement'
 import { RejectStatementModal } from '../features/partners/statement-flow/RejectStatementModal'
+import { listVouchers } from '../features/vouchers/api/vouchers-api'
+import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
+import {
+  ConsumedVouchersTable,
+  type ConsumedVoucherColumn,
+} from '../features/vouchers/components/ConsumedVouchersTable'
+import { useListState } from '../hooks/use-list-state'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatCentsBRL } from '../lib/format'
+import { FIRST_PERIOD, currentPeriod, formatPeriodLabel, isPeriodWithin } from '../lib/period'
 import { queryKeys } from '../lib/query/query-keys'
 
 /** A tradução da recusa de leitura — a frase é da tela, nunca o texto cru do servidor. */
@@ -50,6 +72,29 @@ const READ_ERRORS = {
   },
   fallback: 'Não foi possível carregar o extrato.',
 } as const
+
+/** Num extrato de um parceiro só, a coluna Parceiro é redundante: tipo e benefício no lugar. */
+const VOUCHER_COLUMNS: ConsumedVoucherColumn[] = [
+  { id: 'code', label: 'Código' },
+  { id: 'issuedAt', label: 'Emissão' },
+  { id: 'consumedAt', label: 'Uso' },
+  { id: 'beneficiary', label: 'Beneficiário' },
+  { id: 'beneficiaryKind', label: 'Tipo' },
+  { id: 'benefit', label: 'Benefício' },
+]
+
+const CARD_CLASS = 'rounded-[28px] border border-border bg-card/40 shadow-sm'
+
+function Amount({ label, cents, strong }: { label: string; cents: number; strong?: boolean }) {
+  return (
+    <div>
+      <p className="text-[11px] font-black uppercase tracking-widest text-text-muted">{label}</p>
+      <p className={`${strong ? 'text-2xl' : 'text-lg'} font-black text-text-base`}>
+        {formatCentsBRL(cents)}
+      </p>
+    </div>
+  )
+}
 
 const TRANSITION_LABELS: Record<StatementTransitionAction, string> = {
   SUBMIT: 'Extrato submetido para análise',
@@ -80,7 +125,13 @@ export function StatementDetailPage() {
     period: string
   }>()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const { canViewMonetaryTotals } = usePermission()
+
+  const maxPeriod = currentPeriod()
+  // Um período fora do formato ou do intervalo do seletor é tratado como mês
+  // sem extrato — nunca vira consulta à API (PP-59).
+  const validPeriod = isPeriodWithin(period, FIRST_PERIOD, maxPeriod)
 
   const establishmentQuery = useQuery({
     queryKey: queryKeys.establishments.detail(establishmentId),
@@ -91,7 +142,7 @@ export function StatementDetailPage() {
   const resolveQuery = useQuery({
     queryKey: queryKeys.statements.list({ establishment: establishmentId, period, limit: 1 }),
     queryFn: () => listStatements({ establishment: establishmentId, period, limit: 1 }),
-    enabled: Boolean(establishmentId) && Boolean(period),
+    enabled: Boolean(establishmentId) && validPeriod,
   })
   const statementId = resolveQuery.data?.items[0]?.id
 
@@ -100,6 +151,33 @@ export function StatementDetailPage() {
     queryFn: () => getStatementDetail(statementId as string),
     enabled: Boolean(statementId),
   })
+
+  const list = useListState({
+    filters: [],
+    // Ordem cronológica pela data de USO, feita pela própria consulta —
+    // reordenar só a página corrente quebraria entre páginas.
+    defaultSort: 'consumedAt',
+    defaultLimit: 50,
+  })
+
+  const voucherParams = useMemo<Record<string, string | number | boolean>>(
+    () => ({
+      ...list.queryParams,
+      // Da rota, por último: nada na query string sobrescreve parceiro, mês ou status.
+      establishment: establishmentId,
+      period,
+      status: 'CONSUMED',
+      withTotals: true,
+    }),
+    [list.queryParams, establishmentId, period],
+  )
+  const vouchersQuery = useQuery({
+    queryKey: queryKeys.vouchers.list(voucherParams),
+    queryFn: () => listVouchers(voucherParams as ListVouchersParams),
+    enabled: Boolean(statementId),
+  })
+  const voucherItems = useMemo(() => vouchersQuery.data?.items ?? [], [vouchersQuery.data])
+  const voucherTotals = vouchersQuery.data?.totals
 
   const [invoiceToConfirm, setInvoiceToConfirm] = useState(false)
   const [approving, setApproving] = useState(false)
@@ -144,6 +222,36 @@ export function StatementDetailPage() {
   })
 
   const statement = detailQuery.data ? detailToMonthlyStatement(detailQuery.data) : null
+
+  const searching = Boolean(list.queryParams.search)
+  const detail = detailQuery.data
+  // A soma dos vouchers do mês é a parcela de CONSUMO (`consumedTotalCents`):
+  // as exceções aprovadas não são vouchers, então comparar com `totalDueCents`
+  // reprovaria um extrato correto que tenha exceção. Sem busca as duas têm de
+  // bater; quando não batem (uma correção posterior ao fechamento), a página
+  // declara em vez de escolher.
+  //
+  // Só com o mês fechado: num extrato OPEN a parcela ainda não está
+  // congelada (é projeção alimentada por eventos), e o aviso de "números
+  // parciais" já cobre esse caso. E só com `canViewMonetaryTotals`: o aviso
+  // cita os dois valores.
+  const divergence =
+    canViewMonetaryTotals &&
+    !searching &&
+    detail !== undefined &&
+    detail.status !== 'OPEN' &&
+    voucherTotals?.sumCents !== undefined &&
+    voucherTotals.sumCents !== detail.consumedTotalCents
+      ? { vouchersCents: voucherTotals.sumCents, consumedCents: detail.consumedTotalCents }
+      : null
+
+  const vouchersErrorMessage = vouchersQuery.isError
+    ? describeApiError(vouchersQuery.error, {
+        byStatus: { 403: 'Seu perfil não tem acesso aos vouchers deste extrato.' },
+        byCode: { ...COMMON_API_ERROR_MESSAGES },
+        fallback: 'Não foi possível carregar os vouchers do mês.',
+      })
+    : null
 
   const toApprovalCandidate = (): ApprovalCandidate => ({
     id: statementId as string,
@@ -201,17 +309,33 @@ export function StatementDetailPage() {
     transitionMutation.mutate({ action: 'MARK_PAID' })
   }
 
-  const readError = resolveQuery.isError
-    ? describeApiError(resolveQuery.error, READ_ERRORS)
-    : detailQuery.isError
-      ? describeApiError(detailQuery.error, READ_ERRORS)
-      : null
+  // O parceiro vem primeiro: sem ele (id errado, sem acesso) a busca do extrato
+  // volta vazia, e "sem movimento neste mês" afirmaria algo falso sobre um
+  // parceiro que não existe.
+  const readError = establishmentQuery.isError
+    ? describeApiError(establishmentQuery.error, {
+        byStatus: {
+          403: 'Seu perfil não tem acesso a este parceiro.',
+          404: 'Parceiro não encontrado.',
+        },
+        byCode: { ...COMMON_API_ERROR_MESSAGES },
+        fallback: 'Não foi possível carregar o parceiro.',
+      })
+    : resolveQuery.isError
+      ? describeApiError(resolveQuery.error, READ_ERRORS)
+      : detailQuery.isError
+        ? describeApiError(detailQuery.error, READ_ERRORS)
+        : null
+  const retryRead = () => {
+    if (establishmentQuery.isError) void establishmentQuery.refetch()
+    void resolveQuery.refetch()
+    void detailQuery.refetch()
+  }
 
-  const notFound =
-    resolveQuery.isSuccess && resolveQuery.data.items.length === 0 ? true : false
+  const notFound = !validPeriod || (resolveQuery.isSuccess && resolveQuery.data.items.length === 0)
 
   return (
-    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10 max-w-3xl">
+    <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <header className="flex flex-col gap-4">
         <Link
           to="/financeiro"
@@ -220,13 +344,20 @@ export function StatementDetailPage() {
           <ArrowLeft size={16} />
           Voltar para o financeiro
         </Link>
-        <div>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-            Extrato{establishmentQuery.data ? ` — ${establishmentQuery.data.name}` : ''}
-          </h1>
-          <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-            Competência {period}
-          </p>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div>
+            <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+              Extrato{establishmentQuery.data ? ` — ${establishmentQuery.data.name}` : ''}
+            </h1>
+            <p className="text-sm md:text-base text-text-muted font-medium mt-1">
+              Competência {validPeriod ? formatPeriodLabel(period) : 'inválida'}
+            </p>
+          </div>
+          <MonthYearPicker
+            value={validPeriod ? period : maxPeriod}
+            max={maxPeriod}
+            onChange={(next) => navigate(`/financeiro/extratos/${establishmentId}/${next}`)}
+          />
         </div>
       </header>
 
@@ -235,10 +366,7 @@ export function StatementDetailPage() {
           <p className="text-sm font-bold text-red-500">{readError}</p>
           <button
             type="button"
-            onClick={() => {
-              void resolveQuery.refetch()
-              void detailQuery.refetch()
-            }}
+            onClick={retryRead}
             className="mt-3 text-sm font-black text-primary cursor-pointer"
           >
             Tentar novamente
@@ -247,9 +375,11 @@ export function StatementDetailPage() {
       )}
 
       {!readError && notFound && (
-        <div className="rounded-[28px] border border-border bg-card/40 p-10 text-center">
-          <p className="text-sm font-bold text-text-base">
-            Não encontramos um extrato deste parceiro nesta competência.
+        <div data-slot="statement-empty" className={`${CARD_CLASS} p-10 text-center`}>
+          <p className="text-lg font-black text-text-base">Sem movimento neste mês</p>
+          <p className="mt-1 text-sm text-text-muted font-medium">
+            Este parceiro não tem extrato em{' '}
+            {validPeriod ? formatPeriodLabel(period) : 'período válido'}. Escolha outro mês acima.
           </p>
         </div>
       )}
@@ -258,8 +388,18 @@ export function StatementDetailPage() {
         <div className="h-64 rounded-[28px] bg-border/60 animate-pulse" />
       )}
 
+      {!readError && !notFound && statement && detail?.status === 'OPEN' && (
+        <p
+          data-slot="partial-notice"
+          className="flex gap-2 rounded-2xl border border-amber-400/60 bg-amber-400/10 p-4 text-sm font-bold text-text-base"
+        >
+          <Info size={18} className="shrink-0 text-amber-500" aria-hidden="true" />O mês ainda não
+          fechou: os números abaixo são parciais.
+        </p>
+      )}
+
       {!readError && !notFound && statement && (
-        <div className="rounded-[28px] md:rounded-[32px] border border-border bg-card/40 p-5 md:p-7 shadow-sm flex flex-col gap-5">
+        <div className="rounded-[28px] md:rounded-[32px] border border-border bg-card/40 p-5 md:p-7 shadow-sm flex flex-col gap-5 max-w-3xl">
           <div className="flex items-center justify-between gap-4 pb-4 border-b border-border/60">
             <div>
               <div className="flex items-center gap-2">
@@ -344,6 +484,23 @@ export function StatementDetailPage() {
             )}
           </div>
 
+          {canViewMonetaryTotals && detail && (
+            <div
+              data-slot="amount-breakdown"
+              className="flex flex-wrap items-end gap-5 rounded-2xl bg-page/50 border border-border/50 p-3.5"
+            >
+              <Amount label="Total devido" cents={detail.totalDueCents} strong />
+              <span className="text-lg font-black text-text-muted" aria-hidden="true">
+                =
+              </span>
+              <Amount label="Consumo" cents={detail.consumedTotalCents} />
+              <span className="text-lg font-black text-text-muted" aria-hidden="true">
+                +
+              </span>
+              <Amount label="Exceções aprovadas" cents={detail.exceptionsTotalCents} />
+            </div>
+          )}
+
           {statement.rejectionReason && (
             <div className="rounded-2xl bg-red-500/10 border border-red-500/20 p-3.5">
               <p className="text-xs font-black uppercase text-red-500 flex items-center gap-1.5">
@@ -421,6 +578,67 @@ export function StatementDetailPage() {
             )}
           </div>
         </div>
+      )}
+
+      {!readError && !notFound && statement && (
+        <>
+          {divergence && (
+            <p
+              data-slot="total-divergence"
+              role="status"
+              className="flex gap-2 rounded-2xl border border-red-400/60 bg-red-400/10 p-4 text-sm font-bold text-text-base"
+            >
+              <AlertTriangle size={18} className="shrink-0 text-red-500" aria-hidden="true" />A soma
+              dos vouchers do mês ({formatCentsBRL(divergence.vouchersCents)}) difere da parcela de
+              consumo registrada no extrato ({formatCentsBRL(divergence.consumedCents)}).
+            </p>
+          )}
+
+          <section data-slot="month-vouchers" className="flex flex-col gap-4">
+            <h2 className="text-lg font-black tracking-tighter text-text-base">Vouchers do mês</h2>
+            <ListToolbar list={list} searchPlaceholder="Pesquisar por código ou beneficiário..." />
+
+            <div className={`overflow-hidden ${CARD_CLASS}`}>
+              {vouchersErrorMessage ? (
+                <div className="p-10 text-center">
+                  <p className="text-sm font-bold text-red-500">{vouchersErrorMessage}</p>
+                  <button
+                    type="button"
+                    onClick={() => void vouchersQuery.refetch()}
+                    className="mt-3 text-sm font-black text-primary cursor-pointer"
+                  >
+                    Tentar novamente
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <ConsumedVouchersTable
+                    items={voucherItems}
+                    totals={voucherTotals}
+                    offset={vouchersQuery.data?.offset ?? 0}
+                    total={vouchersQuery.data?.total ?? voucherItems.length}
+                    isPending={vouchersQuery.isPending}
+                    columns={VOUCHER_COLUMNS}
+                    showValues={canViewMonetaryTotals}
+                    emptyMessage={
+                      searching
+                        ? 'Nenhum voucher do mês com essa busca.'
+                        : 'Nenhum voucher consumido neste mês.'
+                    }
+                    totalLabel={searching ? 'Total da busca' : 'Total do mês'}
+                  />
+                  <PaginationControl
+                    total={vouchersQuery.data?.total ?? 0}
+                    page={list.page}
+                    limit={list.limit}
+                    onPageChange={list.setPage}
+                    onLimitChange={list.setLimit}
+                  />
+                </>
+              )}
+            </div>
+          </section>
+        </>
       )}
 
       {invoiceToConfirm && statement && (

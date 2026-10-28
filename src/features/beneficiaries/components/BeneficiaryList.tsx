@@ -480,11 +480,11 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
           return (
             <div className="inline-flex items-center gap-2">
               {/* Mesma regra do "Novo Voucher" em Vouchers: quem não emite
-                    diretamente não ganha o botão, em vez de um 403 da API. E
-                    casal só a Pagana emite pela web — para a conta central o
-                    modal abriria travado, sem ter o que escolher. */}
+                    diretamente não ganha o botão, em vez de um 403 da API.
+                    PP-147 liberou casal para qualquer conta com
+                    canIssueVouchers; PJ ainda exige canGenerateCorporateGifts
+                    (a API responde 403 desde o PP-489), salvo para a Pagana. */}
               {canIssue &&
-                (isPagana || beneficiary.kind === 'COMPANY') &&
                 (beneficiary.kind !== 'COMPANY' || isPagana || canGenerateCorporateGifts) && (
                   <button
                     type="button"

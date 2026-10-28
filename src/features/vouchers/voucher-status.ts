@@ -30,3 +30,12 @@ export const VOUCHER_ORIGIN_LABELS = {
   CORPORATE: 'Corporativo',
   TSE_SYNC: 'TSE',
 } as const
+
+/** PP-131/PP-144: o motivo de `voucher.cancellation.reason`. */
+export const VOUCHER_CANCEL_REASON_LABELS = {
+  ELO_CANCELLED: 'Cancelado pela central',
+  ELO_REPLACED: 'Substituído pela central',
+  TSE_REVERSED: 'Estornado no TSE',
+  TSE_INVALIDATED: 'Invalidado no TSE',
+  TSE_DELETED: 'Excluído no TSE',
+} as const

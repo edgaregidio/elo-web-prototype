@@ -10,6 +10,6 @@ export const VOUCHER_STATUS_BADGE: Record<string, { tone: BadgeTone; label: stri
   VALIDATED: { tone: 'amber', label: 'Consumido' },
   CONSUMED: { tone: 'amber', label: 'Consumido' },
   EXPIRED: { tone: 'red', label: 'Expirado' },
-  CANCELLED: { tone: 'red', label: 'Bloqueado' },
+  CANCELLED: { tone: 'red', label: 'Cancelado' },
   BLOCKED: { tone: 'red', label: 'Bloqueado' },
 }

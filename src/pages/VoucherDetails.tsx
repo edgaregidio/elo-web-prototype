@@ -1,10 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
-  Check,
-  Copy,
   Building2,
   CalendarDays,
   Clock,
@@ -15,7 +13,6 @@ import {
   User as UserIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { notify } from '../components/@core/CustomToast'
 import { InfoRow } from '../components/detail/InfoRow'
 import { MiniMetric } from '../components/detail/MiniMetric'
 import { StatusBadge } from '../components/list/StatusBadge'
@@ -33,6 +30,7 @@ import {
   type OptionalSection,
 } from '../features/vouchers/hooks/use-optional-section'
 import { VoucherNotificationsTable } from '../features/vouchers/components/VoucherNotificationsTable'
+import { VoucherCode } from '../features/vouchers/components/VoucherCode'
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
@@ -150,10 +148,7 @@ export function VoucherDetails() {
     setModalRoute(idOrCode)
     setEmailModal(null)
   }
-  const [copied, setCopied] = useState(false)
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const unrecordedNoteId = useId()
-  useEffect(() => () => clearTimeout(copiedTimer.current), [])
 
   const voucherQuery = useQuery({
     queryKey: queryKeys.vouchers.detail(idOrCode),
@@ -268,18 +263,6 @@ export function VoucherDetails() {
   // A lista do benefício pode ter mudado depois da emissão.
   const valueOutOfOptions = options.length > 0 && !options.includes(v.valueSnapshotCents)
 
-  const handleCopyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(v.code)
-      setCopied(true)
-      notify.success('Código copiado!', `O voucher ${v.code} foi copiado.`)
-      clearTimeout(copiedTimer.current)
-      copiedTimer.current = setTimeout(() => setCopied(false), 2000)
-    } catch {
-      notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
-    }
-  }
-
   const actionClass = (enabled: boolean) =>
     `inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
       enabled
@@ -308,20 +291,12 @@ export function VoucherDetails() {
                 <div className="mb-2">
                   <StatusBadge tone={badge.tone} label={badge.label} />
                 </div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">
-                    {v.code}
-                  </h1>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyCode()}
-                    title="Copiar código"
-                    aria-label="Copiar código"
-                    className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
-                  >
-                    {copied ? <Check size={18} className="text-green-500" /> : <Copy size={18} />}
-                  </button>
-                </div>
+                <VoucherCode
+                  as="h1"
+                  code={v.code}
+                  iconSize={18}
+                  className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none"
+                />
                 <p className="text-sm text-text-muted font-medium mt-3">
                   Valor oficial:{' '}
                   <span className="font-black text-text-base">

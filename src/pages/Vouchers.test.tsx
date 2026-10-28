@@ -956,6 +956,25 @@ describe('Vouchers — navegação para o detalhe', () => {
   })
 })
 
+describe('Vouchers — resposta sem code (sem canConsumeByCode)', () => {
+  it('troca o código por um link "Ver voucher" e não mostra botão de copiar', async () => {
+    const { code: _omitido, ...semCode } = VOUCHER_DISPONIVEL
+    void _omitido
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [semCode as typeof VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] })
+
+    const link = await screen.findByRole('link', { name: 'Ver voucher' })
+    expect(link).toHaveAttribute('href', `/vouchers/${VOUCHER_DISPONIVEL.id}`)
+    expect(link.closest('tr')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Copiar código' })).toBeNull()
+  })
+})
+
 describe('Vouchers — ações da linha não abrem o detalhe', () => {
   afterEach(() => {
     vi.clearAllMocks()

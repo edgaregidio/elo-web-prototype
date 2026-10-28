@@ -21,7 +21,7 @@ export type ReadVoucherRequest = ScanInput & {
 }
 
 /** O voucher do `READ`: o mesmo do `GET /vouchers/{idOrCode}`, com `code` opcional (PP-590). */
-export type ReadVoucherDetails = Omit<Voucher, 'code'> & { code?: string }
+export type ReadVoucherDetails = Voucher
 
 export interface ReadVoucherResult {
   idempotency_key: string

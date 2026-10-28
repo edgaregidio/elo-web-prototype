@@ -976,8 +976,9 @@ describe('MonthlyClosing — menu de ações por linha (PP-324)', () => {
     expect(slot('irreversible-warning')).toBeInTheDocument()
     const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
     expect(confirm).toBeDisabled()
-    for (const checkbox of within(dialog).getAllByRole('checkbox')) await user.click(checkbox)
-    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
+    // O checklist do diálogo virou Switch na release (PP-286).
+    for (const item of within(dialog).getAllByRole('switch')) await user.click(item)
+    expect(within(dialog).getAllByRole('switch')).toHaveLength(2)
     expect(confirm).toBeDisabled()
     await user.type(within(dialog).getByLabelText(/sua senha/i), 's3nha')
     await user.click(confirm)

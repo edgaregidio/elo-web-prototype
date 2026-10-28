@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Validar } from './Validar'
-import { readVoucher } from '../../features/validation/api/validations-api'
+import { consumeVoucher, readVoucher } from '../../features/validation/api/validations-api'
+import { getVoucher } from '../../features/vouchers/api/vouchers-api'
 import { ApiError } from '../../lib/api/api-error'
 import { resolveUserMessage } from '../../lib/errors'
 import { notify } from '../../components/@core/CustomToast'
@@ -13,7 +14,11 @@ const state = vi.hoisted(() => ({ canCode: false }))
 vi.mock('../../features/auth/hooks/use-permission', () => ({
   usePermission: () => ({ can: () => state.canCode }),
 }))
-vi.mock('../../features/validation/api/validations-api', () => ({ readVoucher: vi.fn() }))
+vi.mock('../../features/validation/api/validations-api', () => ({
+  readVoucher: vi.fn(),
+  consumeVoucher: vi.fn(),
+}))
+vi.mock('../../features/vouchers/api/vouchers-api', () => ({ getVoucher: vi.fn() }))
 vi.mock('../../components/@core/CustomToast', () => ({
   notify: { error: vi.fn(), success: vi.fn() },
 }))
@@ -36,6 +41,7 @@ describe('Validar', () => {
   beforeEach(() => {
     state.canCode = false
     vi.mocked(readVoucher).mockReset()
+    vi.mocked(consumeVoucher).mockReset()
     vi.mocked(notify.error).mockReset()
   })
 
@@ -52,8 +58,11 @@ describe('Validar', () => {
     await act(async () => {
       fireEvent.keyDown(input, { key: 'Enter' })
     })
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Brinde X.*K7M2QX/))
+    await waitFor(() =>
+      expect(screen.getByLabelText('Conferência da entrega')).toHaveTextContent(/Brinde X.*K7M2QX/),
+    )
     expect(readVoucher).toHaveBeenCalledTimes(1)
+    expect(consumeVoucher).not.toHaveBeenCalled()
     expect(vi.mocked(readVoucher).mock.calls[0][0]).toMatchObject({ method: 'QR', qr_payload: QR })
   })
 
@@ -67,7 +76,55 @@ describe('Validar', () => {
     await act(async () => {
       fireEvent.keyDown(input, { key: 'Enter' })
     })
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Brinde X'))
+    await waitFor(() =>
+      expect(screen.getByLabelText('Conferência da entrega')).toHaveTextContent('Brinde X'),
+    )
+  })
+
+  it('Confirmar entrega baixa o voucher, mostra "Brinde validado" e Concluir devolve o foco ao campo', async () => {
+    vi.mocked(readVoucher).mockResolvedValue({
+      outcome: 'SUCCESS',
+      voucher_details: { id: 'v1', benefit: { id: 'b', name: 'Brinde X' }, code: 'K7M2QX' },
+    } as never)
+    vi.mocked(consumeVoucher).mockResolvedValue({
+      outcome: 'SUCCESS',
+      replayed: false,
+      voucher: { id: 'v1', status: 'CONSUMED' },
+    } as never)
+    vi.mocked(getVoucher).mockResolvedValue({
+      id: 'v1',
+      status: 'CONSUMED',
+      benefit: { id: 'b', name: 'Brinde X' },
+    } as never)
+    const input = renderPage()
+    fireEvent.change(input, { target: { value: QR } })
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' })
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar entrega' }))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Brinde validado!'))
+    expect(consumeVoucher).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(consumeVoucher).mock.calls[0][0]).toMatchObject({ method: 'QR', qr_payload: QR })
+    expect(screen.queryByLabelText(/senha/i)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Concluir entrega' }))
+    await waitFor(() => expect(screen.getByLabelText('Leitura do QR')).toHaveFocus())
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('Cancelar na conferência não chama a API e volta ao campo', async () => {
+    vi.mocked(readVoucher).mockResolvedValue({
+      outcome: 'SUCCESS',
+      voucher_details: { id: 'v1', benefit: { id: 'b', name: 'Brinde X' } },
+    } as never)
+    const input = renderPage()
+    fireEvent.change(input, { target: { value: QR } })
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' })
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.getByLabelText('Leitura do QR')).toHaveFocus())
+    expect(consumeVoucher).not.toHaveBeenCalled()
+    expect(readVoucher).toHaveBeenCalledTimes(1)
   })
 
   it('recusa devolve o resultado na tela, sem segunda chamada', async () => {

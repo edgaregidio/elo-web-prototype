@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Validar } from './Validar'
@@ -165,5 +166,136 @@ describe('Validar', () => {
     })
     expect(readVoucher).not.toHaveBeenCalled()
     expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
+
+  describe('foco e atalhos de teclado (PP-670)', () => {
+    const readOk = {
+      outcome: 'SUCCESS',
+      voucher_details: { id: 'v1', benefit: { id: 'b', name: 'Brinde X' }, code: 'K7M2QX' },
+    }
+    const consumeOk = { outcome: 'SUCCESS', replayed: false, voucher: { id: 'v1', status: 'CONSUMED' } }
+
+    async function scan(user: ReturnType<typeof userEvent.setup>, input: HTMLElement) {
+      await user.click(input)
+      await user.type(input, QR)
+      await user.keyboard('{Enter}')
+    }
+
+    beforeEach(() => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        id: 'v1',
+        status: 'CONSUMED',
+        benefit: { id: 'b', name: 'Brinde X' },
+      } as never)
+    })
+
+    it('o foco vai a "Confirmar entrega" na conferência e a "Concluir entrega" no resultado', async () => {
+      vi.mocked(readVoucher).mockResolvedValue(readOk as never)
+      vi.mocked(consumeVoucher).mockResolvedValue(consumeOk as never)
+      const user = userEvent.setup()
+      await scan(user, renderPage())
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Confirmar entrega' })).toHaveFocus(),
+      )
+      await user.keyboard('{Enter}')
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Concluir entrega' })).toHaveFocus(),
+      )
+    })
+
+    it('numa recusa o foco vai a "Tentar novamente" e Enter volta ao campo limpo', async () => {
+      vi.mocked(readVoucher).mockResolvedValue({ outcome: 'EXPIRED' } as never)
+      const user = userEvent.setup()
+      await scan(user, renderPage())
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Tentar novamente' })).toHaveFocus(),
+      )
+      await user.keyboard('{Enter}')
+      await waitFor(() => expect(screen.getByLabelText('Leitura do QR')).toHaveFocus())
+      expect(screen.getByLabelText('Leitura do QR')).toHaveValue('')
+      expect(screen.queryByRole('status')).toBeNull()
+    })
+
+    it('o ciclo inteiro roda só com o teclado e termina com o campo em foco e limpo', async () => {
+      vi.mocked(readVoucher).mockResolvedValue(readOk as never)
+      vi.mocked(consumeVoucher).mockResolvedValue(consumeOk as never)
+      const user = userEvent.setup()
+      await scan(user, renderPage())
+      await screen.findByLabelText('Conferência da entrega')
+      await user.keyboard('{Enter}')
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Brinde validado!'))
+      await user.keyboard('{Enter}')
+      await waitFor(() => expect(screen.getByLabelText('Leitura do QR')).toHaveFocus())
+      expect(screen.getByLabelText('Leitura do QR')).toHaveValue('')
+      expect(consumeVoucher).toHaveBeenCalledTimes(1)
+    })
+
+    it('Enter fora de qualquer botão (foco no body) também confirma a entrega', async () => {
+      vi.mocked(readVoucher).mockResolvedValue(readOk as never)
+      vi.mocked(consumeVoucher).mockResolvedValue(consumeOk as never)
+      const user = userEvent.setup()
+      await scan(user, renderPage())
+      await screen.findByLabelText('Conferência da entrega')
+      ;(document.activeElement as HTMLElement).blur()
+      await user.keyboard('{Enter}')
+      await waitFor(() => expect(consumeVoucher).toHaveBeenCalledTimes(1))
+    })
+
+    it('Esc na conferência cancela sem chamar a API e devolve o foco ao campo', async () => {
+      vi.mocked(readVoucher).mockResolvedValue(readOk as never)
+      const user = userEvent.setup()
+      await scan(user, renderPage())
+      await screen.findByLabelText('Conferência da entrega')
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.getByLabelText('Leitura do QR')).toHaveFocus())
+      expect(screen.queryByLabelText('Conferência da entrega')).toBeNull()
+      expect(consumeVoucher).not.toHaveBeenCalled()
+    })
+
+    it('Esc no resultado fecha e volta ao campo', async () => {
+      vi.mocked(readVoucher).mockResolvedValue({ outcome: 'EXPIRED' } as never)
+      const user = userEvent.setup()
+      await scan(user, renderPage())
+      await screen.findByRole('status')
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.getByLabelText('Leitura do QR')).toHaveFocus())
+      expect(screen.queryByRole('status')).toBeNull()
+    })
+
+    it('com a baixa em voo, Enter e Esc são ignorados', async () => {
+      vi.mocked(readVoucher).mockResolvedValue(readOk as never)
+      let finish: (v: unknown) => void = () => {}
+      vi.mocked(consumeVoucher).mockReturnValue(new Promise((r) => (finish = r)) as never)
+      const user = userEvent.setup()
+      await scan(user, renderPage())
+      await screen.findByLabelText('Conferência da entrega')
+      await user.keyboard('{Enter}')
+      await waitFor(() => expect(consumeVoucher).toHaveBeenCalledTimes(1))
+      await user.keyboard('{Enter}{Escape}')
+      expect(consumeVoucher).toHaveBeenCalledTimes(1)
+      expect(screen.getByLabelText('Conferência da entrega')).toBeInTheDocument()
+      await act(async () => finish(consumeOk))
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Brinde validado!'))
+    })
+
+    it('com o foco em outro campo de texto, Enter e Esc não disparam atalho', async () => {
+      vi.mocked(readVoucher).mockResolvedValue({ outcome: 'EXPIRED' } as never)
+      const user = userEvent.setup()
+      const input = renderPage()
+      await scan(user, input)
+      await screen.findByRole('status')
+      // Na recusa o campo continua na tela: foco nele, o resultado fica.
+      await user.click(input)
+      await user.keyboard('{Enter}{Escape}')
+      expect(screen.getByRole('status')).toHaveAttribute('data-outcome', 'EXPIRED')
+    })
+
+    it('mostra a dica dos atalhos ao lado dos botões de cada etapa', async () => {
+      vi.mocked(readVoucher).mockResolvedValue(readOk as never)
+      const user = userEvent.setup()
+      await scan(user, renderPage())
+      await screen.findByLabelText('Conferência da entrega')
+      expect(screen.getByTestId('shortcut-hint')).toHaveTextContent('Enter confirma a entrega · Esc cancela')
+    })
   })
 })

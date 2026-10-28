@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
 import { formatDate } from '../../../lib/format'
 import { formatVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
+import { useStepShortcuts } from '../use-step-shortcuts'
+import { Key, ShortcutHint } from './ShortcutHint'
 import { resolveOutcomeCopy, type OutcomeIcon, type OutcomeTone } from '../outcomes'
 import type { ReadVoucherResult } from '../types/validation.types'
 
@@ -66,6 +68,14 @@ export function ValidationResult({
   })
   const Icon = ICONS[copy.icon]
   const isSuccess = result.outcome === 'SUCCESS'
+
+  // Enter e Esc fazem a única ação da etapa: concluir a entrega ou tentar de novo.
+  const primary = isSuccess ? (lookup ? undefined : onConclude) : onRetry
+  useStepShortcuts({
+    onEnter: () => primary?.(),
+    onEscape: () => primary?.(),
+    enabled: Boolean(primary),
+  })
 
   const details = copy.hidesVoucher ? undefined : result.voucher_details
   const summary = copy.hidesVoucher ? undefined : result.voucher
@@ -131,6 +141,7 @@ export function ValidationResult({
           onConclude && (
             <button
               type="button"
+              data-primary-action
               onClick={onConclude}
               className="min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-black uppercase"
             >
@@ -140,12 +151,20 @@ export function ValidationResult({
         : (
             <button
               type="button"
+              data-primary-action
               onClick={onRetry}
               className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-black uppercase"
             >
               Tentar novamente
             </button>
           )}
+
+      {primary && (
+        <ShortcutHint>
+          <Key>Enter</Key> ou <Key>Esc</Key>{' '}
+          {isSuccess ? 'conclui e libera o campo' : 'volta ao campo'}
+        </ShortcutHint>
+      )}
     </section>
   )
 }

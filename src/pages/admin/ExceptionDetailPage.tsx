@@ -5,13 +5,16 @@ import { FileWarning } from 'lucide-react'
 import { notify } from '../../components/@core/CustomToast'
 import { StatusBadge } from '../../components/list/StatusBadge'
 import { AuditTimeline } from '../../features/audit/AuditTimeline'
+import { invalidateAuditSoon } from '../../features/audit/invalidate-audit'
 import { Can } from '../../features/auth/components/Can'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { exceptionAttachmentAvailability } from '../../features/exceptions/attachment-availability'
 import { AdjudicateExceptionForm } from '../../features/exceptions/components/AdjudicateExceptionForm'
 import {
   adjudicateException,
   getException,
   type AdjudicateExceptionInput,
+  type ExceptionDetail,
   type ExceptionStatus,
 } from '../../features/exceptions/api/exceptions-api'
 import { ApiError } from '../../lib/api/api-error'
@@ -61,12 +64,18 @@ export function ExceptionDetailPage() {
     mutationFn: (input: AdjudicateExceptionInput) => adjudicateException(id, input),
     // O onError abaixo já trata tudo (aviso inline no 409, toast no resto).
     meta: { skipGlobalErrorToast: true },
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      // O veredito entra no cache já: até a releitura voltar, a página não
+      // pode mostrar a exceção como aberta (e o "Adjudicar" de novo).
+      // A resposta do PATCH não traz as evidências; ficam as do cache.
+      queryClient.setQueryData<ExceptionDetail>(queryKeys.exceptions.detail(id), (current) =>
+        current ? { ...current, ...updated, attachments: current.attachments } : current,
+      )
       setShowForm(false)
       setStaleNotice(false)
       notify.success('Exceção adjudicada')
       void queryClient.invalidateQueries({ queryKey: queryKeys.exceptions.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
+      invalidateAuditSoon(queryClient)
     },
     onError: async (err) => {
       const isAlreadyAdjudicated =
@@ -74,7 +83,8 @@ export function ExceptionDetailPage() {
       if (isAlreadyAdjudicated) {
         setShowForm(false)
         setStaleNotice(true)
-        await queryClient.invalidateQueries({ queryKey: queryKeys.exceptions.detail(id) })
+        // Outra pessoa decidiu: a fila e o contador do menu também mudaram.
+        await queryClient.invalidateQueries({ queryKey: queryKeys.exceptions.all })
         return
       }
       const description = describeApiError(err, {
@@ -93,7 +103,8 @@ export function ExceptionDetailPage() {
     )
   }
 
-  if (detailQuery.isError || !exception) {
+  // Erro só sem dado: uma releitura de fundo que falha não apaga a exceção.
+  if (!exception) {
     return (
       <div className={`${CARD_CLASS} p-10 text-center`}>
         <p className="text-sm font-bold text-red-500">Não foi possível carregar a exceção.</p>
@@ -129,7 +140,7 @@ export function ExceptionDetailPage() {
           </div>
         </div>
 
-        {canAdjudicate && exception.status === 'OPEN' && !showForm && (
+        {canAdjudicate && exception.status === 'OPEN' && !showForm && !staleNotice && (
           <button
             type="button"
             onClick={() => setShowForm(true)}
@@ -140,6 +151,17 @@ export function ExceptionDetailPage() {
         )}
       </div>
 
+      {staleNotice && !exception.decision && (
+        // A releitura ainda não voltou (ou falhou): a recusa não pode sumir.
+        <p
+          role="alert"
+          className="flex gap-2 rounded-2xl border border-amber-400/60 bg-amber-400/10 p-4 text-sm font-bold text-text-base"
+        >
+          <FileWarning size={18} className="shrink-0 text-amber-500" aria-hidden="true" />
+          Esta exceção já foi decidida por outra pessoa. Nada foi alterado. Recarregue para ver o
+          veredito.
+        </p>
+      )}
       {staleNotice && exception.decision && (
         <p
           role="alert"
@@ -208,6 +230,10 @@ export function ExceptionDetailPage() {
                   ? `Rejeitada — ${exception.reason ?? 'sem motivo registrado'}`
                   : `${exception.decision === 'SETTLED_PARTIAL' ? 'Parcial' : 'Aprovada integralmente'} — ${formatCentsBRL(exception.valueSettledCents ?? 0)}`}
               </p>
+              {/* No parcial o motivo é obrigatório (AC5): tem de aparecer aqui. */}
+              {exception.decision === 'SETTLED_PARTIAL' && exception.reason && (
+                <p className="text-sm font-medium text-text-base">Motivo: {exception.reason}</p>
+              )}
               <p className="text-xs text-text-muted font-medium">
                 por {exception.adjudicatedByUser?.name ?? 'Usuário desconhecido'} em{' '}
                 {exception.adjudicatedAt ? formatDateTime(exception.adjudicatedAt) : '—'}
@@ -235,7 +261,8 @@ export function ExceptionDetailPage() {
             <div className="flex flex-col gap-3">
               {exception.attachments.map((attachment) => (
                 <div key={attachment.key} className="rounded-2xl border border-border/60 p-3">
-                  {attachment.present && attachment.viewUrl ? (
+                  {exceptionAttachmentAvailability(attachment) === 'PRESENT' &&
+                  attachment.viewUrl ? (
                     <a
                       href={attachment.viewUrl}
                       target="_blank"
@@ -253,8 +280,15 @@ export function ExceptionDetailPage() {
                       />
                       Abrir evidência
                     </a>
+                  ) : exceptionAttachmentAvailability(attachment) !== 'ABSENT' ? (
+                    // UNAVAILABLE, ou PRESENT sem link assinado: o arquivo existe ou
+                    // pode existir — nunca "não encontrado" numa decisão irreversível (PP-62).
+                    <p className="text-sm font-bold text-amber-600">
+                      Não foi possível consultar o arquivo agora. Recarregue a página antes de
+                      decidir.
+                    </p>
                   ) : (
-                    <p className="text-sm font-bold text-text-muted">Arquivo indisponível</p>
+                    <p className="text-sm font-bold text-text-muted">Arquivo não encontrado</p>
                   )}
                 </div>
               ))}

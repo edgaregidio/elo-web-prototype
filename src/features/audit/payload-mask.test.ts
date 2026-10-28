@@ -24,6 +24,15 @@ describe('maskPayload', () => {
     expect(masked.cpf).toMatch(/^11\*+$/)
   })
 
+  it('review: valores em lista sob chave sensível também são mascarados', () => {
+    const masked = maskPayload({
+      emails: ['joao@x.com'],
+      phones: [{ number: '+5562999990000' }],
+    }) as { emails: string[]; phones: { number: string }[] }
+    expect(masked.emails[0]).toMatch(/^jo\*+$/)
+    expect(masked.phones[0].number).toMatch(/^\+5\*+$/)
+  })
+
   it('não toca chaves não sensíveis', () => {
     const masked = maskPayload({ reason: 'ADMIN_RESET', expiresAt: '2026-10-01' })
     expect(masked).toEqual({ reason: 'ADMIN_RESET', expiresAt: '2026-10-01' })

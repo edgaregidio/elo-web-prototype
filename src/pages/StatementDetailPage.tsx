@@ -18,6 +18,7 @@ import { MonthYearPicker } from '../components/common/MonthYearPicker'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { AuditTimeline } from '../features/audit/AuditTimeline'
+import { invalidateAuditSoon } from '../features/audit/invalidate-audit'
 import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
@@ -57,7 +58,12 @@ import { useListState } from '../hooks/use-list-state'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { formatCentsBRL } from '../lib/format'
-import { FIRST_PERIOD, currentPeriod, formatPeriodLabel, isPeriodWithin } from '../lib/period'
+import {
+  FIRST_PERIOD,
+  formatPeriodLabel,
+  isPeriodWithin,
+  latestStatementPeriod,
+} from '../lib/period'
 import { queryKeys } from '../lib/query/query-keys'
 
 /** A aprovação com senha é gravada sob `MonthlyStatement` (mesmo `entityId`);
@@ -129,11 +135,31 @@ export function StatementDetailPage() {
     establishmentId: string
     period: string
   }>()
+  // Um mês é uma página nova: o seletor troca a rota sem desmontar o
+  // componente, e sem a `key` uma busca digitada (ainda no debounce) ou um
+  // modal aberto atravessaria para o mês seguinte.
+  return (
+    <StatementMonthView
+      key={`${establishmentId}/${period}`}
+      establishmentId={establishmentId}
+      period={period}
+    />
+  )
+}
+
+function StatementMonthView({
+  establishmentId,
+  period,
+}: {
+  establishmentId: string
+  period: string
+}) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { canViewMonetaryTotals } = usePermission()
 
-  const maxPeriod = currentPeriod()
+  // O mês UTC pode estar à frente do local: o extrato dele já existe (PP-59).
+  const maxPeriod = latestStatementPeriod()
   // Um período fora do formato ou do intervalo do seletor é tratado como mês
   // sem extrato — nunca vira consulta à API (PP-59).
   const validPeriod = isPeriodWithin(period, FIRST_PERIOD, maxPeriod)
@@ -159,6 +185,9 @@ export function StatementDetailPage() {
 
   const list = useListState({
     filters: [],
+    // Lista dentro de página de detalhe: nada de restaurar busca/página de uma
+    // visita anterior — uma busca esquecida esconderia o aviso de divergência.
+    persist: false,
     // Ordem cronológica pela data de USO, feita pela própria consulta —
     // reordenar só a página corrente quebraria entre páginas.
     defaultSort: 'consumedAt',
@@ -168,8 +197,10 @@ export function StatementDetailPage() {
   const voucherParams = useMemo<Record<string, string | number | boolean>>(
     () => ({
       ...list.queryParams,
-      // Da rota, por último: nada na query string sobrescreve parceiro, mês ou status.
+      // Da rota, por último: nada na query string sobrescreve parceiro, mês,
+      // status nem a ordem por uso (o agrupamento por dia depende dela).
       establishment: establishmentId,
+      sort: 'consumedAt',
       period,
       status: 'CONSUMED',
       withTotals: true,
@@ -195,10 +226,12 @@ export function StatementDetailPage() {
       transitionStatement(statementId as string, { action, reason }),
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (updated, variables) => {
-      queryClient.setQueryData(queryKeys.statements.detail(statementId as string), updated)
+      // Pela resposta, não pelo id do render: o PATCH pode voltar depois de o
+      // seletor já ter trocado de mês.
+      queryClient.setQueryData(queryKeys.statements.detail(updated.id), updated)
       await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      // A transição grava na auditoria: o Histórico relê (PP-108).
-      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
+      // A transição grava na auditoria (pela fila): o Histórico relê (PP-108).
+      invalidateAuditSoon(queryClient)
       setInvoiceToConfirm(false)
       setRejecting(false)
       setRejectionReasonInput('')
@@ -247,18 +280,27 @@ export function StatementDetailPage() {
     !searching &&
     detail !== undefined &&
     detail.status !== 'OPEN' &&
+    // As duas leituras assentadas: um cache antigo de uma delas, no meio do
+    // refetch, acusaria uma divergência que não existe.
+    !vouchersQuery.isFetching &&
+    !detailQuery.isFetching &&
+    !vouchersQuery.isError &&
+    !detailQuery.isError &&
     voucherTotals?.sumCents !== undefined &&
     voucherTotals.sumCents !== detail.consumedTotalCents
       ? { vouchersCents: voucherTotals.sumCents, consumedCents: detail.consumedTotalCents }
       : null
 
-  const vouchersErrorMessage = vouchersQuery.isError
-    ? describeApiError(vouchersQuery.error, {
-        byStatus: { 403: 'Seu perfil não tem acesso aos vouchers deste extrato.' },
-        byCode: { ...COMMON_API_ERROR_MESSAGES },
-        fallback: 'Não foi possível carregar os vouchers do mês.',
-      })
-    : null
+  // Erro só derruba a lista quando não há lista: um refetch de fundo que
+  // falha mantém as linhas já carregadas.
+  const vouchersErrorMessage =
+    vouchersQuery.isError && vouchersQuery.data === undefined
+      ? describeApiError(vouchersQuery.error, {
+          byStatus: { 403: 'Seu perfil não tem acesso aos vouchers deste extrato.' },
+          byCode: { ...COMMON_API_ERROR_MESSAGES },
+          fallback: 'Não foi possível carregar os vouchers do mês.',
+        })
+      : null
 
   const toApprovalCandidate = (): ApprovalCandidate => ({
     id: statementId as string,
@@ -300,9 +342,9 @@ export function StatementDetailPage() {
         )
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.audit.all })
+      invalidateAuditSoon(queryClient)
     } catch (err) {
-      const described = describeBatchRequestRefusal(err, 'APPROVE', 'single')
+      const described = describeBatchRequestRefusal(err, 'APPROVE', 'page')
       // A recusa de senha mantém o modal ABERTO — fechá-lo obrigaria a
       // refazer a conferência inteira por um erro de digitação.
       if (described.password) {
@@ -321,30 +363,37 @@ export function StatementDetailPage() {
   // O parceiro vem primeiro: sem ele (id errado, sem acesso) a busca do extrato
   // volta vazia, e "sem movimento neste mês" afirmaria algo falso sobre um
   // parceiro que não existe.
-  const readError = establishmentQuery.isError
-    ? describeApiError(establishmentQuery.error, {
-        byStatus: {
-          403: 'Seu perfil não tem acesso a este parceiro.',
-          404: 'Parceiro não encontrado.',
-        },
-        byCode: { ...COMMON_API_ERROR_MESSAGES },
-        fallback: 'Não foi possível carregar o parceiro.',
-      })
-    : resolveQuery.isError
-      ? describeApiError(resolveQuery.error, READ_ERRORS)
-      : detailQuery.isError
-        ? describeApiError(detailQuery.error, READ_ERRORS)
-        : null
+  // Só sem dado: um refetch de fundo que falha com o parceiro já carregado
+  // não derruba a página inteira.
+  const readError =
+    establishmentQuery.isError && establishmentQuery.data === undefined
+      ? describeApiError(establishmentQuery.error, {
+          byStatus: {
+            403: 'Seu perfil não tem acesso a este parceiro.',
+            404: 'Parceiro não encontrado.',
+          },
+          byCode: { ...COMMON_API_ERROR_MESSAGES },
+          fallback: 'Não foi possível carregar o parceiro.',
+        })
+      : resolveQuery.isError && resolveQuery.data === undefined
+        ? describeApiError(resolveQuery.error, READ_ERRORS)
+        : detailQuery.isError && detailQuery.data === undefined
+          ? describeApiError(detailQuery.error, READ_ERRORS)
+          : null
   const retryRead = () => {
     // Cada releitura com a MESMA condição do seu `enabled`: `refetch()` a
     // ignora, e a consulta do detalhe sem id (ou a do extrato de um período
     // inválido) seria um pedido ruim.
     if (establishmentQuery.isError) void establishmentQuery.refetch()
-    if (establishmentId && validPeriod) void resolveQuery.refetch()
+    if (resolveQuery.isError) void resolveQuery.refetch()
     if (statementId) void detailQuery.refetch()
   }
 
-  const notFound = !validPeriod || (resolveQuery.isSuccess && resolveQuery.data.items.length === 0)
+  // Só depois do parceiro resolvido: antes disso um 404/403 ainda pode chegar,
+  // e "sem movimento" seria uma afirmação falsa (veja `readError`).
+  const notFound =
+    establishmentQuery.data !== undefined &&
+    (!validPeriod || (resolveQuery.isSuccess && resolveQuery.data.items.length === 0))
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">

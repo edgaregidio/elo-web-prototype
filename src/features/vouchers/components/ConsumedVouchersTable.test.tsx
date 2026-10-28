@@ -74,6 +74,18 @@ describe('ConsumedVouchersTable', () => {
     expect(within(row).queryByText('LUGANO')).not.toBeInTheDocument()
   })
 
+  it('um tipo de beneficiário desconhecido vira traço, não célula vazia', () => {
+    render(
+      <ConsumedVouchersTable
+        {...base}
+        items={[voucher({ beneficiaryKind: 'NOVO_TIPO' as Voucher['beneficiaryKind'] })]}
+        columns={[{ id: 'beneficiaryKind', label: 'Tipo' }]}
+      />,
+    )
+    const row = screen.getAllByRole('row').find((r) => r.dataset.slot === 'voucher-row')!
+    expect(within(row).getAllByRole('cell')[0]).toHaveTextContent('—')
+  })
+
   it('o subtotal do dia ocupa todas as colunas menos a do valor', () => {
     render(<ConsumedVouchersTable {...base} items={[voucher()]} columns={STATEMENT} />)
     const subtotal = screen.getAllByRole('row').find((r) => r.dataset.slot === 'day-subtotal')!

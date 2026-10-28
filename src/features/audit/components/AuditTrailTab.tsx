@@ -9,11 +9,14 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { listAudit, type AuditEntry, type ListAuditParams } from '../api/audit-api'
 import {
   AUDIT_ENTITIES,
+  AUDIT_ENTITY_SECTION,
   auditEntityRoute,
   describeAuditAction,
   describeAuditEntity,
 } from '../audit-action-labels'
 import { maskPayload } from '../payload-mask'
+import { usePermission } from '../../auth/hooks/use-permission'
+import { requirementForPath } from '../../auth/permissions/route-permissions'
 import { useActorLabel } from '../use-actor-label'
 import { LIST_IDS } from '../../../components/list/list-ids'
 
@@ -35,9 +38,14 @@ function PayloadCell({ payload }: { payload: Record<string, unknown> }) {
 }
 
 function EntityCell({ entity, entityId }: { entity: string; entityId: string }) {
+  const { can } = usePermission()
   const route = auditEntityRoute(entity, entityId)
   const label = `${describeAuditEntity(entity)} · ${entityId.slice(0, 8)}`
-  if (!route) return <span>{label}</span>
+  // Sem o requisito da página de destino, o link só levaria ao início
+  // (RequirePermission) — o mesmo beco sem saída que o AC8 tirou das chamadas.
+  const section = AUDIT_ENTITY_SECTION[entity]
+  const requirement = section ? requirementForPath(section) : undefined
+  if (!route || (requirement && !can(requirement))) return <span>{label}</span>
   return (
     <Link to={route} className="font-bold text-primary hover:underline">
       {label}

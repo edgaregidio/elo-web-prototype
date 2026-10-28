@@ -61,6 +61,8 @@ export function AdjudicateExceptionForm({
     <div className="flex flex-col gap-4 rounded-[28px] border border-border bg-card/40 p-6 shadow-sm">
       <h2 className="text-lg font-black tracking-tighter text-text-base">Adjudicar</h2>
 
+      {/* Na confirmação os campos travam: o veredito enviado é o que foi
+          revisado no aviso. "Voltar" destrava. */}
       <div className="flex flex-col gap-2">
         {DECISION_OPTIONS.map((option) => (
           <label
@@ -73,6 +75,7 @@ export function AdjudicateExceptionForm({
               value={option.id}
               checked={decision === option.id}
               onChange={() => setDecision(option.id)}
+              disabled={confirming}
             />
             {option.label}
           </label>
@@ -89,6 +92,7 @@ export function AdjudicateExceptionForm({
             inputMode="decimal"
             value={valueDraft}
             onChange={(e) => setValueDraft(e.target.value)}
+            disabled={confirming}
             placeholder="0,00"
             className="rounded-2xl border border-border bg-page px-4 py-3 text-sm text-text-base outline-none focus:border-primary"
           />
@@ -109,6 +113,7 @@ export function AdjudicateExceptionForm({
             rows={3}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
+            disabled={confirming}
             className="rounded-2xl border border-border bg-page px-4 py-3 text-sm text-text-base outline-none focus:border-primary resize-none"
           />
         </label>

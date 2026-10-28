@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getErrorMessage } from './getErrorMessage'
 import { normalizeError } from './normalizeError'
 import { httpError } from './factory'
-import { GENERIC_MESSAGE, STATUS_MESSAGES } from './sharedMessages'
+import { CLIENT_CODE_MESSAGES, GENERIC_MESSAGE, STATUS_MESSAGES } from './sharedMessages'
 
 describe('getErrorMessage — cadeia de resolução', () => {
   it('código de negócio conhecido tem precedência sobre tudo', () => {
@@ -29,6 +29,21 @@ describe('getErrorMessage — cadeia de resolução', () => {
       'Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.',
     )
     expect(message).not.toContain('raw backend text')
+  })
+
+  it('401 SESSION_REVOKED (PP-295) resolve pelo código para o texto neutro, kind AUTH, sem vazar texto técnico', () => {
+    const source = httpError('user.list', 401, {
+      technicalMessage: 'Token has been revoked',
+      code: 'SESSION_REVOKED',
+    })
+    const error = normalizeError(source)
+    const message = getErrorMessage(error)
+
+    expect(message).toBe(CLIENT_CODE_MESSAGES.SESSION_REVOKED)
+    expect(error.kind).toBe('AUTH')
+    expect(error.message).toBe(CLIENT_CODE_MESSAGES.SESSION_REVOKED)
+    expect(message).not.toContain('Token has been revoked')
+    expect(error.message).not.toContain('Token has been revoked')
   })
 
   it('código desconhecido cai para o próximo degrau, nunca aparece na tela', () => {
@@ -73,5 +88,27 @@ describe('getErrorMessage — cadeia de resolução', () => {
     expect(message).toBe(GENERIC_MESSAGE)
     expect(message).not.toContain('SyntaxError')
     expect(message.length).toBeGreaterThan(0)
+  })
+})
+
+describe('getErrorMessage — perfil e conta de parceiro (PP-358)', () => {
+  it.each([
+    ['user.update', 409, 'PROFILE_ARCHIVED', 'Este perfil foi arquivado e não pode ser atribuído.'],
+    ['user.create', 400, 'PROFILE_KIND_MISMATCH', 'Este perfil não é compatível com o tipo desta conta.'],
+    [
+      'user.update',
+      403,
+      'PARTNER_PERMISSIONS_FIXED',
+      'Contas de parceiro têm permissões fixas pelo perfil e não recebem concessões adicionais.',
+    ],
+  ] as const)('%s %i %s: o código vence o texto do status, sem vazar o texto do servidor', (op, status, code, expected) => {
+    const message = getErrorMessage(
+      normalizeError(httpError(op, status, { technicalMessage: 'raw backend text', code })),
+    )
+
+    expect(message).toBe(expected)
+    expect(message).not.toBe(STATUS_MESSAGES[status])
+    expect(message).not.toContain('raw backend text')
+    expect(message).not.toContain(code)
   })
 })

@@ -2,12 +2,10 @@ import { useEffect } from 'react'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom'
-import { paganaUser, renderWithProviders, withCapabilities } from '../../test/renderWithProviders'
+import { paganaUser, renderWithProviders } from '../../test/renderWithProviders'
 import type { Establishment } from '../../features/establishments/types/establishment.types'
 import {
-  deactivateEstablishment,
   getEstablishment,
-  updateEstablishment,
 } from '../../features/establishments/api/establishments-api'
 import { ApiError } from '../../lib/api/api-error'
 import {
@@ -35,8 +33,6 @@ const establishment: Establishment = {
 
 vi.mock('../../features/establishments/api/establishments-api', () => ({
   getEstablishment: vi.fn(),
-  updateEstablishment: vi.fn(),
-  deactivateEstablishment: vi.fn(),
 }))
 
 vi.mock('../../components/@core/CustomToast', () => ({
@@ -81,11 +77,9 @@ function RouterProbe({
 function renderPartner({
   route = '/parceiros/establishment-1',
   permissions = ['canManageMasterData'],
-  capabilities,
 }: {
   route?: string
   permissions?: string[]
-  capabilities?: ReturnType<typeof paganaUser>['capabilities']
 } = {}): Probe {
   let current: { pathname: string; search: string } | undefined
   let nav: NavigateFunction | undefined
@@ -112,7 +106,6 @@ function renderPartner({
     {
       user: paganaUser({
         permissions: permissions as ReturnType<typeof paganaUser>['permissions'],
-        ...(capabilities ? { capabilities } : {}),
       }),
       initialEntries: [route],
     },
@@ -440,49 +433,6 @@ describe('PartnerPage', () => {
       ).toBeInTheDocument()
       expect(screen.getByText('Sincronizado do TSE')).toBeInTheDocument()
       expect(screen.getByText('30 dias')).toBeInTheDocument()
-    })
-
-    it('desativar o parceiro: sucesso volta para /parceiros sem repassar o ?empresa cru (PP-101, revisão #88)', async () => {
-      vi.mocked(getEstablishment).mockResolvedValue(establishment)
-      vi.mocked(deactivateEstablishment).mockResolvedValue({ ...establishment, active: false })
-
-      const probe = renderPartner({
-        route: '/parceiros/establishment-1/configuracoes?empresa=c1',
-        capabilities: withCapabilities('establishmentWrites'),
-      })
-
-      fireEvent.click(await screen.findByRole('button', { name: /desativar empreendimento/i }))
-      fireEvent.click(await screen.findByRole('button', { name: 'Desativar' }))
-
-      await waitFor(() => expect(probe.location().pathname).toBe('/parceiros'))
-      expect(probe.location().search).toBe('')
-    })
-
-    it('reativar o parceiro: fica na aba Configurações, com o modal fechado', async () => {
-      vi.mocked(getEstablishment)
-        .mockResolvedValueOnce({ ...establishment, active: false })
-        .mockResolvedValue({ ...establishment, active: true })
-      vi.mocked(updateEstablishment).mockResolvedValue({ ...establishment, active: true })
-
-      const probe = renderPartner({
-        route: '/parceiros/establishment-1/configuracoes?empresa=c1',
-        capabilities: withCapabilities('establishmentWrites'),
-      })
-
-      fireEvent.click(await screen.findByRole('button', { name: /ativar empreendimento/i }))
-      fireEvent.click(await screen.findByRole('button', { name: 'Ativar' }))
-
-      await waitFor(() =>
-        expect(updateEstablishment).toHaveBeenCalledWith('establishment-1', { active: true }),
-      )
-      // O refetch do parceiro (invalidado pelo painel) já volta ativo.
-      await waitFor(() => expect(getEstablishment).toHaveBeenCalledTimes(2))
-      expect(await screen.findByText('Ativo')).toBeInTheDocument()
-      // O modal não pode reaparecer como "Desativar empreendimento?".
-      expect(screen.queryByRole('heading', { name: /empreendimento\?/ })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Desativar' })).toBeNull()
-      expect(probe.location().pathname).toBe('/parceiros/establishment-1/configuracoes')
-      expect(probe.location().search).toBe('?empresa=c1')
     })
   })
 })

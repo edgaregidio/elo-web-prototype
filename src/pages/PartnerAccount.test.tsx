@@ -616,6 +616,48 @@ describe('PartnerAccount — o export leva o recorte (5.11)', () => {
     const [, mensagem] = mockNotify.error.mock.calls[0]
     expect(mensagem).toBe('Muitos downloads em sequência. Aguarde 45 segundos e tente de novo.')
   })
+
+  it('o limite sem tempo na resposta dá o mesmo aviso, com a espera padrão — no PDF também', async () => {
+    // O orçamento é o MESMO das outras exportações: quem o esgotou no extrato
+    // detalhado encontra aqui a recusa, e ela tem de ser dita do mesmo jeito.
+    comDados()
+    mockExport.mockRejectedValueOnce(
+      new ApiError({
+        message: 'x',
+        status: 429,
+        responseBody: { statusCode: 429, message: 'Rate limit exceeded.' },
+      }),
+    )
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+
+    await userEvent.click(screen.getByRole('button', { name: /pdf/i }))
+
+    await waitFor(() => expect(mockNotify.error).toHaveBeenCalled())
+    const [, mensagem] = mockNotify.error.mock.calls[0]
+    expect(mensagem).toBe('Muitos downloads em sequência. Aguarde alguns minutos e tente de novo.')
+    expect(String(mensagem)).not.toMatch(/Rate limit|Não foi possível gerar/)
+  })
+
+  it('outra falha de download continua com a mensagem de falha, não a de limite', async () => {
+    comDados()
+    mockExport.mockRejectedValueOnce(
+      new ApiError({
+        message: 'x',
+        status: 418,
+        responseBody: { statusCode: 418, message: 'Unexpected failure.' },
+      }),
+    )
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+
+    await userEvent.click(screen.getByRole('button', { name: /planilha/i }))
+
+    await waitFor(() => expect(mockNotify.error).toHaveBeenCalled())
+    const [, mensagem] = mockNotify.error.mock.calls[0]
+    expect(mensagem).toBe('Não foi possível gerar a conta do parceiro.')
+    expect(String(mensagem)).not.toMatch(/Muitos downloads/)
+  })
 })
 
 describe('PartnerAccount — carregando, vazio e erro (5.13)', () => {

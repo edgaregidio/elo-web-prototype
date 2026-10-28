@@ -1,11 +1,20 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ExternalLink, FileCheck, FileWarning, X } from 'lucide-react'
+import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
+import {
+  AlertTriangle,
+  ExternalLink,
+  FileCheck,
+  FileWarning,
+  MoreHorizontal,
+  X,
+} from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
 import { Can } from '../features/auth/components/Can'
+import { usePermission } from '../features/auth/hooks/use-permission'
 import { requirementForPath } from '../features/auth/permissions/route-permissions'
 import {
   getEstablishment,
@@ -13,6 +22,7 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { useEscapeKey } from '../hooks/use-escape-key'
 import { useFocusTrap } from '../hooks/use-focus-trap'
+import { presentParam } from '../lib/search-params'
 import {
   getStatementDetail,
   listStatements,
@@ -29,6 +39,9 @@ import {
   formatCnpj,
   formatDaysSince,
   previousMonth,
+  rejectionOf,
+  rowActionsEmptyMessage,
+  rowActionsFor,
   summarizeStages,
 } from '../features/statements/monthly-closing'
 import {
@@ -39,6 +52,7 @@ import {
   BatchConfirmDialog,
   type ApprovalCandidate,
 } from '../features/statements/components/BatchConfirmDialog'
+import { RejectionReasonPopover } from '../features/statements/components/RejectionReasonPopover'
 import { StatementInvoicePanel } from '../features/statements/components/StatementInvoicePanel'
 import { statementDetailPatch } from '../features/statements/statement-mappers'
 import type {
@@ -100,6 +114,9 @@ const TD_CLASS = 'px-5 py-4 text-sm text-text-base whitespace-nowrap'
 /** A única coluna de texto livre — é ela que tem teto, e corta com reticências. */
 const PARTNER_CELL_CLASS = 'flex flex-col gap-1 min-w-[180px] max-w-[320px]'
 
+/** Quantas colunas a tabela tem — o esqueleto e a linha de "vazio" seguem o cabeçalho. */
+const COLUMN_COUNT = 10
+
 /** O recorte de `StatementListItem` que o modal de confirmação precisa. */
 function toApprovalCandidate(item: StatementListItem): ApprovalCandidate {
   return {
@@ -122,12 +139,23 @@ function toApprovalCandidate(item: StatementListItem): ApprovalCandidate {
  */
 const PAGE_SIZE = 200
 
-/** A ação em curso no modal. `null` quando nenhum está aberto. */
-type PendingAction = { action: BatchStatementAction; ids: string[] } | null
+/**
+ * A ação em curso no modal. `null` quando nenhum está aberto.
+ *
+ * `scope` diz de onde ela veio — dos botões do lote ou do menu de uma linha
+ * (PP-324). O pedido e a confirmação são os mesmos; o que muda é o que acontece
+ * com a SELEÇÃO depois: a ação de uma linha não é sobre ela.
+ */
+type PendingAction = {
+  action: BatchStatementAction
+  ids: string[]
+  scope: 'batch' | 'row'
+} | null
 
 export function MonthlyClosing() {
   const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
+  const { hasPermission } = usePermission()
 
   // O mês vive no ENDEREÇO, não em estado local: recarregar, compartilhar o
   // link e voltar pelo histórico têm de reabrir o mesmo mês. O padrão é o mês
@@ -135,7 +163,9 @@ export function MonthlyClosing() {
   // escriturado e não tem o que aprovar.
   const period = searchParams.get('period') ?? previousMonth()
   const stage = searchParams.get('stage') ?? ''
-  const establishment = searchParams.get('establishment')
+  // Lido por `presentParam`: esta tela não passa por `useListState`, e um
+  // `establishment=undefined` cru viraria filtro de parceiro (PP-323).
+  const establishment = presentParam(searchParams, 'establishment')
 
   const setParam = useCallback(
     (name: string, value: string | null) => {
@@ -306,6 +336,7 @@ export function MonthlyClosing() {
   const runBatch = async (input: {
     action: BatchStatementAction
     ids: string[]
+    scope: 'batch' | 'row'
     reason?: string
     password?: string
   }) => {
@@ -317,6 +348,38 @@ export function MonthlyClosing() {
         reason: input.reason,
         password: input.password,
       })
+
+      if (input.scope === 'row') {
+        // A ação veio do menu de UMA linha: a seleção das outras é de outro
+        // lote, que o operador ainda está montando, e fica como estava. Só a
+        // linha movida sai — dela e do resultado do lote anterior, onde podia
+        // estar listada como recusada.
+        const applied = result.items
+          .filter((item) => item.outcome === 'APPLIED')
+          .map((item) => item.statementId)
+        setSelectedIds((current) => current.filter((id) => !applied.includes(id)))
+        setResults(
+          (current) => current?.filter((item) => !applied.includes(item.statementId)) ?? null,
+        )
+        setPending(null)
+        await queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
+
+        // Sucesso só com o APPLIED da própria linha na resposta — uma resposta
+        // sem o item dela não confirma nada, e anunciar "concluída" ali seria
+        // dizer ao operador que o extrato andou quando pode não ter andado.
+        const own = result.items.find((item) => input.ids.includes(item.statementId))
+        if (own?.outcome === 'APPLIED') {
+          notify.success('Ação concluída', 'Extrato atualizado.')
+        } else if (own?.outcome === 'REFUSED') {
+          notify.error('Extrato não atualizado', describeBatchItemFailure(own, 'single'))
+        } else {
+          notify.error(
+            'Extrato não atualizado',
+            'A resposta não confirmou a mudança deste extrato. Confira o status na lista.',
+          )
+        }
+        return
+      }
 
       setResults(result.items)
       // Os RECUSADOS continuam selecionados e os aplicados saem: o operador
@@ -337,7 +400,11 @@ export function MonthlyClosing() {
         )
       }
     } catch (err) {
-      const described = describeBatchRequestRefusal(err, input.action)
+      const described = describeBatchRequestRefusal(
+        err,
+        input.action,
+        input.scope === 'row' ? 'single' : 'batch',
+      )
       // A recusa da senha mantém o modal ABERTO e a seleção intacta — fechá-lo
       // obrigaria o operador a refazer a conferência inteira por um erro de
       // digitação. Qualquer outra recusa fecha, porque não há o que corrigir
@@ -492,7 +559,7 @@ export function MonthlyClosing() {
               aria-describedby={availability.enabled ? undefined : `why-${action}`}
               onClick={() => {
                 setResults(null)
-                setPending({ action, ids: selectedIds })
+                setPending({ action, ids: selectedIds, scope: 'batch' })
               }}
               className="rounded-2xl border border-border px-4 py-2.5 text-sm font-black text-text-base enabled:hover:border-primary enabled:hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
             >
@@ -573,13 +640,14 @@ export function MonthlyClosing() {
                   <th className={TH_CLASS}>Parado há</th>
                   <th className={TH_CLASS}>CNPJ faturado</th>
                   <th className={TH_CLASS}>Extrato</th>
+                  <th className={TH_CLASS}>Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
                 {query.isPending ? (
                   Array.from({ length: 6 }, (_, i) => (
                     <tr key={i} data-slot="skeleton-row">
-                      {Array.from({ length: 9 }, (_c, j) => (
+                      {Array.from({ length: COLUMN_COUNT }, (_c, j) => (
                         <td key={j} className="px-5 py-5">
                           <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
                         </td>
@@ -588,7 +656,10 @@ export function MonthlyClosing() {
                   ))
                 ) : items.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-5 py-12 text-center text-sm text-text-muted">
+                    <td
+                      colSpan={COLUMN_COUNT}
+                      className="px-5 py-12 text-center text-sm text-text-muted"
+                    >
                       Nenhum extrato neste recorte.
                     </td>
                   </tr>
@@ -596,6 +667,9 @@ export function MonthlyClosing() {
                   items.map((item) => {
                     const blockers = approvalBlockersFor(item)
                     const detailedPath = detailedStatementPath(item)
+                    const rowActions = rowActionsFor(item, hasPermission)
+                    const rowName = item.establishment?.name ?? item.id
+                    const rejection = rejectionOf(item)
                     return (
                       <tr key={item.id} data-slot="statement-row" className="hover:bg-primary/5">
                         <td className={TD_CLASS}>
@@ -633,10 +707,20 @@ export function MonthlyClosing() {
                           </div>
                         </td>
                         <td className={TD_CLASS}>
-                          <StatusBadge
-                            tone={statusTone(item.status)}
-                            label={statusLabel(item.status)}
-                          />
+                          {/*
+                            O motivo da rejeição junto do status (PP-339): quem
+                            vê "Rejeitado" precisa saber por quê sem abrir outra
+                            tela. Só existe na linha rejeitada que traz motivo.
+                          */}
+                          <div className="flex items-center gap-2">
+                            <StatusBadge
+                              tone={statusTone(item.status)}
+                              label={statusLabel(item.status)}
+                            />
+                            {rejection && (
+                              <RejectionReasonPopover rejection={rejection} subject={rowName} />
+                            )}
+                          </div>
                         </td>
                         <td className={`${TD_CLASS} text-right`}>{item.consumedCount}</td>
                         <td className={`${TD_CLASS} font-bold text-right`}>
@@ -700,6 +784,58 @@ export function MonthlyClosing() {
                             <span className="text-text-muted">—</span>
                           )}
                         </td>
+                        <td className={TD_CLASS}>
+                          {/*
+                            As ações DESTE extrato (PP-324): as do lote, só as
+                            que o status dele e a permissão de quem vê
+                            permitem. O controle existe em toda linha, mesmo
+                            sem ação — um menu que diz "nenhuma ação" responde
+                            a pergunta; uma célula vazia deixa a dúvida se a
+                            tela carregou.
+
+                            `Menu` do Headless UI: setas, Enter, Esc e a
+                            volta do foco ao botão já vêm dele.
+                          */}
+                          <Menu>
+                            <MenuButton
+                              aria-label={`Ações de ${rowName}`}
+                              title="Ações"
+                              className="rounded-xl border border-border p-2 text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                            >
+                              <MoreHorizontal size={18} aria-hidden="true" />
+                            </MenuButton>
+                            <MenuItems
+                              anchor="bottom end"
+                              className="z-30 min-w-48 rounded-2xl border border-border bg-card p-1.5 shadow-xl focus:outline-none"
+                            >
+                              {rowActions.length === 0 && (
+                                <p
+                                  data-slot="row-actions-empty"
+                                  className="px-3 py-2 text-sm text-text-muted"
+                                >
+                                  {rowActionsEmptyMessage(item)}
+                                </p>
+                              )}
+                              {rowActions.map(({ action, label }) => (
+                                <MenuItem key={action}>
+                                  {({ focus }) => (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPending({ action, ids: [item.id], scope: 'row' })
+                                      }
+                                      className={`w-full rounded-xl px-3 py-2 text-left text-sm font-bold text-text-base cursor-pointer ${
+                                        focus ? 'bg-primary/10' : ''
+                                      }`}
+                                    >
+                                      {label}
+                                    </button>
+                                  )}
+                                </MenuItem>
+                              ))}
+                            </MenuItems>
+                          </Menu>
+                        </td>
                       </tr>
                     )
                   })
@@ -724,7 +860,12 @@ export function MonthlyClosing() {
             setRefusal(null)
           }}
           onConfirm={(extra) =>
-            void runBatch({ ...extra, action: pending.action, ids: pending.ids })
+            void runBatch({
+              ...extra,
+              action: pending.action,
+              ids: pending.ids,
+              scope: pending.scope,
+            })
           }
         />
       )}
@@ -797,4 +938,3 @@ export function MonthlyClosing() {
     </div>
   )
 }
-

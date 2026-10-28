@@ -25,6 +25,8 @@ export interface RemotePermissionDefinition {
   channel: 'web' | 'app' | 'both'
   exposesMonetaryTotals: boolean
   description: string
+  /** PP-170: as permissões sem as quais esta não vale (vazio na maioria). */
+  requires?: PermissionFlag[]
 }
 
 export function canUseRequirement(

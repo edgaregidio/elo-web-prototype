@@ -14,10 +14,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { PageHeader } from '../../components/@core/PageHeader'
-import { isPartnerRole } from '../../features/roles/types/role.types'
-import type { Role } from '../../features/roles/types/role.types'
+import type { PermissionProfile } from '../../features/profiles/types/profile.types'
 import { resolveRoleId } from '../../features/users/resolve-role-id'
-import { listRoles } from '../../features/roles/api/roles-api'
+import { listProfiles } from '../../features/profiles/api/profiles-api'
 import {
   createUser,
   generateCandidatePassword,
@@ -31,6 +30,7 @@ import {
   temporaryPasswordTooShortMessage,
 } from '../../features/users/temporary-password'
 import {
+  PROFILE_ASSIGNMENT_CODE_MESSAGES,
   USER_ACCESS_STATUS_MESSAGES,
   USER_EMAIL_CODE_MESSAGES,
   emailFieldErrorOf,
@@ -53,6 +53,7 @@ import { baseAfterWrite } from '../../features/users/base-after-write'
 import { accountOf, type UserAccountFields } from '../../features/users/account-of'
 import type { UpdateUserInput, User } from '../../features/users/types/user.types'
 import { notify } from '../../components/@core/CustomToast'
+import { profileSwitchErrorMessages } from '../../features/users/grant-errors'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
 import { UserDadosTab } from './tabs/UserDadosTab'
 import { UserSenhaTab } from './tabs/UserSenhaTab'
@@ -104,8 +105,10 @@ export interface UserOutletContext {
   saving: boolean
   generating: boolean
   savedRoleId: string | undefined
-  roles: Role[]
-  rolesQuery: UseQueryResult<Role[]>
+  /** PP-504: o perfil atual da conta (id e nome), para o seletor achar um perfil arquivado. */
+  currentProfile: { id: string; label: string } | undefined
+  roles: PermissionProfile[]
+  rolesQuery: UseQueryResult<PermissionProfile[]>
   handleSubmitDados: (event: FormEvent<HTMLFormElement>) => void
   handleSubmitPermissoes: (event: FormEvent<HTMLFormElement>) => void
   password: PasswordState
@@ -230,11 +233,11 @@ export function UserPage() {
   const operatorScopeUnknown = !canManageMasterData && !currentUser
 
   const rolesQuery = useQuery({
-    queryKey: queryKeys.roles.list(),
-    queryFn: listRoles,
+    queryKey: queryKeys.profiles.list(),
+    queryFn: listProfiles,
   })
 
-  const roles = (rolesQuery.data ?? []).filter(isPartnerRole)
+  const roles = (rolesQuery.data ?? []).filter((profile) => profile.kind === 'partner')
 
   const userQuery = useQuery({
     queryKey: queryKeys.users.detail(userId ?? ''),
@@ -255,6 +258,13 @@ export function UserPage() {
   // `LOGIN_EMAIL_MISMATCH`), embaixo do campo até ele ser editado.
   const [emailServerError, setEmailServerError] = useState<string | null>(null)
   const savedRoleId = resolveRoleId(userQuery.data, rolesQuery.data)
+  // PP-504: perfil arquivado some da lista de perfis; o nome vem da própria
+  // conta, como em GavUserPage, para o seletor mostrar o perfil atual.
+  const savedRole = userQuery.data?.role
+  const currentProfile =
+    isEditing && savedRoleId && typeof savedRole === 'object' && savedRole !== null
+      ? { id: savedRoleId, label: savedRole.label ?? savedRole.name }
+      : undefined
   const selectedProfile = roles.find((role) => role.id === form.roleId)
 
   const isGavCentral = false
@@ -311,11 +321,13 @@ export function UserPage() {
   }
 
   useEffect(() => {
-    if (roles.length > 0 && !form.roleId && !isEditing) {
+    // O primeiro perfil atribuível (restrito é só da Pagana).
+    const first = roles.find((role) => isCurrentUserPagana || !role.restricted)
+    if (first && !form.roleId && !isEditing) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- pre-existing derived-state pattern, out of scope for the CI-gate task (2026-08-25); tracked as follow-up debt
-      setForm((prev) => ({ ...prev, roleId: roles[0].id }))
+      setForm((prev) => ({ ...prev, roleId: first.id }))
     }
-  }, [roles, form.roleId, isEditing])
+  }, [roles, form.roleId, isEditing, isCurrentUserPagana])
 
   /**
    * Aplica uma versão da conta vinda do servidor sobre `base` (a mesma regra
@@ -664,6 +676,7 @@ export function UserPage() {
             byCode: {
               ...COMMON_API_ERROR_MESSAGES,
               ...USER_EMAIL_CODE_MESSAGES,
+              ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
               // Em português. O número só quando o gerador já informou o
               // mínimo do servidor; antes disso o padrão local pode não ser o
               // deste ambiente.
@@ -722,10 +735,10 @@ export function UserPage() {
    * `handleSubmitDados`). Na edição, manter o perfil que a conta já tem
    * (`keepsSavedRole`) é sempre válido, mesmo que ele não esteja entre os
    * oferecidos aqui (um perfil de parceiro criado em /profiles): renomear ou
-   * desativar na aba Dados não pode exigir trocá-lo. Como só este handler
-   * manda `roleId`, o PATCH que ele dispara mostra, em caso de sucesso, o
-   * aviso de que as concessões do perfil continuam as anteriores até a ação
-   * separada de aplicá-las (Tarefa 7) — por isso nunca navega para `/users`.
+   * desativar na aba Dados não pode exigir trocá-lo. Desde o PP-367 (main) o
+   * perfil governa o usuário: salvo o perfil, as permissões já são as dele,
+   * sem ação separada de aplicar concessões — então volta para a lista, como
+   * a aba Dados.
    */
   async function handleSubmitPermissoes(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -762,17 +775,12 @@ export function UserPage() {
       if (outcome.kind === 'failed') return false
       if (outcome.kind === 'sessionEnded') return true
       notify.success('Usuário atualizado', 'Os dados do usuário foram atualizados com sucesso.')
-      if (mounted.current) {
-        // As concessões do perfil salvo são aplicadas numa ação separada
-        // (Tarefa 7, `UserConcessoesTab`): até lá, as permissões efetivas do
-        // usuário continuam as anteriores. Fica na página (não navega) —
-        // quem salvou o perfil ainda tem essa ação pendente.
-        notify.warning(
-          'Usuário atualizado',
-          'As concessões do perfil salvo são aplicadas em uma ação separada: até lá, as permissões do usuário continuam as anteriores.',
-        )
-      }
-      return false
+      // Mesmo motivo da aba Dados: `permissoesDirty` ainda reflete o
+      // formulário ANTES deste PATCH, e o `navigate` não pode cair no
+      // `confirm` de saída.
+      allowNextNavigation()
+      if (mounted.current) navigate('/usuarios')
+      return true
     })
   }
 
@@ -838,6 +846,9 @@ export function UserPage() {
             ...COMMON_API_ERROR_MESSAGES,
             ...USER_EMAIL_CODE_MESSAGES,
             ...USER_WRITE_CODE_MESSAGES,
+            ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
+            // PP-504: trocar o perfil deixaria uma adicional ativa sem pré-requisito.
+            ...profileSwitchErrorMessages(err),
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Não foi possível atualizar os dados do usuário.',
@@ -921,6 +932,7 @@ export function UserPage() {
     saving,
     generating,
     savedRoleId,
+    currentProfile,
     roles,
     rolesQuery,
     handleSubmitDados,

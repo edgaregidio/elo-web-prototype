@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react'
-import { Edit, MoreHorizontal, Plus, QrCode, X } from 'lucide-react'
+import { Edit, MoreHorizontal, QrCode, X } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { Can } from '../../auth/components/Can'
 import { notify } from '../../../components/@core/CustomToast'
@@ -12,7 +12,7 @@ import { LIST_IDS, type ListId } from '../../../components/list/list-ids'
 import { ListToolbar } from '../../../components/list/ListToolbar'
 import { StatusBadge } from '../../../components/list/StatusBadge'
 import { TruncatedText } from '../../../components/list/TruncatedText'
-import { createBeneficiary, listBeneficiaries, updateBeneficiary } from '../api/beneficiaries-api'
+import { listBeneficiaries, updateBeneficiary } from '../api/beneficiaries-api'
 import type { ListBeneficiariesParams } from '../api/beneficiaries-api'
 import { Combobox } from '../../../components/common/Combobox'
 import { canIssueDirectly } from '../../vouchers/can-issue-directly'
@@ -21,8 +21,8 @@ import type { Voucher } from '../../vouchers/types/voucher.types'
 import type {
   Beneficiary,
   BeneficiaryKind,
+  BeneficiaryFormState,
   CompanyClassification,
-  CreateBeneficiaryInput,
   UpdateBeneficiaryInput,
 } from '../types/beneficiary.types'
 import {
@@ -36,7 +36,6 @@ import { hasPendingSync, syncBadgeOf } from '../types/beneficiary-sync-badge'
 import { normalizeCouplePhoneToE164 } from '../types/couple-phone'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { describeUpdateBeneficiaryError } from '../update-beneficiary-error'
-import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { useListState } from '../../../hooks/use-list-state'
 import {
@@ -66,28 +65,26 @@ const LIST_ID_BY_PRESET: Record<BeneficiaryListPresetId, ListId> = {
 const PENDING_SYNC_REFETCH_INTERVAL_MS = 30_000
 
 /**
- * Formulário vazio do preset. O backend RECUSA criação sem `kind`; pela web
- * só se cria PJ (casal vem do TSE — PP-100), com a classificação do preset
- * pré-preenchida ("Novo funcionário" → EMPLOYEE). O `coupleProfile` fica
- * porque o MESMO estado serve ao editor de casal.
+ * Formulário vazio do editor. O cadastro de beneficiário é do TSE (PP-497): o
+ * Elo só edita os campos que são dele (classificação, e-mail, telefone), então
+ * este estado só alimenta o editor de uma linha existente. O `coupleProfile`
+ * fica porque o MESMO estado serve ao editor de casal.
  */
-function emptyFormFor(preset: BeneficiaryListPreset): CreateBeneficiaryInput {
-  return {
-    kind: 'COMPANY',
-    name: '',
-    email: '',
-    phone: '',
-    coupleProfile: { partnerOneName: '', partnerTwoName: '' },
-    companyProfile: {
-      document: '',
-      legalName: '',
-      classification: preset.create?.classification ?? 'UNKNOWN',
-    },
-  }
+const EMPTY_FORM: BeneficiaryFormState = {
+  kind: 'COMPANY',
+  name: '',
+  email: '',
+  phone: '',
+  coupleProfile: { partnerOneName: '', partnerTwoName: '' },
+  companyProfile: {
+    document: '',
+    legalName: '',
+    classification: 'UNKNOWN',
+  },
 }
 
 /**
- * Classificações que o formulário (criar e editar) oferece: só as do preset.
+ * Classificações que o editor oferece: só as do preset.
  * Uma de fora tiraria a linha desta lista sem os cuidados do
  * "Classificar como …" (voltar a página, toast com a lista de destino); esse
  * é o caminho para mudar de lista. A `current` entra só se um dado fora do
@@ -117,12 +114,9 @@ const CLASSIFICATION_BADGES = {
  * possível atualizar o beneficiário". Melhor não oferecer o botão.
  *
  * `gate`: casal é gateado por `coupleWriteThrough`, o kill switch deste
- * caminho especificamente (`beneficiaryWrites` rege criação/desativação, que
- * não muda aqui). PJ não tem gate de capability — `capability={undefined}` no
+ * caminho especificamente. PJ não tem gate de capability — `capability={undefined}` no
  * `<Can>` é o mesmo que não passar, o que deixa os dois casos caberem no
  * MESMO bloco de botão em vez de dois blocos quase idênticos.
- * Reativação do editor local de PJ:
- * docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md
  */
 function editPolicyOf(beneficiary: Beneficiary): {
   editavel: boolean
@@ -133,17 +127,15 @@ function editPolicyOf(beneficiary: Beneficiary): {
 }
 
 export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
-  const emptyForm = useMemo(() => emptyFormFor(preset), [preset])
   const queryClient = useQueryClient()
   const { user, isPagana, hasPermission } = usePermission()
   const canIssue = canIssueDirectly(user, hasPermission('canIssueVouchers'))
   // Booleano nas deps do memo das colunas: só muda quando a permissão muda, e o
   // menu da linha não reconstrói a tabela ao abrir/fechar.
   const canGenerateCorporateGifts = hasPermission('canGenerateCorporateGifts')
-  const [showCreateModal, setShowCreateModal] = useState(false)
   const [editingBeneficiary, setEditingBeneficiary] = useState<Beneficiary | null>(null)
   const [issuingBeneficiary, setIssuingBeneficiary] = useState<Beneficiary | null>(null)
-  const [form, setForm] = useState<CreateBeneficiaryInput>(emptyForm)
+  const [form, setForm] = useState<BeneficiaryFormState>(EMPTY_FORM)
   // Confirmação de reclassificar (o menu "…" da linha é um `Menu` do
   // Headless UI, sem estado próprio aqui).
   const [reclassifying, setReclassifying] = useState<Beneficiary | null>(null)
@@ -164,10 +156,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     window.requestAnimationFrame(() => headingRef.current?.focus())
   }, [reclassifying])
 
-  useEscapeKey(() => {
-    setShowCreateModal(false)
-    setEditingBeneficiary(null)
-  }, showCreateModal || !!editingBeneficiary)
+  useEscapeKey(() => setEditingBeneficiary(null), !!editingBeneficiary)
 
   // O filtro fixo do preset NUNCA passa por aqui (nem URL, nem chip): só o
   // filtro opcional de classificação, e só em presets que o declaram. Um
@@ -198,33 +187,6 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     // quando não há nada em sincronização.
     refetchInterval: (query) =>
       hasPendingSync(query.state.data?.items ?? []) ? PENDING_SYNC_REFETCH_INTERVAL_MS : false,
-  })
-
-  const createMutation = useMutation({
-    mutationFn: createBeneficiary,
-    meta: { skipGlobalErrorToast: true },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.beneficiaries.all })
-      notify.success(
-        preset.create?.successTitle ?? 'Beneficiário cadastrado',
-        'O cadastro foi adicionado com sucesso.',
-      )
-      setShowCreateModal(false)
-      setForm(emptyForm)
-    },
-    onError: (err) => {
-      notify.error(
-        'Erro ao cadastrar',
-        describeApiError(err, {
-          byCode: COMMON_API_ERROR_MESSAGES,
-          byStatus: {
-            400: 'Revise os campos: o servidor recusou o corpo do cadastro.',
-            403: 'Seu usuário não tem permissão para cadastrar beneficiários.',
-          },
-          fallback: 'Não foi possível cadastrar o beneficiário.',
-        }),
-      )
-    },
   })
 
   const reclassifyTarget = preset.reclassify
@@ -285,7 +247,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         notify.success('Beneficiário atualizado', 'Os dados do beneficiário foram atualizados.')
       }
       setEditingBeneficiary(null)
-      setForm(emptyForm)
+      setForm(EMPTY_FORM)
     },
     onError: (err) => {
       const { title, description } = describeUpdateBeneficiaryError(err)
@@ -312,15 +274,6 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
     return beneficiariesQuery.data?.items ?? []
   }, [beneficiariesQuery.data])
 
-  const handleOpenCreate = () => {
-    if (!isPagana) {
-      notify.error('Acesso restrito', 'Apenas usuários Pagana podem cadastrar beneficiários.')
-      return
-    }
-    setForm(emptyForm)
-    setShowCreateModal(true)
-  }
-
   const handleOpenEdit = useCallback(
     (beneficiary: Beneficiary) => {
       if (!isPagana) return
@@ -344,7 +297,6 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
           classification: pj?.classification ?? 'UNKNOWN',
         },
       })
-      setShowCreateModal(true)
     },
     [isPagana],
   )
@@ -356,109 +308,88 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       return
     }
 
-    if (editingBeneficiary) {
-      // Casal: write-through pro TSE. `name` NUNCA entra no body — é
-      // derivado (`nome1 e nome2`) e a API responde 400
-      // COUPLE_NAME_IS_DERIVED se vier, mesmo sem mudar. `phone` precisa
-      // estar em E.164 de celular brasileiro antes de sair daqui — se não
-      // der pra normalizar o que o operador digitou, bloqueia o submit sem
-      // disparar nenhum request (o 400 COUPLE_PHONE_NOT_BRAZILIAN existe,
-      // mas não é o operador que deveria descobrir o formato por ele).
-      if (editingBeneficiary.kind === 'COUPLE') {
-        const telefoneDigitado = form.phone?.trim() ?? ''
-        const telefoneAtual = editingBeneficiary.phone ?? ''
-        // "Intocado" comparado ANTES de normalizar, na string crua que o form
-        // carregou: um telefone legado que a regex do gav-tse não aceita não
-        // pode travar o submit de quem só veio corrigir um nome de parceiro.
-        const telefoneIntocado = telefoneDigitado === telefoneAtual
-        const telefone = telefoneDigitado ? normalizeCouplePhoneToE164(telefoneDigitado) : null
-        if (!telefoneIntocado && telefoneDigitado && !telefone) {
-          notify.error(
-            'Telefone inválido',
-            'Informe um celular brasileiro com DDD, por exemplo (62) 99999-0000.',
-          )
-          return
-        }
+    if (!editingBeneficiary) return
 
-        const casalAtual = coupleProfileOf(editingBeneficiary)
-        const parceiroUm = form.coupleProfile?.partnerOneName?.trim() || null
-        const parceiroDois = form.coupleProfile?.partnerTwoName?.trim() || null
-        const email = form.email?.trim() || null
-        // O lado atual do telefone entra normalizado também, senão o operador
-        // que redigita o MESMO número noutro formato ("(62) 99999-0000" para
-        // um "+5562999990000" guardado) contaria como mudança.
-        const telefoneAtualNormalizado = telefoneAtual
-          ? normalizeCouplePhoneToE164(telefoneAtual)
-          : null
-
-        // Só o que MUDOU entra no body. A rota de update do elo-api é
-        // parcial e lê os três estados de cada chave de forma diferente:
-        // ausente = "não mexe", `null` = "APAGA", valor = "grava". Mandar as
-        // quatro chaves sempre transforma um campo intocado em comando de
-        // apagar no TSE — e `phone` chega `null` do Elo hoje como estado
-        // NORMAL (a cadeia de sync que preenche o celular ainda não subiu),
-        // não como campo vazio esperando ser preenchido. Sem esta filtragem,
-        // um operador que só arruma "Parceiro 1" manda `phone: null`, que
-        // vira `mobileAreaCode`/`mobileNumber` zerados no banco legado.
-        const input: UpdateBeneficiaryInput = {}
-        if (email !== (editingBeneficiary.email ?? null)) input.email = email
-        if (!telefoneIntocado && telefone !== telefoneAtualNormalizado) input.phone = telefone
-        if (
-          parceiroUm !== (casalAtual?.partnerOneName ?? null) ||
-          parceiroDois !== (casalAtual?.partnerTwoName ?? null)
-        ) {
-          // O perfil viaja INTEIRO quando qualquer um dos dois nomes muda: o
-          // backend deriva `name` de nome1 + nome2, então mandar meio par
-          // deixaria o outro lado ambíguo.
-          input.coupleProfile = { partnerOneName: parceiroUm, partnerTwoName: parceiroDois }
-        }
-
-        if (Object.keys(input).length === 0) {
-          // Nada mudou: um PATCH aqui viraria um comando à toa no TSE e um
-          // selo PENDING que nunca representou edição nenhuma.
-          notify.warning('Nada a atualizar', 'Nenhum campo foi alterado.')
-          setShowCreateModal(false)
-          setEditingBeneficiary(null)
-          setForm(emptyForm)
-          return
-        }
-
-        updateMutation.mutate({ id: editingBeneficiary.id, kind: 'COUPLE', input })
+    // Casal: write-through pro TSE. `name` NUNCA entra no body — é
+    // derivado (`nome1 e nome2`) e a API responde 400
+    // COUPLE_NAME_IS_DERIVED se vier, mesmo sem mudar. `phone` precisa
+    // estar em E.164 de celular brasileiro antes de sair daqui — se não
+    // der pra normalizar o que o operador digitou, bloqueia o submit sem
+    // disparar nenhum request (o 400 COUPLE_PHONE_NOT_BRAZILIAN existe,
+    // mas não é o operador que deveria descobrir o formato por ele).
+    if (editingBeneficiary.kind === 'COUPLE') {
+      const telefoneDigitado = form.phone?.trim() ?? ''
+      const telefoneAtual = editingBeneficiary.phone ?? ''
+      // "Intocado" comparado ANTES de normalizar, na string crua que o form
+      // carregou: um telefone legado que a regex do gav-tse não aceita não
+      // pode travar o submit de quem só veio corrigir um nome de parceiro.
+      const telefoneIntocado = telefoneDigitado === telefoneAtual
+      const telefone = telefoneDigitado ? normalizeCouplePhoneToE164(telefoneDigitado) : null
+      if (!telefoneIntocado && telefoneDigitado && !telefone) {
+        notify.error(
+          'Telefone inválido',
+          'Informe um celular brasileiro com DDD, por exemplo (62) 99999-0000.',
+        )
         return
       }
 
-      // PJ: só os campos que o Elo é dono: name, document e legalName são do
-      // TSE, e um PATCH que os tocasse responderia 409. Nem entram no body.
-      updateMutation.mutate({
-        id: editingBeneficiary.id,
-        kind: 'COMPANY',
-        input: {
-          email: form.email?.trim() || null,
-          phone: form.phone?.trim() || null,
-          companyProfile: {
-            classification: form.companyProfile?.classification ?? 'UNKNOWN',
-          },
-        },
-      })
+      const casalAtual = coupleProfileOf(editingBeneficiary)
+      const parceiroUm = form.coupleProfile?.partnerOneName?.trim() || null
+      const parceiroDois = form.coupleProfile?.partnerTwoName?.trim() || null
+      const email = form.email?.trim() || null
+      // O lado atual do telefone entra normalizado também, senão o operador
+      // que redigita o MESMO número noutro formato ("(62) 99999-0000" para
+      // um "+5562999990000" guardado) contaria como mudança.
+      const telefoneAtualNormalizado = telefoneAtual
+        ? normalizeCouplePhoneToE164(telefoneAtual)
+        : null
+
+      // Só o que MUDOU entra no body. A rota de update do elo-api é
+      // parcial e lê os três estados de cada chave de forma diferente:
+      // ausente = "não mexe", `null` = "APAGA", valor = "grava". Mandar as
+      // quatro chaves sempre transforma um campo intocado em comando de
+      // apagar no TSE — e `phone` chega `null` do Elo hoje como estado
+      // NORMAL (a cadeia de sync que preenche o celular ainda não subiu),
+      // não como campo vazio esperando ser preenchido. Sem esta filtragem,
+      // um operador que só arruma "Parceiro 1" manda `phone: null`, que
+      // vira `mobileAreaCode`/`mobileNumber` zerados no banco legado.
+      const input: UpdateBeneficiaryInput = {}
+      if (email !== (editingBeneficiary.email ?? null)) input.email = email
+      if (!telefoneIntocado && telefone !== telefoneAtualNormalizado) input.phone = telefone
+      if (
+        parceiroUm !== (casalAtual?.partnerOneName ?? null) ||
+        parceiroDois !== (casalAtual?.partnerTwoName ?? null)
+      ) {
+        // O perfil viaja INTEIRO quando qualquer um dos dois nomes muda: o
+        // backend deriva `name` de nome1 + nome2, então mandar meio par
+        // deixaria o outro lado ambíguo.
+        input.coupleProfile = { partnerOneName: parceiroUm, partnerTwoName: parceiroDois }
+      }
+
+      if (Object.keys(input).length === 0) {
+        // Nada mudou: um PATCH aqui viraria um comando à toa no TSE e um
+        // selo PENDING que nunca representou edição nenhuma.
+        notify.warning('Nada a atualizar', 'Nenhum campo foi alterado.')
+        setEditingBeneficiary(null)
+        setForm(EMPTY_FORM)
+        return
+      }
+
+      updateMutation.mutate({ id: editingBeneficiary.id, kind: 'COUPLE', input })
       return
     }
 
-    if (!form.name.trim()) {
-      notify.error('Nome obrigatório', 'Informe o nome do beneficiário.')
-      return
-    }
-
-    // Pela web só se cria PJ (casal vem do TSE — PP-100). Só o perfil PJ vai
-    // no corpo: o perfil do outro tipo é 400 no backend, nunca ignorado.
-    createMutation.mutate({
+    // PJ: só os campos que o Elo é dono: name, document e legalName são do
+    // TSE, e um PATCH que os tocasse responderia 409. Nem entram no body.
+    updateMutation.mutate({
+      id: editingBeneficiary.id,
       kind: 'COMPANY',
-      name: form.name.trim(),
-      email: form.email?.trim() || undefined,
-      phone: form.phone?.trim() || undefined,
-      companyProfile: {
-        document: form.companyProfile?.document?.trim() || null,
-        legalName: form.companyProfile?.legalName?.trim() || null,
-        classification: form.companyProfile?.classification ?? 'UNKNOWN',
+      input: {
+        email: form.email?.trim() || null,
+        phone: form.phone?.trim() || null,
+        companyProfile: {
+          classification: form.companyProfile?.classification ?? 'UNKNOWN',
+        },
       },
     })
   }
@@ -660,19 +591,6 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         subtitle={preset.subtitle}
         titleRef={headingRef}
         badges={preset.badge && <StatusBadge tone="slate" label={preset.badge} />}
-        primaryAction={
-          preset.create && (
-            <Can perform="canManageMasterData" capability="beneficiaryWrites" requirePagana>
-              <button
-                type="button"
-                onClick={handleOpenCreate}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
-              >
-                <Plus size={18} /> {preset.create.label}
-              </button>
-            </Can>
-          )
-        }
       />
 
       <ListToolbar
@@ -748,27 +666,21 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         </Dialog>
       )}
 
-      {/* Modal de Criação / Edição */}
-      {(showCreateModal || editingBeneficiary) && (
+      {/* Modal de Edição */}
+      {editingBeneficiary && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => {
-              setShowCreateModal(false)
-              setEditingBeneficiary(null)
-            }}
+            onClick={() => setEditingBeneficiary(null)}
           />
           <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-black tracking-tighter text-text-base">
-                {editingBeneficiary ? preset.editTitle : preset.create?.label}
+                {preset.editTitle}
               </h2>
               <button
                 type="button"
-                onClick={() => {
-                  setShowCreateModal(false)
-                  setEditingBeneficiary(null)
-                }}
+                onClick={() => setEditingBeneficiary(null)}
                 className="text-text-muted hover:text-text-base p-1 cursor-pointer"
               >
                 <X size={20} />
@@ -776,8 +688,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
             </div>
 
             <form onSubmit={handleSubmitForm} className="space-y-4">
-              {editingBeneficiary ? (
-                editingBeneficiary.kind === 'COMPANY' ? (
+              {editingBeneficiary.kind === 'COMPANY' ? (
                   <>
                     {/* Editar PJ. name, document e legalName são do TSE:
                         mostrados como contexto, nunca como input, e nunca vão
@@ -963,131 +874,22 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                       </p>
                     </div>
                   </>
-                )
-              ) : (
-                <>
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-text-base">Nome</label>
-                    <input
-                      type="text"
-                      value={form.name}
-                      onChange={(e) => setForm({ ...form, name: e.target.value })}
-                      placeholder="Nome do beneficiário"
-                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
-                    <input
-                      type="email"
-                      value={form.email ?? ''}
-                      onChange={(e) => setForm({ ...form, email: e.target.value })}
-                      placeholder="exemplo@email.com"
-                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-text-base">
-                      Telefone / WhatsApp
-                    </label>
-                    <input
-                      type="text"
-                      value={form.phone ?? ''}
-                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                      placeholder="+55 62 99999-0000"
-                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                    />
-                  </div>
-
-                  {/* Só o perfil PJ: pela web não se cria casal (PP-100) e
-                      mandar o perfil do outro tipo é 400 no backend. A
-                      classificação vem do preset e só troca entre as classes
-                      dele (`classificationOptionsFor`). */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="mb-2 block text-sm font-bold text-text-base">
-                        CNPJ / CPF
-                      </label>
-                      <input
-                        type="text"
-                        value={form.companyProfile?.document ?? ''}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            companyProfile: {
-                              ...form.companyProfile,
-                              document: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder="00.000.000/0001-00"
-                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-2 block text-sm font-bold text-text-base">
-                        Classificação
-                      </label>
-                      <Combobox
-                        size="md"
-                        clearable={false}
-                        value={form.companyProfile?.classification ?? 'UNKNOWN'}
-                        onChange={(value) =>
-                          setForm({
-                            ...form,
-                            companyProfile: {
-                              ...form.companyProfile,
-                              classification:
-                                (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
-                            },
-                          })
-                        }
-                        options={classificationOptionsFor(
-                          preset,
-                          form.companyProfile?.classification ?? 'UNKNOWN',
-                        )}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-text-base">
-                      Razão social
-                    </label>
-                    <input
-                      type="text"
-                      value={form.companyProfile?.legalName ?? ''}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          companyProfile: { ...form.companyProfile, legalName: e.target.value },
-                        })
-                      }
-                      placeholder="00.000.000 NOME DO MEI"
-                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                    />
-                  </div>
-                </>
               )}
 
               <div className="flex justify-end gap-3 pt-4">
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowCreateModal(false)
-                    setEditingBeneficiary(null)
-                  }}
+                  onClick={() => setEditingBeneficiary(null)}
                   className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  disabled={createMutation.isPending || updateMutation.isPending}
+                  disabled={updateMutation.isPending}
                   className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50"
                 >
-                  {createMutation.isPending || updateMutation.isPending ? 'Salvando...' : 'Salvar'}
+                  {updateMutation.isPending ? 'Salvando...' : 'Salvar'}
                 </button>
               </div>
             </form>

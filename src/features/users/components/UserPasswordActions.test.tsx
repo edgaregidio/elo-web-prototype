@@ -39,6 +39,7 @@ const target = (overrides: Partial<User> = {}): User => ({
   roleId: 'r',
   role: 'PARTNER_OPERATOR',
   permissions: [],
+  additionalPermissions: [],
   establishmentId: 'e-1',
   active: true,
   mustChangePassword: false,

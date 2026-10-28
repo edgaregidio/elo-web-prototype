@@ -9,7 +9,7 @@ import { StatusBadge } from '../../../components/list/StatusBadge'
 import { useListState } from '../../../hooks/use-list-state'
 import { ApiError } from '../../../lib/api/api-error'
 import { queryKeys } from '../../../lib/query/query-keys'
-import { listRoles } from '../../roles/api/roles-api'
+import { listProfiles } from '../../profiles/api/profiles-api'
 import { listUsers, type ListUsersParams } from '../../users/api/users-api'
 import type { User } from '../../users/types/user.types'
 
@@ -22,7 +22,8 @@ export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
     queryKey: queryKeys.users.list(params as Record<string, unknown>),
     queryFn: () => listUsers(params),
   })
-  const rolesQuery = useQuery({ queryKey: queryKeys.roles.list(), queryFn: listRoles })
+  // Só id e rótulo, que `GET /profiles` também traz (sem os arquivados).
+  const rolesQuery = useQuery({ queryKey: queryKeys.profiles.list(), queryFn: listProfiles })
 
   const roleLabelById = useMemo(() => {
     if (!rolesQuery.data) return {} as Record<string, string>

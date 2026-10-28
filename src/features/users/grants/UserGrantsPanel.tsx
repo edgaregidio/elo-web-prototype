@@ -11,7 +11,6 @@ import {
   Smartphone,
   Trash2,
 } from 'lucide-react'
-import { grantUserProfile } from '../api/users-api'
 import { grantUserPermissions, listUserGrants, revokeUserPermission } from '../api/user-access-api'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import {
@@ -22,7 +21,6 @@ import { getGrantStatus } from './grant-status'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
-import { USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
 
 const USER_WRITE_STATUS_MESSAGES = {
   409: 'Já existe outro usuário com os dados informados.',
@@ -36,10 +34,6 @@ export interface UserGrantsPanelProps {
   isEditingSelf: boolean
   isPagana: boolean
   variant: 'manage' | 'history'
-  /** Só lido quando variant === 'manage'. */
-  applyProfile:
-    | { mode: 'currentRole'; roleId: string }
-    | { mode: 'picker'; profiles: { id: string; label: string }[] }
   /** Catálogo para "conceder permissão avulsa" — só lido quando variant === 'manage'. */
   permissionOptions: { name: PermissionFlag; label: string }[]
   /**
@@ -48,9 +42,13 @@ export interface UserGrantsPanelProps {
    * exclusiva do GAV (Plano B). A Tarefa 7 foi além do escopo e ligou o
    * cartão de avulsa também aqui; o dono decidiu reverter. `false` esconde
    * o cartão "Conceder permissão avulsa" por completo quando
-   * `variant === 'manage'` (o cartão "Aplicar perfil" não é afetado). Sem
-   * efeito em `variant === 'history'` (nenhum cartão aparece lá de qualquer
-   * forma). O Plano B (GavUserPage, futuro) passa `true`.
+   * `variant === 'manage'`. Sem efeito em `variant === 'history'` (nenhum
+   * cartão aparece lá de qualquer forma). O Plano B (GavUserPage, futuro)
+   * passa `true`.
+   *
+   * O cartão "Aplicar perfil" saiu na sincronização com a main (T27): desde o
+   * PP-367 o perfil governa o usuário e `POST /users/:id/grants/profile`
+   * responde 410. A lista e a revogação continuam (PP-362/PP-384).
    */
   allowIndividualGrant: boolean
 }
@@ -72,15 +70,10 @@ export function UserGrantsPanel({
   isEditingSelf,
   isPagana,
   variant,
-  applyProfile,
   permissionOptions,
   allowIndividualGrant,
 }: UserGrantsPanelProps) {
   const queryClient = useQueryClient()
-  const [profileGrantId, setProfileGrantId] = useState(
-    applyProfile.mode === 'picker' ? '' : applyProfile.roleId,
-  )
-  const [profileGrantExpiresAt, setProfileGrantExpiresAt] = useState('')
   const [permissionGrantFlag, setPermissionGrantFlag] = useState<PermissionFlag | ''>('')
   const [permissionGrantExpiresAt, setPermissionGrantExpiresAt] = useState('')
 
@@ -94,43 +87,11 @@ export function UserGrantsPanel({
     await queryClient.invalidateQueries({ queryKey: queryKeys.users.detail(userId) })
   }
 
-  const grantProfileMutation = useMutation({
-    mutationFn: () =>
-      grantUserProfile(
-        userId,
-        applyProfile.mode === 'currentRole' ? applyProfile.roleId : profileGrantId,
-        toIsoExpiresAt(profileGrantExpiresAt),
-      ),
-    meta: { skipGlobalErrorToast: true },
-    onSuccess: async () => {
-      setProfileGrantExpiresAt('')
-      await invalidateGrants()
-      notify.success('Perfil aplicado', 'As permissões do perfil foram concedidas ao usuário.')
-    },
-    onError: (error) => {
-      notify.error(
-        'Não foi possível aplicar o perfil',
-        describeApiError(error, {
-          byCode: {
-            ...COMMON_API_ERROR_MESSAGES,
-            PERMISSION_PREREQUISITE_MISSING:
-              'Faltam permissões necessárias para aplicar este perfil.',
-          },
-          byStatus: {
-            ...USER_ACCESS_STATUS_MESSAGES,
-            409: 'Há um conflito de permissões. Revise as concessões do usuário.',
-            400: 'O perfil não possui permissões válidas para aplicar.',
-          },
-          fallback: 'Não foi possível aplicar as permissões do perfil.',
-        }),
-      )
-    },
-  })
-
   const grantPermissionMutation = useMutation({
     mutationFn: () =>
       grantUserPermissions(userId, {
-        permissions: permissionGrantFlag ? [permissionGrantFlag] : undefined,
+        // O botão só habilita com uma permissão escolhida (`!permissionGrantFlag`).
+        permissions: permissionGrantFlag ? [permissionGrantFlag] : [],
         expiresAt: toIsoExpiresAt(permissionGrantExpiresAt),
       }),
     meta: { skipGlobalErrorToast: true },
@@ -202,111 +163,53 @@ export function UserGrantsPanel({
         {variant === 'manage' ? 'Concessões' : 'Histórico de concessões'}
       </h2>
 
-      {variant === 'manage' && (
+      {variant === 'manage' && allowIndividualGrant && (
         <div className="mt-5 grid gap-4 lg:grid-cols-2">
           <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
             <div>
-              <h3 className="text-sm font-black text-text-base">
-                {applyProfile.mode === 'currentRole'
-                  ? 'Aplicar o perfil salvo'
-                  : 'Conceder por perfil'}
-              </h3>
-              {applyProfile.mode === 'picker' && (
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <label className="block text-xs font-bold text-text-muted">
-                    Perfil para aplicar
-                    <select
-                      value={profileGrantId}
-                      onChange={(event) => setProfileGrantId(event.target.value)}
-                      className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                      aria-label="Perfil para aplicar"
-                    >
-                      <option value="">Selecione um perfil</option>
-                      {applyProfile.profiles.map((profile) => (
-                        <option key={profile.id} value={profile.id}>
-                          {profile.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block text-xs font-bold text-text-muted">
-                    Expiração (opcional)
-                    <input
-                      type="datetime-local"
-                      value={profileGrantExpiresAt}
-                      onChange={(event) => setProfileGrantExpiresAt(event.target.value)}
-                      className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                      aria-label="Expiração do perfil"
-                    />
-                  </label>
-                </div>
-              )}
+              <h3 className="text-sm font-black text-text-base">Conceder permissão avulsa</h3>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-bold text-text-muted">
+                  Permissão
+                  <select
+                    value={permissionGrantFlag}
+                    onChange={(event) =>
+                      setPermissionGrantFlag(event.target.value as PermissionFlag | '')
+                    }
+                    className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+                    aria-label="Permissão para adicionar"
+                  >
+                    <option value="">Selecione uma permissão</option>
+                    {permissionOptions.map((permission) => (
+                      <option key={permission.name} value={permission.name}>
+                        {permission.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-xs font-bold text-text-muted">
+                  Expiração (opcional)
+                  <input
+                    type="datetime-local"
+                    value={permissionGrantExpiresAt}
+                    onChange={(event) => setPermissionGrantExpiresAt(event.target.value)}
+                    className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+                    aria-label="Expiração da permissão"
+                  />
+                </label>
+              </div>
             </div>
             <div className="mt-4">
               <button
                 type="button"
-                disabled={
-                  (applyProfile.mode === 'picker' && !profileGrantId) ||
-                  grantProfileMutation.isPending
-                }
-                onClick={() => grantProfileMutation.mutate()}
+                disabled={!permissionGrantFlag || grantPermissionMutation.isPending}
+                onClick={() => grantPermissionMutation.mutate()}
                 className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <Plus size={16} />
-                {applyProfile.mode === 'currentRole'
-                  ? 'Aplicar concessões do perfil salvo'
-                  : 'Conceder perfil'}
+                <Plus size={16} /> Conceder permissão
               </button>
             </div>
           </div>
-
-          {allowIndividualGrant && (
-            <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
-              <div>
-                <h3 className="text-sm font-black text-text-base">Conceder permissão avulsa</h3>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <label className="block text-xs font-bold text-text-muted">
-                    Permissão
-                    <select
-                      value={permissionGrantFlag}
-                      onChange={(event) =>
-                        setPermissionGrantFlag(event.target.value as PermissionFlag | '')
-                      }
-                      className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                      aria-label="Permissão para adicionar"
-                    >
-                      <option value="">Selecione uma permissão</option>
-                      {permissionOptions.map((permission) => (
-                        <option key={permission.name} value={permission.name}>
-                          {permission.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block text-xs font-bold text-text-muted">
-                    Expiração (opcional)
-                    <input
-                      type="datetime-local"
-                      value={permissionGrantExpiresAt}
-                      onChange={(event) => setPermissionGrantExpiresAt(event.target.value)}
-                      className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-                      aria-label="Expiração da permissão"
-                    />
-                  </label>
-                </div>
-              </div>
-              <div className="mt-4">
-                <button
-                  type="button"
-                  disabled={!permissionGrantFlag || grantPermissionMutation.isPending}
-                  onClick={() => grantPermissionMutation.mutate()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <Plus size={16} /> Conceder permissão
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       )}
 

@@ -419,7 +419,7 @@ describe('/validar-email (PP-250) — confirmar uma troca de e-mail com sessão'
     expect(await screen.findByRole('heading', { name: 'E-mail validado' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'E-mail alterado' })).toBeNull()
     await waitFor(() => expect(getTokens()).toBeNull())
-    expect(readEndReason()).toBe('expired')
+    expect(readEndReason()).toBe('session_revoked')
   })
 
   it('troca pendente e /auth/me sem resposta: tenta o portão de novo e prova a troca, sem refresh nem "expirou"', async () => {

@@ -5,7 +5,6 @@ import {
   createTestQueryClient,
   paganaUser,
   renderWithProviders,
-  withCapabilities,
 } from '../../../test/renderWithProviders'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
@@ -13,7 +12,6 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import type { User } from '../../auth/types/auth.types'
 import type { Establishment } from '../../establishments/types/establishment.types'
 import {
-  deactivateEstablishment,
   setEstablishmentCompanies,
   updateEstablishment,
 } from '../../establishments/api/establishments-api'
@@ -53,7 +51,6 @@ function company(overrides: Partial<Company> = {}): Company {
 vi.mock('../../establishments/api/establishments-api', () => ({
   getEstablishment: vi.fn(),
   updateEstablishment: vi.fn(),
-  deactivateEstablishment: vi.fn(),
   setEstablishmentCompanies: vi.fn(),
 }))
 
@@ -70,22 +67,15 @@ const TERM_ERROR = 'Informe um número inteiro entre 0 e 365, ou deixe em branco
 function renderPanel({
   user = paganaUser({
     permissions: ['canManageMasterData'],
-    capabilities: withCapabilities('establishmentWrites'),
   }),
-  onStatusChanged = vi.fn(),
   value = establishment,
   queryClient,
 }: {
   user?: User
-  onStatusChanged?: (nextActive: boolean) => void
   value?: Establishment
   queryClient?: ReturnType<typeof createTestQueryClient>
 } = {}) {
-  renderWithProviders(
-    <PartnerSettingsPanel establishment={value} onStatusChanged={onStatusChanged} />,
-    { user, queryClient },
-  )
-  return { onStatusChanged }
+  renderWithProviders(<PartnerSettingsPanel establishment={value} />, { user, queryClient })
 }
 
 function termInput() {
@@ -96,7 +86,6 @@ describe('PartnerSettingsPanel', () => {
   afterEach(() => {
     vi.clearAllMocks()
     vi.mocked(updateEstablishment).mockReset()
-    vi.mocked(deactivateEstablishment).mockReset()
     vi.mocked(setEstablishmentCompanies).mockReset()
     vi.mocked(listCompanies).mockReset()
   })
@@ -241,94 +230,22 @@ describe('PartnerSettingsPanel', () => {
     expect(termInput()).toHaveValue(30)
   })
 
-  it('desativar: confirma no modal, chama deactivateEstablishment e onStatusChanged(false)', async () => {
-    vi.mocked(deactivateEstablishment).mockResolvedValue({ ...establishment, active: false })
-
-    const { onStatusChanged } = renderPanel()
-
-    fireEvent.click(screen.getByRole('button', { name: /desativar empreendimento/i }))
-    expect(
-      await screen.findByRole('heading', { name: 'Desativar empreendimento?' }),
-    ).toBeInTheDocument()
-    // Só abrir o modal não desativa nada.
-    expect(deactivateEstablishment).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Desativar' }))
-
-    await waitFor(() => expect(deactivateEstablishment).toHaveBeenCalledWith('establishment-1'))
-    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Parceiro desativado'))
-    expect(onStatusChanged).toHaveBeenCalledExactlyOnceWith(false)
-    expect(screen.queryByRole('heading', { name: 'Desativar empreendimento?' })).toBeNull()
-  })
-
-  it('reativar: chama updateEstablishment com active: true e onStatusChanged(true)', async () => {
-    vi.mocked(updateEstablishment).mockResolvedValue({ ...establishment, active: true })
-
-    const { onStatusChanged } = renderPanel({ value: { ...establishment, active: false } })
-
-    fireEvent.click(screen.getByRole('button', { name: /ativar empreendimento/i }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Ativar' }))
-
-    await waitFor(() =>
-      expect(updateEstablishment).toHaveBeenCalledWith('establishment-1', { active: true }),
-    )
-    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Parceiro ativado'))
-    expect(onStatusChanged).toHaveBeenCalledExactlyOnceWith(true)
-    expect(screen.queryByRole('heading', { name: 'Ativar empreendimento?' })).toBeNull()
-  })
-
-  it('falha ao desativar mostra o toast original e não chama onStatusChanged', async () => {
-    vi.mocked(deactivateEstablishment).mockRejectedValue(
-      new ApiError({
-        message: 'A API respondeu com status 409',
-        status: 409,
-        code: 'TSE_OWNED_RESOURCE_READ_ONLY',
-      }),
-    )
-
-    const { onStatusChanged } = renderPanel()
-
-    fireEvent.click(screen.getByRole('button', { name: /desativar empreendimento/i }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Desativar' }))
-
-    await waitFor(() =>
-      expect(notify.error).toHaveBeenCalledWith(
-        'Falha ao alterar status do parceiro',
-        'Este parceiro é espelhado do TSE: ative ou desative o cadastro no TSE.',
-      ),
-    )
-    expect(onStatusChanged).not.toHaveBeenCalled()
-    // O modal continua aberto para nova tentativa ou cancelar.
-    expect(screen.getByRole('heading', { name: 'Desativar empreendimento?' })).toBeInTheDocument()
-  })
-
-  it('Cancelar fecha o modal de status sem desativar', () => {
+  it('não oferece ativar/desativar: o status do parceiro é do TSE', () => {
     renderPanel()
 
-    fireEvent.click(screen.getByRole('button', { name: /desativar empreendimento/i }))
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
-
-    expect(screen.queryByRole('heading', { name: 'Desativar empreendimento?' })).toBeNull()
-    expect(deactivateEstablishment).not.toHaveBeenCalled()
-  })
-
-  it('sem a capability establishmentWrites: edita o prazo, mas não desativa', () => {
-    renderPanel({ user: paganaUser({ permissions: ['canManageMasterData'] }) })
-
     expect(screen.getByRole('button', { name: 'Editar' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /desativar empreendimento/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /(des)?ativar empreendimento/i })).toBeNull()
   })
 
   it('sem canManageMasterData: nenhuma ação de escrita', () => {
     renderPanel({
       user: paganaUser({
         permissions: ['canViewPartnerStatementPage'],
-        capabilities: withCapabilities('establishmentWrites'),
       }),
     })
 
     expect(screen.getByText(establishment.document)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /desativar empreendimento/i })).toBeNull()
   })
 
   it('usuário não Pagana: nenhuma ação de escrita', () => {
@@ -336,12 +253,10 @@ describe('PartnerSettingsPanel', () => {
       user: paganaUser({
         pagana: false,
         permissions: ['canManageMasterData'],
-        capabilities: withCapabilities('establishmentWrites'),
       }),
     })
 
     expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /desativar empreendimento/i })).toBeNull()
   })
 
   describe('empresas clientes', () => {
@@ -473,7 +388,6 @@ describe('PartnerSettingsPanel', () => {
       renderPanel({
         user: paganaUser({
           permissions: ['canViewPartnerStatementPage'],
-          capabilities: withCapabilities('establishmentWrites'),
         }),
         value: { ...establishment, companies: [company()] },
       })
@@ -487,12 +401,11 @@ describe('PartnerSettingsPanel', () => {
         user: paganaUser({
           pagana: false,
           permissions: ['canManageMasterData'],
-          capabilities: withCapabilities('establishmentWrites'),
         }),
       })
 
       // A rota real (PUT .../companies) exige só canManageMasterData, sem
-      // Pagana — ao contrário de editar o prazo e desativar, que exigem os
+      // Pagana — ao contrário de editar o prazo, que exige os
       // dois (ver PartnerSettingsPanel.tsx).
       expect(screen.getByRole('button', { name: /editar empresas/i })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /^editar$/i })).toBeNull()

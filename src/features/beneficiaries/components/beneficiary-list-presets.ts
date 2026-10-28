@@ -21,13 +21,6 @@ export interface BeneficiaryListPreset {
   columns: readonly BeneficiaryColumnId[]
   /** Filtro opcional de classificação (só PJ): valores permitidos. */
   classificationFilter: readonly CompanyClassification[] | null
-  /** `successTitle`: título do toast de criação ("PJ cadastrado"...), não
-   *  o genérico "Beneficiário". */
-  create: {
-    label: string
-    classification: CompanyClassification
-    successTitle: string
-  } | null
   /** `destinationTitle`: nome da lista para onde a linha vai (toast e diálogo). */
   reclassify: { to: CompanyClassification; label: string; destinationTitle: string } | null
   /** Cabeçalho da coluna `document` ("CNPJ", "Documento"). */
@@ -52,7 +45,6 @@ export const BENEFICIARY_LIST_PRESETS = {
     fixed: { kind: 'COMPANY', classification: ['PARTNER', 'UNKNOWN'] },
     columns: ['beneficiary', 'document', 'classification', 'phone', 'sync', 'actions'],
     classificationFilter: ['PARTNER', 'UNKNOWN'],
-    create: { label: 'Novo PJ', classification: 'UNKNOWN', successTitle: 'PJ cadastrado' },
     reclassify: {
       to: 'EMPLOYEE',
       label: 'Classificar como funcionário',
@@ -70,7 +62,6 @@ export const BENEFICIARY_LIST_PRESETS = {
     fixed: { kind: 'COUPLE' },
     columns: ['couple', 'phone', 'sync', 'actions'],
     classificationFilter: null,
-    create: null,
     reclassify: null,
     documentHeader: 'Documento',
     badge: 'Sincronizado do TSE',
@@ -85,11 +76,6 @@ export const BENEFICIARY_LIST_PRESETS = {
     fixed: { kind: 'COMPANY', classification: ['EMPLOYEE'] },
     columns: ['beneficiary', 'document', 'sync', 'actions'],
     classificationFilter: null,
-    create: {
-      label: 'Novo funcionário',
-      classification: 'EMPLOYEE',
-      successTitle: 'Funcionário cadastrado',
-    },
     reclassify: {
       to: 'PARTNER',
       label: 'Classificar como parceiro',

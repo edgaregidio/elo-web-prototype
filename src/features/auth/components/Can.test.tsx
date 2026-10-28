@@ -14,9 +14,9 @@ describe('Can — prop capability', () => {
   })
 
   it('com a flag true, renderiza os filhos', () => {
-    const user = paganaUser({ capabilities: withCapabilities('establishmentWrites') })
+    const user = paganaUser({ capabilities: withCapabilities('coupleWriteThrough') })
     renderWithProviders(
-      <Can capability="establishmentWrites" fallback="oculto">
+      <Can capability="coupleWriteThrough" fallback="oculto">
         filho
       </Can>,
       { user },
@@ -28,7 +28,7 @@ describe('Can — prop capability', () => {
   it('com a flag false, renderiza o fallback (filhos não aparecem)', () => {
     const user = paganaUser({ capabilities: withCapabilities() })
     renderWithProviders(
-      <Can capability="establishmentWrites" fallback="oculto">
+      <Can capability="coupleWriteThrough" fallback="oculto">
         filho
       </Can>,
       { user },
@@ -40,7 +40,7 @@ describe('Can — prop capability', () => {
   it('sem o bloco capabilities no usuário, renderiza o fallback', () => {
     const user = paganaUser({ capabilities: undefined })
     renderWithProviders(
-      <Can capability="establishmentWrites" fallback="oculto">
+      <Can capability="coupleWriteThrough" fallback="oculto">
         filho
       </Can>,
       { user },
@@ -52,10 +52,10 @@ describe('Can — prop capability', () => {
   it('capability true mas perform/requirePagana falhando, ainda fica oculto', () => {
     const user = paganaUser({
       pagana: false,
-      capabilities: withCapabilities('establishmentWrites'),
+      capabilities: withCapabilities('coupleWriteThrough'),
     })
     renderWithProviders(
-      <Can capability="establishmentWrites" requirePagana fallback="oculto">
+      <Can capability="coupleWriteThrough" requirePagana fallback="oculto">
         filho
       </Can>,
       { user },

@@ -5,9 +5,9 @@ import type { UserOutletContext } from '../UserPage'
 
 /**
  * Aba "Concessões" (PP-287): o `UserGrantsPanel` (Tarefa 3), extraído da
- * GavUserPage, aplicado aqui com `applyProfile: { mode: 'currentRole' }` —
- * conta de parceiro só reaplica o PRÓPRIO perfil salvo, nunca escolhe outro
- * (isso é o Plano B/GAV, fora desta tarefa).
+ * GavUserPage — a lista das concessões em vigor e a revogação. O cartão
+ * "Aplicar o perfil salvo" saiu na sincronização com a main (T27): desde o
+ * PP-367 o perfil governa o usuário e a rota de aplicar perfil responde 410.
  *
  * Revisão final (PP-287): a spec original só dava a esta conta "aplicar
  * perfil salvo" + a lista — nunca "conceder permissão avulsa" (exclusiva do
@@ -18,10 +18,10 @@ import type { UserOutletContext } from '../UserPage'
  * nunca lido pelo `UserGrantsPanel` com a flag desligada.
  */
 export function UserConcessoesTab() {
-  const { userQuery, isEditingSelf, savedRoleId } = useOutletContext<UserOutletContext>()
+  const { userQuery, isEditingSelf } = useOutletContext<UserOutletContext>()
   const { isPagana } = usePermission()
 
-  if (!userQuery.data || !savedRoleId) return <p role="status">Carregando usuário...</p>
+  if (!userQuery.data) return <p role="status">Carregando usuário...</p>
 
   return (
     <UserGrantsPanel
@@ -29,7 +29,6 @@ export function UserConcessoesTab() {
       isEditingSelf={isEditingSelf}
       isPagana={isPagana}
       variant="manage"
-      applyProfile={{ mode: 'currentRole', roleId: savedRoleId }}
       permissionOptions={[]}
       allowIndividualGrant={false}
     />

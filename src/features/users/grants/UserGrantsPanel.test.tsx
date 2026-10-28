@@ -3,12 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { UserGrantsPanel } from './UserGrantsPanel'
-import * as usersApi from '../api/users-api'
 import * as userAccessApi from '../api/user-access-api'
 import type { PermissionGrant } from '../types/user.types'
 import type { PageResult } from '../../../types/pagination.types'
 
-vi.mock('../api/users-api')
 vi.mock('../api/user-access-api')
 
 function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
@@ -24,7 +22,6 @@ function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> =
         isEditingSelf={false}
         isPagana={false}
         variant="manage"
-        applyProfile={{ mode: 'currentRole', roleId: 'role-admin' }}
         permissionOptions={[{ name: 'canIssueVouchers', label: 'Emitir vouchers' }]}
         // Sem default de verdade (o componente não tem um) — só para o TS
         // aceitar o spread de um `Partial`; todo teste abaixo passa o seu
@@ -37,37 +34,33 @@ function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> =
 }
 
 describe('UserGrantsPanel', () => {
-  it('modo manage, applyProfile currentRole: mostra o botão único, sem seletor de perfil', async () => {
+  // Sync T27: desde o PP-367 (main) o perfil governa o usuário e
+  // `POST /users/:id/grants/profile` responde 410 — o cartão "Aplicar perfil"
+  // saiu do painel, com o seletor de perfil do modo picker.
+  it('modo manage não oferece mais aplicar perfil nem seletor de perfil (PP-367)', async () => {
     vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(grantsPage([]))
     renderPanel({ allowIndividualGrant: true })
-    expect(
-      await screen.findByRole('button', { name: /aplicar concessões do perfil salvo/i }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Conceder permissão' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /aplicar/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: /perfil/i })).not.toBeInTheDocument()
   })
 
-  it('clicar em "Aplicar concessões do perfil salvo" chama grantUserProfile com o roleId atual', async () => {
+  it('conceder permissão avulsa manda só a permissão escolhida', async () => {
     vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(grantsPage([]))
-    vi.mocked(usersApi.grantUserProfile).mockResolvedValue([])
+    vi.mocked(userAccessApi.grantUserPermissions).mockResolvedValue([])
     const user = userEvent.setup()
     renderPanel({ allowIndividualGrant: true })
-    await user.click(
-      await screen.findByRole('button', { name: /aplicar concessões do perfil salvo/i }),
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: /permissão para adicionar/i }),
+      'canIssueVouchers',
     )
+    await user.click(screen.getByRole('button', { name: 'Conceder permissão' }))
     await waitFor(() =>
-      expect(usersApi.grantUserProfile).toHaveBeenCalledWith('user-1', 'role-admin', undefined),
+      expect(userAccessApi.grantUserPermissions).toHaveBeenCalledWith('user-1', {
+        permissions: ['canIssueVouchers'],
+        expiresAt: undefined,
+      }),
     )
-  })
-
-  it('modo manage, applyProfile picker: mostra o seletor de perfil e o campo de expiração', async () => {
-    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(grantsPage([]))
-    renderPanel({
-      applyProfile: { mode: 'picker', profiles: [{ id: 'profile-1', label: 'Financeiro GAV' }] },
-      allowIndividualGrant: true,
-    })
-    expect(
-      await screen.findByRole('combobox', { name: /perfil para aplicar/i }),
-    ).toBeInTheDocument()
   })
 
   it('lista uma concessão ativa e permite revogar quando isPagana', async () => {
@@ -145,12 +138,15 @@ describe('UserGrantsPanel', () => {
     expect(await screen.findByText(/expirou em/i)).toBeInTheDocument()
   })
 
-  it('allowIndividualGrant false: esconde o cartão de permissão avulsa, mantém o de aplicar perfil', async () => {
-    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(grantsPage([]))
+  it('allowIndividualGrant false: o modo manage fica só com a lista, sem cartão nenhum', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+      ]),
+    )
     renderPanel({ allowIndividualGrant: false })
-    expect(
-      await screen.findByRole('button', { name: /aplicar concessões do perfil salvo/i }),
-    ).toBeInTheDocument()
+    await screen.findByText('canIssueVouchers')
+    expect(screen.queryByRole('button', { name: /aplicar/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Conceder permissão' })).not.toBeInTheDocument()
     expect(
       screen.queryByRole('combobox', { name: /permissão para adicionar/i }),

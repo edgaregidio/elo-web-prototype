@@ -79,6 +79,19 @@ describe('user-access-api', () => {
     })
   })
 
+  it('PP-362: revogar leva o motivo opcional na query, aparado; em branco não vai', () => {
+    void revokeUserPermission('user-1', 'canManageUsers', '  pedido do gestor & cia  ')
+    expect(apiRequest).toHaveBeenLastCalledWith(
+      '/users/user-1/grants/canManageUsers?reason=pedido+do+gestor+%26+cia',
+      { op: 'user.revokeGrant', method: 'DELETE' },
+    )
+    void revokeUserPermission('user-1', 'canManageUsers', '   ')
+    expect(apiRequest).toHaveBeenLastCalledWith('/users/user-1/grants/canManageUsers', {
+      op: 'user.revokeGrant',
+      method: 'DELETE',
+    })
+  })
+
   it('desempacota as páginas das leituras de acesso', async () => {
     vi.mocked(apiRequest).mockResolvedValueOnce({
       items: [{ companyId: 'company-1' }],

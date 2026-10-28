@@ -1,3 +1,5 @@
+import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
+import { rejectionReasonOf } from '../partners/rejection-reason'
 import type {
   BatchStatementAction,
   BilledTo,
@@ -56,12 +58,57 @@ const LEGAL_FROM: Record<BatchStatementAction, readonly StatementStatus[]> = {
   MARK_PAID: ['APPROVED'],
 }
 
+/**
+ * `requires` é a flag que o servidor cobra por ação (`statement-transitions.ts`).
+ * Hoje as quatro pedem a mesma, que é também a da rota desta tela — mas é por
+ * AÇÃO que o servidor decide, e é por ação que o menu da linha esconde.
+ */
 export const BATCH_ACTIONS = [
-  { action: 'START_REVIEW', label: 'Iniciar análise' },
-  { action: 'APPROVE', label: 'Aprovar' },
-  { action: 'REJECT', label: 'Rejeitar' },
-  { action: 'MARK_PAID', label: 'Marcar como paga' },
-] as const satisfies readonly { action: BatchStatementAction; label: string }[]
+  { action: 'START_REVIEW', label: 'Iniciar análise', requires: 'canReviewStatements' },
+  { action: 'APPROVE', label: 'Aprovar', requires: 'canReviewStatements' },
+  { action: 'REJECT', label: 'Rejeitar', requires: 'canReviewStatements' },
+  { action: 'MARK_PAID', label: 'Marcar como paga', requires: 'canReviewStatements' },
+] as const satisfies readonly {
+  action: BatchStatementAction
+  label: string
+  requires: PermissionFlag
+}[]
+
+export type BatchActionOption = (typeof BATCH_ACTIONS)[number]
+
+/**
+ * As ações do menu de UMA linha (PP-324): as mesmas do lote, restritas ao que
+ * o status daquele extrato permite e ao que o usuário pode executar.
+ *
+ * A legalidade sai de `LEGAL_FROM`, a mesma tabela de `availabilityFor` — o
+ * menu e o lote não podem discordar sobre o que cabe num extrato. Aqui a ação
+ * que não cabe SOME, em vez de aparecer desabilitada com o motivo: no lote o
+ * botão é um só para a seleção inteira e precisa explicar por que não vale; no
+ * menu a lista já é a daquele extrato.
+ */
+export function rowActionsFor(
+  item: Pick<StatementListItem, 'status'>,
+  hasPermission: (flag: PermissionFlag) => boolean,
+): BatchActionOption[] {
+  return BATCH_ACTIONS.filter(
+    ({ action, requires }) => LEGAL_FROM[action].includes(item.status) && hasPermission(requires),
+  )
+}
+
+/**
+ * O texto do menu da linha quando `rowActionsFor` não sobrou nada (PP-324).
+ *
+ * São dois motivos diferentes e o texto não pode trocar um pelo outro: o status
+ * não admite ação nenhuma, ou admite e o perfil é que não pode — o que inclui a
+ * janela em que o catálogo de permissões ainda não carregou. Dizer "neste
+ * status" no segundo caso afirma ao operador algo falso sobre o extrato.
+ */
+export function rowActionsEmptyMessage(item: Pick<StatementListItem, 'status'>): string {
+  const legal = BATCH_ACTIONS.some(({ action }) => LEGAL_FROM[action].includes(item.status))
+  return legal
+    ? 'Seu perfil não pode executar as ações deste extrato.'
+    : 'Nenhuma ação disponível neste status.'
+}
 
 /** `yyyy-mm` do mês ANTERIOR ao de `reference` — o padrão da tela. */
 export function previousMonth(reference: Date = new Date()): string {
@@ -230,6 +277,41 @@ export function approvalBlockersFor(item: ApprovalBlockerInput): string[] {
     blockers.push('sem CNPJ de faturamento')
   }
   return blockers
+}
+
+/** A rejeição de um extrato, como a lista a apresenta (PP-339). */
+export interface StatementRejection {
+  reason: string
+  /**
+   * ISO de quando foi rejeitado: o `statusChangedAt` da linha, que num
+   * `REJECTED` é o momento da rejeição. A API não registra QUEM rejeitou
+   * (contrato de `reason` em `StatementListItemDto`, catalog-apps#473), então
+   * não há autor para mostrar.
+   */
+  rejectedAt: string
+}
+
+/**
+ * O motivo da rejeição de uma linha da lista — ou `null` quando não há o que
+ * mostrar.
+ *
+ * Só para `REJECTED`: o servidor apaga o motivo quando o extrato sai da
+ * rejeição, mas a linha em cache pode ainda carregá-lo por um instante depois
+ * de uma nova NF, e um "motivo" ao lado de "NF recebida" seria falso. E só com
+ * texto: contra uma API que ainda não devolve o campo na lista, a ausência é
+ * "não sei", e a linha fica como sempre foi.
+ *
+ * A precedência entre `reason` e `rejectionReason` é a de `rejectionReasonOf`
+ * (página do parceiro), chamada daqui e não reescrita — as duas telas não podem
+ * mostrar textos diferentes para o mesmo extrato.
+ */
+export function rejectionOf(
+  item: Pick<StatementListItem, 'status' | 'reason' | 'rejectionReason' | 'statusChangedAt'>,
+): StatementRejection | null {
+  if (item.status !== 'REJECTED') return null
+  const reason = (rejectionReasonOf(item) ?? '').trim()
+  if (!reason) return null
+  return { reason, rejectedAt: item.statusChangedAt }
 }
 
 /**

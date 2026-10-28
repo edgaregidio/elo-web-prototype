@@ -1,21 +1,31 @@
 import { useOutletContext } from 'react-router-dom'
-import { RoleCard } from '../../../components/common/users/RoleCard'
+import { ProfilePicker } from '../../../features/profiles/components/ProfilePicker'
 import type { UserOutletContext } from '../UserPage'
 
 /**
- * Aba "Permissões": o `RoleCard` (perfil de acesso), movido da antiga tela
- * única — mais, na EDIÇÃO, um botão "Salvar" próprio (`handleSubmitPermissoes`,
- * `UserPage.tsx`), que manda um PATCH só com `roleId`. Na CRIAÇÃO não há
- * Salvar aqui: o perfil vai junto do `POST /users` que a aba "Dados do
- * usuário" dispara (`handleSubmitDados`) — esta aba, nesse caso, só deixa
- * escolher o `RoleCard`.
+ * Aba "Permissões": o `ProfilePicker` (perfil de acesso; substituiu o grid de
+ * `RoleCard` no PP-367) — mais, na EDIÇÃO, um botão "Salvar" próprio
+ * (`handleSubmitPermissoes`, `UserPage.tsx`), que manda um PATCH só com
+ * `roleId`. Na CRIAÇÃO não há Salvar aqui: o perfil vai junto do `POST /users`
+ * que a aba "Dados do usuário" dispara (`handleSubmitDados`) — esta aba, nesse
+ * caso, só deixa escolher o perfil.
  *
- * O bloco "Aplicar permissões do perfil" (concessões) NÃO está aqui: ele
- * saiu da casca na Tarefa 4 e volta, como `UserConcessoesTab`, na Tarefa 7.
+ * Desde o PP-367 o perfil governa o usuário: não há ação separada de aplicar
+ * as concessões do perfil.
  */
 export function UserPermissoesTab() {
-  const { isEditing, isEditingSelf, rolesQuery, roles, form, setForm, saving, handleSubmitPermissoes } =
-    useOutletContext<UserOutletContext>()
+  const {
+    isEditing,
+    isEditingSelf,
+    isCurrentUserPagana,
+    rolesQuery,
+    savedRoleId,
+    currentProfile,
+    form,
+    setForm,
+    saving,
+    handleSubmitPermissoes,
+  } = useOutletContext<UserOutletContext>()
 
   return (
     <form
@@ -25,26 +35,31 @@ export function UserPermissoesTab() {
       className="space-y-6"
     >
       <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-        <h2 className="mb-6 text-lg font-black uppercase tracking-tighter text-text-base">Perfil de Acesso</h2>
-        {rolesQuery.isPending && <p className="text-sm font-bold text-text-muted">Carregando perfis...</p>}
-        {rolesQuery.isError && <p className="text-sm font-bold text-red-500">Não foi possível carregar os perfis.</p>}
+        <h2 className="mb-6 text-lg font-black uppercase tracking-tighter text-text-base">
+          Perfil de Acesso
+        </h2>
+        {rolesQuery.isPending && (
+          <p className="text-sm font-bold text-text-muted">Carregando perfis...</p>
+        )}
+        {rolesQuery.isError && (
+          <p className="text-sm font-bold text-red-500">Não foi possível carregar os perfis.</p>
+        )}
         {rolesQuery.isSuccess && (
-          <div role="radiogroup" className="grid gap-4 md:grid-cols-3">
-            {roles.map((role) => (
-              <RoleCard
-                key={role.id}
-                title={role.name}
-                label={role.label}
-                description={role.description}
-                selected={form.roleId === role.id}
-                disabled={isEditingSelf || saving}
-                onClick={() => setForm((prev) => ({ ...prev, roleId: role.id }))}
-              />
-            ))}
-          </div>
+          <ProfilePicker
+            profiles={rolesQuery.data}
+            kind="partner"
+            value={form.roleId}
+            onChange={(next) => setForm((prev) => ({ ...prev, roleId: next }))}
+            isPagana={isCurrentUserPagana}
+            currentRoleId={isEditing ? savedRoleId || undefined : undefined}
+            currentProfile={currentProfile}
+            disabled={isEditingSelf || saving}
+          />
         )}
       </div>
-      {isEditingSelf && <p>O próprio perfil e suas concessões não podem ser alterados nesta tela.</p>}
+      {isEditingSelf && (
+        <p>O próprio perfil e suas concessões não podem ser alterados nesta tela.</p>
+      )}
       {isEditing && !isEditingSelf && (
         <div className="flex justify-end pt-2">
           <button

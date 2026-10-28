@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle,
   Briefcase,
   Building2,
   CalendarDays,
@@ -10,11 +9,9 @@ import {
   Plus,
   Tag,
   Trash2,
-  X,
 } from 'lucide-react'
 import { Can } from '../../auth/components/Can'
 import {
-  deactivateEstablishment,
   setEstablishmentCompanies,
   updateEstablishment,
 } from '../../establishments/api/establishments-api'
@@ -29,31 +26,20 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import { StatusBadge } from '../../../components/list/StatusBadge'
-import { useEscapeKey } from '../../../hooks/use-escape-key'
 
 interface PartnerSettingsPanelProps {
   establishment: Establishment
-  /**
-   * Chamado depois que a troca de status (desativar ou reativar) dá certo,
-   * com o status novo (`false` = desativado). Navegar ou não é decisão de
-   * quem monta o painel.
-   */
-  onStatusChanged?: (nextActive: boolean) => void
 }
 
 /**
  * Card "Detalhes do empreendimento" do parceiro: dados do TSE só leitura,
- * edição do prazo da fatura e desativar/reativar com o modal de status
- * (PP-102, extraído da antiga página do parceiro sem mudar comportamento).
+ * edição do prazo da fatura e das empresas clientes. Ativar/desativar o
+ * parceiro é do TSE (PP-497): o Elo só lê o status.
  */
-export function PartnerSettingsPanel({
-  establishment,
-  onStatusChanged,
-}: PartnerSettingsPanelProps) {
+export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProps) {
   const partnerId = establishment.id
   const queryClient = useQueryClient()
   const [isEditing, setIsEditing] = useState(false)
-  const [showStatusModal, setShowStatusModal] = useState(false)
   const [establishmentDraft, setEstablishmentDraft] = useState<UpdateEstablishmentInput>({})
 
   const updateMutation = useMutation({
@@ -84,40 +70,6 @@ export function PartnerSettingsPanel({
         }),
       ),
   })
-
-  const statusMutation = useMutation({
-    mutationFn: (isCurrentlyActive: boolean) =>
-      isCurrentlyActive
-        ? deactivateEstablishment(partnerId)
-        : updateEstablishment(partnerId, { active: true }),
-    meta: { skipGlobalErrorToast: true },
-    onSuccess: async (updated, isCurrentlyActive) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.establishments.all })
-      notify.success(updated.active ? 'Parceiro ativado' : 'Parceiro desativado')
-      // Fecha antes: quem reativa continua na página, e o modal aberto viraria
-      // "Desativar empreendimento?" assim que o parceiro recarregasse ativo.
-      setShowStatusModal(false)
-      onStatusChanged?.(!isCurrentlyActive)
-    },
-    onError: (err) =>
-      notify.error(
-        'Falha ao alterar status do parceiro',
-        describeApiError(err, {
-          byCode: {
-            ...COMMON_API_ERROR_MESSAGES,
-            TSE_OWNED_RESOURCE_READ_ONLY:
-              'Este parceiro é espelhado do TSE: ative ou desative o cadastro no TSE.',
-          },
-          byStatus: {
-            403: 'Seu usuário não tem permissão para alterar o status de parceiros.',
-            404: 'Este parceiro não existe mais.',
-          },
-          fallback: 'Não foi possível alterar o status do parceiro.',
-        }),
-      ),
-  })
-
-  useEscapeKey(() => setShowStatusModal(false), showStatusModal)
 
   // `null` = não editando. Editando, guarda os objetos (não só os ids): a
   // lista lê nome/sigla direto do rascunho, sem round-trip ao catálogo pra
@@ -237,9 +189,7 @@ export function PartnerSettingsPanel({
               {/* CNPJ, Segmento e Localização são do TSE: mostrados como
                   contexto, nunca como input -- só "Prazo da fatura" é
                   editável por aqui. Sem isto, quem estivesse editando
-                  perderia de vista qual parceiro tem nas mãos.
-                  Reativação:
-                  docs/tech-debt/2026-09-03-escrita-local-de-master-data-desligada.md */}
+                  perderia de vista qual parceiro tem nas mãos. */}
               <InfoRow icon={<Building2 size={16} />} label="CNPJ" value={establishment.document} />
               <InfoRow icon={<Tag size={16} />} label="Segmento" value={establishment.segment} />
               <InfoRow
@@ -321,15 +271,6 @@ export function PartnerSettingsPanel({
                     : `${establishment.invoicePaymentTermDays} dias`
                 }
               />
-              <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
-                <button
-                  type="button"
-                  onClick={() => setShowStatusModal(true)}
-                  className={`w-full rounded-xl border px-4 py-3 text-xs font-black uppercase ${establishment.active ? 'border-red-500/30 text-red-500 hover:bg-red-500/5' : 'border-green-500/30 text-green-500 hover:bg-green-500/5'}`}
-                >
-                  {establishment.active ? 'Desativar' : 'Ativar'} empreendimento
-                </button>
-              </Can>
             </>
           )}
         </div>
@@ -351,7 +292,7 @@ export function PartnerSettingsPanel({
               decisão T5-D3 do dono da API. Copiar o gate do prazo da
               fatura aqui criaria um controle que a API recusaria. */}
           {!isEditingCompanies && (
-            <Can perform="canManageMasterData" capability="establishmentWrites">
+            <Can perform="canManageMasterData">
               <button
                 type="button"
                 onClick={() => setCompaniesDraft(establishment.companies)}
@@ -434,58 +375,6 @@ export function PartnerSettingsPanel({
         </div>
       </div>
 
-      <Can perform="canManageMasterData" capability="establishmentWrites" requirePagana>
-        {showStatusModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-            <div className="w-full max-w-md rounded-[32px] border border-border bg-card p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-              <div className="flex items-start justify-between gap-4">
-                <div
-                  className={`flex size-12 items-center justify-center rounded-2xl ${establishment.active ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-500'}`}
-                >
-                  <AlertCircle size={24} />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowStatusModal(false)}
-                  aria-label="Fechar"
-                  className="p-2 text-text-muted hover:text-primary"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-              <h3 className="mt-5 text-2xl font-black tracking-tighter text-text-base">
-                {establishment.active ? 'Desativar' : 'Ativar'} empreendimento?
-              </h3>
-              <p className="mt-2 text-sm font-medium leading-relaxed text-text-muted">
-                Confirme a alteração de status de{' '}
-                <strong className="text-text-base">{establishment.name}</strong>.{' '}
-                {establishment.active && 'O registro e seu histórico não serão excluídos.'}
-              </p>
-              <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => setShowStatusModal(false)}
-                  className="rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase text-text-base"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={statusMutation.isPending}
-                  onClick={() => statusMutation.mutate(establishment.active)}
-                  className={`rounded-2xl px-5 py-3 text-xs font-black uppercase text-white disabled:opacity-50 ${establishment.active ? 'bg-red-600' : 'bg-green-600'}`}
-                >
-                  {statusMutation.isPending
-                    ? 'Salvando...'
-                    : establishment.active
-                      ? 'Desativar'
-                      : 'Ativar'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </Can>
     </>
   )
 }

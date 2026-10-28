@@ -6,12 +6,12 @@ import { paganaUser, renderWithProviders } from '../../../test/renderWithProvide
 import { PartnerUsersTab } from './PartnerUsersTab'
 import { ApiError } from '../../../lib/api/api-error'
 import { listUsers } from '../../users/api/users-api'
-import { listRoles } from '../../roles/api/roles-api'
+import { listProfiles } from '../../profiles/api/profiles-api'
 import type { User } from '../../users/types/user.types'
 import { useListPreferences } from '../../../hooks/use-list-preferences'
 
 vi.mock('../../users/api/users-api', () => ({ listUsers: vi.fn() }))
-vi.mock('../../roles/api/roles-api', () => ({ listRoles: vi.fn() }))
+vi.mock('../../profiles/api/profiles-api', () => ({ listProfiles: vi.fn() }))
 
 // Mesma razão dos `pages/*.test.tsx` (PP-469, Task 8): mocka o hook inteiro
 // (default 'table') pra ter um ponto único de onde forçar 'cards'.
@@ -56,12 +56,12 @@ function render(route = '/parceiros/p1/usuarios') {
 
 afterEach(() => {
   vi.mocked(listUsers).mockReset()
-  vi.mocked(listRoles).mockReset()
+  vi.mocked(listProfiles).mockReset()
 })
 
 describe('PartnerUsersTab', () => {
   it('lista com rótulo do perfil, e-mail e status', async () => {
-    vi.mocked(listRoles).mockResolvedValue([
+    vi.mocked(listProfiles).mockResolvedValue([
       { id: 'r1', name: 'gerente', label: 'Gerente' },
     ] as never)
     vi.mocked(listUsers).mockResolvedValue(
@@ -83,7 +83,7 @@ describe('PartnerUsersTab', () => {
   })
 
   it('clicar na linha navega para /usuarios/:id', async () => {
-    vi.mocked(listRoles).mockResolvedValue([])
+    vi.mocked(listProfiles).mockResolvedValue([])
     vi.mocked(listUsers).mockResolvedValue(page([user({})]))
     render()
     await userEvent.click(await screen.findByText('Ana Souza'))
@@ -91,7 +91,7 @@ describe('PartnerUsersTab', () => {
   })
 
   it('botão leva a /usuarios/novo', async () => {
-    vi.mocked(listRoles).mockResolvedValue([])
+    vi.mocked(listProfiles).mockResolvedValue([])
     vi.mocked(listUsers).mockResolvedValue(page([user({})]))
     render()
     await userEvent.click(await screen.findByRole('button', { name: 'Novo usuário do parceiro' }))
@@ -99,21 +99,21 @@ describe('PartnerUsersTab', () => {
   })
 
   it('vazio mostra mensagem', async () => {
-    vi.mocked(listRoles).mockResolvedValue([])
+    vi.mocked(listProfiles).mockResolvedValue([])
     vi.mocked(listUsers).mockResolvedValue(page([]))
     render()
     expect(await screen.findByText('Nenhum usuário encontrado.')).toBeTruthy()
   })
 
   it('403 mostra o bloco sem permissão', async () => {
-    vi.mocked(listRoles).mockResolvedValue([])
+    vi.mocked(listProfiles).mockResolvedValue([])
     vi.mocked(listUsers).mockRejectedValue(new ApiError({ message: 'Forbidden', status: 403 }))
     render()
     expect(await screen.findByText('Sem permissão para ver este bloco.')).toBeTruthy()
   })
 
   it('seletor de colunas: "Nome" é essencial, "Ativo" pode ser ocultada (PP-468)', async () => {
-    vi.mocked(listRoles).mockResolvedValue([] as never)
+    vi.mocked(listProfiles).mockResolvedValue([] as never)
     vi.mocked(listUsers).mockResolvedValue(page([user({})] as never))
     render()
     await screen.findByText('Ana Souza')
@@ -150,7 +150,7 @@ describe('PartnerUsersTab', () => {
         resetToDefault: vi.fn(),
         isLoading: false,
       })
-      vi.mocked(listRoles).mockResolvedValue([
+      vi.mocked(listProfiles).mockResolvedValue([
         { id: 'r1', name: 'gerente', label: 'Gerente' },
       ] as never)
       vi.mocked(listUsers).mockResolvedValue(page([user({})] as never))
@@ -166,7 +166,7 @@ describe('PartnerUsersTab', () => {
   // em telas estreitas.
   describe('priority responsiva (PP-470)', () => {
     it('coluna "Perfil" tem priority low (some até md, só aparece em lg+)', async () => {
-      vi.mocked(listRoles).mockResolvedValue([
+      vi.mocked(listProfiles).mockResolvedValue([
         { id: 'r1', name: 'gerente', label: 'Gerente' },
       ] as never)
       vi.mocked(listUsers).mockResolvedValue(page([user({})] as never))

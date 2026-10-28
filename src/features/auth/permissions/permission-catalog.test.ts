@@ -10,11 +10,12 @@ import {
   indexCatalog,
   isGrantable,
   missingPrerequisites,
+  permissionIncludes,
+  permissionLabel,
   resolveCategory,
   type RemotePermissionDefinition,
 } from './permission-catalog'
 import { PERMISSION_FLAGS } from './permissions.catalog'
-import { permissionIncludes, permissionLabel } from '../hooks/use-permission-presentation'
 
 const catalog = indexCatalog(API_PERMISSION_CATALOG)
 const grantable = API_PERMISSION_CATALOG.filter(isGrantable).map((item) => item.name)
@@ -162,5 +163,22 @@ describe('rótulos', () => {
     expect(permissionIncludes('canValidateVouchers', catalog)).toBe(
       `Inclui: ${catalog.get('validation.consume')!.description}; ${catalog.get('voucher.view')!.description}.`,
     )
+  })
+
+  it('nome que coincide com o protótipo do objeto não vira função', () => {
+    expect(permissionLabel('constructor', catalog)).toBe('constructor')
+    expect(permissionLabel('toString')).toBe('toString')
+  })
+
+  it('legada sem replacedBy (API antiga) não mostra o description inglês', () => {
+    const old = indexCatalog([
+      {
+        name: 'canViewAudit',
+        channel: 'web',
+        exposesMonetaryTotals: false,
+        description: 'Read the audit trail.',
+      },
+    ])
+    expect(permissionIncludes('canViewAudit', old)).toBeUndefined()
   })
 })

@@ -139,8 +139,9 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
   }, [grantsQuery.isSuccess, grantsQuery.isPlaceholderData, page, lastPage, setPage])
 
   // A mesma ordem de toda tela: catálogo da API, depois o canal da concessão.
+  // Sem nenhum dos dois, nenhum chip — nunca um "os dois" inventado.
   const channelOf = (grant: PermissionGrant) =>
-    presentation.channelOf(grant.permission, grant.channel) ?? 'both'
+    presentation.channelOf(grant.permission, grant.channel)
 
   const filtered = Boolean(createdFrom || createdTo)
   const items = grantsQuery.data?.items ?? []
@@ -273,7 +274,13 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
   )
 }
 
-function GrantRow({ grant, channel }: { grant: PermissionGrant; channel: 'web' | 'app' | 'both' }) {
+function GrantRow({
+  grant,
+  channel,
+}: {
+  grant: PermissionGrant
+  channel: 'web' | 'app' | 'both' | undefined
+}) {
   const status = grantStatusOf(grant)
   const style = STATUS_STYLE[status]
   // O autor vem só como id: o nome sai da mesma consulta de rótulo, em cache,
@@ -339,16 +346,18 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel: 'web' |
           )}
 
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
-              {channel === 'web' ? (
-                <Monitor size={12} className="text-blue-500" />
-              ) : channel === 'app' ? (
-                <Smartphone size={12} className="text-purple-500" />
-              ) : (
-                <Layers size={12} className="text-indigo-500" />
-              )}
-              {PERMISSION_CHANNEL_LABEL[channel]}
-            </span>
+            {channel && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
+                {channel === 'web' ? (
+                  <Monitor size={12} className="text-blue-500" />
+                ) : channel === 'app' ? (
+                  <Smartphone size={12} className="text-purple-500" />
+                ) : (
+                  <Layers size={12} className="text-indigo-500" />
+                )}
+                {PERMISSION_CHANNEL_LABEL[channel]}
+              </span>
+            )}
 
             {/* PP-362: `grantedVia` é interno (`manual`, `request:<id>` ou, em linha
                 antiga, nome de perfil): só a origem classificada vira texto. */}

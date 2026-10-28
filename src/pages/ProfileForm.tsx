@@ -5,14 +5,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   isGrantable,
   missingPrerequisites,
+  permissionLabel,
   type PermissionName,
 } from '../features/auth/permissions/permission-catalog'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
-import {
-  permissionLabel,
-  usePermissionPresentation,
-} from '../features/auth/hooks/use-permission-presentation'
+import { usePermissionPresentation } from '../features/auth/hooks/use-permission-presentation'
 import {
   archiveProfile,
   createProfile,
@@ -219,7 +217,23 @@ export function ProfileForm() {
     (kind === 'gav' && flag === GAV_FORBIDDEN_FLAG)
   const toggle = (flag: PermissionName) =>
     setPermissions((current) => {
-      if (current.includes(flag)) return current.filter((item) => item !== flag)
+      if (current.includes(flag)) {
+        // Só chega aqui um pré-requisito destravado — o que o tipo de perfil
+        // recusa —: as marcadas que dependem dele (em qualquer nível) saem
+        // junto, senão o salvar levaria a dependente sem ele (409).
+        const removed = new Set([flag])
+        let grew = true
+        while (grew) {
+          grew = false
+          for (const item of current) {
+            if (!removed.has(item) && requiresOf(item).some((required) => removed.has(required))) {
+              removed.add(item)
+              grew = true
+            }
+          }
+        }
+        return current.filter((item) => !removed.has(item))
+      }
       const missing = missingPrerequisites([flag], new Set(current), requiresOf)
       return [...current, flag, ...missing.keys()]
     })

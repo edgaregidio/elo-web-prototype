@@ -13,10 +13,6 @@ export function usePermissionCategories(enabled = true) {
     queryFn: () => listPermissionCategories(),
     enabled,
     staleTime: 5 * 60_000,
-    // Uma rota que falhou (API anterior ao PP-472, 5xx) não é repetida a cada
-    // linha que monta: a lista segue num grupo só até a próxima sessão/foco.
-    retry: 1,
-    retryOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })

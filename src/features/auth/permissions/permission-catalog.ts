@@ -17,6 +17,8 @@
  * é descartado: ele cai no grupo "Outras".
  */
 
+import { LEGACY_PERMISSION_LABELS } from './legacy-permission-labels'
+
 /** Um nome de permissão vindo da API — conhecido por esta build ou não. */
 export type PermissionName = string
 
@@ -93,7 +95,8 @@ export function resolveCategory(name: PermissionName, catalog: CatalogIndex): st
   if (definition.category) return definition.category
   const primary = definition.replacedBy?.[0]
   if (!primary) return undefined
-  return catalog.get(primary)?.category ?? primary.split('.')[0] ?? undefined
+  // A categoria de uma v2 é sempre o prefixo dela (ADR-0034, Anexo A).
+  return catalog.get(primary)?.category ?? primary.split('.')[0]
 }
 
 /**
@@ -162,4 +165,47 @@ export function missingPrerequisites<T extends PermissionName>(
     }
   }
   return missing
+}
+
+/**
+ * O rótulo de uma permissão, numa ordem só: rótulo pt-BR da legada → o
+ * `description` da API (nas v2 é o rótulo pt-BR do Anexo B) → o próprio nome.
+ * Nunca some: um nome desconhecido aparece cru, não em branco.
+ */
+export function permissionLabel(name: PermissionName, catalog?: CatalogIndex): string {
+  // `hasOwn`: um nome como `constructor` não pode cair no protótipo do objeto.
+  const legacy = Object.hasOwn(LEGACY_PERMISSION_LABELS, name)
+    ? LEGACY_PERMISSION_LABELS[name]
+    : undefined
+  return legacy ?? (catalog?.get(name)?.description || name)
+}
+
+/**
+ * O que a permissão é, em pt-BR: numa legada, as v2 que ela inclui
+ * (`replacedBy`), com os rótulos que a API serve. Sem isso, nada: o
+ * `description` de uma legada é inglês e não vai para a tela, e o de uma v2
+ * (ou desconhecida) já é o rótulo.
+ */
+export function permissionIncludes(
+  name: PermissionName,
+  catalog: CatalogIndex,
+): string | undefined {
+  const definition = catalog.get(name)
+  if (!definition) return undefined
+  const included = (definition.replacedBy ?? [])
+    .map((key) => catalog.get(key)?.description)
+    .filter((label): label is string => Boolean(label))
+  return included.length > 0 ? `Inclui: ${included.join('; ')}.` : undefined
+}
+
+/**
+ * O canal de uma permissão: catálogo da API → canal da própria concessão →
+ * nada. Informativo só (ADR-0034 D6): nunca restringe.
+ */
+export function permissionChannel(
+  name: PermissionName,
+  catalog: CatalogIndex,
+  grantChannel?: PermissionChannel,
+): PermissionChannel | undefined {
+  return catalog.get(name)?.channel ?? grantChannel
 }

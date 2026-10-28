@@ -1,5 +1,5 @@
 import { ApiError } from '../../lib/api/api-error'
-import { permissionLabel } from '../auth/hooks/use-permission-presentation'
+import { permissionLabel } from '../auth/permissions/permission-catalog'
 import { named } from '../../lib/named-list'
 
 /**

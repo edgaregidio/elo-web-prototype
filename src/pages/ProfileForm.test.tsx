@@ -492,6 +492,34 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
     ).toBeInTheDocument()
   })
 
+  it('tirar um pré-requisito que o tipo recusa tira junto as que dependem dele', async () => {
+    const catalog = API_PERMISSION_CATALOG.map((item) =>
+      item.name === 'canIssueVouchers' ? { ...item, requires: ['canViewAudit'] } : item,
+    )
+    const profile: PermissionProfile = {
+      id: 'p7',
+      name: 'Z',
+      label: 'Z',
+      description: 'Z',
+      kind: 'partner',
+      immutable: false,
+      permissions: ['canIssueVouchers', 'canViewAudit'],
+    }
+    vi.mocked(getProfile).mockReset().mockResolvedValue(profile)
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { ...withApi, permissionsCatalog: catalog, initialEntries: ['/perfis/p7'] },
+    )
+    const audit = await screen.findByRole('checkbox', { name: /Ver trilha de auditoria/ })
+    const issue = screen.getByRole('checkbox', { name: /Emitir vouchers/ })
+    expect(audit).toBeEnabled()
+    await userEvent.click(audit)
+    expect(audit).not.toBeChecked()
+    expect(issue).not.toBeChecked()
+  })
+
   it('nada some por `scope`: a da GAV fica visível (desabilitada, com o motivo) num perfil de parceiro', async () => {
     renderWithProviders(<ProfileForm />, withApi)
     await screen.findAllByTestId('permission-group')

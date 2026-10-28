@@ -26,7 +26,8 @@ export interface EstablishmentSummary {
 
 export interface Voucher {
   id: string
-  code: string
+  /** Ausente sem `canConsumeByCode` (PP-593): use `VoucherCode`, nunca interpole. */
+  code?: string
   status: VoucherStatus
   origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE' | 'TSE_SYNC'
   benefit?: BenefitSummary
@@ -61,6 +62,8 @@ export interface Voucher {
    * mudança nenhuma aqui.
    */
   quantitativeReferenceSnapshot?: boolean
+  /** Nome real emitido por `GET /vouchers/:id` (`VoucherResponseDto`); mesmo fato do Snapshot. */
+  quantitativeReference?: boolean
   // Propriedades retrocompatíveis caso backend envie em flat
   benefitName?: string | null
   beneficiaryName?: string | null

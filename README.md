@@ -71,3 +71,26 @@ export default defineConfig([
   },
 ])
 ```
+
+## Variáveis de ambiente
+
+Lidas por `config/env.ts` e embutidas no bundle no build (um bundle estático não lê
+variável em runtime: trocar o valor exige novo build). Modelo em `.env.example`.
+
+| Variável              | Obrigatória | Significado                                                                                       |
+| --------------------- | ----------- | ------------------------------------------------------------------------------------------------- |
+| `VITE_API_URL`        | sim         | URL base da API.                                                                                  |
+| `VITE_API_TIMEOUT_MS` | sim         | Timeout das requisições, em ms.                                                                   |
+| `VITE_PARTNER_WEB`    | não         | Libera a área do parceiro (`/parceiro/*`, redirecionamento de conta de parceiro e `PartnerNav`). |
+
+`VITE_PARTNER_WEB` aceita `true`/`1` ou `false`/`0`; ausente vale `false`. Valor inválido
+falha com mensagem clara. Valor por ambiente:
+
+- dev e staging: `true`
+- produção: `false` até o OK da GAV
+
+Com a flag desligada, `/parceiro/*` não existe (redireciona para `/`) e a conta de parceiro
+segue o comportamento anterior. No CI, `verify.yml` roda testes e build com `true`; o
+`deploy.yml` lê `vars.VITE_PARTNER_WEB` do environment de cada deploy (`elo-staging`,
+`elo-prod`) e o `e2e.yml` lê do environment `elo-staging-e2e`. Cadastre a variável nesses
+environments.

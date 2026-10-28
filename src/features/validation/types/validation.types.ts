@@ -21,7 +21,7 @@ export type ReadVoucherRequest = ScanInput & {
 }
 
 /** O voucher do `READ`: o mesmo do `GET /vouchers/{idOrCode}`, com `code` opcional (PP-590). */
-export type ReadVoucherDetails = Omit<Voucher, 'code'> & { code?: string }
+export type ReadVoucherDetails = Voucher
 
 /**
  * O bloco `voucher` do resultado (só da própria unidade; ausente em `UNKNOWN_CODE`

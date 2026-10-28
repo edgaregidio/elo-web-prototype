@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QrCode, Ticket, X } from 'lucide-react'
+import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
 import { Combobox, PICKER_PAGE_SIZE } from '../../../components/common/Combobox'
 import { formatCentsBRL } from '../../../lib/format'
@@ -69,6 +70,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   const [pickedBenefit, setPickedBenefit] = useState<Benefit | null>(null)
   const [valueCents, setValueCents] = useState<number | null>(null)
   const [justification, setJustification] = useState('')
+  const justificationRef = useRef<HTMLTextAreaElement>(null)
   const [replaceVoucherId, setReplaceVoucherId] = useState<string | null>(null)
   const [replaceVoucherCode, setReplaceVoucherCode] = useState<string | null>(null)
   // Aviso de "já tem voucher ativo" descartado (o operador escolheu "Emitir
@@ -133,6 +135,10 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     onError: (err) => {
       const { title, description } = describeIssueVoucherError(err, beneficiary?.kind)
       notify.error(title, description)
+      // PP-147: 422 JUSTIFICATION_REQUIRED leva o foco ao campo.
+      if (err instanceof ApiError && err.code === 'JUSTIFICATION_REQUIRED') {
+        justificationRef.current?.focus()
+      }
     },
   })
 
@@ -427,6 +433,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
               </label>
               <textarea
                 id="issue-justification"
+                ref={justificationRef}
                 rows={3}
                 value={justification}
                 onChange={(e) => setJustification(e.target.value)}

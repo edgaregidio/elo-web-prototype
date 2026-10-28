@@ -522,6 +522,33 @@ describe('IssueVoucherModal', () => {
       })
     })
 
+    it('422 JUSTIFICATION_REQUIRED devolve o foco ao campo Justificativa', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({
+        active: [],
+        justificationRequired: true,
+      })
+      vi.mocked(issueVoucher).mockRejectedValueOnce(
+        new ApiError({
+          message: 'A API respondeu com status 422',
+          status: 422,
+          code: 'JUSTIFICATION_REQUIRED',
+        }),
+      )
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      const campo = await screen.findByLabelText('Justificativa')
+      await user.type(campo, 'Segundo voucher pedido pelo financeiro')
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(notify.error).toHaveBeenCalled())
+      await waitFor(() => expect(campo).toHaveFocus())
+    })
+
     it('"Voltar" no aviso, sem beneficiário fixo, limpa a escolha e volta ao picker', async () => {
       const user = userEvent.setup()
       vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValueOnce({

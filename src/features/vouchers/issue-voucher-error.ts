@@ -40,8 +40,7 @@ const TITLED_ISSUE_ERRORS: Record<string, IssueVoucherErrorMessage> = {
   // voucher ativo surgiu entre a consulta e o envio).
   JUSTIFICATION_REQUIRED: {
     title: 'Justificativa obrigatória',
-    description:
-      'Este beneficiário já tem voucher ativo (ou é casal). Escreva uma justificativa e tente de novo.',
+    description: 'Informe a justificativa (15 a 500 caracteres).',
   },
   REPLACE_RESTRICTED_TO_CENTRAL: {
     title: 'Troca restrita à central',
@@ -84,10 +83,10 @@ export function describeIssueVoucherError(
       STRUCTURE_MISMATCH: 'A unidade informada não pertence à empresa emissora.',
       FORBIDDEN_STRUCTURE: 'A empresa ou unidade informada está fora do seu vínculo.',
       // PP-144 (troca, `replaceVoucherId`).
-      REPLACE_BENEFICIARY_MISMATCH: 'O voucher escolhido para troca é de outro beneficiário.',
-      VOUCHER_IN_USE: 'O voucher escolhido para troca está reservado no balcão agora.',
-      VOUCHER_NOT_ACTIVE:
-        'O voucher escolhido para troca não está mais ativo. Atualize a lista e tente de novo.',
+      REPLACE_BENEFICIARY_MISMATCH: 'O voucher escolhido é de outro beneficiário.',
+      VOUCHER_IN_USE:
+        'Este voucher está em validação no parceiro agora. Tente novamente em alguns minutos.',
+      VOUCHER_NOT_ACTIVE: 'Este voucher já não está ativo; recarregue a página.',
     },
     byStatus: {
       403: 'Seu usuário não tem permissão para emitir vouchers para este benefício.',

@@ -97,4 +97,27 @@ describe('describeIssueVoucherError', () => {
     expect(title).toBe('Erro ao emitir voucher')
     expect(description).toMatch(/não foi possível emitir/i)
   })
+
+  // PP-147, seção Erros: textos aceitos pela GAV.
+  it.each([
+    [409, 'VOUCHER_IN_USE', 'Este voucher está em validação no parceiro agora. Tente novamente em alguns minutos.'],
+    [409, 'VOUCHER_NOT_ACTIVE', 'Este voucher já não está ativo; recarregue a página.'],
+    [409, 'REPLACE_BENEFICIARY_MISMATCH', 'O voucher escolhido é de outro beneficiário.'],
+  ])('%i %s usa o texto do PP-147', (status, code, text) => {
+    expect(describeIssueVoucherError(apiError(status, code), 'COUPLE').description).toBe(text)
+  })
+
+  it('422 JUSTIFICATION_REQUIRED pede 15 a 500 caracteres, com título próprio', () => {
+    const result = describeIssueVoucherError(apiError(422, 'JUSTIFICATION_REQUIRED'), 'COUPLE')
+
+    expect(result.title).toBe('Justificativa obrigatória')
+    expect(result.description).toBe('Informe a justificativa (15 a 500 caracteres).')
+  })
+
+  it('403 REPLACE_RESTRICTED_TO_CENTRAL tem título próprio e não cai no 403 genérico', () => {
+    const result = describeIssueVoucherError(apiError(403, 'REPLACE_RESTRICTED_TO_CENTRAL'), 'COUPLE')
+
+    expect(result.title).toBe('Troca restrita à central')
+    expect(result.description).not.toMatch(/permissão para emitir/i)
+  })
 })

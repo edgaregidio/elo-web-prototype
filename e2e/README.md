@@ -26,7 +26,7 @@ Lê um QR por teclado simulado em `/parceiro/validar`, confirma com Enter, vê "
 Pré-requisitos (sem eles o spec é pulado, não falha):
 
 - Staging com a área do parceiro ligada (`VITE_PARTNER_WEB` no build) e um usuário de estabelecimento com permissão de validar. Variável `E2E_PARTNER_EMAIL`; a senha é a mesma `E2E_PASSWORD`.
-- Um voucher ativo emitido para esse estabelecimento, ainda não utilizado. O payload do QR vai em `E2E_PARTNER_QR` (secret). **Vale para uma execução só**: depois dela o voucher está consumido, então o spec precisa de um voucher novo a cada rodada (no `e2e.yml`, pratique-o em disparo manual, não na execução diária).
+- Um voucher ativo emitido para esse estabelecimento, ainda não utilizado. O payload do QR vai em `E2E_PARTNER_QR` (secret). **Vale para uma execução só**: depois dela o voucher está consumido, então o spec precisa de um voucher novo a cada rodada (no `e2e.yml` as duas variáveis só valem em `workflow_dispatch`; na execução agendada o spec é pulado).
 - No environment `elo-staging-e2e`: `E2E_PARTNER_EMAIL` como variável e `E2E_PARTNER_QR` como secret.
 
 ## Observações

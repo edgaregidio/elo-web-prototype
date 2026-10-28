@@ -21,6 +21,12 @@ export function isTextEntry(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(target.type)
 }
 
+/**
+ * A pistola é um teclado: digita o QR e termina com Enter, com poucos ms entre
+ * as teclas. Um Enter nessa rajada não é decisão do operador.
+ */
+const SCANNER_BURST_MS = 80
+
 interface StepShortcuts {
   onEnter: () => void
   onEscape: () => void
@@ -33,6 +39,10 @@ interface StepShortcuts {
  * cancela/fecha. Ignorados em campo de texto, com modificador e em tecla
  * repetida. Enter sobre um botão/link fica por conta do próprio elemento (o
  * navegador já o aciona), senão a ação rodaria duas vezes.
+ *
+ * Enter que chega colado em outra tecla (rajada da pistola: uma segunda leitura
+ * com o foco no botão, CRLF duplo) é descartado, inclusive sobre o botão: a
+ * baixa é irreversível e não pode sair de uma leitura.
  */
 export function useStepShortcuts({ onEnter, onEscape, enabled }: StepShortcuts) {
   useEscapeKey((event) => {
@@ -43,8 +53,19 @@ export function useStepShortcuts({ onEnter, onEscape, enabled }: StepShortcuts) 
 
   useEffect(() => {
     if (!enabled) return
+    // Começa em "agora": o Enter que fechou a leitura anterior (CRLF duplo) não passa.
+    let lastKeyAt = performance.now()
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' || event.repeat || event.defaultPrevented) return
+      const now = performance.now()
+      const previousKeyAt = lastKeyAt
+      lastKeyAt = now
+      if (event.key !== 'Enter') return
+      if (!isTextEntry(event.target) && now - previousKeyAt < SCANNER_BURST_MS) {
+        // O clique nativo do botão focado só roda depois do keydown.
+        event.preventDefault()
+        return
+      }
+      if (event.repeat || event.defaultPrevented) return
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
       const target = event.target
       if (isTextEntry(target)) return

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { QrCode, X } from 'lucide-react'
 import { isRetryable, normalizeError } from '../../../lib/errors'
+import { CameraScanner } from './CameraScanner'
 import { normalizeScan } from '../normalize-scan'
 import type { ScanInput } from '../types/validation.types'
 
@@ -9,8 +10,7 @@ export const SAME_PAYLOAD_COOLDOWN_MS = 3_000
 /** Entre tentativas após falha transitória (rede/servidor). */
 export const RETRY_INTERVAL_MS = 10_000
 
-export const CODE_NOT_ALLOWED_MESSAGE =
-  'Para dar baixa, leia o QR; para só conferir, use Consultar'
+export const CODE_NOT_ALLOWED_MESSAGE = 'Para dar baixa, leia o QR; para só conferir, use Consultar'
 export const UNRECOGNIZED_SCAN_MESSAGE = 'Leitura não reconhecida. Leia o QR do voucher de novo.'
 
 interface QrInputProps {
@@ -18,6 +18,12 @@ interface QrInputProps {
   canConsumeByCode: boolean
   /** Faz a leitura; rejeita com o erro cru. O erro já é apresentado por quem chama. */
   onRead: (scan: ScanInput) => Promise<unknown>
+  /** `webcam` troca o campo pela câmera; a leitura segue o mesmo caminho e as mesmas guardas. */
+  source?: 'gun' | 'webcam'
+  /** Webcam: QR que acabou de levar a outra etapa, ignorado até sair do quadro. */
+  blockedPayload?: string | null
+  /** Webcam: caminho de volta à pistola quando a câmera não abre. */
+  onUseGun?: () => void
 }
 
 /**
@@ -27,7 +33,13 @@ interface QrInputProps {
  * duplicada (requisição em voo, mesmo payload em 3 s). Após falha transitória
  * mantém o payload no campo e tenta de novo a cada 10 s.
  */
-export function QrInput({ canConsumeByCode, onRead }: QrInputProps) {
+export function QrInput({
+  canConsumeByCode,
+  onRead,
+  source = 'gun',
+  blockedPayload = null,
+  onUseGun = () => {},
+}: QrInputProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const inFlight = useRef(false)
   const last = useRef<{ key: string; at: number } | null>(null)
@@ -112,52 +124,64 @@ export function QrInput({ canConsumeByCode, onRead }: QrInputProps) {
     inputRef.current?.focus()
   }
 
+  const webcam = source === 'webcam'
+
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative">
-        <QrCode
-          className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted"
-          size={18}
-          aria-hidden="true"
+      {webcam && (
+        <CameraScanner
+          onRead={(payload) => void submit(payload)}
+          blockedPayload={blockedPayload}
+          canConsumeByCode={canConsumeByCode}
+          onUseGun={onUseGun}
         />
-        <input
-          ref={inputRef}
-          type="text"
-          aria-label="Leitura do QR"
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          value={value}
-          onChange={(e) => {
-            clearRetry()
-            setValue(e.target.value)
-            if (message) setMessage(null)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-              // Tab da pistola não pode tirar o foco do campo.
-              if (e.key === 'Tab' && !value) return
-              e.preventDefault()
-              void submit(value)
-            } else if (e.key === 'Escape') {
-              e.preventDefault()
-              clear()
-            }
-          }}
-          placeholder="Aponte a pistola para o QR do voucher"
-          className="w-full rounded-xl border border-border bg-card py-4 pl-12 pr-12 font-mono text-base text-text-base outline-none transition-all focus:border-primary"
-        />
-        {value && (
-          <button
-            type="button"
-            onClick={clear}
-            aria-label="Limpar leitura"
-            className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base transition-colors"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        )}
-      </div>
+      )}
+      {!webcam && (
+        <div className="relative">
+          <QrCode
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted"
+            size={18}
+            aria-hidden="true"
+          />
+          <input
+            ref={inputRef}
+            type="text"
+            aria-label="Leitura do QR"
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            value={value}
+            onChange={(e) => {
+              clearRetry()
+              setValue(e.target.value)
+              if (message) setMessage(null)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Tab') {
+                // Tab da pistola não pode tirar o foco do campo.
+                if (e.key === 'Tab' && !value) return
+                e.preventDefault()
+                void submit(value)
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                clear()
+              }
+            }}
+            placeholder="Aponte a pistola para o QR do voucher"
+            className="w-full rounded-xl border border-border bg-card py-4 pl-12 pr-12 font-mono text-base text-text-base outline-none transition-all focus:border-primary"
+          />
+          {value && (
+            <button
+              type="button"
+              onClick={clear}
+              aria-label="Limpar leitura"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base transition-colors"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
       {message && (
         <p role="alert" className="text-sm text-red-600">
           {message}

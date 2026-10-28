@@ -73,3 +73,28 @@ describe('describeBatchItemFailure', () => {
     expect(describeBatchItemFailure(falha500, 'single')).not.toMatch(/demais/)
   })
 })
+
+describe('describeBatchItemFailure — conflito de status (PP-104 AC7)', () => {
+  const illegal = {
+    statementId: 'a',
+    outcome: 'REFUSED' as const,
+    code: 'STATEMENT_ILLEGAL_TRANSITION',
+  }
+
+  it('no lote, fala da lista que ficou velha', () => {
+    expect(describeBatchItemFailure(illegal, 'batch')).toMatch(/desde que a lista foi carregada/)
+  })
+
+  it('no menu da linha de uma lista (single), continua falando da lista', () => {
+    expect(describeBatchItemFailure(illegal, 'single')).toMatch(/desde que a lista foi carregada/)
+  })
+
+  it('na página do extrato, fala do extrato e da página, nunca de "lista"', () => {
+    const text = describeBatchItemFailure(illegal, 'page')
+
+    expect(text).toBe(
+      'O status deste extrato mudou — outra pessoa agiu antes. A página foi atualizada; confira e tente de novo.',
+    )
+    expect(text).not.toMatch(/lista/)
+  })
+})

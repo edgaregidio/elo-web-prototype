@@ -17,12 +17,19 @@ import type { BatchStatementAction, BatchTransitionItem } from './types/statemen
  *
  * `scope: 'single'` é o pedido que só levou ESTE extrato (o menu de uma linha,
  * PP-324): ali não existem "os demais", e o texto do 500 não pode prometê-los.
+ *
+ * `scope: 'page'` é o mesmo pedido de um extrato só, mas feito DA PÁGINA do
+ * extrato (PP-104 AC7): não há lista carregada que tenha ficado velha, e a
+ * página já se atualiza sozinha depois da recusa — o 409 fala do extrato.
  */
 export function describeBatchItemFailure(
   item: BatchTransitionItem,
-  scope: 'batch' | 'single' = 'batch',
+  scope: 'batch' | 'single' | 'page' = 'batch',
 ): string {
   if (item.code === 'STATEMENT_ILLEGAL_TRANSITION') {
+    if (scope === 'page') {
+      return 'O status deste extrato mudou — outra pessoa agiu antes. A página foi atualizada; confira e tente de novo.'
+    }
     return 'O status mudou desde que a lista foi carregada — outra pessoa moveu este extrato. Atualize e tente de novo.'
   }
   if (item.code === 'STATEMENT_ATTACHMENT_REQUIRED') {
@@ -36,7 +43,7 @@ export function describeBatchItemFailure(
     case 422:
       return 'Este extrato não atende a uma condição da ação.'
     case 500:
-      return scope === 'single'
+      return scope !== 'batch'
         ? 'Falha inesperada ao mover este extrato.'
         : 'Falha inesperada neste extrato. Os demais não foram afetados.'
     default:

@@ -279,8 +279,9 @@ export function StatementDetailPage() {
       const [item] = result.items
       setApproving(false)
       if (item?.outcome === 'REFUSED') {
-        // `'single'`: o pedido levou só este extrato, não há "demais" (PP-22).
-        notify.error('Extrato não aprovado', describeBatchItemFailure(item, 'single'))
+        // `'page'`: o pedido levou só este extrato, não há "demais" (PP-22), e
+        // a recusa é lida na página do extrato, não numa lista (PP-104 AC7).
+        notify.error('Extrato não aprovado', describeBatchItemFailure(item, 'page'))
       } else if (item?.outcome === 'APPLIED') {
         notify.success('Extrato aprovado')
       } else {

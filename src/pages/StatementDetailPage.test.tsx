@@ -675,3 +675,83 @@ describe('StatementDetailPage — seletor de período e mês vazio (PP-59)', () 
     },
   )
 })
+
+// PP-104 AC7: duas pessoas agindo no mesmo extrato. Quem chega depois leva o
+// 409 e a página tem de dizer isso, sem falar de uma "lista" que não existe
+// aqui, e refazer a leitura para os botões voltarem a refletir o status real.
+describe('StatementDetailPage — conflito de status 409 (PP-104 AC7)', () => {
+  afterEach(() => {
+    vi.mocked(notify.success).mockClear()
+    vi.mocked(notify.error).mockClear()
+  })
+
+  it('REJECT recusado com 409: avisa o status atual e refaz a leitura do extrato', async () => {
+    const user = userEvent.setup()
+    vi.mocked(transitionStatement).mockRejectedValue(
+      new ApiError({
+        message: 'A API respondeu com status 409',
+        status: 409,
+        code: 'STATEMENT_ILLEGAL_TRANSITION',
+        serverMessage: 'Cannot REJECT from APPROVED',
+      }),
+    )
+    render('IN_REVIEW')
+
+    await screen.findByText('Extrato de Setembro')
+    expect(getStatementDetail).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: /rejeitar extrato/i }))
+    await user.type(screen.getByLabelText(/motivo da rejeição/i), 'NF ilegível')
+    await user.click(screen.getByRole('button', { name: 'Rejeitar Fatura' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [title, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(title).toBe('Movimento não permitido')
+    expect(description).toContain('Cannot REJECT from APPROVED')
+    // A página relê o extrato e o modal fecha: o operador volta ao status real.
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Rejeitar Fatura?' })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('APPROVE com item recusado por 409: fala do extrato, não da lista, e refaz a leitura', async () => {
+    const user = userEvent.setup()
+    vi.mocked(transitionStatementsBatch).mockResolvedValue({
+      items: [{ statementId: 's1', outcome: 'REFUSED', code: 'STATEMENT_ILLEGAL_TRANSITION' }],
+      applied: 0,
+      refused: 1,
+    })
+    vi.mocked(listStatements).mockResolvedValue(page([st({ status: 'IN_REVIEW' })]))
+    vi.mocked(getStatementDetail).mockResolvedValue(
+      detail({ status: 'IN_REVIEW', attachment: { key: 'nf.pdf', status: 'PRESENT' } }),
+    )
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/financeiro/extratos/:establishmentId/:period"
+          element={<StatementDetailPage />}
+        />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canReviewStatements'] }),
+        initialEntries: ['/financeiro/extratos/est-1/2026-09'],
+      },
+    )
+
+    await screen.findByText('Extrato de Setembro')
+    await user.click(screen.getByRole('button', { name: /aprovar extrato/i }))
+    const dialog = await screen.findByRole('dialog', { name: /Aprovar extratos/i })
+    await user.click(within(dialog).getByRole('switch', { name: /CNPJ faturado/ }))
+    await user.click(within(dialog).getByRole('switch', { name: /valor de cada NF/ }))
+    await user.type(within(dialog).getByLabelText('Sua senha'), 'segredo123')
+    await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [title, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(title).toBe('Extrato não aprovado')
+    expect(description).toMatch(/outra pessoa/)
+    expect(description).not.toMatch(/lista/)
+    expect(notify.success).not.toHaveBeenCalled()
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledTimes(2))
+  })
+})

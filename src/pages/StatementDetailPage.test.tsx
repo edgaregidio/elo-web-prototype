@@ -782,6 +782,54 @@ describe('StatementDetailPage — seletor de período e mês vazio (PP-59)', () 
     expect(screen.getByText('Extrato de Agosto')).toBeInTheDocument()
   })
 
+  it('refetch de fundo do extrato e dos vouchers que falha mantém página e linhas', async () => {
+    const queryClient = createTestQueryClient()
+    vi.mocked(listStatements).mockResolvedValue(
+      page([st({ period: '2026-08', status: 'IN_REVIEW' })]),
+    )
+    vi.mocked(getStatementDetail).mockResolvedValue(
+      detail({ period: '2026-08', status: 'IN_REVIEW' }),
+    )
+    vi.mocked(listVouchers).mockResolvedValue(
+      vouchersPage([voucher()], { count: 1, sumCents: 40000, quantitativeCount: 0 }, 1),
+    )
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/financeiro/extratos/:establishmentId/:period"
+          element={<StatementDetailPage />}
+        />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canReviewStatements'] }),
+        initialEntries: ['/financeiro/extratos/est-1/2026-08'],
+        queryClient,
+      },
+    )
+    expect(await screen.findByText('ABC123')).toBeInTheDocument()
+
+    const fail = new ApiError({ message: 'x', status: 503 })
+    vi.mocked(listStatements).mockRejectedValueOnce(fail)
+    vi.mocked(getStatementDetail).mockRejectedValueOnce(fail)
+    vi.mocked(listVouchers).mockRejectedValueOnce(fail)
+    await queryClient.refetchQueries()
+    await waitFor(() =>
+      expect(
+        queryClient
+          .getQueryCache()
+          .findAll()
+          .some((q) => q.state.status === 'error'),
+      ).toBe(true),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('ABC123')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Não foi possível carregar os vouchers do mês.'),
+    ).not.toBeInTheDocument()
+  })
+
   it('mês sem extrato mostra "Sem movimento" com o seletor, sem buscar vouchers', async () => {
     renderMonth({ statements: [] })
 

@@ -274,18 +274,23 @@ function StatementMonthView({
     // refetch, acusaria uma divergência que não existe.
     !vouchersQuery.isFetching &&
     !detailQuery.isFetching &&
+    !vouchersQuery.isError &&
+    !detailQuery.isError &&
     voucherTotals?.sumCents !== undefined &&
     voucherTotals.sumCents !== detail.consumedTotalCents
       ? { vouchersCents: voucherTotals.sumCents, consumedCents: detail.consumedTotalCents }
       : null
 
-  const vouchersErrorMessage = vouchersQuery.isError
-    ? describeApiError(vouchersQuery.error, {
-        byStatus: { 403: 'Seu perfil não tem acesso aos vouchers deste extrato.' },
-        byCode: { ...COMMON_API_ERROR_MESSAGES },
-        fallback: 'Não foi possível carregar os vouchers do mês.',
-      })
-    : null
+  // Erro só derruba a lista quando não há lista: um refetch de fundo que
+  // falha mantém as linhas já carregadas.
+  const vouchersErrorMessage =
+    vouchersQuery.isError && vouchersQuery.data === undefined
+      ? describeApiError(vouchersQuery.error, {
+          byStatus: { 403: 'Seu perfil não tem acesso aos vouchers deste extrato.' },
+          byCode: { ...COMMON_API_ERROR_MESSAGES },
+          fallback: 'Não foi possível carregar os vouchers do mês.',
+        })
+      : null
 
   const toApprovalCandidate = (): ApprovalCandidate => ({
     id: statementId as string,
@@ -359,9 +364,9 @@ function StatementMonthView({
           byCode: { ...COMMON_API_ERROR_MESSAGES },
           fallback: 'Não foi possível carregar o parceiro.',
         })
-      : resolveQuery.isError
+      : resolveQuery.isError && resolveQuery.data === undefined
         ? describeApiError(resolveQuery.error, READ_ERRORS)
-        : detailQuery.isError
+        : detailQuery.isError && detailQuery.data === undefined
           ? describeApiError(detailQuery.error, READ_ERRORS)
           : null
   const retryRead = () => {

@@ -1,7 +1,8 @@
 import { AlertCircle, Ban, CheckCircle2, Clock, MapPinOff, XCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
-import { formatCentsBRL, formatDate } from '../../../lib/format'
+import { formatDate } from '../../../lib/format'
+import { formatVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
 import { resolveOutcomeCopy, type OutcomeIcon, type OutcomeTone } from '../outcomes'
 import type { ReadVoucherResult } from '../types/validation.types'
 
@@ -39,6 +40,8 @@ interface ValidationResultProps {
   onRetry: () => void
   /** Sucesso: "Concluir entrega". Sem o callback o botão não aparece (a conferência liga: PP-618). */
   onConclude?: () => void
+  /** Consulta sem baixa (PP-672): `SUCCESS` é "Disponível para entrega" e não há botão de baixa. */
+  lookup?: boolean
   /** Rodapé extra opcional. */
   children?: ReactNode
 }
@@ -48,11 +51,18 @@ interface ValidationResultProps {
  * API. Mostra só o que a API enviou; `WRONG_ESTABLISHMENT` e `UNKNOWN_CODE`
  * nunca exibem dados do voucher.
  */
-export function ValidationResult({ result, onRetry, onConclude, children }: ValidationResultProps) {
+export function ValidationResult({
+  result,
+  onRetry,
+  onConclude,
+  lookup,
+  children,
+}: ValidationResultProps) {
   const copy = resolveOutcomeCopy({
     outcome: result.outcome,
     rejection_reason: result.rejection_reason,
     voucherStatus: result.voucher?.status ?? result.voucher_details?.status,
+    lookup,
   })
   const Icon = ICONS[copy.icon]
   const isSuccess = result.outcome === 'SUCCESS'
@@ -61,6 +71,7 @@ export function ValidationResult({ result, onRetry, onConclude, children }: Vali
   const summary = copy.hidesVoucher ? undefined : result.voucher
   const benefit = details?.benefit?.name ?? details?.benefitName ?? summary?.benefit_name
   const cents = details?.valueSnapshotCents ?? summary?.value_snapshot
+  const quantitative = isQuantitativeVoucher(details) || summary?.quantitative_reference === true
   const code = details?.code ?? summary?.code
   const beneficiary = details?.beneficiary?.name ?? details?.beneficiaryName
   const client = beneficiary
@@ -102,41 +113,39 @@ export function ValidationResult({ result, onRetry, onConclude, children }: Vali
           {code && <Row label="Código" value={code} />}
           {client && <Row label="Cliente" value={client} />}
           {cents !== undefined && cents !== null && (
-            <Row label="Valor" value={formatCentsBRL(cents)} />
+            <Row
+              label="Valor"
+              value={formatVoucherValue({ valueCents: cents, quantitativeReference: quantitative })}
+            />
           )}
-          {details?.issuedAt && (
-            <Row label="Data de emissão" value={formatDate(details.issuedAt)} />
-          )}
-          {details?.expiresAt && (
-            <Row label="Data de vencimento" value={formatDate(details.expiresAt)} />
-          )}
-          {details?.consumedAt && (
-            <Row label="Data de utilização" value={formatDate(details.consumedAt)} />
-          )}
+          {details?.issuedAt && <Row label="Data de emissão" value={formatDate(details.issuedAt)} />}
+          {details?.expiresAt && <Row label="Data de vencimento" value={formatDate(details.expiresAt)} />}
+          {details?.consumedAt && <Row label="Data de utilização" value={formatDate(details.consumedAt)} />}
         </dl>
       )}
 
       {children}
 
-      {isSuccess ? (
-        onConclude && (
-          <button
-            type="button"
-            onClick={onConclude}
-            className="min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-black uppercase"
-          >
-            Concluir entrega
-          </button>
-        )
-      ) : (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-black uppercase"
-        >
-          Tentar novamente
-        </button>
-      )}
+      {isSuccess
+        ? !lookup &&
+          onConclude && (
+            <button
+              type="button"
+              onClick={onConclude}
+              className="min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-black uppercase"
+            >
+              Concluir entrega
+            </button>
+          )
+        : (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-black uppercase"
+            >
+              Tentar novamente
+            </button>
+          )}
     </section>
   )
 }

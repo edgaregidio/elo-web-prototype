@@ -191,8 +191,10 @@ function StatementMonthView({
   const voucherParams = useMemo<Record<string, string | number | boolean>>(
     () => ({
       ...list.queryParams,
-      // Da rota, por último: nada na query string sobrescreve parceiro, mês ou status.
+      // Da rota, por último: nada na query string sobrescreve parceiro, mês,
+      // status nem a ordem por uso (o agrupamento por dia depende dela).
       establishment: establishmentId,
+      sort: 'consumedAt',
       period,
       status: 'CONSUMED',
       withTotals: true,

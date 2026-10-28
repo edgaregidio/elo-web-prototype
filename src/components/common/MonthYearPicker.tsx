@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { FIRST_PERIOD, MONTH_NAMES, clampPeriod, currentPeriod } from '../../lib/period'
+import { FIRST_PERIOD, MONTH_NAMES, clampPeriod, latestStatementPeriod } from '../../lib/period'
 
 const LABEL_CLASS = 'text-[11px] font-black uppercase tracking-widest text-text-muted'
 const SELECT_CLASS =
@@ -11,7 +11,7 @@ interface MonthYearPickerProps {
   onChange: (value: string) => void
   /** Primeiro mês oferecido, `AAAA-MM`. Padrão: o início da operação. */
   min?: string
-  /** Último mês oferecido, `AAAA-MM`. Padrão: o mês corrente — nunca o futuro. */
+  /** Último mês oferecido, `AAAA-MM`. Padrão: o mês corrente (o UTC, se já virou). */
   max?: string
   granularity?: 'month' | 'year'
 }
@@ -27,7 +27,7 @@ export function MonthYearPicker({
   value,
   onChange,
   min = FIRST_PERIOD,
-  max = currentPeriod(),
+  max = latestStatementPeriod(),
   granularity = 'month',
 }: MonthYearPickerProps) {
   const id = useId()

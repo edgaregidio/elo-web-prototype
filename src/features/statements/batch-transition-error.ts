@@ -70,9 +70,12 @@ export interface BatchRequestRefusal {
  * significado: "informe o motivo da rejeição" só faz sentido para `REJECT` —
  * nas demais ações cai no fallback genérico.
  *
- * `scope: 'single'` é o pedido de UM extrato (o menu da linha do Fechamento,
- * a aprovação unitária do parceiro), como em `describeBatchItemFailure`: ali
- * não há seleção a revisar, e o 400 não pode mandar o operador revisá-la.
+ * `scope: 'single'` é o pedido de UM extrato feito de uma lista (o menu da
+ * linha do Fechamento), como em `describeBatchItemFailure`: ali não há seleção
+ * a revisar, e o 400 não pode mandar o operador revisá-la.
+ *
+ * `scope: 'page'` é o mesmo pedido feito da página do extrato (PP-104 AC7):
+ * não há lista a atualizar, então o 400 manda recarregar a página.
  */
 export function describeBatchRequestRefusal(
   err: unknown,

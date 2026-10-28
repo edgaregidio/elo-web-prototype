@@ -544,9 +544,9 @@ describe('StatementDetailPage — vouchers do mês (PP-59)', () => {
     })
   })
 
-  it('a query string nunca sobrescreve parceiro, mês ou status da rota', async () => {
+  it('a query string nunca sobrescreve parceiro, mês, status ou ordem da rota', async () => {
     renderMonth({
-      url: '/financeiro/extratos/est-1/2026-08?establishment=outro&period=2020-01&status=ISSUED',
+      url: '/financeiro/extratos/est-1/2026-08?establishment=outro&period=2020-01&status=ISSUED&sort=code',
     })
 
     await waitFor(() => expect(listVouchers).toHaveBeenCalled())
@@ -554,6 +554,7 @@ describe('StatementDetailPage — vouchers do mês (PP-59)', () => {
       establishment: 'est-1',
       period: '2026-08',
       status: 'CONSUMED',
+      sort: 'consumedAt',
     })
   })
 

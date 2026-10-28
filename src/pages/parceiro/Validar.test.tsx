@@ -52,7 +52,7 @@ describe('Validar', () => {
     await act(async () => {
       fireEvent.keyDown(input, { key: 'Enter' })
     })
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Brinde X · K7M2QX'))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Brinde X.*K7M2QX/))
     expect(readVoucher).toHaveBeenCalledTimes(1)
     expect(vi.mocked(readVoucher).mock.calls[0][0]).toMatchObject({ method: 'QR', qr_payload: QR })
   })

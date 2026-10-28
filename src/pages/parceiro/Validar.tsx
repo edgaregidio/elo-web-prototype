@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PageHeader } from '../../components/@core/PageHeader'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
@@ -43,6 +43,15 @@ export function Validar() {
     setMode(next)
     writeScanMode(next)
   }
+
+  // Ordem de foco: campo -> conferência -> resultado. Ao trocar de etapa o campo
+  // (ou o botão pressionado) desmonta e o foco cairia no <body>; vai para o
+  // início da etapa nova, de onde o Tab segue para os botões dela.
+  const stepRef = useRef<HTMLDivElement>(null)
+  const stepKind = step?.kind
+  useEffect(() => {
+    if (stepKind) stepRef.current?.focus()
+  }, [stepKind])
 
   const backToField = useCallback(() => {
     setStep(null)
@@ -92,7 +101,7 @@ export function Validar() {
               type="button"
               aria-pressed={mode === m}
               onClick={() => chooseMode(m)}
-              className={`rounded-full border py-2 px-5 text-sm font-black uppercase ${
+              className={`min-h-11 rounded-full border py-2 px-5 text-sm font-black uppercase ${
                 mode === m
                   ? 'border-primary bg-primary text-white'
                   : 'border-border bg-card text-text-base hover:bg-page'
@@ -114,16 +123,19 @@ export function Validar() {
           onUseGun={() => chooseMode('gun')}
         />
       )}
-      {step?.kind === 'confirm' && (
-        <ConfirmDelivery
-          scan={step.scan}
-          voucher={step.voucher}
-          onCancel={backToField}
-          onResult={(result) => setStep({ kind: 'result', result })}
-        />
-      )}
-      {step?.kind === 'result' && (
-        <ValidationResult result={step.result} onRetry={backToField} onConclude={conclude} />
+      {step && (
+        <div key={step.kind} ref={stepRef} tabIndex={-1} className="outline-none">
+          {step.kind === 'confirm' ? (
+            <ConfirmDelivery
+              scan={step.scan}
+              voucher={step.voucher}
+              onCancel={backToField}
+              onResult={(result) => setStep({ kind: 'result', result })}
+            />
+          ) : (
+            <ValidationResult result={step.result} onRetry={backToField} onConclude={conclude} />
+          )}
+        </div>
       )}
     </div>
   )

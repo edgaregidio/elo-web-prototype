@@ -16,16 +16,20 @@ const ICONS: Record<OutcomeIcon, typeof Ban> = {
 }
 
 const TONES: Record<OutcomeTone, string> = {
-  success: 'bg-green-500/10 text-green-600',
-  warning: 'bg-amber-500/10 text-amber-600',
-  danger: 'bg-red-500/10 text-red-500',
+  // Contraste >= 4.5:1 sobre o tom de 10% em cima do card, claro e escuro (PP-557).
+  // Antes: green-600 2,83 / amber-600 2,75 / red-500 3,17 no claro.
+  success: 'bg-green-500/10 text-green-800 dark:text-green-400',
+  warning: 'bg-amber-500/10 text-amber-800 dark:text-amber-400',
+  danger: 'bg-red-500/10 text-red-800 dark:text-red-400',
 }
 
 export function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2 border-b border-border/50 last:border-0">
+    <div className="flex flex-col items-start gap-1 py-2 border-b border-border/50 last:border-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</dt>
-      <dd className="text-sm font-bold text-text-base text-right">{value}</dd>
+      <dd className="min-w-0 break-words text-sm font-bold text-text-base sm:text-right">
+        {value}
+      </dd>
     </div>
   )
 }
@@ -81,14 +85,18 @@ export function ValidationResult({
     <section
       role="status"
       data-outcome={result.outcome}
-      className="rounded-3xl border border-border bg-card p-6 shadow-sm flex flex-col gap-6"
+      className="rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-sm flex flex-col gap-6"
     >
       <div className="flex items-start gap-4">
-        <div className={`w-14 h-14 rounded-full flex items-center justify-center shrink-0 ${TONES[copy.tone]}`}>
+        <div
+          className={`w-14 h-14 rounded-full flex items-center justify-center shrink-0 ${TONES[copy.tone]}`}
+        >
           <Icon size={28} aria-hidden="true" />
         </div>
-        <div>
-          <h2 className="text-2xl font-black text-text-base">{copy.title}</h2>
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-2xl font-black text-text-base break-words">
+            {copy.title}
+          </h2>
           <p className="text-sm font-medium text-text-muted mt-1">{copy.subtitle}</p>
         </div>
       </div>
@@ -124,7 +132,7 @@ export function ValidationResult({
             <button
               type="button"
               onClick={onConclude}
-              className="rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-black uppercase"
+              className="min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-black uppercase"
             >
               Concluir entrega
             </button>
@@ -133,7 +141,7 @@ export function ValidationResult({
             <button
               type="button"
               onClick={onRetry}
-              className="rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-black uppercase"
+              className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-black uppercase"
             >
               Tentar novamente
             </button>

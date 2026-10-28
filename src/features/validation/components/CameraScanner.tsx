@@ -189,14 +189,14 @@ export function CameraScanner({
           className="aspect-video w-full object-cover"
         />
       </div>
-      <p aria-live="polite" className="text-sm font-medium text-text-muted">
+      <p role="status" className="text-sm font-medium text-text-muted">
         Aponte o QR do voucher para a câmera.
       </p>
       {cameras.length > 1 && (
         <button
           type="button"
           onClick={switchCamera}
-          className="self-start inline-flex items-center gap-2 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-black uppercase"
+          className="self-start inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-black uppercase"
         >
           <SwitchCamera size={18} aria-hidden="true" />
           Trocar câmera

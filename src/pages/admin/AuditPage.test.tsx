@@ -5,10 +5,24 @@ import { paganaUser, renderWithProviders } from '../../test/renderWithProviders'
 import { AuditPage } from './AuditPage'
 import { listAudit } from '../../features/audit/api/audit-api'
 import { listSecurityEvents } from '../../features/audit/api/security-events-api'
+import { getUser } from '../../features/users/api/users-api'
+import {
+  getEstablishment,
+  listEstablishments,
+} from '../../features/establishments/api/establishments-api'
+import { getVoucher, listVouchers } from '../../features/vouchers/api/vouchers-api'
 
 vi.mock('../../features/audit/api/audit-api', () => ({ listAudit: vi.fn() }))
 vi.mock('../../features/audit/api/security-events-api', () => ({ listSecurityEvents: vi.fn() }))
 vi.mock('../../features/users/api/users-api', () => ({ getUser: vi.fn() }))
+vi.mock('../../features/establishments/api/establishments-api', () => ({
+  listEstablishments: vi.fn(),
+  getEstablishment: vi.fn(),
+}))
+vi.mock('../../features/vouchers/api/vouchers-api', () => ({
+  listVouchers: vi.fn(),
+  getVoucher: vi.fn(),
+}))
 
 const mockListAudit = vi.mocked(listAudit)
 const mockListSecurityEvents = vi.mocked(listSecurityEvents)
@@ -150,5 +164,69 @@ describe('AuditPage — aba Segurança', () => {
     const link = await screen.findByRole('link', { name: /v-9/ })
     expect(link).toHaveAttribute('href', '/vouchers/v-9')
     expect(screen.getByText('Assinatura inválida')).toBeInTheDocument()
+  })
+})
+
+describe('AuditPage — AC8: nenhuma chamada sem permissão', () => {
+  const securityEvent = {
+    id: 's1',
+    type: 'DUPLICATE_USE_ATTEMPT' as const,
+    voucherId: 'v-9',
+    establishmentId: 'est-1',
+    validationEventId: null,
+    details: null,
+    occurredAt: '2026-10-01T12:00:00.000Z',
+  }
+
+  it('Trilha sem canManageUsers: ator vira "Usuário da operação", sem GET /users/{id}', async () => {
+    mockListAudit.mockResolvedValue(
+      page([
+        {
+          id: 'a1',
+          entity: 'Voucher',
+          entityId: 'v1',
+          action: 'voucher.consumed',
+          actorUserId: 'u1',
+          payload: {},
+          occurredAt: '2026-10-01T12:00:00.000Z',
+        },
+      ]),
+    )
+    renderWithProviders(<AuditPage />, { user: paganaUser({ permissions: ['canViewAudit'] }) })
+
+    expect(await screen.findByText('Usuário da operação')).toBeInTheDocument()
+    expect(vi.mocked(getUser)).not.toHaveBeenCalled()
+  })
+
+  it('Segurança só com canViewSecurityEvents (TENANT_ADMIN): sem pickers nem GET de estabelecimento/voucher', async () => {
+    mockListSecurityEvents.mockResolvedValue(page([securityEvent]))
+    renderWithProviders(<AuditPage />, {
+      user: paganaUser({ permissions: ['canViewSecurityEvents'] }),
+    })
+
+    expect(await screen.findByText('Tentativa de reuso')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Filtros/i }))
+    expect(screen.getByLabelText('Tipo')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Estabelecimento')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Voucher (código)')).not.toBeInTheDocument()
+    expect(vi.mocked(listEstablishments)).not.toHaveBeenCalled()
+    expect(vi.mocked(getEstablishment)).not.toHaveBeenCalled()
+    expect(vi.mocked(listVouchers)).not.toHaveBeenCalled()
+    expect(vi.mocked(getVoucher)).not.toHaveBeenCalled()
+  })
+
+  it('Segurança com as flags de leitura: pickers aparecem e o estabelecimento ganha nome', async () => {
+    mockListSecurityEvents.mockResolvedValue(page([securityEvent]))
+    vi.mocked(getEstablishment).mockResolvedValue({ id: 'est-1', name: 'Boi na Brasa' } as never)
+    renderWithProviders(<AuditPage />, {
+      user: paganaUser({
+        permissions: ['canViewSecurityEvents', 'canReviewStatements', 'canReadQrCodeAndCode'],
+      }),
+    })
+
+    expect(await screen.findByText('Boi na Brasa')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Filtros/i }))
+    expect(screen.getByLabelText('Estabelecimento')).toBeInTheDocument()
+    expect(screen.getByLabelText('Voucher (código)')).toBeInTheDocument()
   })
 })

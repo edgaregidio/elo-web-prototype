@@ -17,6 +17,8 @@ import {
   type SecurityEventType,
 } from '../api/security-events-api'
 import { LIST_IDS } from '../../../components/list/list-ids'
+import { PARTNERS_READ } from '../../../components/@core/nav-items'
+import { usePermission } from '../../auth/hooks/use-permission'
 
 const SECURITY_EVENT_LABELS: Record<SecurityEventType, string> = {
   DUPLICATE_USE_ATTEMPT: 'Tentativa de reuso',
@@ -123,6 +125,9 @@ export function SecurityEventsTab() {
             type: 'select',
             name: 'establishmentId',
             label: 'Estabelecimento',
+            // `GET /establishments` exige uma das duas (ESTABLISHMENT_READERS
+            // na API); sem elas o filtro some e nada é chamado (PP-108 AC8).
+            requires: PARTNERS_READ,
             searchPlaceholder: 'Buscar estabelecimento...',
             fetchOptions: async (search: string) => {
               const res = await listEstablishments({
@@ -140,6 +145,8 @@ export function SecurityEventsTab() {
             type: 'select',
             name: 'voucherId',
             label: 'Voucher (código)',
+            // `GET /vouchers` exige canReadQrCodeAndCode (PP-108 AC8).
+            requires: 'canReadQrCodeAndCode',
             searchPlaceholder: 'Buscar pelo código...',
             fetchOptions: async (search: string) => {
               if (!search) return { items: [], total: 0, limit: PICKER_PAGE_SIZE, offset: 0 }
@@ -172,10 +179,14 @@ export function SecurityEventsTab() {
 }
 
 function EstablishmentCell({ establishmentId }: { establishmentId: string | null }) {
+  // Sem as flags de leitura de estabelecimento, o id curto basta: a busca
+  // do nome daria 403 (PP-108 AC8).
+  const { can } = usePermission()
+  const canReadEstablishments = can(PARTNERS_READ)
   const query = useQuery({
     queryKey: ['establishment-label', establishmentId],
     queryFn: () => getEstablishment(establishmentId!),
-    enabled: establishmentId !== null,
+    enabled: establishmentId !== null && canReadEstablishments,
     staleTime: Infinity,
   })
   if (!establishmentId) return <span className="text-text-muted">—</span>

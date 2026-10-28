@@ -4,9 +4,21 @@ import { Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../../test/renderWithProviders'
 import { ExceptionsPage } from './ExceptionsPage'
-import { listExceptions, type ExceptionListItem } from '../../features/exceptions/api/exceptions-api'
+import {
+  listExceptions,
+  type ExceptionListItem,
+} from '../../features/exceptions/api/exceptions-api'
+
+import {
+  getEstablishment,
+  listEstablishments,
+} from '../../features/establishments/api/establishments-api'
 
 vi.mock('../../features/exceptions/api/exceptions-api', () => ({ listExceptions: vi.fn() }))
+vi.mock('../../features/establishments/api/establishments-api', () => ({
+  listEstablishments: vi.fn(),
+  getEstablishment: vi.fn(),
+}))
 
 const mockListExceptions = vi.mocked(listExceptions)
 
@@ -33,13 +45,13 @@ function page(items: ExceptionListItem[] = []) {
   return { items, total: items.length, limit: 50, offset: 0 }
 }
 
-function render() {
+function render(permissions: string[] = ['canAdjudicateExceptions'], initialEntry = '/excecoes') {
   return renderWithProviders(
     <Routes>
       <Route path="/excecoes" element={<ExceptionsPage />} />
       <Route path="/excecoes/:id" element={<p>detalhe</p>} />
     </Routes>,
-    { user: paganaUser({ permissions: ['canAdjudicateExceptions'] }), initialEntries: ['/excecoes'] },
+    { user: paganaUser({ permissions: permissions as never }), initialEntries: [initialEntry] },
   )
 }
 
@@ -92,5 +104,28 @@ describe('ExceptionsPage', () => {
 
     await userEvent.click(await screen.findByText('482913'))
     expect(await screen.findByText('detalhe')).toBeInTheDocument()
+  })
+})
+
+describe('ExceptionsPage — AC8: nenhuma chamada sem permissão', () => {
+  it('só canRegisterManualException: sem filtro de estabelecimento e sem GET /establishments', async () => {
+    mockListExceptions.mockResolvedValue(page())
+    render(['canRegisterManualException'], '/excecoes?establishment=est-1')
+
+    await waitFor(() => expect(mockListExceptions).toHaveBeenCalled())
+    await userEvent.click(screen.getByRole('button', { name: /Filtros/i }))
+    expect(screen.getByLabelText('Mês de adjudicação')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Estabelecimento')).not.toBeInTheDocument()
+    expect(vi.mocked(listEstablishments)).not.toHaveBeenCalled()
+    expect(vi.mocked(getEstablishment)).not.toHaveBeenCalled()
+  })
+
+  it('com canReviewStatements o filtro de estabelecimento aparece', async () => {
+    mockListExceptions.mockResolvedValue(page())
+    render(['canAdjudicateExceptions', 'canReviewStatements'])
+
+    await waitFor(() => expect(mockListExceptions).toHaveBeenCalled())
+    await userEvent.click(screen.getByRole('button', { name: /Filtros/i }))
+    expect(screen.getByLabelText('Estabelecimento')).toBeInTheDocument()
   })
 })

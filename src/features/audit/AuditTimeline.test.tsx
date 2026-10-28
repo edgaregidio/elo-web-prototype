@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { renderWithProviders } from '../../test/renderWithProviders'
+import { paganaUser, renderWithProviders } from '../../test/renderWithProviders'
 import { AuditTimeline } from './AuditTimeline'
 import { listAudit } from './api/audit-api'
 import { getUser } from '../users/api/users-api'
@@ -77,9 +77,23 @@ describe('AuditTimeline', () => {
       page([entry({ action: 'voucher.consumed', actorUserId: 'u1' })]),
     )
     mockGetUser.mockResolvedValue({ id: 'u1', name: 'Ana Operadora' } as never)
-    renderWithProviders(<AuditTimeline entity="Voucher" entityId="v1" />)
+    renderWithProviders(<AuditTimeline entity="Voucher" entityId="v1" />, {
+      user: paganaUser({ permissions: ['canViewAudit', 'canManageUsers'] }),
+    })
 
     expect(await screen.findByText('Ana Operadora')).toBeInTheDocument()
+  })
+
+  it('AC8: sem canManageUsers não chama GET /users/{id} (a API responde 403)', async () => {
+    mockListAudit.mockResolvedValue(
+      page([entry({ action: 'voucher.consumed', actorUserId: 'u1' })]),
+    )
+    renderWithProviders(<AuditTimeline entity="Voucher" entityId="v1" />, {
+      user: paganaUser({ permissions: ['canViewAudit'] }),
+    })
+
+    expect(await screen.findByText('Usuário da operação')).toBeInTheDocument()
+    expect(mockGetUser).not.toHaveBeenCalled()
   })
 
   it('ação desconhecida aparece crua, sem quebrar', async () => {

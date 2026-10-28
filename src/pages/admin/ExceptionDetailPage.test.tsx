@@ -68,13 +68,33 @@ describe('ExceptionDetailPage', () => {
   })
 
   it('evidência ausente mostra "Arquivo indisponível"', async () => {
-    mockGetException.mockResolvedValue(
-      detail({ attachments: [{ key: 'k1', present: false }] }),
-    )
+    mockGetException.mockResolvedValue(detail({ attachments: [{ key: 'k1', present: false }] }))
     mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
     render()
 
     expect(await screen.findByText('Arquivo indisponível')).toBeInTheDocument()
+  })
+
+  it('AC8: sem canViewAudit não mostra o Histórico nem chama GET /audit', async () => {
+    mockGetException.mockResolvedValue(detail())
+    render('e1', ['canRegisterManualException'])
+
+    expect(await screen.findByText('Cliente alega voucher não funcionou.')).toBeInTheDocument()
+    expect(screen.queryByText('Histórico')).not.toBeInTheDocument()
+    expect(mockListAudit).not.toHaveBeenCalled()
+  })
+
+  it('com canViewAudit o Histórico aparece, por GET /audit da exceção', async () => {
+    mockGetException.mockResolvedValue(detail())
+    mockListAudit.mockResolvedValue({ items: [], total: 0, limit: 200, offset: 0 })
+    render('e1', ['canAdjudicateExceptions', 'canViewAudit'])
+
+    expect(await screen.findByText('Histórico')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(mockListAudit).toHaveBeenCalledWith(
+        expect.objectContaining({ entity: 'Exception', entityId: 'e1' }),
+      ),
+    )
   })
 
   it('sem canAdjudicateExceptions não mostra o botão Adjudicar', async () => {

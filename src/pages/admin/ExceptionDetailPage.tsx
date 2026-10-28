@@ -5,6 +5,7 @@ import { FileWarning } from 'lucide-react'
 import { notify } from '../../components/@core/CustomToast'
 import { StatusBadge } from '../../components/list/StatusBadge'
 import { AuditTimeline } from '../../features/audit/AuditTimeline'
+import { Can } from '../../features/auth/components/Can'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { AdjudicateExceptionForm } from '../../features/exceptions/components/AdjudicateExceptionForm'
 import {
@@ -259,12 +260,16 @@ export function ExceptionDetailPage() {
         </div>
       </div>
 
-      <div className={`${CARD_CLASS} p-6`}>
-        <h2 className="mb-4 text-sm font-black uppercase tracking-widest text-text-muted">
-          Histórico
-        </h2>
-        <AuditTimeline entity="Exception" entityId={exception.id} />
-      </div>
+      {/* `GET /audit` exige canViewAudit; parceiro e operador abrem esta
+          página só com as flags de exceção (PP-108 AC8). */}
+      <Can requirement="canViewAudit">
+        <div className={`${CARD_CLASS} p-6`}>
+          <h2 className="mb-4 text-sm font-black uppercase tracking-widest text-text-muted">
+            Histórico
+          </h2>
+          <AuditTimeline entity="Exception" entityId={exception.id} />
+        </div>
+      </Can>
 
       <button
         type="button"

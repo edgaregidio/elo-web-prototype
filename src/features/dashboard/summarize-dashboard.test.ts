@@ -22,10 +22,12 @@ function row(
 describe('summarizeDashboard', () => {
   it('sem estabelecimentos: tudo zero e taxa de uso indefinida', () => {
     expect(summarizeDashboard([])).toEqual({
-      establishmentCount: { listed: 0, inactive: 0 },
+      establishmentCount: { listed: 0, active: 0, inactive: 0 },
       issuedCount: 0,
       consumedCount: 0,
       expiredCount: 0,
+      quantitativeConsumedCount: 0,
+      quantitativeIssuedCount: 0,
       usageRate: null,
       totalDueCents: 0,
     })
@@ -52,12 +54,36 @@ describe('summarizeDashboard', () => {
     ])
 
     expect(totals).toEqual({
-      establishmentCount: { listed: 2, inactive: 1 },
+      establishmentCount: { listed: 2, active: 1, inactive: 1 },
       issuedCount: 8,
       consumedCount: 4,
       expiredCount: 1,
+      quantitativeConsumedCount: 0,
+      quantitativeIssuedCount: 0,
       usageRate: 50,
       totalDueCents: 2000,
     })
+  })
+  // D-T16-11: a mesma conta da API por parceiro (DashboardService.summarizeOne):
+  // consumidos financeiros sobre os emitidos financeiros — o quantitativo
+  // emitido sai do denominador, porque o consumido quantitativo já não conta.
+  it('taxa de uso desconta os emitidos quantitativos do denominador', () => {
+    const totals = summarizeDashboard([
+      row({
+        issuedCount: 10,
+        consumedCount: 4,
+        quantitativeIssuedCount: 2,
+        quantitativeConsumedCount: 1,
+      }),
+    ])
+    expect(totals.usageRate).toBe(50)
+    expect(totals.quantitativeConsumedCount).toBe(1)
+    expect(totals.quantitativeIssuedCount).toBe(2)
+  })
+
+  it('só quantitativos emitidos: taxa indefinida, não divisão por zero', () => {
+    expect(
+      summarizeDashboard([row({ issuedCount: 2, quantitativeIssuedCount: 2 })]).usageRate,
+    ).toBeNull()
   })
 })

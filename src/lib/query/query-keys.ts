@@ -5,11 +5,21 @@ export const queryKeys = {
   },
   dashboard: {
     all: ['dashboard'] as const,
-    // Um mês só: o backend (`DashboardQueryDto`) não aceita intervalo, `from`
-    // e `to` são sempre o mesmo valor (ver Dashboard.tsx). `selection` saiu
-    // — existia só para o intervalo que o cabeçalho de contexto (PP-98)
-    // substituiu por um único período.
-    summary: (period?: string) => [...queryKeys.dashboard.all, 'summary', { period }] as const,
+    // O resumo do mês do Início: `from` e `to` são o mesmo período, e
+    // `scope` leva empresa/salas do contexto (PP-106).
+    summary: (period?: string, scope?: Record<string, unknown>) =>
+      [...queryKeys.dashboard.all, 'summary', { period, ...scope }] as const,
+    /** Intervalo de resumo (Relatórios: mapa id→nome dos parceiros). */
+    summaryRange: (params: Record<string, unknown>) =>
+      [...queryKeys.dashboard.all, 'summary-range', params] as const,
+    series: (params: Record<string, unknown>) =>
+      [...queryKeys.dashboard.all, 'series', params] as const,
+  },
+  reports: {
+    all: ['reports'] as const,
+    /** `report` é a rota (`usage`, `payouts`...); `params`, todo filtro mandado. */
+    detail: (report: string, params: Record<string, unknown>) =>
+      [...queryKeys.reports.all, report, params] as const,
   },
   establishments: {
     all: ['establishments'] as const,

@@ -36,9 +36,12 @@ vi.mock('../../features/auth/hooks/use-permission', () => ({
       hasAllPermissions: () => false,
       hasCapability: () => false,
       canViewMonetaryTotals: false,
-      can: (requirement: unknown) => {
+      can: function can(requirement: unknown): boolean {
         const flags = currentFlags
         if (typeof requirement === 'string') return flags.includes(requirement)
+        if (requirement && typeof requirement === 'object' && 'anyOf' in requirement) {
+          return (requirement as { anyOf: unknown[] }).anyOf.some(can)
+        }
         if (requirement && typeof requirement === 'object' && 'any' in requirement) {
           return (requirement as { any: string[] }).any.some((f) => flags.includes(f))
         }
@@ -284,7 +287,8 @@ describe('SidebarLeft', () => {
     workContext.value = { companyId: 'c2', companyExplicit: false, period: null, unitIds: [] }
     renderSidebar({ path: '/vouchers' })
 
-    expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+    // O Início filtra por empresa desde a PP-106: como /financeiro, leva a empresa.
+    expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/?empresa=c2')
     expect(screen.getByRole('link', { name: 'Vouchers' })).toHaveAttribute('href', '/vouchers')
   })
 
@@ -302,7 +306,7 @@ describe('SidebarLeft', () => {
     expect(screen.getByRole('link', { name: 'Relatórios' })).toHaveAttribute('href', '/relatorios')
   })
 
-  it('o período vai só para as telas que filtram por período (Vouchers, Relatórios, Início)', () => {
+  it('cada link leva só o contexto que a tela filtra (Vouchers: período; Relatórios: empresa e sala; Início: tudo)', () => {
     workContext.value = {
       companyId: 'c2',
       companyExplicit: true,
@@ -311,24 +315,24 @@ describe('SidebarLeft', () => {
     }
     renderSidebar({ path: '/vouchers?empresa=c2&periodo=2026-03' })
 
+    // PP-106: Relatórios tem o próprio intervalo (`?de=&ate=`), não o período do cabeçalho.
     expect(screen.getByRole('link', { name: 'Relatórios' })).toHaveAttribute(
       'href',
-      '/relatorios?empresa=c2&periodo=2026-03',
+      '/relatorios?empresa=c2&sala=u-1',
     )
     expect(screen.getByRole('link', { name: 'Vouchers' })).toHaveAttribute(
       'href',
       '/vouchers?empresa=c2&periodo=2026-03',
     )
-    // Início filtra por período (resumo Administrativo, PP-98 PR3 I3, que
-    // estas permissões veem), mas não por sala (até a PP-105, nenhuma tela filtra por sala).
+    // Início segue empresa, sala e período (PP-106 AC1), para quem vê os números.
     expect(screen.getByRole('link', { name: 'Início' })).toHaveAttribute(
       'href',
-      '/?empresa=c2&periodo=2026-03',
+      '/?empresa=c2&periodo=2026-03&sala=u-1',
     )
   })
 
-  it('Início só leva o período para quem vê o resumo do mês (o resto do Início o ignora)', () => {
-    currentFlags = ADMIN_FLAGS.filter((flag) => flag !== 'canManageUsers')
+  it('Início só leva o período para quem tem número no Início (o resto do Início o ignora)', () => {
+    currentFlags = ADMIN_FLAGS.filter((flag) => flag !== 'canViewMonthlyHistory')
     workContext.value = { companyId: 'c2', companyExplicit: true, period: '2026-03', unitIds: [] }
     renderSidebar({ path: '/vouchers?empresa=c2&periodo=2026-03' })
 

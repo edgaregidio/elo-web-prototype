@@ -93,6 +93,13 @@ export const API_OPERATIONS = [
   'structure.pending',
   // observabilidade
   'dashboard.summary',
+  // relatórios (PP-106 sobre PP-401/PP-402)
+  'dashboard.series',
+  'reports.usage',
+  'reports.payouts',
+  'reports.ranking',
+  'reports.byBenefit',
+  'reports.aging',
   'health.get',
   // auditoria e segurança (PP-108)
   'audit.list',

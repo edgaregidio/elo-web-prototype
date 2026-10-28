@@ -237,3 +237,126 @@ describe('StatementDetailPage', () => {
     await screen.findByText('Extrato de Setembro')
   })
 })
+
+// Sync T27: a release (PP-428 parte D, decisão D1) tirou as ações de extrato
+// da página do parceiro (`use-statement-flow`) e as pôs aqui; a main corrigiu
+// justamente aquelas ações (PP-471: limite e normalização do motivo; PP-22:
+// aprovação unitária sem "demais" e resposta sem item). Os parâmetros novos
+// dos helpers são opcionais, então sem estes testes o port não ter acontecido
+// passaria calado.
+describe('StatementDetailPage — correções da main portadas (PP-471, PP-22)', () => {
+  async function openRejectModal() {
+    render('IN_REVIEW')
+    await screen.findByText('Extrato de Setembro')
+    await userEvent.setup().click(screen.getByRole('button', { name: /rejeitar extrato/i }))
+    const heading = await screen.findByRole('heading', { name: 'Rejeitar Fatura?' })
+    return heading.closest('div') as HTMLElement
+  }
+
+  async function openApproveDialog(user: ReturnType<typeof userEvent.setup>) {
+    vi.mocked(listStatements).mockResolvedValue(page([st({ status: 'IN_REVIEW' })]))
+    vi.mocked(getStatementDetail).mockResolvedValue(
+      detail({ status: 'IN_REVIEW', attachment: { key: 'nf.pdf', status: 'PRESENT' } }),
+    )
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/financeiro/extratos/:establishmentId/:period"
+          element={<StatementDetailPage />}
+        />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canReviewStatements'] }),
+        initialEntries: ['/financeiro/extratos/est-1/2026-09'],
+      },
+    )
+    await screen.findByText('Extrato de Setembro')
+    await user.click(screen.getByRole('button', { name: /aprovar extrato/i }))
+    const dialog = await screen.findByRole('dialog', { name: /Aprovar extratos/i })
+    await user.click(within(dialog).getByRole('switch', { name: /CNPJ faturado/ }))
+    await user.click(within(dialog).getByRole('switch', { name: /valor de cada NF/ }))
+    await user.type(within(dialog).getByLabelText('Sua senha'), 'segredo123')
+    await user.click(within(dialog).getByRole('button', { name: 'Aprovar' }))
+    return dialog
+  }
+
+  afterEach(() => {
+    vi.mocked(notify.success).mockClear()
+    vi.mocked(notify.error).mockClear()
+  })
+
+  it('PP-471: o 400 de um motivo recusado fala do limite de 1000 caracteres, e o modal fica', async () => {
+    const user = userEvent.setup()
+    vi.mocked(transitionStatement).mockRejectedValue(
+      new ApiError({ message: 'A API respondeu com status 400', status: 400 }),
+    )
+    const modal = await openRejectModal()
+
+    await user.type(within(modal).getByLabelText(/motivo da rejeição/i), 'NF ilegível')
+    await user.click(within(modal).getByRole('button', { name: 'Rejeitar Fatura' }))
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
+    const [, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(description).toMatch(/no máximo 1000 caracteres/)
+    expect(screen.getByRole('heading', { name: 'Rejeitar Fatura?' })).toBeInTheDocument()
+  })
+
+  it('PP-471: o motivo sai sem os espaços das pontas, e só espaços não habilitam a rejeição', async () => {
+    const user = userEvent.setup()
+    vi.mocked(transitionStatement).mockResolvedValue(detail({ status: 'REJECTED' }))
+    const modal = await openRejectModal()
+
+    const confirm = within(modal).getByRole('button', { name: 'Rejeitar Fatura' })
+    const field = within(modal).getByLabelText(/motivo da rejeição/i)
+    await user.type(field, '   ')
+    expect(confirm).toBeDisabled()
+    await user.type(field, 'NF ilegível  ')
+    await user.click(confirm)
+
+    await waitFor(() =>
+      expect(transitionStatement).toHaveBeenCalledWith('s1', {
+        action: 'REJECT',
+        reason: 'NF ilegível',
+      }),
+    )
+  })
+
+  it('PP-22: um 500 do item não fala de "demais" — o pedido só levou este extrato', async () => {
+    const user = userEvent.setup()
+    vi.mocked(transitionStatementsBatch).mockResolvedValue({
+      items: [{ statementId: 's1', outcome: 'REFUSED', status: 500 }],
+      applied: 0,
+      refused: 1,
+    })
+    await openApproveDialog(user)
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [title, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(title).toBe('Extrato não aprovado')
+    expect(description).toBe('Falha inesperada ao mover este extrato.')
+    expect(description).not.toMatch(/demais/)
+  })
+
+  it('PP-22: uma resposta sem o item do extrato não é anunciada como aprovação', async () => {
+    const user = userEvent.setup()
+    vi.mocked(transitionStatementsBatch).mockResolvedValue({ items: [], applied: 0, refused: 0 })
+    await openApproveDialog(user)
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(vi.mocked(notify.error).mock.calls[0][0]).toBe('Extrato não aprovado')
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('PP-22: o 400 da requisição não manda revisar uma seleção que não existe', async () => {
+    const user = userEvent.setup()
+    vi.mocked(transitionStatementsBatch).mockRejectedValue(
+      new ApiError({ message: 'A API respondeu com status 400', status: 400 }),
+    )
+    await openApproveDialog(user)
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    const [title, description] = vi.mocked(notify.error).mock.calls[0]
+    expect(title).toBe('Nenhum extrato foi movido')
+    expect(description).toBe('O pedido não foi aceito. Atualize a lista e tente de novo.')
+  })
+})

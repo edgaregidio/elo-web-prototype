@@ -22,6 +22,10 @@ import {
 } from '../features/statements/components/BatchConfirmDialog'
 import { StatementInvoicePanel } from '../features/statements/components/StatementInvoicePanel'
 import { attachmentAvailability } from '../features/statements/statement-mappers'
+import {
+  isRejectionReasonSendable,
+  normalizeRejectionReason,
+} from '../features/statements/rejection-reason'
 import { describeStatementTransitionError } from '../features/statements/transition-statement-error'
 import type { StatementTransitionAction } from '../features/statements/types/statement.types'
 import { ConfirmPaymentModal } from '../features/partners/statement-flow/ConfirmPaymentModal'
@@ -115,8 +119,9 @@ export function StatementDetailPage() {
       setRejectionReasonInput('')
       notify.success(TRANSITION_LABELS[variables.action] ?? 'Status do extrato atualizado')
     },
-    onError: async (err) => {
-      const { title, description } = describeStatementTransitionError(err)
+    onError: async (err, variables) => {
+      // A ação entra para o 400 do REJECT falar do limite do motivo (PP-471).
+      const { title, description } = describeStatementTransitionError(err, variables.action)
       notify.error(title, description)
       // Transição ilegal (409) ou extrato sumido (404): a página está com
       // dados velhos (outra aba já mudou o status) — refaz a leitura para os
@@ -166,13 +171,21 @@ export function StatementDetailPage() {
       const [item] = result.items
       setApproving(false)
       if (item?.outcome === 'REFUSED') {
-        notify.error('Extrato não aprovado', describeBatchItemFailure(item))
-      } else {
+        // `'single'`: o pedido levou só este extrato, não há "demais" (PP-22).
+        notify.error('Extrato não aprovado', describeBatchItemFailure(item, 'single'))
+      } else if (item?.outcome === 'APPLIED') {
         notify.success('Extrato aprovado')
+      } else {
+        // Uma resposta sem o item não confirma a aprovação (PP-22) — a mesma
+        // regra do menu da linha do Fechamento.
+        notify.error(
+          'Extrato não aprovado',
+          'A resposta não confirmou a aprovação deste extrato. Confira o status na página.',
+        )
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.statements.all })
     } catch (err) {
-      const described = describeBatchRequestRefusal(err, 'APPROVE')
+      const described = describeBatchRequestRefusal(err, 'APPROVE', 'single')
       // A recusa de senha mantém o modal ABERTO — fechá-lo obrigaria a
       // refazer a conferência inteira por um erro de digitação.
       if (described.password) {
@@ -441,8 +454,12 @@ export function StatementDetailPage() {
           onReasonChange={setRejectionReasonInput}
           onClose={() => setRejecting(false)}
           onConfirm={() => {
-            if (rejectionReasonInput.trim()) {
-              transitionMutation.mutate({ action: 'REJECT', reason: rejectionReasonInput.trim() })
+            // PP-471: o mesmo corte e o mesmo limite que a API aplica.
+            if (isRejectionReasonSendable(rejectionReasonInput)) {
+              transitionMutation.mutate({
+                action: 'REJECT',
+                reason: normalizeRejectionReason(rejectionReasonInput),
+              })
             }
           }}
         />

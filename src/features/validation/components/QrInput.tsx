@@ -48,6 +48,7 @@ export function QrInput({
   const submitRef = useRef<(raw: string, isRetry?: boolean) => Promise<void>>(async () => {})
   const [value, setValue] = useState('')
   const [message, setMessage] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
 
   const clearRetry = useCallback(() => {
     if (retryTimer.current !== null) {
@@ -91,6 +92,7 @@ export function QrInput({
       inFlight.current = true
       last.current = { key, at: now }
       setMessage(null)
+      setChecking(true)
       try {
         await onRead(scan)
         if (mounted.current) setValue('')
@@ -107,7 +109,10 @@ export function QrInput({
         }
       } finally {
         inFlight.current = false
-        if (mounted.current) inputRef.current?.focus()
+        if (mounted.current) {
+          setChecking(false)
+          inputRef.current?.focus()
+        }
       }
     },
     [canConsumeByCode, onRead, clearRetry],
@@ -134,6 +139,7 @@ export function QrInput({
           blockedPayload={blockedPayload}
           canConsumeByCode={canConsumeByCode}
           onUseGun={onUseGun}
+          status={message ? 'invalid' : checking ? 'checking' : undefined}
         />
       )}
       {!webcam && (

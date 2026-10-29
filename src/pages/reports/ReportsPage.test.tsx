@@ -204,7 +204,17 @@ describe('ReportsPage (PP-106)', () => {
     ])
   })
 
+  it('?parceiro= sem permissão de escolher parceiro é ignorado (o filtro não ficaria escondido e ativo)', async () => {
+    // Só canViewMonthlyHistory: o seletor de parceiro não aparece.
+    renderPage(`/relatorios?de=${RANGE.from}&ate=${RANGE.to}&parceiro=e1`)
+    await waitFor(() => expect(getDashboardSeries).toHaveBeenCalled())
+    for (const [params] of vi.mocked(getDashboardSeries).mock.calls) {
+      expect(params?.establishment).toBeUndefined()
+    }
+  })
+
   it('Visão geral: período, empresa e salas vão à série; Total é a soma dos pontos', async () => {
+    flags = ['canViewMonthlyHistory', 'canReviewStatements']
     Object.assign(ctxState, { companyId: 'c1', unitIds: ['u1'] })
     renderPage(`/relatorios?de=${RANGE.from}&ate=${RANGE.to}&parceiro=e1`)
     await waitFor(() =>
@@ -391,6 +401,8 @@ describe('ReportsPage (PP-106)', () => {
   })
 
   it('Uso nunca manda empresa, sala nem parceiro', async () => {
+    // Com o seletor de parceiro visível: é a regra da aba que corta o parceiro.
+    flags = ['canViewMonthlyHistory', 'canReviewStatements']
     Object.assign(ctxState, { companyId: 'c1', unitIds: ['u1'] })
     renderPage(`/relatorios?aba=uso&de=${RANGE.from}&ate=${RANGE.to}&parceiro=e1`)
     await waitFor(() => expect(getUsage).toHaveBeenCalledWith({ ...RANGE, groupBy: 'period' }))
@@ -498,6 +510,7 @@ describe('ReportsPage (PP-106)', () => {
   })
 
   it('Pendências: só o parceiro vai à rota; Total do totals', async () => {
+    flags = ['canViewMonthlyHistory', 'canReviewStatements']
     Object.assign(ctxState, { companyId: 'c1' })
     renderPage(`/relatorios?aba=pendencias&parceiro=e1`)
     await waitFor(() => expect(getAging).toHaveBeenCalledWith({ establishment: 'e1' }))

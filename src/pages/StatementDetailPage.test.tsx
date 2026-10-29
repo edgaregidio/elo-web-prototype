@@ -1098,11 +1098,22 @@ describe('StatementDetailPage — baixar extrato (PP-283)', () => {
     expect(exportStatement).toHaveBeenCalledTimes(1)
   })
 
-  it('sem o parceiro carregado os botões ficam desabilitados (o nome sairia genérico)', async () => {
+  it('sem o parceiro carregado o download não trava: o nome vem da API (Content-Disposition) e o fallback é genérico', async () => {
+    const user = userEvent.setup()
+    vi.mocked(exportStatement).mockResolvedValue(undefined)
     vi.mocked(getEstablishment).mockImplementationOnce(() => new Promise(() => {}))
     renderExport({})
 
-    expect(await screen.findByRole('button', { name: 'Baixar PDF' })).toBeDisabled()
+    const button = await screen.findByRole('button', { name: 'Baixar PDF' })
+    expect(button).toBeEnabled()
+    await user.click(button)
+    await waitFor(() =>
+      expect(exportStatement).toHaveBeenCalledWith(
+        's-777',
+        'pdf',
+        'extrato-estabelecimento-2026-08.pdf',
+      ),
+    )
   })
 
   it('canViewPartnerStatementPage sozinho também enxerga os botões', async () => {

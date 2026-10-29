@@ -1,9 +1,15 @@
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { usePermission } from '../../features/auth/hooks/use-permission'
 import { currentPeriod } from '../../features/context/current-period'
 import { useWorkContext } from '../../features/context/use-work-context'
 import type { ReportScopeParams } from '../../features/reports/types/reports.types'
-import { parseReportFilters, TAB_SUPPORT, type ReportFilters } from './report-filters'
+import {
+  canPickPartner as partnerPickerVisible,
+  parseReportFilters,
+  TAB_SUPPORT,
+  type ReportFilters,
+} from './report-filters'
 
 export interface ReportContext {
   filters: ReportFilters
@@ -24,7 +30,16 @@ export interface ReportContext {
 export function useReportContext(): ReportContext {
   const [searchParams, setSearchParams] = useSearchParams()
   const { companyId, unitIds, mode } = useWorkContext()
-  const filters = useMemo(() => parseReportFilters(searchParams, currentPeriod()), [searchParams])
+  const permission = usePermission()
+  // `?parceiro=` só vale para quem enxerga o seletor: senão o filtro ficaria
+  // ativo e invisível (um link compartilhado recortaria tudo sem aviso, ou
+  // daria 403 a um parceiro). Limpo nos próprios `filters`, a fonte de todo
+  // consumidor — não só no `scope` (review high da release PP-26).
+  const canPickPartner = partnerPickerVisible(permission)
+  const filters = useMemo(() => {
+    const parsed = parseReportFilters(searchParams, currentPeriod())
+    return canPickPartner ? parsed : { ...parsed, partner: undefined }
+  }, [searchParams, canPickPartner])
 
   const setParam = useCallback(
     (name: string, value: string | null) =>

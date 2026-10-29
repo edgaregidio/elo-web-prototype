@@ -5,11 +5,14 @@ import {
   getEstablishment,
   listEstablishments,
 } from '../../features/establishments/api/establishments-api'
-import { FROM_PARAM, PARTNER_PARAM, TAB_SUPPORT, TO_PARAM } from './report-filters'
+import {
+  canPickPartner as partnerPickerVisible,
+  FROM_PARAM,
+  PARTNER_PARAM,
+  TAB_SUPPORT,
+  TO_PARAM,
+} from './report-filters'
 import type { ReportContext } from './use-report-context'
-
-/** Quem pode buscar parceiros: as flags que `GET /establishments` aceita (AC5, sem 403). */
-const PARTNER_PICKER_REQUIREMENT = { any: ['canManageMasterData', 'canReviewStatements'] } as const
 
 const fieldClass =
   'rounded-xl border border-border bg-input px-3 py-2 text-sm font-bold text-text-base disabled:opacity-40'
@@ -21,9 +24,9 @@ const labelClass = 'flex flex-col gap-1 text-xs font-bold uppercase tracking-wid
  * desabilitado, com a nota da aba explicando por quê.
  */
 export function ReportsFilters({ ctx }: { ctx: ReportContext }) {
-  const { can, isCentral } = usePermission()
+  const permission = usePermission()
   const support = TAB_SUPPORT[ctx.filters.tab]
-  const canPickPartner = isCentral && can({ any: [...PARTNER_PICKER_REQUIREMENT.any] })
+  const canPickPartner = partnerPickerVisible(permission)
   const structureIgnored = !support.structure && (ctx.companyId !== null || ctx.unitIds.length > 0)
 
   const setMonth = (param: string) => (value: string) => {

@@ -542,7 +542,7 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
     expect(read).toBeChecked()
   })
 
-  it('permissão gravada fora das concedíveis continua na grade depois de desmarcada', async () => {
+  it('permissão gravada fora do catálogo continua na grade depois de desmarcada', async () => {
     const profile: PermissionProfile = {
       id: 'p6',
       name: 'W',
@@ -559,10 +559,14 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
       </Routes>,
       { ...withApi, initialEntries: ['/perfis/p6'] },
     )
+    // Fora do catálogo: continua visível depois de sair, mas não volta (a API
+    // não conhece o nome e recusaria o perfil).
     const unknown = await screen.findByRole('checkbox', { name: /canNuncaVista/ })
     await userEvent.click(unknown)
-    await userEvent.click(screen.getByRole('checkbox', { name: /canNuncaVista/ }))
-    expect(screen.getByRole('checkbox', { name: /canNuncaVista/ })).toBeChecked()
+    const after = screen.getByRole('checkbox', { name: /canNuncaVista/ })
+    expect(after).not.toBeChecked()
+    expect(after).toBeDisabled()
+    expect(screen.getByText('Não existe mais no catálogo de permissões.')).toBeInTheDocument()
   })
 
   it('trocar o tipo para parceiro tira a da GAV, avisa das dependentes e limpa os automáticos', async () => {

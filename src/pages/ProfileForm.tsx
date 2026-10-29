@@ -218,13 +218,16 @@ export function ProfileForm() {
   // O tipo de perfil recusa a permissão (a API devolve 400/409 no salvar).
   // A regra de `scope` vale só para as legadas: uma v2 ou um nome desconhecido
   // não tem `scope` (ADR-0034 D1) e não é, por isso, da GAV.
+  // Fora do catálogo a API também não conhece o nome: em nenhum tipo de
+  // perfil ele volta a entrar (se gravado, pode sair).
+  const outOfCatalog = (flag: PermissionName) =>
+    remoteDefinitions.size > 0 && !remoteDefinitions.has(flag)
   const forbiddenUnder = (profileKind: 'gav' | 'partner', flag: PermissionName) => {
+    if (outOfCatalog(flag)) return true
     if (profileKind === 'gav') return flag === GAV_FORBIDDEN_FLAG
     const definition = remoteDefinitions.get(flag)
-    // Fora do catálogo a API também não o conhece: não entra. Legada
-    // (concedível) só entra em perfil de parceiro com `scope: 'partner'`.
-    if (definition === undefined) return remoteDefinitions.size > 0
-    return isGrantable(definition) && definition.scope !== 'partner'
+    // Legada (concedível) só entra em perfil de parceiro com `scope: 'partner'`.
+    return definition !== undefined && isGrantable(definition) && definition.scope !== 'partner'
   }
   const forbiddenFor = (flag: PermissionName) => forbiddenUnder(kind, flag)
   // Um evento de clique já chega com o estado do render anterior aplicado
@@ -406,7 +409,8 @@ export function ProfileForm() {
                     // parceiro legado com uma flag da GAV): deixa desmarcar, senão o
                     // perfil nunca mais salvaria — a API recusa o conjunto com ela.
                     // A mesma regra do seletor de Tipo (`forbiddenUnder`).
-                    const gavOnPartner = kind === 'partner' && forbiddenFor(flag)
+                    const unknownName = outOfCatalog(flag)
+                    const gavOnPartner = kind === 'partner' && !unknownName && forbiddenFor(flag)
                     // Pré-requisito de outra marcada: travado até ela sair — mas
                     // nunca uma que o tipo de perfil recusa (essa sempre sai).
                     const dependent = requiredBy.get(flag)
@@ -425,7 +429,8 @@ export function ProfileForm() {
                       )
                     const disabled =
                       immutable ||
-                      ((gavOnPartner || partnerOnly || needsForbidden) && !selected) ||
+                      ((gavOnPartner || partnerOnly || needsForbidden || unknownName) &&
+                        !selected) ||
                       locked
                     const channel = presentation.channelOf(flag)
                     const includes = presentation.includesOf(flag)
@@ -486,7 +491,12 @@ export function ProfileForm() {
                               Exclusiva de perfis da central GAV.
                             </small>
                           )}
-                          {needsForbidden && !gavOnPartner && !partnerOnly && (
+                          {unknownName && !selected && (
+                            <small className="font-semibold text-amber-700">
+                              Não existe mais no catálogo de permissões.
+                            </small>
+                          )}
+                          {needsForbidden && !gavOnPartner && !partnerOnly && !unknownName && (
                             <small className="font-semibold text-amber-700">
                               Exige uma permissão que este perfil não aceita.
                             </small>

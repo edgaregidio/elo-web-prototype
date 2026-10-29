@@ -268,11 +268,15 @@ export function permissionIncludes(
 ): string | undefined {
   const definition = catalog.get(name)
   if (!definition) return undefined
-  const included = (definition.replacedBy ?? [])
+  // Sem rótulo local, o título é o da v2 principal (se ela tiver): não repete.
+  const title = Object.hasOwn(LEGACY_PERMISSION_LABELS, name)
+    ? undefined
+    : namedPermissionLabel(name, catalog)
+  const replacedBy = definition.replacedBy ?? []
+  const listed = replacedBy
+    .filter((_key, index) => !(index === 0 && title !== undefined))
     .map((key) => catalog.get(key)?.description)
     .filter((label): label is string => Boolean(label))
-  // Sem rótulo local, o título já é o da v2 principal: não repete.
-  const listed = Object.hasOwn(LEGACY_PERMISSION_LABELS, name) ? included : included.slice(1)
   return listed.length > 0 ? `Inclui: ${listed.join('; ')}.` : undefined
 }
 

@@ -41,7 +41,7 @@ export function GrantRequestForm({
 }: GrantRequestFormProps) {
   const flags = allFlags.filter((flag) => !profileFlags.includes(flag))
   const queryClient = useQueryClient()
-  const { labelOf, namedLabelOf, includesOf, group, grantable } = usePermissionPresentation()
+  const { labelOf, namedLabelOf, includesOf, group, grantableSet } = usePermissionPresentation()
   const [selected, setSelected] = useState<PermissionName[]>([])
   const [expiresAt, setExpiresAt] = useState('')
   const [justification, setJustification] = useState('')
@@ -63,7 +63,6 @@ export function GrantRequestForm({
   const requiresOf = useRequiresOf()
   // O fecho traria um nome que não se concede hoje (v2 antes do PP-474, ou
   // fora do catálogo): a aprovação seria recusada inteira.
-  const grantableSet = new Set(grantable)
   const needsUnavailable = (flag: PermissionName) =>
     needsUnavailablePrerequisite(flag, new Set(profileFlags), requiresOf, grantableSet)
   const chosen = selected.filter((flag) => flags.includes(flag) && !needsUnavailable(flag))

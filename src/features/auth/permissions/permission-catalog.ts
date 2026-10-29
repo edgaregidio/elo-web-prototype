@@ -271,7 +271,9 @@ export function permissionIncludes(
   const included = (definition.replacedBy ?? [])
     .map((key) => catalog.get(key)?.description)
     .filter((label): label is string => Boolean(label))
-  return included.length > 0 ? `Inclui: ${included.join('; ')}.` : undefined
+  // Sem rótulo local, o título já é o da v2 principal: não repete.
+  const listed = Object.hasOwn(LEGACY_PERMISSION_LABELS, name) ? included : included.slice(1)
+  return listed.length > 0 ? `Inclui: ${listed.join('; ')}.` : undefined
 }
 
 /**

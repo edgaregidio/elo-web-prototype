@@ -257,7 +257,7 @@ export function ProfileForm() {
   // Inclui as gravadas: desmarcada por engano, a permissão continua na grade
   // para voltar a ser marcada.
   const grantableNames = presentation.grantable
-  const grantableSet = new Set(grantableNames)
+  const { grantableSet } = presentation
   const gridNames = [
     ...grantableNames,
     ...[...new Set([...hydratedPermissions, ...permissions])].filter(
@@ -400,13 +400,13 @@ export function ProfileForm() {
                 <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
                   {group.names.map((flag) => {
                     const definition = remoteDefinitions.get(flag)
-                    const scope = definition?.scope
                     const selected = permissions.includes(flag)
                     const partnerOnly = kind === 'gav' && flag === GAV_FORBIDDEN_FLAG
                     // Marcada num perfil já existente (GAV com a flag de parceiro, ou
                     // parceiro legado com uma flag da GAV): deixa desmarcar, senão o
                     // perfil nunca mais salvaria — a API recusa o conjunto com ela.
-                    const gavOnPartner = kind === 'partner' && scope === 'gav'
+                    // A mesma regra do seletor de Tipo (`forbiddenUnder`).
+                    const gavOnPartner = kind === 'partner' && forbiddenFor(flag)
                     // Pré-requisito de outra marcada: travado até ela sair — mas
                     // nunca uma que o tipo de perfil recusa (essa sempre sai).
                     const dependent = requiredBy.get(flag)

@@ -88,7 +88,7 @@ export function AddAdditionalPermissionForm({
   // uma chave v2 com 400) e nada escondido por `scope` (PP-473 AC4).
   const options = presentation.grantable.filter((name) => !held.has(name))
   const groups = presentation.group(options)
-  const grantableSet = new Set(presentation.grantable)
+  const { grantableSet } = presentation
   const needsUnavailable = (flag: PermissionName) =>
     needsUnavailablePrerequisite(flag, held, requiresOf, grantableSet)
   // PP-465: fora do superadmin, a flag de senha só vai se o chamador a tem —

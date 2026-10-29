@@ -1,5 +1,4 @@
 import { ApiError } from '../../lib/api/api-error'
-import { namedPermissionLabel } from '../auth/permissions/permission-catalog'
 import { named } from '../../lib/named-list'
 
 /**
@@ -39,13 +38,8 @@ export function permissionLabelsOf(list: unknown, labelOf: PermissionLabelOf): s
     .filter((label): label is string => Boolean(label))
 }
 
-const defaultLabelOf: PermissionLabelOf = (name) => namedPermissionLabel(name)
-
 /** `POST /users/{id}/grants`: 409 cobertas/pré-requisito e 403 de parceiro. */
-export function additionalGrantErrorMessages(
-  error: unknown,
-  labelOf: PermissionLabelOf = defaultLabelOf,
-) {
+export function additionalGrantErrorMessages(error: unknown, labelOf: PermissionLabelOf) {
   const labels = flagLabelsOf(error, labelOf)
   return {
     PERMISSION_COVERED_BY_PROFILE:
@@ -66,10 +60,7 @@ export function additionalGrantErrorMessages(
  * mesma escrita): as mesmas recusas, mas o aprovador não tem seleção para
  * mudar — o caminho é recusar o pedido e, se ainda fizer sentido, pedir outro.
  */
-export function grantRequestApprovalErrorMessages(
-  error: unknown,
-  labelOf: PermissionLabelOf = defaultLabelOf,
-) {
+export function grantRequestApprovalErrorMessages(error: unknown, labelOf: PermissionLabelOf) {
   const labels = flagLabelsOf(error, labelOf)
   return {
     PERMISSION_COVERED_BY_PROFILE:
@@ -86,10 +77,7 @@ export function grantRequestApprovalErrorMessages(
 }
 
 /** `DELETE /users/{id}/grants/{permission}`: 409 quando outra ativa depende dela. */
-export function revokeGrantErrorMessages(
-  error: unknown,
-  labelOf: PermissionLabelOf = defaultLabelOf,
-) {
+export function revokeGrantErrorMessages(error: unknown, labelOf: PermissionLabelOf) {
   const labels = flagLabelsOf(error, labelOf)
   return {
     PERMISSION_REQUIRED_BY_GRANTED:
@@ -103,10 +91,7 @@ export function revokeGrantErrorMessages(
  * `PATCH /users/{id}` com `roleId`: trocar o perfil deixaria adicionais ativas
  * sem o pré-requisito. A API recusa e não grava nada.
  */
-export function profileSwitchErrorMessages(
-  error: unknown,
-  labelOf: PermissionLabelOf = defaultLabelOf,
-) {
+export function profileSwitchErrorMessages(error: unknown, labelOf: PermissionLabelOf) {
   const labels = flagLabelsOf(error, labelOf)
   return {
     PERMISSION_REQUIRED_BY_GRANTED:

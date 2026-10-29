@@ -21,6 +21,7 @@ export interface PermissionPresentation {
   catalog: CatalogIndex
   /** As concedíveis hoje, na ordem da API (PP-474 muda `isGrantable`). */
   grantable: readonly PermissionName[]
+  grantableSet: ReadonlySet<PermissionName>
   labelOf: (name: PermissionName) => string
   /** O rótulo, ou `undefined` quando só sobraria o código (mensagens de erro). */
   namedLabelOf: (name: PermissionName) => string | undefined
@@ -45,9 +46,11 @@ export function usePermissionPresentation(): PermissionPresentation {
   const categories = usePermissionCategories(enabled).data
   return useMemo(() => {
     const catalog = indexCatalog(definitions)
+    const grantable = definitions.filter(isGrantable).map((definition) => definition.name)
     return {
       catalog,
-      grantable: definitions.filter(isGrantable).map((definition) => definition.name),
+      grantable,
+      grantableSet: new Set(grantable),
       labelOf: (name) => permissionLabel(name, catalog),
       namedLabelOf: (name) => namedPermissionLabel(name, catalog),
       includesOf: (name) => permissionIncludes(name, catalog),

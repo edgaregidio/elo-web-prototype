@@ -818,6 +818,61 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
     )
   })
 
+  it('na aba Cancelados o período vira cancelledFrom/To (a API lê `period` pela emissão)', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-12&status=CANCELLED'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'CANCELLED',
+          cancelledFrom: '2026-12-01T00:00:00.000Z',
+          cancelledTo: '2027-01-01T00:00:00.000Z',
+          sort: '-cancelledAt',
+        }),
+      ),
+    )
+    const last = vi.mocked(listVouchers).mock.calls.at(-1)?.[0] as Record<string, unknown>
+    expect(last.period).toBeUndefined()
+  })
+
+  it('na aba Cancelados com limite explícito de data, o período não vira intervalo de cancelamento', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-10&status=CANCELLED&issuedFrom=2026-03-01'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'CANCELLED', issuedFrom: '2026-03-01' }),
+      ),
+    )
+    const last = vi.mocked(listVouchers).mock.calls.at(-1)?.[0] as Record<string, unknown>
+    // Como antes: um limite explícito numa coluna substitui o `period` na API.
+    expect(last.cancelledFrom).toBeUndefined()
+    expect(last.cancelledTo).toBeUndefined()
+    expect(last.period).toBe('2026-10')
+  })
+
+  it('na aba Cancelados um limite de CONSUMO não desliga o intervalo de cancelamento', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-10&status=CANCELLED&consumedFrom=2026-01-01'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          consumedFrom: '2026-01-01',
+          cancelledFrom: '2026-10-01T00:00:00.000Z',
+          cancelledTo: '2026-11-01T00:00:00.000Z',
+        }),
+      ),
+    )
+  })
+
   // Review do #86: o período do cabeçalho filtra a lista, então conta em
   // "Filtros · N", aparece como chip e sai no "Limpar".
   it('o período ativo conta nos filtros, vira chip e sai no Limpar', async () => {

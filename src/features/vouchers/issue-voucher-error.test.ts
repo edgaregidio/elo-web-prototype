@@ -105,7 +105,11 @@ describe('describeIssueVoucherError', () => {
       'VOUCHER_IN_USE',
       'Este voucher está em validação no parceiro agora. Tente novamente em alguns minutos.',
     ],
-    [409, 'VOUCHER_NOT_ACTIVE', 'Este voucher já não está ativo; recarregue a página.'],
+    [
+      409,
+      'VOUCHER_NOT_ACTIVE',
+      'O voucher escolhido para trocar já não está ativo. Escolha de novo na lista atualizada.',
+    ],
     [409, 'REPLACE_BENEFICIARY_MISMATCH', 'O voucher escolhido é de outro beneficiário.'],
   ])('%i %s usa o texto do PP-147', (status, code, text) => {
     expect(describeIssueVoucherError(apiError(status, code), 'COUPLE').description).toBe(text)

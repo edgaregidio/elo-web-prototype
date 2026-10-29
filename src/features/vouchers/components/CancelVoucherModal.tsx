@@ -33,23 +33,47 @@ export function CancelVoucherModal({
   const valid = trimmedLength >= REASON_MIN_LENGTH && trimmedLength <= REASON_MAX_LENGTH
   // `all` cobre listas, totais, detalhe (id e código) e linha do tempo.
   const refreshVoucherViews = async () => {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
-    if (voucher.beneficiary?.id) {
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
-      })
-    }
+    // Em paralelo: a lista de ativos do beneficiário (aviso de troca) não
+    // espera o refetch de todas as telas de voucher.
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all }),
+      voucher.beneficiary?.id
+        ? queryClient.invalidateQueries({
+            queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
+          })
+        : Promise.resolve(),
+    ])
   }
   const mutation = useMutation({
     mutationFn: cancelVoucher,
     // O erro é tratado aqui (toast com a mensagem do código); sem a flag o
     // default global do MutationCache também dispara e o toast dobra (CLAUDE.md).
     meta: { skipGlobalErrorToast: true },
-    onSuccess: async (cancelled) => {
+    onSuccess: (cancelled) => {
       // Não promete aviso: o e-mail depende da flag voucherCancelledEmail e do
       // contato do beneficiário.
       notify.success('Voucher cancelado', 'O cancelamento foi registrado.')
-      await refreshVoucherViews()
+      // Fecha sem esperar o refetch: o cancelamento já foi gravado, e um
+      // endpoint lento não pode deixar o modal travado em "Cancelando...".
+      // O detalhe aberto (por id ou por código) ganha o voucher cancelado já,
+      // sem esperar o refetch: senão a tela mostraria o voucher ativo com
+      // "Cancelar" clicável até o GET voltar. Mescla, não substitui: a
+      // resposta do POST pode não trazer tudo o que o GET do detalhe traz.
+      // Pela chave da tela, sem caixa: /vouchers/k7m2qx abre o mesmo voucher
+      // que K7M2QX (a API normaliza o código).
+      const ids = new Set(
+        [cancelled.id, cancelled.code].filter(Boolean).map((k) => String(k).toUpperCase()),
+      )
+      queryClient.setQueriesData<Voucher>(
+        {
+          predicate: ({ queryKey }) =>
+            queryKey[0] === queryKeys.vouchers.all[0] &&
+            queryKey[1] === 'detail' &&
+            ids.has(String(queryKey[2]).toUpperCase()),
+        },
+        (old) => (old ? { ...old, ...cancelled } : old),
+      )
+      void refreshVoucherViews()
       onCancelled?.(cancelled)
       onClose()
     },

@@ -69,7 +69,10 @@ describe('CancelVoucherModal', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(onCancelled).toHaveBeenCalledWith(cancelled)
     // Sem prometer aviso: o e-mail depende da flag voucherCancelledEmail e do contato.
-    expect(notify.success).toHaveBeenCalledWith('Voucher cancelado', 'O cancelamento foi registrado.')
+    expect(notify.success).toHaveBeenCalledWith(
+      'Voucher cancelado',
+      'O cancelamento foi registrado.',
+    )
   })
 
   it('409 VOUCHER_ALREADY_CONSUMED tem mensagem própria e fecha o modal (o detalhe recarrega)', async () => {
@@ -90,6 +93,48 @@ describe('CancelVoucherModal', () => {
       ),
     )
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('sucesso fecha sem esperar o refetch das telas (um endpoint lento não trava o modal)', async () => {
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(() => new Promise(() => {}))
+    vi.mocked(cancelVoucher).mockResolvedValueOnce({ ...VOUCHER, status: 'CANCELLED' })
+    const onClose = vi.fn()
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={onClose} />, {
+      queryClient,
+    })
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('sucesso grava o voucher cancelado no cache do detalhe (por id e por código) antes de fechar', async () => {
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(() => new Promise(() => {}))
+    const detailById = ['vouchers', 'detail', 'v-1']
+    // Aberto pela URL em minúsculas: a chave da tela é o idOrCode cru.
+    const detailByCode = ['vouchers', 'detail', 'k7m2qx']
+    queryClient.setQueryData(detailById, { ...VOUCHER, extra: 'mantido' })
+    queryClient.setQueryData(detailByCode, { ...VOUCHER })
+    vi.mocked(cancelVoucher).mockResolvedValueOnce({ ...VOUCHER, status: 'CANCELLED' })
+    const onClose = vi.fn()
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={onClose} />, {
+      queryClient,
+    })
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(queryClient.getQueryData(detailById)).toMatchObject({
+      status: 'CANCELLED',
+      extra: 'mantido',
+    })
+    expect(queryClient.getQueryData(detailByCode)).toMatchObject({ status: 'CANCELLED' })
   })
 
   it('409 VOUCHER_IN_USE (reserva no balcão, temporária) não fecha: o motivo digitado fica', async () => {
@@ -122,9 +167,7 @@ describe('CancelVoucherModal', () => {
     await user.type(motivo(), 'Cliente desistiu da viagem')
     await user.click(confirmar())
 
-    await waitFor(() =>
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['vouchers'] }),
-    )
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['vouchers'] }))
   })
 
   it('409 também refaz a lista de ativos do beneficiário', async () => {
@@ -174,9 +217,7 @@ describe('CancelVoucherModal', () => {
   it('5xx/timeout: o modal avisa (o banner global só aparece se o /health também cair)', async () => {
     const user = userEvent.setup()
     vi.mocked(notify.error).mockClear()
-    vi.mocked(cancelVoucher).mockRejectedValueOnce(
-      new ApiError({ message: 'x', status: 500 }),
-    )
+    vi.mocked(cancelVoucher).mockRejectedValueOnce(new ApiError({ message: 'x', status: 500 }))
     renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={vi.fn()} />)
 
     await user.type(motivo(), 'Cliente desistiu da viagem')

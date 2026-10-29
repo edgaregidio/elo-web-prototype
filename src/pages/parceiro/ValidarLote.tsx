@@ -6,6 +6,17 @@ import { usePermission } from '../../features/auth/hooks/use-permission'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
 import { PARTNER_TODAY_QUERY_KEY } from '../../features/partner/query-keys'
+import {
+  NOTICE_MS,
+  DUPLICATE_MESSAGE,
+  CODE_REFUSED_MESSAGE,
+  LARGE_BATCH_WARNING,
+  restoredMessage,
+  DISCARDED_MESSAGE,
+  UNCERTAIN_MESSAGE,
+  UNCERTAIN_REMOVE_WARNING,
+  QUEUE_FULL_MESSAGE,
+} from '../../features/validation/batch/batch-messages'
 import { BatchFooter } from '../../features/validation/batch/BatchFooter'
 import { BatchQueue } from '../../features/validation/batch/BatchQueue'
 import { BatchResult } from '../../features/validation/batch/BatchResult'
@@ -16,6 +27,7 @@ import {
   type BatchItem,
   summarizeBatch,
   useBatchQueue,
+  useBatchQueueNotice,
 } from '../../features/validation/batch/batch-queue-store'
 import { QrInput } from '../../features/validation/components/QrInput'
 import { ValidationResult } from '../../features/validation/components/ValidationResult'
@@ -24,20 +36,6 @@ import { useReadVoucher } from '../../features/validation/hooks/use-read-voucher
 import { readScanMode, writeScanMode } from '../../features/validation/scan-mode'
 import type { ScanMode } from '../../features/validation/scan-mode'
 import type { ReadVoucherResult, ScanInput } from '../../features/validation/types/validation.types'
-
-/** Quanto tempo a recusa/aviso de uma leitura fica na tela. */
-export const NOTICE_MS = 5_000
-
-export const DUPLICATE_MESSAGE = 'Já está na fila'
-export const CODE_REFUSED_MESSAGE =
-  'O lote aceita só QR. Para dar baixa por código, use Validar voucher.'
-export const LARGE_BATCH_WARNING =
-  'Lotes grandes demoram mais para confirmar; considere confirmar agora'
-export const UNCERTAIN_MESSAGE =
-  'Pode ter sido registrado. Reenvie para conferir — não é consumido duas vezes'
-export const UNCERTAIN_REMOVE_WARNING =
-  'Este voucher pode já ter sido baixado. Se você o remover da fila, não conseguirá conferir o resultado aqui e a entrega pode ficar registrada sem você saber.'
-export const QUEUE_FULL_MESSAGE = `A fila está cheia (${BATCH_LIMIT}). Confirme para continuar`
 
 type Notice = { kind: 'text'; text: string } | { kind: 'refused'; result: ReadVoucherResult }
 
@@ -55,6 +53,7 @@ export function ValidarLote() {
     establishmentId: user?.establishmentId ?? '',
   })
   const items = useBatchQueue(store)
+  const queueNotice = useBatchQueueNotice(store)
   const consume = useConsumeBatch(store)
   // Itens já respondidos (`done`) ficam na fila até o resultado ser concluído (PP-744).
   const pending = items.filter((item) => item.status !== 'done')
@@ -178,6 +177,36 @@ export function ValidarLote() {
         ) : (
           <ValidationResult result={notice.result} onRetry={() => setNotice(null)} compact />
         ))}
+      {queueNotice && (
+        <div
+          role="status"
+          className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="text-sm font-bold text-amber-800 dark:text-amber-400">
+            {queueNotice.kind === 'restored'
+              ? restoredMessage(queueNotice.count)
+              : DISCARDED_MESSAGE}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => store.dismissNotice()}
+              className="min-h-11 rounded-full border border-border bg-card px-4 text-xs font-black uppercase text-text-base hover:bg-page"
+            >
+              Entendi
+            </button>
+            {queueNotice.kind === 'restored' && (
+              <button
+                type="button"
+                onClick={() => setConfirmingClear(true)}
+                className="min-h-11 rounded-full border border-border bg-card px-4 text-xs font-black uppercase text-text-base hover:bg-page"
+              >
+                Limpar fila
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {uncertain.length > 0 && (
         <p role="alert" className="text-sm font-bold text-amber-800 dark:text-amber-400">
           {UNCERTAIN_MESSAGE}

@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearTokens } from '../../auth/storage/token-store'
+import { clearStoredListStates } from '../../../lib/list-state-storage'
 import {
   BATCH_LIMIT,
+  BATCH_QUEUE_MAX_AGE_MS,
+  getBatchQueueStore,
+  resetBatchQueueStores,
   BATCH_QUEUE_SCHEMA_VERSION,
   batchQueueStorageKey,
   createBatchQueueStore,
@@ -103,5 +108,88 @@ describe('batch-queue-store', () => {
     expect(store.getSnapshot()).toHaveLength(1)
     getItem.mockRestore()
     setItem.mockRestore()
+  })
+
+  describe('restauração (PP-746)', () => {
+    const T0 = Date.parse('2026-10-28T10:00:00.000Z')
+
+    function seed(extra: object = {}) {
+      const first = createBatchQueueStore(OWNER, () => T0)
+      first.add({ voucher: voucher(1), scan: scan(1) })
+      first.add({ voucher: voucher(2), scan: scan(2) })
+      const raw = JSON.parse(window.sessionStorage.getItem(KEY) ?? '{}')
+      window.sessionStorage.setItem(KEY, JSON.stringify({ ...raw, ...extra }))
+      return first.getSnapshot()
+    }
+
+    it('mesmo usuário e estabelecimento, com menos de 12 h: volta com os mesmos itens e chaves, com aviso', () => {
+      const saved = seed()
+      const reloaded = createBatchQueueStore(OWNER, () => T0 + BATCH_QUEUE_MAX_AGE_MS - 1)
+      expect(reloaded.getSnapshot()).toEqual(saved)
+      expect(reloaded.getNotice()).toEqual({ kind: 'restored', count: 2 })
+      reloaded.dismissNotice()
+      expect(reloaded.getNotice()).toBeNull()
+    })
+
+    it('outro usuário: descarta, apaga o que estava gravado e avisa', () => {
+      seed()
+      const other = createBatchQueueStore({ ...OWNER, userId: 'u2' }, () => T0)
+      expect(other.getSnapshot()).toEqual([])
+      expect(other.getNotice()).toEqual({ kind: 'discarded' })
+      expect(window.sessionStorage.getItem(KEY)).toBeNull()
+    })
+
+    it('outro estabelecimento gravado na mesma chave: descarta', () => {
+      seed({ establishmentId: 'outro' })
+      const reloaded = createBatchQueueStore(OWNER, () => T0)
+      expect(reloaded.getSnapshot()).toEqual([])
+      expect(reloaded.getNotice()).toEqual({ kind: 'discarded' })
+    })
+
+    it('com 12 h ou mais: descarta', () => {
+      seed()
+      const reloaded = createBatchQueueStore(OWNER, () => T0 + BATCH_QUEUE_MAX_AGE_MS)
+      expect(reloaded.getSnapshot()).toEqual([])
+      expect(reloaded.getNotice()).toEqual({ kind: 'discarded' })
+    })
+
+    it('item que estava enviando quando a página recarregou volta incerto, nunca na fila', () => {
+      const first = createBatchQueueStore(OWNER, () => T0)
+      first.add({ voucher: voucher(1), scan: scan(1) })
+      first.markSending(['v1'], '2026-10-28T10:00:01.000Z')
+      const reloaded = createBatchQueueStore(OWNER, () => T0)
+      expect(reloaded.getSnapshot()[0]).toMatchObject({
+        status: 'uncertain',
+        occurredAt: '2026-10-28T10:00:01.000Z',
+      })
+    })
+
+    it('Limpar fila dispensa o aviso; sem nada gravado não há aviso', () => {
+      seed()
+      const reloaded = createBatchQueueStore(OWNER, () => T0)
+      reloaded.clear()
+      expect(reloaded.getNotice()).toBeNull()
+      expect(createBatchQueueStore(OWNER, () => T0).getNotice()).toBeNull()
+    })
+
+    it.each(['logout', 'session_revoked'] as const)('clearTokens(%s) remove a fila', (reason) => {
+      resetBatchQueueStores()
+      const store = getBatchQueueStore(OWNER)
+      store.add({ voucher: voucher(1), scan: scan(1) })
+      clearTokens(reason)
+      expect(window.sessionStorage.getItem(KEY)).toBeNull()
+      expect(getBatchQueueStore(OWNER).getSnapshot()).toEqual([])
+    })
+
+    it('fim de sessão remove a chave e esquece a cópia em memória', () => {
+      resetBatchQueueStores()
+      const store = getBatchQueueStore(OWNER)
+      store.add({ voucher: voucher(1), scan: scan(1) })
+      expect(window.sessionStorage.getItem(KEY)).not.toBeNull()
+      clearStoredListStates()
+      expect(window.sessionStorage.getItem(KEY)).toBeNull()
+      expect(getBatchQueueStore(OWNER)).not.toBe(store)
+      expect(getBatchQueueStore(OWNER).getSnapshot()).toEqual([])
+    })
   })
 })

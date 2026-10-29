@@ -2,15 +2,17 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ValidarLote } from './ValidarLote'
 import {
-  ValidarLote,
   NOTICE_MS,
   DUPLICATE_MESSAGE,
   CODE_REFUSED_MESSAGE,
   LARGE_BATCH_WARNING,
-  QUEUE_FULL_MESSAGE,
+  restoredMessage,
+  DISCARDED_MESSAGE,
   UNCERTAIN_MESSAGE,
-} from './ValidarLote'
+  QUEUE_FULL_MESSAGE,
+} from '../../features/validation/batch/batch-messages'
 import {
   readVoucher,
   consumeVoucher,
@@ -309,6 +311,70 @@ describe('ValidarLote', () => {
     )
     expect(screen.getByText(QUEUE_FULL_MESSAGE)).toBeInTheDocument()
     expect(screen.queryByLabelText('Leitura do QR')).not.toBeInTheDocument()
+  })
+
+  it('F5: a fila volta com os mesmos itens e chaves e um aviso; Entendi dispensa', async () => {
+    const item = (n: number) => ({
+      id: `p${n}`,
+      idempotencyKey: `k${n}`,
+      scan: { method: 'QR', qr_payload: `q${n}` },
+      voucher: { id: `p${n}`, benefit: { id: 'b', name: `Salvo ${n}` }, valueSnapshotCents: 1 },
+      addedAt: '2026-10-28T10:00:00.000Z',
+      status: 'queued',
+    })
+    window.sessionStorage.setItem(
+      'batch-queue:e1',
+      JSON.stringify({
+        version: 1,
+        userId: 'u1',
+        establishmentId: 'e1',
+        savedAt: new Date().toISOString(),
+        items: [item(1), item(2)],
+      }),
+    )
+    renderPage()
+    expect(screen.getByText('Salvo 1')).toBeInTheDocument()
+    expect(screen.getByText('Salvo 2')).toBeInTheDocument()
+    expect(screen.getByText(restoredMessage(2))).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Entendi' }))
+    expect(screen.queryByText(restoredMessage(2))).not.toBeInTheDocument()
+    const stored = JSON.parse(window.sessionStorage.getItem('batch-queue:e1') ?? '{}')
+    expect(stored.items.map((i: { idempotencyKey: string }) => i.idempotencyKey)).toEqual([
+      'k1',
+      'k2',
+    ])
+  })
+
+  it('fila de outro usuário ou com mais de 12 h não volta e avisa do descarte', () => {
+    window.sessionStorage.setItem(
+      'batch-queue:e1',
+      JSON.stringify({
+        version: 1,
+        userId: 'outro-usuario',
+        establishmentId: 'e1',
+        savedAt: new Date().toISOString(),
+        items: [{ id: 'x', idempotencyKey: 'k', status: 'queued', voucher: { id: 'x' } }],
+      }),
+    )
+    renderPage()
+    expect(screen.getByText(DISCARDED_MESSAGE)).toBeInTheDocument()
+    expect(screen.getByText(/A fila está vazia/)).toBeInTheDocument()
+    expect(window.sessionStorage.getItem('batch-queue:e1')).toBeNull()
+  })
+
+  it('sessionStorage indisponível: a página funciona sem persistir', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    vi.mocked(readVoucher).mockResolvedValue(success(1) as never)
+    const input = renderPage()
+    await scan(input, qr(1))
+    await waitFor(() => expect(screen.getByText('Brinde 1')).toBeInTheDocument())
+    setItem.mockRestore()
+    getItem.mockRestore()
   })
 
   it('restaura a fila gravada no sessionStorage e funciona com ele indisponível', async () => {

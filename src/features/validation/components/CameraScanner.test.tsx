@@ -4,6 +4,7 @@ import {
   ABSENT_TICKS,
   CameraScanner,
   DETECT_INTERVAL_MS,
+  FULL_FRAME_EVERY,
   MAX_READ_PX,
   SLOW_AFTER_MS,
 } from './CameraScanner'
@@ -242,6 +243,22 @@ describe('CameraScanner', () => {
         MAX_READ_PX,
         MAX_READ_PX,
       )
+    })
+
+    it('a cada FULL_FRAME_EVERY tentativas sem QR no quadrado, lê a imagem inteira', async () => {
+      // Nada no quadrado (normal e espelhado) nas duas primeiras tentativas e na
+      // terceira; só a leitura da imagem inteira, logo depois, acha o QR.
+      let calls = 0
+      detect.mockImplementation(async () =>
+        ++calls === FULL_FRAME_EVERY * 2 + 1 ? [{ rawValue: QR }] : [],
+      )
+      const { onRead } = setup()
+      await flush()
+      await tick(FULL_FRAME_EVERY)
+      expect(onRead).toHaveBeenCalledWith(QR)
+      // 3 tentativas × 2 orientações no quadrado + 1 na imagem inteira = 7 leituras.
+      expect(calls).toBe(FULL_FRAME_EVERY * 2 + 1)
+      expect(drawImage).toHaveBeenLastCalledWith(expect.anything(), 0, 0, 640, 480, 0, 0, 640, 480)
     })
 
     it('BarcodeDetector: o recorte normal tem prioridade e não espelha à toa', async () => {

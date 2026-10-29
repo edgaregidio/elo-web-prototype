@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,9 @@ import { resetBatchQueueStores } from '../../features/validation/batch/batch-que
 
 vi.mock('../../features/auth/context/use-auth', () => ({
   useAuth: () => ({ user: { id: 'u1', establishmentId: 'e1' } }),
+}))
+vi.mock('../../features/auth/hooks/use-permission', () => ({
+  usePermission: () => ({ can: () => true }),
 }))
 vi.mock('../../features/validation/api/validations-api', () => ({
   readVoucher: vi.fn(),
@@ -111,6 +114,32 @@ describe('ValidarLote', () => {
     await scan(input, 'K7M2QX')
     expect(await screen.findByText(CODE_REFUSED_MESSAGE)).toBeInTheDocument()
     expect(readVoucher).not.toHaveBeenCalled()
+  })
+
+  it('Remover tira o item e Limpar fila pede confirmação; nenhuma chamada à API', async () => {
+    vi.mocked(readVoucher)
+      .mockResolvedValueOnce(success(1) as never)
+      .mockResolvedValueOnce(success(2) as never)
+    const input = renderPage()
+    await scan(input, qr(1))
+    await waitFor(() => expect(screen.getByText('Brinde 1')).toBeInTheDocument())
+    await scan(input, qr(2))
+    await waitFor(() => expect(screen.getByText('Brinde 2')).toBeInTheDocument())
+    expect(screen.getByText(/2 vouchers/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByRole('button', { name: /^Remover Brinde 1/ })[0])
+    expect(screen.queryByText('Brinde 1')).not.toBeInTheDocument()
+    expect(screen.getByText(/1 voucher\b/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar fila' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar' }))
+    expect(screen.getByText('Brinde 2')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar fila' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Limpar fila' }))
+    await waitFor(() => expect(screen.queryByText('Brinde 2')).not.toBeInTheDocument())
+    expect(consumeVoucher).not.toHaveBeenCalled()
+    expect(readVoucher).toHaveBeenCalledTimes(2)
   })
 
   it('restaura a fila gravada no sessionStorage e funciona com ele indisponível', async () => {

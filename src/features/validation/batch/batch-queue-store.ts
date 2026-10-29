@@ -4,6 +4,7 @@ import {
   removeStoredListState,
   writeStoredListState,
 } from '../../../lib/list-state-storage'
+import { isQuantitativeVoucher } from '../../vouchers/voucher-value'
 import type { ReadVoucherDetails, ReadVoucherResult, ScanInput } from '../types/validation.types'
 
 /** Muda quando o formato do JSON muda: o formato antigo é descartado, não migrado. */
@@ -35,6 +36,32 @@ interface Persisted {
   establishmentId: string
   savedAt: string
   items: BatchItem[]
+}
+
+export interface BatchSummary {
+  count: number
+  /** Cortesias (referência quantitativa): contadas, nunca somadas. */
+  courtesyCount: number
+  /** Soma em centavos inteiros dos itens que não são cortesia; `null` quando o total não é pedido. */
+  totalCents: number | null
+}
+
+/**
+ * Contagem e total da fila. A soma é de inteiros em centavos (sem ponto
+ * flutuante) e só é calculada com `withTotal` — sem a permissão de totais o
+ * valor nem chega a ser somado.
+ */
+export function summarizeBatch(items: readonly BatchItem[], withTotal: boolean): BatchSummary {
+  let courtesyCount = 0
+  let totalCents = 0
+  for (const item of items) {
+    if (isQuantitativeVoucher(item.voucher)) {
+      courtesyCount += 1
+    } else if (withTotal) {
+      totalCents += item.voucher.valueSnapshotCents
+    }
+  }
+  return { count: items.length, courtesyCount, totalCents: withTotal ? totalCents : null }
 }
 
 export const batchQueueStorageKey = (establishmentId: string) => `batch-queue:${establishmentId}`

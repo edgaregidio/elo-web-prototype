@@ -47,6 +47,14 @@ describe('timeline-labels', () => {
       'Cancelado — estornado no TSE',
     )
   })
+  it('CANCELLED pela central e por troca: rótulo, não o código cru', () => {
+    expect(describeTimelineItem(item('CANCELLED', { reason: 'ELO_CANCELLED' }))).toBe(
+      'Cancelado — pela central',
+    )
+    expect(describeTimelineItem(item('CANCELLED', { reason: 'ELO_REPLACED' }))).toBe(
+      'Cancelado — substituído pela central',
+    )
+  })
   it('REJECTED por expirado', () => {
     expect(describeTimelineItem(item('REJECTED', { outcome: 'EXPIRED' }))).toBe(
       'Recusado — expirado',

@@ -697,6 +697,91 @@ describe('IssueVoucherModal', () => {
       expect(screen.queryByText(/vai substituir o voucher/)).toBeNull()
     })
 
+    it.each([
+      ['404 sem código (voucher fora do escopo)', { status: 404 }],
+      ['403 REPLACE_RESTRICTED_TO_CENTRAL', { status: 403, code: 'REPLACE_RESTRICTED_TO_CENTRAL' }],
+    ])('%s na troca solta a escolha e devolve o aviso', async (_nome, resposta) => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValue({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      vi.mocked(issueVoucher).mockRejectedValueOnce(new ApiError({ message: 'x', ...resposta }))
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      await user.click(screen.getByRole('button', { name: 'Trocar' }))
+      await user.type(
+        await screen.findByLabelText('Justificativa'),
+        'Troca por voucher com valor errado',
+      )
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      expect(await screen.findByText('Beneficiário já tem voucher ativo')).toBeInTheDocument()
+      expect(screen.queryByText(/vai substituir o voucher/)).toBeNull()
+    })
+
+    it('depois de um 403 REPLACE_RESTRICTED_TO_CENTRAL o aviso não oferece "Trocar" de novo', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValue({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      vi.mocked(issueVoucher).mockRejectedValueOnce(
+        new ApiError({ message: 'x', status: 403, code: 'REPLACE_RESTRICTED_TO_CENTRAL' }),
+      )
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      await user.click(screen.getByRole('button', { name: 'Trocar' }))
+      await user.type(
+        await screen.findByLabelText('Justificativa'),
+        'Troca por voucher com valor errado',
+      )
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      // Como para o parceiro: sem "Trocar", só "Emitir um segundo".
+      expect(screen.queryByRole('button', { name: 'Trocar' })).toBeNull()
+    })
+
+    it('404 sem código na troca cita benefício OU voucher a trocar (a API não distingue)', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValue({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      vi.mocked(issueVoucher).mockRejectedValueOnce(new ApiError({ message: 'x', status: 404 }))
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      await user.click(screen.getByRole('button', { name: 'Trocar' }))
+      await user.type(
+        await screen.findByLabelText('Justificativa'),
+        'Troca por voucher com valor errado',
+      )
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Não encontrado',
+          expect.stringContaining('beneficiário, o benefício ou o voucher escolhido para trocar'),
+        ),
+      )
+    })
+
     it('Esc no aviso aciona só o "Voltar" dele, sem fechar o modal', async () => {
       const user = userEvent.setup()
       const onClose = vi.fn()

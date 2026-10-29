@@ -72,6 +72,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   const [justification, setJustification] = useState('')
   const justificationRef = useRef<HTMLTextAreaElement>(null)
   const [replaceVoucherId, setReplaceVoucherId] = useState<string | null>(null)
+  const [replaceRefused, setReplaceRefused] = useState(false)
   const [replaceVoucherCode, setReplaceVoucherCode] = useState<string | null>(null)
   // Aviso de "já tem voucher ativo" descartado (o operador escolheu "Emitir
   // um segundo" em vez de trocar um).
@@ -162,19 +163,43 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
       onClose()
     },
     onError: (err) => {
-      const { title, description } = describeIssueVoucherError(err, beneficiary?.kind)
-      notify.error(title, description)
+      // 404 sem código durante a troca: o beneficiário, o benefício OU o
+      // voucher a trocar saiu do escopo — a API não distingue (só loga o motivo).
+      const replaceNotFound =
+        replaceVoucherId !== null && err instanceof ApiError && err.status === 404 && !err.code
+      if (replaceNotFound) {
+        notify.error(
+          'Não encontrado',
+          'O beneficiário, o benefício ou o voucher escolhido para trocar não está mais ' +
+            'disponível para você. Escolha de novo.',
+        )
+      } else {
+        const { title, description } = describeIssueVoucherError(err, beneficiary?.kind)
+        notify.error(title, description)
+      }
+      // A API disse que a troca é só da central: não oferece "Trocar" de novo.
+      if (err instanceof ApiError && err.code === 'REPLACE_RESTRICTED_TO_CENTRAL') {
+        setReplaceRefused(true)
+      }
       // O voucher escolhido para trocar deixou de servir: solta a escolha e
       // refaz a lista, o aviso volta com o que está ativo agora.
       if (
         err instanceof ApiError &&
         (err.code === 'VOUCHER_NOT_ACTIVE' ||
           err.code === 'VOUCHER_IN_USE' ||
-          err.code === 'REPLACE_BENEFICIARY_MISMATCH')
+          err.code === 'REPLACE_BENEFICIARY_MISMATCH' ||
+          err.code === 'REPLACE_RESTRICTED_TO_CENTRAL' ||
+          // 404 sem código durante a troca: o voucher a trocar saiu do escopo.
+          replaceNotFound)
       ) {
         setReplaceVoucherId(null)
         setReplaceVoucherCode(null)
         setWarningDismissed(false)
+        // O 404 pode ter sido do benefício: escolher de novo começa sem ele.
+        if (replaceNotFound) {
+          setBenefitId('')
+          setPickedBenefit(null)
+        }
         // reset (não só invalidate): a lista velha não pode voltar ao aviso.
         if (beneficiary) {
           void queryClient.resetQueries({
@@ -247,7 +272,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
       <ActiveVoucherWarningDialog
         items={activeVouchers}
         // `replaceVoucherId` é só da central (403 REPLACE_RESTRICTED_TO_CENTRAL).
-        canReplace={isCentral}
+        canReplace={isCentral && !replaceRefused}
         onReplace={(voucherId) => {
           const chosen = activeVouchers.find((item) => item.id === voucherId)
           setReplaceVoucherId(voucherId)

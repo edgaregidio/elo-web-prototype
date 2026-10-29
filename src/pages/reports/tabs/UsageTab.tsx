@@ -78,7 +78,16 @@ export function UsageTab({ ctx }: { ctx: ReportContext }) {
                     .map((r) => ({ label: r.label, value: r.usageRate as number }))}
                   format={pct}
                 />
-                {total !== null && (
+                {/* A taxa é consumo NO intervalo / emissão NO intervalo: passa de
+                    100% quando entram consumos de vouchers emitidos antes. Aí
+                    "usados × não usados" não existe, e a rosca mentiria. */}
+                {total !== null && total > 1 && (
+                  <p className="text-xs font-bold text-text-muted">
+                    A taxa passa de 100%: o consumo do intervalo inclui vouchers emitidos antes do
+                    intervalo.
+                  </p>
+                )}
+                {total !== null && total <= 1 && (
                   <Donut
                     title="Uso no intervalo"
                     slices={[

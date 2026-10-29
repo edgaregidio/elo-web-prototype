@@ -39,7 +39,7 @@ export function GrantRequestForm({
 }: GrantRequestFormProps) {
   const flags = allFlags.filter((flag) => !profileFlags.includes(flag))
   const queryClient = useQueryClient()
-  const { labelOf, namedLabelOf, includesOf, group } = usePermissionPresentation()
+  const { labelOf, namedLabelOf, includesOf, group, grantable } = usePermissionPresentation()
   const [selected, setSelected] = useState<PermissionName[]>([])
   const [expiresAt, setExpiresAt] = useState('')
   const [justification, setJustification] = useState('')
@@ -54,12 +54,19 @@ export function GrantRequestForm({
   const expiresDate = expiresAt ? new Date(expiresAt) : null
   // Só o que ainda é oferecido: uma marcada que o perfil passou a dar (lista de
   // perfis carregada, conta relida) some da tela e não pode ir escondida no envio.
-  const chosen = selected.filter((flag) => flags.includes(flag))
   // Os pré-requisitos que o perfil não dá vão junto no pedido (como em
   // "Adicionar permissão"): sem eles, a aprovação seria recusada com 409
   // PERMISSION_PREREQUISITE_MISSING. Um que a conta já tenha como adicional só
   // estende a validade dele na aprovação.
   const requiresOf = useRequiresOf()
+  // O fecho traria um nome que não se concede hoje (v2 antes do PP-474, ou
+  // fora do catálogo): a aprovação seria recusada inteira.
+  const grantableSet = new Set(grantable)
+  const needsUnavailable = (flag: PermissionName) =>
+    [...missingPrerequisites([flag], new Set(profileFlags), requiresOf).keys()].some(
+      (required) => !grantableSet.has(required),
+    )
+  const chosen = selected.filter((flag) => flags.includes(flag) && !needsUnavailable(flag))
   const suggested = missingPrerequisites(chosen, new Set(profileFlags), requiresOf)
   const requested = [...chosen, ...suggested.keys()]
   const canSubmit = chosen.length > 0 && expiryValid && justification.trim().length > 0
@@ -122,6 +129,7 @@ export function GrantRequestForm({
               {permissionGroup.names.map((flag) => {
                 const requiredBy = suggested.get(flag)
                 const includes = includesOf(flag)
+                const unavailable = requiredBy === undefined && needsUnavailable(flag)
                 return (
                   <label
                     key={flag}
@@ -131,7 +139,7 @@ export function GrantRequestForm({
                       type="checkbox"
                       className="mt-0.5"
                       checked={selected.includes(flag) || requiredBy !== undefined}
-                      disabled={requiredBy !== undefined}
+                      disabled={requiredBy !== undefined || unavailable}
                       onChange={() => toggle(flag)}
                     />
                     <span className="min-w-0">
@@ -144,6 +152,11 @@ export function GrantRequestForm({
                       {requiredBy !== undefined && (
                         <span className="block text-[11px] font-semibold text-text-muted">
                           {`Exigida por ${labelOf(requiredBy)}.`}
+                        </span>
+                      )}
+                      {unavailable && (
+                        <span className="block text-[11px] font-semibold text-text-muted">
+                          Exige uma permissão que não pode ser concedida aqui.
                         </span>
                       )}
                     </span>

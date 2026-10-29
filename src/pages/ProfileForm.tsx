@@ -221,8 +221,10 @@ export function ProfileForm() {
   const forbiddenUnder = (profileKind: 'gav' | 'partner', flag: PermissionName) => {
     if (profileKind === 'gav') return flag === GAV_FORBIDDEN_FLAG
     const definition = remoteDefinitions.get(flag)
-    // Legada (concedível) só entra em perfil de parceiro com `scope: 'partner'`.
-    return definition !== undefined && isGrantable(definition) && definition.scope !== 'partner'
+    // Fora do catálogo a API também não o conhece: não entra. Legada
+    // (concedível) só entra em perfil de parceiro com `scope: 'partner'`.
+    if (definition === undefined) return remoteDefinitions.size > 0
+    return isGrantable(definition) && definition.scope !== 'partner'
   }
   const forbiddenFor = (flag: PermissionName) => forbiddenUnder(kind, flag)
   // Um evento de clique já chega com o estado do render anterior aplicado
@@ -416,7 +418,11 @@ export function ProfileForm() {
                       !selected &&
                       [
                         ...missingPrerequisites([flag], new Set(permissions), requiresOf).keys(),
-                      ].some((required) => forbiddenFor(required) || !grantableSet.has(required))
+                      ].some(
+                        (required) =>
+                          forbiddenFor(required) ||
+                          (!grantableSet.has(required) && !hydratedPermissions.includes(required)),
+                      )
                     const disabled =
                       immutable ||
                       ((gavOnPartner || partnerOnly || needsForbidden) && !selected) ||

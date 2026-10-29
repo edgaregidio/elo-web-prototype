@@ -429,4 +429,16 @@ describe('AddAdditionalPermissionForm — catálogo v2 (PP-473)', () => {
       }),
     )
   })
+
+  it('trava a que traria junto um nome que não se concede (v2 antes do PP-474)', async () => {
+    const withV2Prerequisite = API_PERMISSION_CATALOG.map((item) =>
+      item.name === 'canIssueVouchers' ? { ...item, requires: ['voucher.view'] } : item,
+    )
+    renderForm({ profileFlags: [] }, withV2Prerequisite)
+    const issue = await screen.findByRole('checkbox', { name: /Emitir vouchers/ })
+    expect(issue).toBeDisabled()
+    expect(
+      screen.getByText('Exige uma permissão que não pode ser concedida aqui.'),
+    ).toBeInTheDocument()
+  })
 })

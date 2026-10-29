@@ -33,6 +33,9 @@ interface AddAdditionalPermissionFormProps {
 }
 
 const RESERVED_REASON = 'Só a Pagana pode conceder.'
+// O fecho traria um nome que não se concede hoje (uma v2 antes do PP-474, ou
+// fora do catálogo): a API recusaria o pedido inteiro.
+const UNAVAILABLE_REASON = 'Exige uma permissão que não pode ser concedida aqui.'
 
 function toIso(value: string): string | undefined {
   if (!value.trim()) return undefined
@@ -84,11 +87,17 @@ export function AddAdditionalPermissionForm({
   // uma chave v2 com 400) e nada escondido por `scope` (PP-473 AC4).
   const options = presentation.grantable.filter((name) => !held.has(name))
   const groups = presentation.group(options)
-  const blocked = (flag: PermissionName) =>
+  const grantableSet = new Set(presentation.grantable)
+  const needsUnavailable = (flag: PermissionName) =>
+    [...missingPrerequisites([flag], held, requiresOf).keys()].some(
+      (required) => !grantableSet.has(required),
+    )
+  const reservedFor = (flag: PermissionName) =>
     !isPagana &&
     (isReservedForSuperadmin(flag) ||
       // O fecho inteiro: um pré-requisito reservado dois níveis acima também trava.
       [...missingPrerequisites([flag], held, requiresOf).keys()].some(isReservedForSuperadmin))
+  const blocked = (flag: PermissionName) => reservedFor(flag) || needsUnavailable(flag)
   // Só o que ainda é oferecido e permitido: uma marcada que virou "já tida"
   // (prazo novo, perfil relido) some da tela, e uma que passou a depender de
   // um pré-requisito reservado (o prazo novo passou do da concessão que o
@@ -159,7 +168,8 @@ export function AddAdditionalPermissionForm({
             <div className="grid gap-2 sm:grid-cols-2">
               {group.names.map((name) => {
                 const requiredBy = suggested.get(name)
-                const reserved = blocked(name)
+                const reserved = reservedFor(name)
+                const unavailable = !reserved && needsUnavailable(name)
                 const channel = channelOf(name)
                 const includes = presentation.includesOf(name)
                 const nameId = `${idPrefix}-${name}`
@@ -175,7 +185,7 @@ export function AddAdditionalPermissionForm({
                       // notas ficam dentro do label (clicáveis), mas fora do nome.
                       aria-labelledby={nameId}
                       checked={chosen.includes(name) || requiredBy !== undefined}
-                      disabled={requiredBy !== undefined || reserved}
+                      disabled={requiredBy !== undefined || reserved || unavailable}
                       onChange={() => toggle(name)}
                     />
                     <span className="min-w-0">
@@ -198,6 +208,11 @@ export function AddAdditionalPermissionForm({
                       {reserved && (
                         <span className="block text-[11px] font-semibold text-text-muted">
                           {RESERVED_REASON}
+                        </span>
+                      )}
+                      {unavailable && (
+                        <span className="block text-[11px] font-semibold text-text-muted">
+                          {UNAVAILABLE_REASON}
                         </span>
                       )}
                     </span>

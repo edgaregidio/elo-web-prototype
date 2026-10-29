@@ -208,8 +208,8 @@ export function dependentsOf<T extends PermissionName>(
 
 /**
  * O rótulo de uma permissão, numa ordem só: rótulo pt-BR da legada → numa v2
- * (ou nome sem geração, API antiga), o `description` da API, que nas v2 é o
- * rótulo pt-BR do Anexo B → numa legada sem rótulo local, o rótulo da v2
+ * (`deprecated: false`), o `description` da API, que é o rótulo pt-BR do
+ * Anexo B → numa legada (ou sem `deprecated`, API antiga) sem rótulo local, o rótulo da v2
  * principal que a substitui (o `description` da legada é inglês e não vai
  * para a tela) → o próprio nome. Nunca some: no pior caso aparece o código.
  */

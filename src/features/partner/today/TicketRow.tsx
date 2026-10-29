@@ -21,6 +21,7 @@ export function TicketRow({ voucher }: { voucher: Voucher }) {
     <li>
       <Link
         to={`/parceiro/vouchers/${encodeURIComponent(voucher.id)}`}
+        state={{ from: '/parceiro/hoje' }}
         className="flex min-h-11 items-center gap-4 rounded-2xl border border-border bg-card p-3 hover:bg-page"
       >
         <time

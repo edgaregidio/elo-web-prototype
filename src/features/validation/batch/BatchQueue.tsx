@@ -14,10 +14,12 @@ interface BatchQueueProps {
   items: readonly BatchItem[]
   /** Último item adicionado: fica destacado. */
   highlightId?: string | null
+  /** Sem o callback não há botão "Remover". */
+  onRemove?: (item: BatchItem) => void
 }
 
 /** Lista da fila do lote (PP-741), na ordem de leitura. */
-export function BatchQueue({ items, highlightId = null }: BatchQueueProps) {
+export function BatchQueue({ items, highlightId = null, onRemove }: BatchQueueProps) {
   if (items.length === 0) {
     return (
       <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-text-muted">
@@ -62,6 +64,16 @@ export function BatchQueue({ items, highlightId = null }: BatchQueueProps) {
                 {STATUS_LABELS[item.status]}
               </span>
             </div>
+            {onRemove && (
+              <button
+                type="button"
+                onClick={() => onRemove(item)}
+                aria-label={`Remover ${benefit ?? 'brinde'}${client ? ` de ${client}` : ''} da fila`}
+                className="mt-1 min-h-11 self-start rounded-full border border-border bg-card px-4 text-xs font-black uppercase text-text-base hover:bg-page"
+              >
+                Remover
+              </button>
+            )}
           </li>
         )
       })}

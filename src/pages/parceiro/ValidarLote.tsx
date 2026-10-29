@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Dialog } from '../../components/common/Dialog'
 import { PageHeader } from '../../components/@core/PageHeader'
+import { usePermission } from '../../features/auth/hooks/use-permission'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
+import { BatchFooter } from '../../features/validation/batch/BatchFooter'
 import { BatchQueue } from '../../features/validation/batch/BatchQueue'
 import {
   BATCH_LIMIT,
   getBatchQueueStore,
+  summarizeBatch,
   useBatchQueue,
 } from '../../features/validation/batch/batch-queue-store'
 import { QrInput } from '../../features/validation/components/QrInput'
@@ -32,12 +36,14 @@ type Notice = { kind: 'text'; text: string } | { kind: 'refused'; result: ReadVo
  */
 export function ValidarLote() {
   const { user } = useAuth()
+  const { can } = usePermission()
   const { mutateAsync } = useReadVoucher()
   const store = getBatchQueueStore({
     userId: user?.id ?? '',
     establishmentId: user?.establishmentId ?? '',
   })
   const items = useBatchQueue(store)
+  const [confirmingClear, setConfirmingClear] = useState(false)
   const [highlightId, setHighlightId] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [mode, setMode] = useState<ScanMode>(readScanMode)
@@ -138,7 +144,47 @@ export function ValidarLote() {
         ) : (
           <ValidationResult result={notice.result} onRetry={() => setNotice(null)} compact />
         ))}
-      <BatchQueue items={items} highlightId={highlightId} />
+      <BatchQueue
+        items={items}
+        highlightId={highlightId}
+        onRemove={(item) => store.remove(item.id)}
+      />
+      <BatchFooter
+        summary={summarizeBatch(items, can('canViewMonthlyHistory'))}
+        onClear={() => setConfirmingClear(true)}
+      />
+      {confirmingClear && (
+        <Dialog
+          title="Limpar a fila?"
+          onClose={() => setConfirmingClear(false)}
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={() => setConfirmingClear(false)}
+                className="min-h-11 rounded-2xl border border-border px-6 py-3 font-bold text-text-muted hover:bg-border/50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  store.clear()
+                  setConfirmingClear(false)
+                }}
+                className="min-h-11 rounded-2xl bg-primary px-6 py-3 font-bold text-white hover:bg-primary-hover"
+              >
+                Limpar fila
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-text-muted">
+            Os {items.length} vouchers lidos saem da fila. Nada foi baixado, então nenhuma entrega é
+            desfeita.
+          </p>
+        </Dialog>
+      )}
     </div>
   )
 }

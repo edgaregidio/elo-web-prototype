@@ -866,6 +866,19 @@ describe('área do parceiro /parceiro (PP-526)', () => {
         },
       )
 
+      it('sem canValidateVouchers, digitar /parceiro/validar vê o RestrictedCard, sem redirecionar', async () => {
+        const { location } = renderAt('/parceiro/validar', {
+          user: as(['canReadQrCodeAndCode']),
+        })
+        expect(
+          await screen.findByRole('heading', {
+            name: 'Disponível para o administrador do estabelecimento',
+          }),
+        ).toBeInTheDocument()
+        expect(screen.getByText(/validação de vouchers não está liberada/i)).toBeInTheDocument()
+        expect(location().pathname).toBe('/parceiro/validar')
+      })
+
       it('com a flag, a rota abre o placeholder, não o cartão', async () => {
         renderAt('/parceiro/extratos', { user: as(ADMIN_FLAGS) })
         expect(

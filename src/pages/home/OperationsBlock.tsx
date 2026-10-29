@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, RefreshCw, Ticket } from 'lucide-react'
+import { VoucherCode } from '../../features/vouchers/components/VoucherCode'
 import { notify } from '../../components/@core/CustomToast'
 import { StatusBadge } from '../../components/list/StatusBadge'
 import { usePermission } from '../../features/auth/hooks/use-permission'
@@ -143,7 +144,11 @@ function LatestVouchers() {
                 return (
                   <tr key={voucher.id} className="border-b border-border last:border-none">
                     <td className="p-3 font-mono text-xs font-black text-text-base">
-                      {voucher.code || voucher.id.slice(0, 8)}
+                      {voucher.code ? (
+                        <VoucherCode code={voucher.code} copyable={false} />
+                      ) : (
+                        voucher.id.slice(0, 8)
+                      )}
                     </td>
                     <td className="p-3">
                       <StatusBadge tone={badge.tone} label={badge.label} />

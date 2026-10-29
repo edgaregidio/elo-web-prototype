@@ -8,6 +8,10 @@ import { PARTNER_TODAY_QUERY_KEY } from '../../features/partner/query-keys'
 import { todayBounds } from '../../features/partner/today/day-bounds'
 import { ApiError } from '../../lib/api/api-error'
 
+const perm = vi.hoisted(() => ({ totals: false }))
+vi.mock('../../features/auth/hooks/use-permission', () => ({
+  usePermission: () => ({ can: (p: string) => p === 'canViewMonthlyHistory' && perm.totals }),
+}))
 vi.mock('../../features/vouchers/api/vouchers-api', () => ({ listVouchers: vi.fn() }))
 
 const row = (n: number) => ({
@@ -32,7 +36,10 @@ function renderPage() {
 }
 
 describe('Hoje', () => {
-  beforeEach(() => vi.mocked(listVouchers).mockReset())
+  beforeEach(() => {
+    vi.mocked(listVouchers).mockReset()
+    perm.totals = false
+  })
 
   it('pede ao servidor os consumos do dia em São Paulo, ordenados, paginados — sem filtrar no cliente', async () => {
     vi.mocked(listVouchers).mockResolvedValue({
@@ -123,5 +130,60 @@ describe('Hoje', () => {
     await client.invalidateQueries({ queryKey: PARTNER_TODAY_QUERY_KEY })
     expect(await screen.findByText('Brinde 2')).toBeInTheDocument()
     expect(listVouchers).toHaveBeenCalledTimes(2)
+  })
+
+  describe('soma do dia (PP-538)', () => {
+    const page = (totals?: object) =>
+      ({ items: [row(1), row(2)], total: 2, limit: 20, offset: 0, totals }) as never
+
+    it('pede withTotals ao servidor', async () => {
+      vi.mocked(listVouchers).mockResolvedValue(page({ count: 2, quantitativeCount: 0 }))
+      renderPage()
+      await screen.findByText('Brinde 1')
+      expect(vi.mocked(listVouchers).mock.calls[0][0]).toMatchObject({ withTotals: true })
+    })
+
+    it('sem a permissão só a contagem: nenhum valor somado, mesmo que a API o envie', async () => {
+      vi.mocked(listVouchers).mockResolvedValue(
+        page({ count: 7, sumCents: 987600, quantitativeCount: 0 }),
+      )
+      renderPage()
+      expect(await screen.findByText(/7 check-ins/)).toBeInTheDocument()
+      expect(screen.queryByText(/Total do dia/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/9\.876/)).not.toBeInTheDocument()
+    })
+
+    it('com a permissão e o valor na resposta mostra o total que a API mandou (não a soma das linhas)', async () => {
+      perm.totals = true
+      vi.mocked(listVouchers).mockResolvedValue(
+        page({ count: 7, sumCents: 987600, quantitativeCount: 0 }),
+      )
+      renderPage()
+      expect(await screen.findByText(/Total do dia R\$\s*9\.876,00/)).toBeInTheDocument()
+    })
+
+    it('com a permissão mas sem sumCents na resposta não mostra R$ 0,00 nem NaN', async () => {
+      perm.totals = true
+      vi.mocked(listVouchers).mockResolvedValue(page({ count: 2, quantitativeCount: 0 }))
+      renderPage()
+      expect(await screen.findByText(/2 check-ins/)).toBeInTheDocument()
+      expect(screen.queryByText(/Total do dia/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/R\$\s*0,00/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/NaN/)).not.toBeInTheDocument()
+    })
+
+    it('a soma é refeita após a baixa (invalidação)', async () => {
+      perm.totals = true
+      vi.mocked(listVouchers).mockResolvedValueOnce(
+        page({ count: 2, sumCents: 2000, quantitativeCount: 0 }),
+      )
+      const client = renderPage()
+      await screen.findByText(/Total do dia R\$\s*20,00/)
+      vi.mocked(listVouchers).mockResolvedValue(
+        page({ count: 3, sumCents: 3000, quantitativeCount: 0 }),
+      )
+      await client.invalidateQueries({ queryKey: PARTNER_TODAY_QUERY_KEY })
+      expect(await screen.findByText(/Total do dia R\$\s*30,00/)).toBeInTheDocument()
+    })
   })
 })

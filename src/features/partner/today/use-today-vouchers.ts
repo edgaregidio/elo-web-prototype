@@ -18,6 +18,8 @@ export function useTodayVouchers(page: number, limit: number = TODAY_PAGE_SIZE) 
     consumedFrom: from,
     consumedTo: to,
     sort: '-consumedAt',
+    // Contagem e total do dia vêm da API (PP-538), nunca somados na tela.
+    withTotals: true,
     limit,
     offset: (page - 1) * limit,
   }

@@ -482,6 +482,19 @@ export function MainRoutes() {
                       />
                     </Route>
                   ))}
+                  {/* Detalhe de um voucher do estabelecimento (PP-543), aberto a partir de "Hoje". */}
+                  <Route
+                    element={
+                      <RequirePermission
+                        requirement="canReadQrCodeAndCode"
+                        fallback={
+                          <RestrictedCard description="A consulta de vouchers não está liberada para a sua conta." />
+                        }
+                      />
+                    }
+                  >
+                    <Route path="vouchers/:id" element={<VoucherDetails partnerScope />} />
+                  </Route>
                   {/* Subcaminho desconhecido volta para o início da área. Também
                       faz `/parceiro/*` casar uma rota: sem sessão, o
                       `ProtectedRoute` guarda o `from` (o `*` de fora não guarda). */}

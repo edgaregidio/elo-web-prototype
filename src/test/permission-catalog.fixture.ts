@@ -4,11 +4,16 @@ import type {
 } from '../features/auth/permissions/permission-catalog'
 
 /**
- * O que a API responde em `GET /permissions` e `GET /permissions/categories`,
- * gerado de `permissionCatalogueResponse()` / `permissionCategoriesResponse()`
- * no pagana-catalog-apps `release/pp-19-catalogo-v2` (84de9aeb, PR #542,
- * ADR-0034): 54 chaves v2 em 17 categorias e as 23 legadas. Para regenerar,
- * rode as duas funções com ts-node e cole o JSON.
+ * O que a API responde em `GET /permissions` e `GET /permissions/categories`
+ * no pagana-catalog-apps `release/pp-19-catalogo-v2` em 971e4393 (PRs #542 e
+ * #547, ADR-0034): 54 chaves v2 em 17 categorias e as 23 legadas. Igual à
+ * saída de `permissionCatalogueResponse()` / `permissionCategoriesResponse()`
+ * nesse commit. Para regenerar: no catalog, no commit novo, crie um spec
+ * descartável em `apps/voucher-api/tests/unit/` que grave
+ * `JSON.stringify` das duas funções num arquivo, rode
+ * `pnpm exec jest --selectProjects unit <spec>` na raiz (o projeto de jest já
+ * resolve os decorators do Nest), apague o spec e cole o JSON aqui, atualizando
+ * o commit acima.
  */
 export const API_PERMISSION_CATEGORIES: PermissionCategory[] = [
   {
@@ -301,7 +306,7 @@ export const API_PERMISSION_CATALOG: RemotePermissionDefinition[] = [
     name: 'statement.viewTenantWide',
     category: 'statement',
     channel: 'web',
-    exposesMonetaryTotals: true,
+    exposesMonetaryTotals: false,
     exposesPersonalData: false,
     description: 'Ler o extrato do tenant inteiro, sem o recorte por empresa/sala',
     requires: ['dashboard.view'],

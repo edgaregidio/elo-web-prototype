@@ -4,11 +4,12 @@ import type {
 } from '../features/auth/permissions/permission-catalog'
 
 /**
- * O que a API responde em `GET /permissions` e `GET /permissions/categories`,
- * gerado de `permissionCatalogueResponse()` / `permissionCategoriesResponse()`
- * no pagana-catalog-apps `release/pp-19-catalogo-v2` (84de9aeb, PR #542,
- * ADR-0034; conferido de novo em 971e4393, depois da #547): 54 chaves v2 em 17 categorias e as 23 legadas. Para regenerar,
- * rode as duas funções com ts-node e cole o JSON.
+ * O que a API responde em `GET /permissions` e `GET /permissions/categories`
+ * no pagana-catalog-apps `release/pp-19-catalogo-v2` em 971e4393 (PRs #542 e
+ * #547, ADR-0034): 54 chaves v2 em 17 categorias e as 23 legadas. Igual à
+ * saída de `permissionCatalogueResponse()` / `permissionCategoriesResponse()`
+ * nesse commit. Para regenerar, rode as duas funções com ts-node no commit
+ * novo e cole o JSON.
  */
 export const API_PERMISSION_CATEGORIES: PermissionCategory[] = [
   {

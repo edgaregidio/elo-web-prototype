@@ -1,6 +1,7 @@
 import { MiniMetric } from '../../../components/detail/MiniMetric'
 import { formatCentsBRL } from '../../../lib/format'
 import type { StatementDetail } from '../../statements/types/statement.types'
+import { TOTALS_REQUIRE_ADMIN } from './restriction-texts'
 
 /** Contagem da API; chave ausente vira "—", nunca 0 ("ausente ≠ zero"). */
 function count(value: number | undefined): string {
@@ -16,7 +17,8 @@ function money(cents: number | undefined): string {
  * Os números do extrato (PP-573), todos como a API os devolve: o `totalDueCents`
  * é o da resposta, nunca `consumedTotalCents + exceptionsTotalCents` somado aqui.
  * As contagens aparecem sempre; os valores só com `showValues`
- * (`canViewMonthlyHistory`) — sem a permissão eles nem entram no DOM.
+ * (`canViewMonthlyHistory`) — sem a permissão eles nem entram no DOM e no lugar
+ * fica o aviso `TOTALS_REQUIRE_ADMIN` (PP-645).
  */
 export function StatementTotals({
   detail,
@@ -33,6 +35,11 @@ export function StatementTotals({
         <MiniMetric label="Exceções aprovadas" value={count(detail.exceptionsApprovedCount)} />
         <MiniMetric label="Exceções em aberto" value={count(detail.exceptionsOpenedCount)} />
       </div>
+      {!showValues && (
+        <p role="note" className="text-sm font-bold text-text-muted">
+          {TOTALS_REQUIRE_ADMIN}
+        </p>
+      )}
       {showValues && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" data-slot="statement-values">
           <MiniMetric label="Total consumido" value={money(detail.consumedTotalCents)} />

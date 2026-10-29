@@ -10,11 +10,17 @@ import {
   type StatementDetail,
 } from '../../features/statements/types/statement.types'
 import { httpError } from '../../lib/errors'
+import {
+  ATTACH_REQUIRES_ADMIN,
+  TOTALS_REQUIRE_ADMIN,
+} from '../../features/partner-area/statements/restriction-texts'
 
-const perm = vi.hoisted(() => ({ monthly: true }))
+const perm = vi.hoisted(() => ({ monthly: true, attach: false }))
 vi.mock('../../features/auth/hooks/use-permission', () => ({
   usePermission: () => ({
-    can: (p: string) => p === 'canViewMonthlyHistory' && perm.monthly,
+    can: (p: string) =>
+      (p === 'canViewMonthlyHistory' && perm.monthly) ||
+      (p === 'canAttachFilesToGav' && perm.attach),
     isPermissionsCatalogLoading: false,
   }),
 }))
@@ -59,6 +65,7 @@ describe('ExtratoDetalhe', () => {
   beforeEach(() => {
     vi.mocked(getStatementDetail).mockReset()
     perm.monthly = true
+    perm.attach = false
   })
 
   it('renderiza todos os campos do detalhe e usa o totalDueCents da API, sem somar', async () => {
@@ -104,7 +111,29 @@ describe('ExtratoDetalhe', () => {
     expect(screen.queryByText('Total consumido')).not.toBeInTheDocument()
     expect(screen.queryByText('Total devido')).not.toBeInTheDocument()
     expect(screen.queryByText(/R\$/)).not.toBeInTheDocument()
+    expect(screen.getByText(TOTALS_REQUIRE_ADMIN)).toBeInTheDocument()
   })
+
+  it('com as flags nenhum texto de restrição é renderizado', async () => {
+    perm.attach = true
+    vi.mocked(getStatementDetail).mockResolvedValue(detail())
+    renderPage()
+    await screen.findByText('Check-ins')
+    expect(screen.queryByText(TOTALS_REQUIRE_ADMIN)).not.toBeInTheDocument()
+    expect(screen.queryByText(ATTACH_REQUIRES_ADMIN)).not.toBeInTheDocument()
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+  })
+
+  it.each(['PENDING_ATTACHMENT', 'REJECTED'] as const)(
+    'sem canAttachFilesToGav em %s: o texto do administrador e nenhum campo de arquivo',
+    async (status) => {
+      vi.mocked(getStatementDetail).mockResolvedValue(detail({ status }))
+      renderPage()
+      await screen.findByText('Check-ins')
+      expect(screen.getByText(ATTACH_REQUIRES_ADMIN)).toBeInTheDocument()
+      expect(document.querySelector('input[type="file"]')).toBeNull()
+    },
+  )
 
   it('contagem ausente na resposta vira "—", nunca 0; valor ausente nunca vira R$ 0,00', async () => {
     vi.mocked(getStatementDetail).mockResolvedValue(

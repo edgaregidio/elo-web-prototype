@@ -853,7 +853,7 @@ describe('área do parceiro /parceiro (PP-526)', () => {
         expect(within(nav).getAllByRole('link')).toHaveLength(7)
       })
 
-      it.each(['/parceiro/extratos', '/parceiro/equipe'])(
+      it.each(['/parceiro/extratos', '/parceiro/extratos/s1', '/parceiro/equipe'])(
         'operador digitando %s vê o RestrictedCard, sem redirecionar',
         async (path) => {
           const { location } = renderAt(path, { user: as(OPERATOR_FLAGS) })

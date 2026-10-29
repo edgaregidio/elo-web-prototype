@@ -122,7 +122,7 @@ export const PERMISSION_PRESENTATION: Record<
   canViewTenantWideStatements: {
     label: 'Ver o extrato do tenant inteiro',
     description:
-      'Para a central que enxerga todas as empresas: Repasse e Pendências leem o extrato com as exceções, sem o recorte por empresa ou sala (somente superadmin Pagana).',
+      'Para a central que vê o tenant inteiro: Repasse, Pendências e o aging do Início leem o extrato com as exceções, sem o corte por empresa ou sala. Só tem efeito se todas as empresas do vínculo forem inteiras, sem recorte por sala (somente superadmin Pagana).',
     channel: 'web',
   },
 }

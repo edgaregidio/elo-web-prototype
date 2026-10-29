@@ -353,9 +353,7 @@ export function ProfileForm() {
                 // parceiro legado com uma flag da GAV): deixa desmarcar, senão o
                 // perfil nunca mais salvaria — a API recusa o conjunto com ela.
                 const gavOnPartner = kind === 'partner' && scope === 'gav'
-                const accountOnly = isAccountOnly(flag)
-                const disabled =
-                  immutable || ((gavOnPartner || partnerOnly || accountOnly) && !selected)
+                const disabled = immutable || ((gavOnPartner || partnerOnly) && !selected)
                 const presentation = PERMISSION_PRESENTATION[flag]
 
                 return (

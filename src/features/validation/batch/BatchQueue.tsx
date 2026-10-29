@@ -1,7 +1,6 @@
 import { formatDate } from '../../../lib/format'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
 import { formatVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
-import { resolveOutcomeCopy } from '../outcomes'
 import type { BatchItem, BatchItemStatus } from './batch-queue-store'
 
 const STATUS_LABELS: Record<BatchItemStatus, string> = {
@@ -62,13 +61,7 @@ export function BatchQueue({ items, highlightId = null, onRemove }: BatchQueuePr
             <div className="flex items-center justify-between gap-3 text-xs text-text-muted">
               <span>{voucher.expiresAt ? `Vence em ${formatDate(voucher.expiresAt)}` : ''}</span>
               <span className="font-black uppercase tracking-widest">
-                {item.result
-                  ? resolveOutcomeCopy({
-                      outcome: item.result.outcome,
-                      rejection_reason: item.result.rejection_reason,
-                      voucherStatus: item.result.voucher?.status,
-                    }).title
-                  : STATUS_LABELS[item.status]}
+                {STATUS_LABELS[item.status]}
               </span>
             </div>
             {onRemove && (

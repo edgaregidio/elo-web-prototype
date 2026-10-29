@@ -1,11 +1,14 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Dialog } from '../../components/common/Dialog'
 import { PageHeader } from '../../components/@core/PageHeader'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
+import { PARTNER_TODAY_QUERY_KEY } from '../../features/partner/query-keys'
 import { BatchFooter } from '../../features/validation/batch/BatchFooter'
 import { BatchQueue } from '../../features/validation/batch/BatchQueue'
+import { BatchResult } from '../../features/validation/batch/BatchResult'
 import {
   BATCH_LIMIT,
   BATCH_WARNING_AT,
@@ -50,6 +53,11 @@ export function ValidarLote() {
   const consume = useConsumeBatch(store)
   // Itens já respondidos (`done`) ficam na fila até o resultado ser concluído (PP-744).
   const pending = items.filter((item) => item.status !== 'done')
+  const resolved = items.filter((item) => item.status === 'done')
+  const uncertain = items.filter((item) => item.status === 'uncertain')
+  const queryClient = useQueryClient()
+  // Remonta o campo (foco + limpeza) ao concluir o resultado.
+  const [fieldKey, setFieldKey] = useState(0)
   const full = items.length >= BATCH_LIMIT
   const [confirmingClear, setConfirmingClear] = useState(false)
   const [highlightId, setHighlightId] = useState<string | null>(null)
@@ -143,6 +151,7 @@ export function ValidarLote() {
         </p>
       ) : (
         <QrInput
+          key={fieldKey}
           canConsumeByCode
           onRead={onRead}
           source={mode}
@@ -163,8 +172,19 @@ export function ValidarLote() {
         ) : (
           <ValidationResult result={notice.result} onRetry={() => setNotice(null)} compact />
         ))}
+      <BatchResult
+        items={resolved}
+        pendingCount={uncertain.length}
+        retrying={consume.isPending}
+        onRetryPending={() => consume.mutate(uncertain)}
+        onConclude={() => {
+          store.clearResolved()
+          void queryClient.invalidateQueries({ queryKey: PARTNER_TODAY_QUERY_KEY })
+          setFieldKey((k) => k + 1)
+        }}
+      />
       <BatchQueue
-        items={items}
+        items={pending}
         highlightId={highlightId}
         onRemove={(item) => store.remove(item.id)}
       />

@@ -7,6 +7,7 @@ import { StatusBadge } from '../../components/list/StatusBadge'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
 import { AttachmentLink } from '../../features/partner-area/statements/AttachmentLink'
+import { InvoiceUploadCard } from '../../features/partner-area/statements/InvoiceUploadCard'
 import { RejectionReasonCard } from '../../features/partner-area/statements/RejectionReasonCard'
 import { StatementTotals } from '../../features/partner-area/statements/StatementTotals'
 import { monthLabel, statementTone } from '../../features/partner/statements/statement-view'
@@ -107,6 +108,7 @@ export function ExtratoDetalhe() {
       </div>
       <RejectionReasonCard detail={detail} />
       <StatementTotals detail={detail} showValues={showValues} />
+      <InvoiceUploadCard statement={detail} />
       {detail.attachment && (
         <section aria-label="Nota fiscal" className="flex flex-col gap-2">
           <AttachmentLink

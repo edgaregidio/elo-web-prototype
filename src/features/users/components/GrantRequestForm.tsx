@@ -5,6 +5,8 @@ import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import {
   missingPrerequisites,
+  needsUnavailablePrerequisite,
+  UNAVAILABLE_PREREQUISITE_REASON,
   type PermissionName,
 } from '../../auth/permissions/permission-catalog'
 import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
@@ -63,9 +65,7 @@ export function GrantRequestForm({
   // fora do catálogo): a aprovação seria recusada inteira.
   const grantableSet = new Set(grantable)
   const needsUnavailable = (flag: PermissionName) =>
-    [...missingPrerequisites([flag], new Set(profileFlags), requiresOf).keys()].some(
-      (required) => !grantableSet.has(required),
-    )
+    needsUnavailablePrerequisite(flag, new Set(profileFlags), requiresOf, grantableSet)
   const chosen = selected.filter((flag) => flags.includes(flag) && !needsUnavailable(flag))
   const suggested = missingPrerequisites(chosen, new Set(profileFlags), requiresOf)
   const requested = [...chosen, ...suggested.keys()]
@@ -138,7 +138,9 @@ export function GrantRequestForm({
                     <input
                       type="checkbox"
                       className="mt-0.5"
-                      checked={selected.includes(flag) || requiredBy !== undefined}
+                      // `chosen`, não `selected`: uma marcada que ficou travada
+                      // (fecho inconcedível) não vai no envio e não aparece marcada.
+                      checked={chosen.includes(flag) || requiredBy !== undefined}
                       disabled={requiredBy !== undefined || unavailable}
                       onChange={() => toggle(flag)}
                     />
@@ -156,7 +158,7 @@ export function GrantRequestForm({
                       )}
                       {unavailable && (
                         <span className="block text-[11px] font-semibold text-text-muted">
-                          Exige uma permissão que não pode ser concedida aqui.
+                          {UNAVAILABLE_PREREQUISITE_REASON}
                         </span>
                       )}
                     </span>

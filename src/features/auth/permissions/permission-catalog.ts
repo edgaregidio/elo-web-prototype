@@ -180,6 +180,26 @@ export function missingPrerequisites<T extends PermissionName>(
   return missing
 }
 
+/** Por que uma permissão não pode ser marcada: o fecho sai do concedível. */
+export const UNAVAILABLE_PREREQUISITE_REASON =
+  'Exige uma permissão que não pode ser concedida aqui.'
+
+/**
+ * Marcar `name` traria junto (pelo fecho dos pré-requisitos que faltam) um
+ * nome fora de `grantable` — uma v2 antes do PP-474, ou um nome fora do
+ * catálogo —, e a API recusaria o pedido inteiro.
+ */
+export function needsUnavailablePrerequisite<T extends PermissionName>(
+  name: T,
+  held: ReadonlySet<T>,
+  requiresOf: (name: T) => readonly T[],
+  grantable: ReadonlySet<PermissionName>,
+): boolean {
+  return [...missingPrerequisites([name], held, requiresOf).keys()].some(
+    (required) => !grantable.has(required),
+  )
+}
+
 /**
  * O inverso de `missingPrerequisites`: as de `selected` que deixam de valer
  * quando `removed` sai — as que exigem alguma delas, em qualquer nível.

@@ -7,6 +7,8 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
 import {
   missingPrerequisites,
+  needsUnavailablePrerequisite,
+  UNAVAILABLE_PREREQUISITE_REASON,
   type PermissionName,
 } from '../../auth/permissions/permission-catalog'
 import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
@@ -14,7 +16,8 @@ import { PermissionChannelBadge } from '../../profiles/components/PermissionChan
 import { PermissionGroups } from '../../profiles/components/PermissionGroups'
 import { grantUserPermissions } from '../api/user-access-api'
 import { additionalGrantErrorMessages } from '../grant-errors'
-import { isReservedForSuperadmin } from '../grant-rules'
+import { isPasswordFlagBeyondCaller, isReservedForSuperadmin } from '../grant-rules'
+import { usePermission } from '../../auth/hooks/use-permission'
 import { userGrantsKey } from '../user-grants'
 import { useRequiresOf } from '../use-requires-of'
 import { USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
@@ -33,9 +36,7 @@ interface AddAdditionalPermissionFormProps {
 }
 
 const RESERVED_REASON = 'Só a Pagana pode conceder.'
-// O fecho traria um nome que não se concede hoje (uma v2 antes do PP-474, ou
-// fora do catálogo): a API recusaria o pedido inteiro.
-const UNAVAILABLE_REASON = 'Exige uma permissão que não pode ser concedida aqui.'
+const PASSWORD_REASON = 'Só quem tem esta permissão pode concedê-la.'
 
 function toIso(value: string): string | undefined {
   if (!value.trim()) return undefined
@@ -89,15 +90,22 @@ export function AddAdditionalPermissionForm({
   const groups = presentation.group(options)
   const grantableSet = new Set(presentation.grantable)
   const needsUnavailable = (flag: PermissionName) =>
-    [...missingPrerequisites([flag], held, requiresOf).keys()].some(
-      (required) => !grantableSet.has(required),
+    needsUnavailablePrerequisite(flag, held, requiresOf, grantableSet)
+  // PP-465: fora do superadmin, a flag de senha só vai se o chamador a tem —
+  // ela mesma ou no fecho que vai junto.
+  const { permissions: callerPermissions } = usePermission()
+  const passwordBeyond = (flag: PermissionName) =>
+    !isPagana &&
+    [flag, ...missingPrerequisites([flag], held, requiresOf).keys()].some((name) =>
+      isPasswordFlagBeyondCaller(name, callerPermissions),
     )
   const reservedFor = (flag: PermissionName) =>
     !isPagana &&
     (isReservedForSuperadmin(flag) ||
       // O fecho inteiro: um pré-requisito reservado dois níveis acima também trava.
       [...missingPrerequisites([flag], held, requiresOf).keys()].some(isReservedForSuperadmin))
-  const blocked = (flag: PermissionName) => reservedFor(flag) || needsUnavailable(flag)
+  const blocked = (flag: PermissionName) =>
+    reservedFor(flag) || needsUnavailable(flag) || passwordBeyond(flag)
   // Só o que ainda é oferecido e permitido: uma marcada que virou "já tida"
   // (prazo novo, perfil relido) some da tela, e uma que passou a depender de
   // um pré-requisito reservado (o prazo novo passou do da concessão que o
@@ -170,6 +178,7 @@ export function AddAdditionalPermissionForm({
                 const requiredBy = suggested.get(name)
                 const reserved = reservedFor(name)
                 const unavailable = !reserved && needsUnavailable(name)
+                const notHeld = !reserved && !unavailable && passwordBeyond(name)
                 const channel = channelOf(name)
                 const includes = presentation.includesOf(name)
                 const nameId = `${idPrefix}-${name}`
@@ -185,7 +194,7 @@ export function AddAdditionalPermissionForm({
                       // notas ficam dentro do label (clicáveis), mas fora do nome.
                       aria-labelledby={nameId}
                       checked={chosen.includes(name) || requiredBy !== undefined}
-                      disabled={requiredBy !== undefined || reserved || unavailable}
+                      disabled={requiredBy !== undefined || reserved || unavailable || notHeld}
                       onChange={() => toggle(name)}
                     />
                     <span className="min-w-0">
@@ -212,7 +221,12 @@ export function AddAdditionalPermissionForm({
                       )}
                       {unavailable && (
                         <span className="block text-[11px] font-semibold text-text-muted">
-                          {UNAVAILABLE_REASON}
+                          {UNAVAILABLE_PREREQUISITE_REASON}
+                        </span>
+                      )}
+                      {notHeld && (
+                        <span className="block text-[11px] font-semibold text-text-muted">
+                          {PASSWORD_REASON}
                         </span>
                       )}
                     </span>

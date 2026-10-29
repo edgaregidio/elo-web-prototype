@@ -441,4 +441,13 @@ describe('AddAdditionalPermissionForm — catálogo v2 (PP-473)', () => {
       screen.getByText('Exige uma permissão que não pode ser concedida aqui.'),
     ).toBeInTheDocument()
   })
+
+  it('PP-465: fora da Pagana, a flag de senha que o chamador não tem fica travada', async () => {
+    renderForm({ profileFlags: ['canManageUsers'], isPagana: false }, API_PERMISSION_CATALOG)
+    const set = await screen.findByRole('checkbox', { name: /Definir senha de outros usuários/ })
+    expect(set).toBeDisabled()
+    expect(
+      screen.getAllByText('Só quem tem esta permissão pode concedê-la.').length,
+    ).toBeGreaterThan(0)
+  })
 })

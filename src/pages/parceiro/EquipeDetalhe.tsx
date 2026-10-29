@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { PageHeader } from '../../components/@core/PageHeader'
@@ -6,6 +7,8 @@ import { EmailVerifiedBadge } from '../../features/auth/components/EmailVerified
 import { useAuth } from '../../features/auth/context/use-auth'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
 import { getOperator } from '../../features/team/api/team-api'
+import { CancelOperatorPendingEmail } from '../../features/team/components/CancelOperatorPendingEmail'
+import { OperatorEmailDialog } from '../../features/team/components/OperatorEmailDialog'
 import { OperatorToggles } from '../../features/team/components/OperatorToggles'
 import { teamBadges } from '../../features/team/team-badges'
 import { PendingEmailNotice } from '../../features/users/components/PendingEmailNotice'
@@ -32,6 +35,7 @@ function BackToTeam() {
 export function EquipeDetalhe() {
   const { id = '' } = useParams()
   const { user } = useAuth()
+  const [emailOpen, setEmailOpen] = useState(false)
   const establishmentId = user?.establishmentId ?? user?.establishment?.id ?? null
 
   const query = useQuery({
@@ -124,8 +128,27 @@ export function EquipeDetalhe() {
           hasCurrentEmail={Boolean(member.email)}
           inactive={!member.active}
         />
+        {establishmentId && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setEmailOpen(true)}
+              className="cursor-pointer self-start rounded-xl border border-border px-4 py-2 text-sm font-bold text-text-base hover:bg-primary/10"
+            >
+              {member.email ? 'Trocar e-mail' : 'Cadastrar e-mail'}
+            </button>
+            <CancelOperatorPendingEmail establishmentId={establishmentId} member={member} />
+          </div>
+        )}
       </section>
       {establishmentId && <OperatorToggles establishmentId={establishmentId} member={member} />}
+      {emailOpen && establishmentId && (
+        <OperatorEmailDialog
+          establishmentId={establishmentId}
+          member={member}
+          onClose={() => setEmailOpen(false)}
+        />
+      )}
     </div>
   )
 }

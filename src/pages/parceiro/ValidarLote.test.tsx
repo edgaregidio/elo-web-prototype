@@ -9,12 +9,14 @@ import {
   CODE_REFUSED_MESSAGE,
   LARGE_BATCH_WARNING,
   QUEUE_FULL_MESSAGE,
+  UNCERTAIN_MESSAGE,
 } from './ValidarLote'
 import {
   readVoucher,
   consumeVoucher,
   consumeBatch,
 } from '../../features/validation/api/validations-api'
+import { NetworkError } from '../../lib/api/api-error'
 import { resetBatchQueueStores } from '../../features/validation/batch/batch-queue-store'
 
 vi.mock('../../features/auth/context/use-auth', () => ({
@@ -223,6 +225,44 @@ describe('ValidarLote', () => {
     await waitFor(() => expect(screen.queryByRole('heading', { name: /Validados/ })).toBeNull())
     expect(screen.getByText(/A fila está vazia/)).toBeInTheDocument()
     expect(screen.getByLabelText('Leitura do QR')).toHaveFocus()
+  })
+
+  it('queda de rede: banner de incerteza, remover/limpar pedem confirmação do risco; reenvio resolve', async () => {
+    vi.mocked(readVoucher)
+      .mockResolvedValueOnce(success(1) as never)
+      .mockResolvedValueOnce(success(2) as never)
+    vi.mocked(consumeBatch)
+      .mockRejectedValueOnce(new NetworkError({ message: 'x', userMessage: 'Sem conexão.' }))
+      .mockResolvedValueOnce([
+        { idempotency_key: 'a', validation_event_id: 'x', outcome: 'SUCCESS', replayed: true },
+        { idempotency_key: 'b', validation_event_id: 'y', outcome: 'SUCCESS', replayed: false },
+      ] as never)
+    const input = renderPage()
+    await scan(input, qr(1))
+    await waitFor(() => expect(screen.getByText('Brinde 1')).toBeInTheDocument())
+    await scan(input, qr(2))
+    await waitFor(() => expect(screen.getByText('Brinde 2')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar 2 entregas' }))
+    expect(await screen.findByText(UNCERTAIN_MESSAGE)).toBeInTheDocument()
+
+    // Remover um item incerto pede confirmação explícita.
+    fireEvent.click(screen.getAllByRole('button', { name: /^Remover Brinde 1/ })[0])
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent(/pode já ter sido baixado/)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    expect(screen.getByText('Brinde 1')).toBeInTheDocument()
+
+    // Limpar a fila explica o risco.
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar fila' }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/pode já ter sido baixado/)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente os pendentes' }))
+    expect(await screen.findByRole('heading', { name: 'Validados (2)' })).toBeInTheDocument()
+    expect(screen.queryByText(UNCERTAIN_MESSAGE)).not.toBeInTheDocument()
+    const [first, second] = vi.mocked(consumeBatch).mock.calls
+    expect(second[0].map((e) => e.idempotency_key)).toEqual(first[0].map((e) => e.idempotency_key))
   })
 
   it('aos 50 itens avisa; aos 100 bloqueia a leitura até confirmar', async () => {

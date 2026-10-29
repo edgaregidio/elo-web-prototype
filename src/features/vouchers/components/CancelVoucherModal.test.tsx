@@ -1,7 +1,10 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../test/renderWithProviders'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
+import { presentMutationErrorGlobally } from '../../../lib/query/query-client'
+import { webErrorPresenter } from '../../../lib/errors'
 import { CancelVoucherModal } from './CancelVoucherModal'
 import { cancelVoucher } from '../api/vouchers-api'
 import type { Voucher } from '../types/voucher.types'
@@ -25,6 +28,10 @@ const motivo = () => screen.getByLabelText('Motivo do cancelamento')
 const confirmar = () => screen.getByRole('button', { name: 'Cancelar voucher' })
 
 describe('CancelVoucherModal', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('trava o envio até o motivo ter 10+ caracteres e manda {voucherId, reason} aparado', async () => {
     const user = userEvent.setup()
     vi.mocked(cancelVoucher).mockResolvedValueOnce({ ...VOUCHER, status: 'CANCELLED' })
@@ -82,6 +89,43 @@ describe('CancelVoucherModal', () => {
       ),
     )
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('trata o próprio erro e o default global do MutationCache fica mudo (sem isso o toast dobra)', async () => {
+    const user = userEvent.setup()
+    // O MESMO default global da aplicação (`query-client.ts`), num client de teste.
+    const queryClient = new QueryClient({
+      mutationCache: new MutationCache({ onError: presentMutationErrorGlobally }),
+      defaultOptions: { mutations: { retry: false } },
+    })
+    const present = vi.spyOn(webErrorPresenter, 'present').mockImplementation(() => {})
+    vi.mocked(notify.error).mockClear()
+    vi.mocked(cancelVoucher).mockRejectedValueOnce(
+      new ApiError({ message: 'x', status: 409, code: 'VOUCHER_IN_USE' }),
+    )
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={vi.fn()} />, {
+      queryClient,
+    })
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
+    expect(present).not.toHaveBeenCalled()
+  })
+
+  it('5xx/timeout: o modal avisa (o banner global só aparece se o /health também cair)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(notify.error).mockClear()
+    vi.mocked(cancelVoucher).mockRejectedValueOnce(
+      new ApiError({ message: 'x', status: 500 }),
+    )
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={vi.fn()} />)
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
   })
 
   it('Escape e "Voltar" chamam onClose', async () => {

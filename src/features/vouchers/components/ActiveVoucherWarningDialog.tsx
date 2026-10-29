@@ -3,10 +3,16 @@ import { StatusBadge } from '../../../components/list/StatusBadge'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { formatDate } from '../../../lib/format'
 import type { ActiveVoucherItem } from '../types/voucher.types'
-import { VOUCHER_STATUS_BADGE } from '../voucher-status'
+import { VOUCHER_IN_USE_MESSAGE, VOUCHER_STATUS_BADGE, isActionableStatus } from '../voucher-status'
 
 export interface ActiveVoucherWarningDialogProps {
   items: ActiveVoucherItem[]
+  /**
+   * Se quem emite pode trocar. `replaceVoucherId` é só da central (403
+   * `REPLACE_RESTRICTED_TO_CENTRAL`, PP-346): um operador com escopo de
+   * estabelecimento não vê "Trocar", só "Emitir um segundo".
+   */
+  canReplace: boolean
   /** Troca ESTE voucher ativo pelo novo (`replaceVoucherId`). */
   onReplace: (voucherId: string) => void
   /** Emite mais um, sem trocar nenhum (ainda exige justificativa). */
@@ -21,11 +27,19 @@ export interface ActiveVoucherWarningDialogProps {
  */
 export function ActiveVoucherWarningDialog({
   items,
+  canReplace,
   onReplace,
   onIssueSecond,
   onBack,
 }: ActiveVoucherWarningDialogProps) {
   useEscapeKey(onBack)
+
+  const anyReplaceable = items.some((item) => isActionableStatus(item.status))
+  const footer = !canReplace
+    ? 'A troca é feita pela central. Dá para emitir mais um, com uma justificativa.'
+    : anyReplaceable
+      ? 'Escolha "Trocar" para cancelar um dos ativos e emitir este no lugar, ou emita mais um — nos dois casos, com uma justificativa.'
+      : 'Nenhum dos ativos pode ser trocado agora. Dá para emitir mais um, com uma justificativa.'
 
   return (
     <div
@@ -58,6 +72,11 @@ export function ActiveVoucherWarningDialog({
               tone: 'slate' as const,
               label: item.status,
             }
+            // A API lista o VALIDATED (reserva em andamento no balcão) entre os
+            // ativos, mas recusa trocá-lo com 409 VOUCHER_IN_USE: o botão fica
+            // desabilitado, com o motivo visível, em vez de levar o operador a
+            // preencher tudo para receber a recusa.
+            const inUse = !isActionableStatus(item.status)
             return (
               <li
                 key={item.id}
@@ -72,26 +91,37 @@ export function ActiveVoucherWarningDialog({
                   <p className="text-[11px] text-text-muted">
                     Expira em {formatDate(item.expiresAt)}
                   </p>
+                  {canReplace && inUse && (
+                    <p
+                      id={`in-use-${item.id}`}
+                      className="text-[11px] font-semibold text-amber-600"
+                    >
+                      {item.status === 'VALIDATED'
+                        ? VOUCHER_IN_USE_MESSAGE
+                        : 'Este voucher não pode ser trocado agora.'}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <StatusBadge tone={badge.tone} label={badge.label} />
-                  <button
-                    type="button"
-                    onClick={() => onReplace(item.id)}
-                    className="px-3 py-2 rounded-xl border border-border text-xs font-black text-primary hover:bg-primary/10 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    Trocar
-                  </button>
+                  {canReplace && (
+                    <button
+                      type="button"
+                      onClick={() => onReplace(item.id)}
+                      disabled={inUse}
+                      aria-describedby={inUse ? `in-use-${item.id}` : undefined}
+                      className="px-3 py-2 rounded-xl border border-border text-xs font-black text-primary hover:bg-primary/10 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                    >
+                      Trocar
+                    </button>
+                  )}
                 </div>
               </li>
             )
           })}
         </ul>
 
-        <p className="text-xs font-medium text-text-muted">
-          Escolha "Trocar" para cancelar um dos ativos e emitir este no lugar, ou emita mais um —
-          nos dois casos, com uma justificativa.
-        </p>
+        <p className="text-xs font-medium text-text-muted">{footer}</p>
 
         <div className="flex items-center justify-end gap-3 pt-2">
           <button

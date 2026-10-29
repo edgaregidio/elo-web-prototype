@@ -49,7 +49,9 @@ import { downloadVoucherTicket } from '../features/vouchers/download-voucher-tic
 import {
   VOUCHER_CANCEL_REASON_LABELS,
   VOUCHER_ORIGIN_LABELS,
+  VOUCHER_IN_USE_MESSAGE,
   VOUCHER_STATUS_BADGE,
+  isActionableStatus,
   isRenderableStatus,
 } from '../features/vouchers/voucher-status'
 import type { TimelineItem } from '../features/vouchers/types/voucher.types'
@@ -234,6 +236,8 @@ export function VoucherDetails() {
   const badge = VOUCHER_STATUS_BADGE[v.status] ?? { tone: 'slate' as const, label: v.status }
   const options = v.benefit ? valueOptionsOf(v.benefit) : []
   const renderable = isRenderableStatus(v.status)
+  // Cancelar segue a regra de ação, não a de ticket (hoje coincidem).
+  const cancellable = isActionableStatus(v.status)
   // Operador, método e online/offline vêm da linha do tempo; sem a seção
   // (403/erro/carregando), esses campos não aparecem.
   const events = timeline.status === 'ready' ? timeline.data.items : []
@@ -375,15 +379,17 @@ export function VoucherDetails() {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={!renderable}
+                  disabled={!cancellable}
                   onClick={() => setShowCancelModal(true)}
                   title={
-                    renderable
+                    cancellable
                       ? 'Cancelar este voucher'
-                      : 'Apenas vouchers disponíveis/emitidos podem ser cancelados'
+                      : v.status === 'VALIDATED'
+                        ? VOUCHER_IN_USE_MESSAGE
+                        : 'Apenas vouchers disponíveis/emitidos podem ser cancelados'
                   }
                   className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
-                    renderable
+                    cancellable
                       ? 'border-red-200 text-red-600 hover:border-red-500 hover:bg-red-50 cursor-pointer'
                       : 'border-border/40 text-text-muted/40 cursor-not-allowed'
                   }`}

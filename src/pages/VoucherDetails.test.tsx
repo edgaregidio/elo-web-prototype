@@ -14,6 +14,7 @@ import {
 } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
+import { VOUCHER_IN_USE_MESSAGE } from '../features/vouchers/voucher-status'
 import { notify } from '../components/@core/CustomToast'
 
 vi.mock('../features/vouchers/api/vouchers-api', () => ({
@@ -1170,6 +1171,15 @@ describe('VoucherDetails', () => {
       renderPage(paganaUser({ permissions: ['canCancelVouchers'] }))
       await screen.findByRole('heading', { name: 'K7M2QX' })
       expect(screen.getByRole('button', { name: /cancelar/i })).toBeDisabled()
+    })
+
+    it('VALIDATED (reservado no balcão): Cancelar desabilitado com a frase do VOUCHER_IN_USE', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'VALIDATED' })
+      renderPage(paganaUser({ permissions: ['canCancelVouchers'] }))
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      const botao = screen.getByRole('button', { name: /cancelar/i })
+      expect(botao).toBeDisabled()
+      expect(botao).toHaveAttribute('title', VOUCHER_IN_USE_MESSAGE)
     })
 
     it('abre o modal, cancela e o toast de sucesso aparece', async () => {

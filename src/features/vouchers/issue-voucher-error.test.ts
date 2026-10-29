@@ -100,7 +100,11 @@ describe('describeIssueVoucherError', () => {
 
   // PP-147, seção Erros: textos aceitos pela GAV.
   it.each([
-    [409, 'VOUCHER_IN_USE', 'Este voucher está em validação no parceiro agora. Tente novamente em alguns minutos.'],
+    [
+      409,
+      'VOUCHER_IN_USE',
+      'Este voucher está em validação no parceiro agora. Tente novamente em alguns minutos.',
+    ],
     [409, 'VOUCHER_NOT_ACTIVE', 'Este voucher já não está ativo; recarregue a página.'],
     [409, 'REPLACE_BENEFICIARY_MISMATCH', 'O voucher escolhido é de outro beneficiário.'],
   ])('%i %s usa o texto do PP-147', (status, code, text) => {
@@ -115,7 +119,10 @@ describe('describeIssueVoucherError', () => {
   })
 
   it('403 REPLACE_RESTRICTED_TO_CENTRAL tem título próprio e não cai no 403 genérico', () => {
-    const result = describeIssueVoucherError(apiError(403, 'REPLACE_RESTRICTED_TO_CENTRAL'), 'COUPLE')
+    const result = describeIssueVoucherError(
+      apiError(403, 'REPLACE_RESTRICTED_TO_CENTRAL'),
+      'COUPLE',
+    )
 
     expect(result.title).toBe('Troca restrita à central')
     expect(result.description).not.toMatch(/permissão para emitir/i)

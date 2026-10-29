@@ -33,12 +33,16 @@ export function CancelVoucherModal({
   const valid = trimmedLength >= REASON_MIN_LENGTH && trimmedLength <= REASON_MAX_LENGTH
   // `all` cobre listas, totais, detalhe (id e código) e linha do tempo.
   const refreshVoucherViews = async () => {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
-    if (voucher.beneficiary?.id) {
-      await queryClient.invalidateQueries({
-        queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
-      })
-    }
+    // Em paralelo: a lista de ativos do beneficiário (aviso de troca) não
+    // espera o refetch de todas as telas de voucher.
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all }),
+      voucher.beneficiary?.id
+        ? queryClient.invalidateQueries({
+            queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
+          })
+        : Promise.resolve(),
+    ])
   }
   const mutation = useMutation({
     mutationFn: cancelVoucher,

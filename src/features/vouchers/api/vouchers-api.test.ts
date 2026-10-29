@@ -35,6 +35,19 @@ describe('vouchersApi', () => {
     })
   })
 
+  it('leva o intervalo de cancelamento para a query da listagem', () => {
+    void listVouchers({
+      status: 'CANCELLED',
+      cancelledFrom: '2026-12-01T00:00:00.000Z',
+      cancelledTo: '2027-01-01T00:00:00.000Z',
+    })
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/vouchers?status=CANCELLED&cancelledFrom=2026-12-01T00%3A00%3A00.000Z&cancelledTo=2027-01-01T00%3A00%3A00.000Z',
+      { op: 'voucher.list' },
+    )
+  })
+
   it('repassa totals quando presentes, e devolve undefined quando ausentes', async () => {
     const totals = { count: 3, sumCents: 45000, quantitativeCount: 1 }
     vi.mocked(apiRequest).mockResolvedValueOnce({

@@ -145,7 +145,7 @@ export function Vouchers() {
   // é filtro próprio desta tela: `?periodo=` do contexto de trabalho (PP-98,
   // cabeçalho) é a única fonte — sem um segundo `?period=` local.
   const apiParams = useMemo(() => {
-    const params: Record<string, unknown> = { ...list.queryParams }
+    const params: ListVouchersParams = { ...list.queryParams }
     if (params.status === 'ALL') delete params.status
     if (period && params.status === 'CANCELLED') {
       // A API lê `period` pela data de EMISSÃO para CANCELLED (só CONSUMED
@@ -163,8 +163,8 @@ export function Vouchers() {
   }, [list.queryParams, period])
 
   const vouchersQuery = useQuery({
-    queryKey: queryKeys.vouchers.list(apiParams),
-    queryFn: () => listVouchers(apiParams as ListVouchersParams),
+    queryKey: queryKeys.vouchers.list({ ...apiParams }),
+    queryFn: () => listVouchers(apiParams),
   })
 
   const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {

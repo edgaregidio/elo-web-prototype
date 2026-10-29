@@ -116,6 +116,8 @@ function appendVoucherFilters(
     | 'issuedTo'
     | 'consumedFrom'
     | 'consumedTo'
+    | 'cancelledFrom'
+    | 'cancelledTo'
     | 'search'
   >,
 ): void {
@@ -127,6 +129,8 @@ function appendVoucherFilters(
   if (params.issuedTo) searchParams.set('issuedTo', params.issuedTo)
   if (params.consumedFrom) searchParams.set('consumedFrom', params.consumedFrom)
   if (params.consumedTo) searchParams.set('consumedTo', params.consumedTo)
+  if (params.cancelledFrom) searchParams.set('cancelledFrom', params.cancelledFrom)
+  if (params.cancelledTo) searchParams.set('cancelledTo', params.cancelledTo)
   if (params.search) searchParams.set('search', params.search)
 }
 

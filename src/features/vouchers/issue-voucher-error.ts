@@ -86,7 +86,9 @@ export function describeIssueVoucherError(
       REPLACE_BENEFICIARY_MISMATCH: 'O voucher escolhido é de outro beneficiário.',
       VOUCHER_IN_USE:
         'Este voucher está em validação no parceiro agora. Tente novamente em alguns minutos.',
-      VOUCHER_NOT_ACTIVE: 'Este voucher já não está ativo; recarregue a página.',
+      // Só nasce na troca, e o modal já solta a escolha e refaz a lista.
+      VOUCHER_NOT_ACTIVE:
+        'O voucher escolhido para trocar já não está ativo. Escolha de novo na lista atualizada.',
     },
     byStatus: {
       403: 'Seu usuário não tem permissão para emitir vouchers para este benefício.',

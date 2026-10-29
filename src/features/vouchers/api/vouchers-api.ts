@@ -61,6 +61,9 @@ export interface ListVouchersParams {
   issuedTo?: string
   consumedFrom?: string
   consumedTo?: string
+  /** Início inclusivo / fim exclusivo (ISO 8601) de `cancellation.at`. */
+  cancelledFrom?: string
+  cancelledTo?: string
   search?: string
   sort?: string
   limit?: number

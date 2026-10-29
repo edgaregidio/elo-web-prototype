@@ -92,6 +92,22 @@ describe('CancelVoucherModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('sucesso fecha sem esperar o refetch das telas (um endpoint lento não trava o modal)', async () => {
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(() => new Promise(() => {}))
+    vi.mocked(cancelVoucher).mockResolvedValueOnce({ ...VOUCHER, status: 'CANCELLED' })
+    const onClose = vi.fn()
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={onClose} />, {
+      queryClient,
+    })
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
   it('409 VOUCHER_IN_USE (reserva no balcão, temporária) não fecha: o motivo digitado fica', async () => {
     const user = userEvent.setup()
     vi.mocked(cancelVoucher).mockRejectedValueOnce(

@@ -45,11 +45,13 @@ export function CancelVoucherModal({
     // O erro é tratado aqui (toast com a mensagem do código); sem a flag o
     // default global do MutationCache também dispara e o toast dobra (CLAUDE.md).
     meta: { skipGlobalErrorToast: true },
-    onSuccess: async (cancelled) => {
+    onSuccess: (cancelled) => {
       // Não promete aviso: o e-mail depende da flag voucherCancelledEmail e do
       // contato do beneficiário.
       notify.success('Voucher cancelado', 'O cancelamento foi registrado.')
-      await refreshVoucherViews()
+      // Fecha sem esperar o refetch: o cancelamento já foi gravado, e um
+      // endpoint lento não pode deixar o modal travado em "Cancelando...".
+      void refreshVoucherViews()
       onCancelled?.(cancelled)
       onClose()
     },

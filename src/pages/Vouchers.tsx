@@ -145,9 +145,20 @@ export function Vouchers() {
   // é filtro próprio desta tela: `?periodo=` do contexto de trabalho (PP-98,
   // cabeçalho) é a única fonte — sem um segundo `?period=` local.
   const apiParams = useMemo(() => {
-    const params = { ...list.queryParams }
+    const params: Record<string, unknown> = { ...list.queryParams }
     if (params.status === 'ALL') delete params.status
-    if (period) params.period = period
+    if (period && params.status === 'CANCELLED') {
+      // A API lê `period` pela data de EMISSÃO para CANCELLED (só CONSUMED
+      // ganha a coluna própria): um voucher emitido em setembro e cancelado
+      // em outubro sumiria de outubro. O mês vira o intervalo de cancelamento,
+      // meio-aberto em UTC como o `monthRange` da API.
+      const [year, month] = period.split('-').map(Number)
+      params.cancelledFrom = new Date(Date.UTC(year, month - 1, 1)).toISOString()
+      params.cancelledTo = new Date(Date.UTC(year, month, 1)).toISOString()
+      if (params.sort === '-issuedAt') params.sort = '-cancelledAt'
+    } else if (period) {
+      params.period = period
+    }
     return params
   }, [list.queryParams, period])
 

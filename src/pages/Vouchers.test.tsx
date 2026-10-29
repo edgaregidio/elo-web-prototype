@@ -818,6 +818,26 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
     )
   })
 
+  it('na aba Cancelados o período vira cancelledFrom/To (a API lê `period` pela emissão)', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-12&status=CANCELLED'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'CANCELLED',
+          cancelledFrom: '2026-12-01T00:00:00.000Z',
+          cancelledTo: '2027-01-01T00:00:00.000Z',
+          sort: '-cancelledAt',
+        }),
+      ),
+    )
+    const last = vi.mocked(listVouchers).mock.calls.at(-1)?.[0] as Record<string, unknown>
+    expect(last.period).toBeUndefined()
+  })
+
   // Review do #86: o período do cabeçalho filtra a lista, então conta em
   // "Filtros · N", aparece como chip e sai no "Limpar".
   it('o período ativo conta nos filtros, vira chip e sai no Limpar', async () => {

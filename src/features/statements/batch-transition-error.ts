@@ -1,5 +1,6 @@
 import { ApiError } from '../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
+import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
 import { STATEMENT_REJECTION_REASON_MAX_LENGTH } from './rejection-reason'
 import type { BatchStatementAction, BatchTransitionItem } from './types/statement.types'
 
@@ -29,7 +30,7 @@ export function describeBatchItemFailure(
     return 'Falta a nota fiscal neste extrato.'
   }
   if (item.code === 'STATEMENT_BILLED_TO_UNDEFINED') {
-    return 'Falta o CNPJ de faturamento neste extrato — configure a empresa de faturamento do parceiro antes de aprovar.'
+    return API_CODE_MESSAGES.STATEMENT_BILLED_TO_UNDEFINED
   }
   switch (item.status) {
     case 404:

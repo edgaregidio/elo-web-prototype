@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../lib/api/api-error'
+import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
 import { describeBatchItemFailure, describeBatchRequestRefusal } from './batch-transition-error'
 
 function apiError(status: number, code?: string, serverMessage?: string) {
@@ -84,7 +85,7 @@ describe('describeBatchItemFailure', () => {
 
     for (const scope of ['batch', 'single'] as const) {
       const text = describeBatchItemFailure(semCnpj, scope)
-      expect(text).toMatch(/empresa de faturamento/i)
+      expect(text).toBe(API_CODE_MESSAGES.STATEMENT_BILLED_TO_UNDEFINED)
       expect(text).not.toBe(describeBatchItemFailure({ ...semCnpj, code: undefined }, scope))
       expect(text).not.toContain('Cannot APPROVE')
     }

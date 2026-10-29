@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../lib/api/api-error'
+import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
 import { describeStatementTransitionError } from './transition-statement-error'
 
 function apiError(status: number, code?: string, serverMessage?: string) {
@@ -38,7 +39,7 @@ describe('describeStatementTransitionError', () => {
       'APPROVE',
     )
 
-    expect(description).toMatch(/empresa de faturamento/i)
+    expect(description).toBe(API_CODE_MESSAGES.STATEMENT_BILLED_TO_UNDEFINED)
     expect(description).not.toMatch(/motivo/i)
     expect(description).not.toContain('Cannot APPROVE')
   })

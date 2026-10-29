@@ -1,23 +1,42 @@
 import type { PermissionGrant } from '../types/user.types'
+import { grantStatusOf } from '../user-grants'
+import { formatDate } from '../../../lib/format'
 
-export function getGrantStatus(grant: PermissionGrant): {
-  status: 'active' | 'inactive' | 'expired'
+/**
+ * Situação de uma concessão para o painel, sobre `grantStatusOf` (a mesma
+ * regra do resto das telas de usuário: o `status` do servidor, PP-288/PP-384,
+ * e só na falta dele `revokedAt` e o prazo). Uma revogada sem prazo aparecia
+ * "Ativa · Sem prazo" e com o botão de remover (review high da release PP-26).
+ *
+ * O relógio só endurece: uma resposta em cache que disse `ACTIVE` vira
+ * "Expirada" quando o `expiresAt` passa com a aba aberta, nunca o contrário.
+ */
+export function getGrantStatus(
+  grant: PermissionGrant,
+  now = new Date(),
+): {
+  status: 'active' | 'inactive' | 'expired' | 'revoked'
   label: string
   dateText: string
 } {
-  const hasExpireDate = Boolean(grant.expiresAt && !isNaN(new Date(grant.expiresAt).getTime()))
-  const isExpired = hasExpireDate && new Date(grant.expiresAt!) <= new Date()
+  const expiresAt = grant.expiresAt ? new Date(grant.expiresAt) : null
+  const hasExpireDate = expiresAt !== null && !isNaN(expiresAt.getTime())
+  let server = grantStatusOf(grant, now)
+  if (server === 'ACTIVE' && hasExpireDate && expiresAt! <= now) server = 'EXPIRED'
 
-  if (isExpired) {
-    const formatted = new Date(grant.expiresAt!).toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    })
+  if (server === 'REVOKED') {
+    return {
+      status: 'revoked',
+      label: 'Revogada',
+      dateText: grant.revokedAt ? `Revogada em ${formatDate(grant.revokedAt)}` : 'Revogada',
+    }
+  }
+
+  if (server === 'EXPIRED') {
     return {
       status: 'expired',
       label: 'Expirada',
-      dateText: `Expirou em ${formatted}`,
+      dateText: hasExpireDate ? `Expirou em ${formatDate(grant.expiresAt)}` : 'Expirada',
     }
   }
 
@@ -29,22 +48,11 @@ export function getGrantStatus(grant: PermissionGrant): {
     }
   }
 
-  if (hasExpireDate) {
-    const formatted = new Date(grant.expiresAt!).toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    })
-    return {
-      status: 'active',
-      label: 'Ativa',
-      dateText: `Válida até ${formatted}`,
-    }
-  }
-
   return {
     status: 'active',
     label: 'Ativa',
-    dateText: 'Sem prazo de expiração',
+    dateText: hasExpireDate
+      ? `Válida até ${formatDate(grant.expiresAt)}`
+      : 'Sem prazo de expiração',
   }
 }

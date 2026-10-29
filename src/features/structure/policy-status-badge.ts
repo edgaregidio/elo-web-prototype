@@ -1,6 +1,6 @@
 import type { EffectiveSyncPolicy } from '../companies/types/company.types'
 import type { BadgeTone } from '../../components/list/StatusBadge'
-import { formatDate } from '../../lib/format'
+import { formatSyncFrom } from '../sync-policy/sync-from'
 
 /**
  * Tom e rótulo pro chip de política efetiva. `status` já vem resolvido pela
@@ -13,7 +13,14 @@ export function policyStatusBadge(policy: EffectiveSyncPolicy): { tone: BadgeTon
     case 'ACTIVE':
       return {
         tone: 'green',
-        label: policy.syncFrom ? `Ativa desde ${formatDate(policy.syncFrom)}` : 'Ativa',
+        // `syncFrom` é meia-noite de São Paulo: formatada nesse fuso, como no
+        // editor da política — nunca no do navegador (UTC-4/-5 via a véspera).
+        // Data ilegível: `Intl.DateTimeFormat#format` lança RangeError, e o
+        // chip derrubaria a árvore inteira — melhor "Ativa" sem a data.
+        label:
+          policy.syncFrom && !isNaN(new Date(policy.syncFrom).getTime())
+            ? `Ativa desde ${formatSyncFrom(policy.syncFrom)}`
+            : 'Ativa',
       }
     case 'PAUSED':
       return { tone: 'amber', label: 'Pausada' }

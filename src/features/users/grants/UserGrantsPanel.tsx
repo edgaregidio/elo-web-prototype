@@ -8,16 +8,19 @@ import {
   Plus,
   ShieldAlert,
   ShieldCheck,
+  ShieldOff,
   Smartphone,
   Trash2,
 } from 'lucide-react'
-import { grantUserPermissions, listUserGrants, revokeUserPermission } from '../api/user-access-api'
+import { grantUserPermissions, revokeUserPermission } from '../api/user-access-api'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import {
   PERMISSION_CHANNEL_LABEL,
   PERMISSION_PRESENTATION,
 } from '../../profiles/permission-presentation'
+import { normalizeError } from '../../../lib/errors'
 import { getGrantStatus } from './grant-status'
+import { listAllUserGrants } from '../live-grants'
 import { userGrantsKey } from '../user-grants'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
@@ -63,8 +66,8 @@ function toIsoExpiresAt(value: string): string | undefined {
 /**
  * Concessões de permissão de UM usuário (PP-287) — extraído da GavUserPage,
  * que já tinha isto pronto. `variant: 'manage'` conceder/revoga; `'history'`
- * só mostra a lista completa (ativas+inativas+expiradas), sem ações — não é
- * audit log de verdade (revogar apaga a linha; ver spec).
+ * só mostra a lista completa (ativas, expiradas e revogadas), sem ações. A
+ * revogação é lógica (PP-384): a linha fica, como "Revogada".
  */
 export function UserGrantsPanel({
   userId,
@@ -81,8 +84,13 @@ export function UserGrantsPanel({
   const grantsQuery = useQuery({
     // Sob a raiz `userGrantsKey` (sync T27): é a chave que tudo que veio da
     // main invalida (ConvertUserButton, adicionais, troca de perfil).
-    queryKey: [...userGrantsKey(userId), 'panel'],
-    queryFn: () => listUserGrants(userId),
+    queryKey: [...userGrantsKey(userId), 'panel', variant],
+    // Todas as páginas (a API devolve 50 por padrão, até 200): o painel não
+    // pagina, e uma conta com histórico longo perdia concessões vigentes
+    // além da 1ª página. Em `manage`, só as vigentes (`status=ACTIVE`).
+    queryFn: async () => ({
+      items: await listAllUserGrants(userId, variant === 'manage' ? 'ACTIVE' : undefined),
+    }),
   })
 
   const invalidateGrants = async () => {
@@ -155,6 +163,8 @@ export function UserGrantsPanel({
   }
 
   const grants = grantsQuery.data?.items ?? []
+  // O servidor já filtra `status=ACTIVE` em manage; o filtro local só pega
+  // resposta de API antiga, que ignora o filtro, e o `effective === false`.
   const visible =
     variant === 'manage'
       ? grants.filter((grant) => getGrantStatus(grant).status === 'active')
@@ -239,6 +249,8 @@ export function UserGrantsPanel({
                     <ShieldCheck size={18} />
                   ) : status === 'expired' ? (
                     <Clock size={18} />
+                  ) : status === 'revoked' ? (
+                    <ShieldOff size={18} />
                   ) : (
                     <ShieldAlert size={18} />
                   )}
@@ -292,6 +304,21 @@ export function UserGrantsPanel({
             </div>
           )
         })}
+        {grantsQuery.isError && (
+          <div
+            role="alert"
+            className="flex flex-col gap-2 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-4 text-sm font-medium text-red-600 dark:text-red-400 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <span>{normalizeError(grantsQuery.error).message}</span>
+            <button
+              type="button"
+              onClick={() => void grantsQuery.refetch()}
+              className="text-xs font-bold underline"
+            >
+              Tentar de novo
+            </button>
+          </div>
+        )}
         {grantsQuery.isSuccess && visible.length === 0 && (
           <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm font-medium text-text-muted text-center">
             {variant === 'manage'

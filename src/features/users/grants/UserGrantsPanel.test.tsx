@@ -17,7 +17,8 @@ function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
 let lastQueryClient: QueryClient
 
 function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> = {}) {
-  const queryClient = new QueryClient()
+  // Sem retry: o teste de falha veria o erro só depois dos 3 retries padrão.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   lastQueryClient = queryClient
   return render(
     <QueryClientProvider client={queryClient}>
@@ -173,5 +174,56 @@ describe('UserGrantsPanel', () => {
     expect(
       screen.queryByRole('combobox', { name: /permissão para adicionar/i }),
     ).not.toBeInTheDocument()
+  })
+
+  it('manage pede só as vigentes (status=ACTIVE) e não mostra revogada como ativa', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        {
+          permission: 'canIssueVouchers',
+          expiresAt: null,
+          grantedVia: null,
+          grantedBy: null,
+          revokedAt: '2026-10-20T15:00:00.000Z',
+          status: 'REVOKED',
+        },
+      ]),
+    )
+    renderPanel({ isPagana: true, allowIndividualGrant: true })
+    await waitFor(() =>
+      expect(userAccessApi.listUserGrants).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ status: 'ACTIVE' }),
+      ),
+    )
+    expect(
+      screen.queryByRole('button', { name: /remover emitir vouchers/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('history lê todas as páginas, não só a primeira', async () => {
+    const row = (n: number): PermissionGrant => ({
+      id: `g${n}`,
+      permission: 'canIssueVouchers',
+      expiresAt: null,
+      grantedVia: null,
+      grantedBy: null,
+    })
+    vi.mocked(userAccessApi.listUserGrants).mockImplementation(async (_id, params = {}) => {
+      const offset = params.offset ?? 0
+      return offset === 0
+        ? { items: [row(1), row(2)], total: 3, limit: 2, offset: 0 }
+        : { items: [row(3)], total: 3, limit: 2, offset }
+    })
+    renderPanel({ variant: 'history', allowIndividualGrant: false })
+    await waitFor(() => expect(screen.getAllByText('canIssueVouchers')).toHaveLength(3))
+  })
+
+  it('falha na leitura: mostra o erro com "Tentar de novo", não uma lista vazia muda', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockRejectedValue(new Error('boom'))
+    renderPanel({ isPagana: true, allowIndividualGrant: true })
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
+    expect(screen.queryByText(/Nenhuma concessão/)).not.toBeInTheDocument()
   })
 })

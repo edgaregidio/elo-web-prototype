@@ -10,6 +10,21 @@ import { AuthProvider } from '../features/auth/context/AuthContext'
 import { clearTokens, saveTokens } from '../features/auth/storage/token-store'
 import { getTokens } from '../test/stored-tokens'
 import { notify } from '../components/@core/CustomToast'
+import { apiRequest } from '../lib/api/api-client'
+
+// `VITE_PARTNER_WEB` (PP-526): lida a cada render; cada teste liga a área do parceiro.
+const envState = vi.hoisted(() => ({ partnerWeb: false }))
+vi.mock('../../config/env', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../config/env')>()
+  return {
+    env: {
+      ...actual.env,
+      get partnerWeb() {
+        return envState.partnerWeb
+      },
+    },
+  }
+})
 
 const ACCESS =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyIsInRlbmFudCI6ImdhdiIsImVzdGFibGlzaG1lbnRJZCI6bnVsbCwicGVybWlzc2lvbnMiOltdLCJ0b2tlblZlcnNpb24iOjAsImlhdCI6MTc4NTQ0MzY5MSwiZXhwIjo5OTk5OTk5OTk5fQ.signature'
@@ -43,6 +58,7 @@ const server = setupServer(
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'bypass' }))
 afterEach(() => {
+  envState.partnerWeb = false
   server.resetHandlers()
   clearTokens()
   vi.clearAllMocks()
@@ -425,5 +441,155 @@ describe('/conta — e-mail (PP-250)', () => {
       ),
     ).toBeInTheDocument()
     expect(resendCalls).toBe(1)
+  })
+})
+
+describe('/conta — área do parceiro (PP-748)', () => {
+  const partnerToken = (jti: string) =>
+    `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${btoa(
+      JSON.stringify({
+        sub: 'user-parceiro',
+        tenant: 'gav',
+        establishmentId: 'est-1',
+        permissions: [],
+        tokenVersion: 0,
+        jti,
+        iat: 1785443691,
+        exp: 9999999999,
+      }),
+    ).replace(/=+$/, '')}.signature`
+  const ACCESS_1 = partnerToken('a1')
+  const ACCESS_2 = partnerToken('a2')
+  const ACCESS_3 = partnerToken('a3')
+
+  const PARTNER_ME = {
+    id: 'user-parceiro',
+    permissions: [],
+    establishmentId: 'est-1',
+    establishment: { id: 'est-1', name: 'Restaurante Exemplo' },
+    memberships: [],
+  }
+
+  function renderPartnerConta() {
+    envState.partnerWeb = true
+    server.use(http.get('*/auth/me', () => HttpResponse.json(PARTNER_ME)))
+    saveTokens({ accessToken: ACCESS_1, refreshToken: 'r1' })
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/conta']}>
+          <AuthProvider>
+            <MainRoutes />
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+  }
+
+  it('trilha "Início › Minha conta" com Início em /parceiro, e o item no menu do parceiro', async () => {
+    renderPartnerConta()
+    const trail = await screen.findByRole('navigation', { name: 'Trilha' })
+    expect(within(trail).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/parceiro')
+    expect(within(trail).getByText('Minha conta')).toHaveAttribute('aria-current', 'page')
+    const nav = screen.getAllByRole('link', { name: 'Minha conta' })
+    expect(nav.some((link) => link.getAttribute('href') === '/conta')).toBe(true)
+  })
+
+  it('o AccountMenu leva a /conta', async () => {
+    renderPartnerConta()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Menu da conta' }))
+    expect(screen.getByRole('menuitem', { name: 'Minha conta' })).toBeInTheDocument()
+  })
+
+  it('conta central: a trilha volta a / (não a /parceiro)', async () => {
+    renderConta()
+    const trail = await screen.findByRole('navigation', { name: 'Trilha' })
+    expect(within(trail).getByRole('link', { name: 'Início' })).toHaveAttribute('href', '/')
+  })
+
+  it('troca com sessão de parceiro: a chamada seguinte já leva o token novo e o refresh segue íntegro', async () => {
+    const refresh = vi.fn(() => HttpResponse.json({ accessToken: ACCESS_3, refreshToken: 'r3' }))
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ accessToken: ACCESS_2, refreshToken: 'r2' }),
+      ),
+      http.post('*/auth/refresh', refresh),
+      // O access token da troca "vence" no servidor: só o terceiro passa.
+      http.get('*/establishments/est-1/ping', ({ request }) =>
+        request.headers.get('Authorization') === `Bearer ${ACCESS_3}`
+          ? HttpResponse.json({ ok: true })
+          : new HttpResponse(null, { status: 401 }),
+      ),
+      http.get('*/establishments/est-1/pong', ({ request }) =>
+        request.headers.get('Authorization') === `Bearer ${ACCESS_3}`
+          ? HttpResponse.json({ ok: true })
+          : new HttpResponse(null, { status: 401 }),
+      ),
+    )
+    renderPartnerConta()
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+    await waitFor(() => expect(getTokens()?.accessToken).toBe(ACCESS_2))
+    expect(getTokens()?.refreshToken).toBe('r2')
+
+    // A próxima chamada da área do parceiro usa o par guardado pela troca…
+    const seen: Array<string | null> = []
+    server.use(
+      http.get('*/establishments/est-1/seen', ({ request }) => {
+        seen.push(request.headers.get('Authorization'))
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    await apiRequest('/establishments/est-1/seen')
+    expect(seen).toEqual([`Bearer ${ACCESS_2}`])
+
+    // …e, se ela cai em 401, duas chamadas simultâneas esperam UM refresh
+    // (`isRefreshing`/`failedQueue`) e as duas terminam com o token renovado.
+    const results = await Promise.all([
+      apiRequest('/establishments/est-1/ping'),
+      apiRequest('/establishments/est-1/pong'),
+    ])
+    expect(results).toEqual([{ ok: true }, { ok: true }])
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(getTokens()?.refreshToken).toBe('r3')
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('senha atual errada aparece no formulário, sem toast', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ code: 'CURRENT_PASSWORD_INVALID', message: 'x' }, { status: 401 }),
+      ),
+    )
+    renderPartnerConta()
+    await preencher('errada-123', 'nova-senha-1', 'nova-senha-1')
+    expect(await screen.findByText('Senha atual incorreta.')).toBeInTheDocument()
+    expect(notify.error).not.toHaveBeenCalled()
+    expect(getTokens()?.refreshToken).toBe('r1')
+  })
+
+  it('senhas que não conferem aparecem no formulário, sem requisição', async () => {
+    const change = vi.fn()
+    server.use(http.post('*/auth/change-password', change))
+    renderPartnerConta()
+    await preencher('atual-1234', 'nova-senha-1', 'outra-senha-2')
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(change).not.toHaveBeenCalled()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('troca concluída sem par utilizável encerra a sessão e deixa o aviso no login', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ accessToken: 'nao-e-jwt', refreshToken: 'r2' }),
+      ),
+    )
+    renderPartnerConta()
+    await preencher('atual-1234', 'nova-senha-1', 'nova-senha-1')
+    expect(await screen.findByText('Senha alterada. Entre com a nova senha.')).toBeInTheDocument()
+    expect(getTokens()).toBeNull()
+    expect(notify.error).not.toHaveBeenCalled()
   })
 })

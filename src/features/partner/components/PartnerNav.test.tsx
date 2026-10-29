@@ -73,6 +73,7 @@ describe('PartnerNav (PP-535)', () => {
       'Validados hoje',
       'Extratos',
       'Equipe',
+      'Minha conta',
     ])
   })
 
@@ -85,6 +86,7 @@ describe('PartnerNav (PP-535)', () => {
       'Validar em lote',
       'Consultar voucher',
       'Validados hoje',
+      'Minha conta',
     ])
     expect(screen.queryByRole('link', { name: 'Extratos' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Equipe' })).not.toBeInTheDocument()
@@ -93,7 +95,7 @@ describe('PartnerNav (PP-535)', () => {
   it('validar exige o par: só canValidateVouchers esconde validar, sem esconder o resto', () => {
     state.flags = ['canValidateVouchers']
     renderNav()
-    expect(labels()).toEqual(['Início'])
+    expect(labels()).toEqual(['Início', 'Minha conta'])
   })
 
   it('sem nenhuma flag sobra só o Início, e só o item da rota atual é marcado', () => {
@@ -101,5 +103,13 @@ describe('PartnerNav (PP-535)', () => {
     renderNav('/parceiro/validar/lote')
     const current = screen.getAllByRole('link').filter((l) => l.getAttribute('aria-current'))
     expect(current.map((l) => l.textContent)).toEqual(['Validar em lote'])
+  })
+
+  it('"Minha conta" (PP-748) vale para qualquer conta, aponta para /conta e fica ativo lá', () => {
+    state.flags = []
+    renderNav('/conta')
+    const link = screen.getByRole('link', { name: 'Minha conta' })
+    expect(link).toHaveAttribute('href', '/conta')
+    expect(link).toHaveAttribute('aria-current', 'page')
   })
 })

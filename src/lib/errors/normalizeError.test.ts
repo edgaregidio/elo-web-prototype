@@ -86,6 +86,19 @@ describe('normalizeError — códigos de senha (PP-202)', () => {
   })
 })
 
+describe('normalizeError — troca voluntária de senha (PP-748)', () => {
+  it('429 de auth.changePassword tem texto de usuário (o do status), nunca o técnico', () => {
+    const result = normalizeError(
+      httpError('auth.changePassword', 429, { technicalMessage: 'ThrottlerException: Too Many' }),
+    )
+    expect(result.kind).toBe('RATE_LIMIT')
+    expect(getErrorMessage(result)).toBe(
+      'Muitas tentativas em pouco tempo. Aguarde um instante e tente de novo.',
+    )
+    expect(getErrorMessage(result)).not.toMatch(/Throttler|Too Many|429/)
+  })
+})
+
 describe('normalizeError — validação de e-mail (PP-248)', () => {
   // Cada código com o status e a rota de onde ele sai de verdade (PP-247).
   it.each([

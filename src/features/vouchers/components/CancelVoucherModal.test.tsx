@@ -68,7 +68,8 @@ describe('CancelVoucherModal', () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(onCancelled).toHaveBeenCalledWith(cancelled)
-    expect(notify.success).toHaveBeenCalledWith('Voucher cancelado', 'O beneficiário foi avisado.')
+    // Sem prometer aviso: o e-mail depende da flag voucherCancelledEmail e do contato.
+    expect(notify.success).toHaveBeenCalledWith('Voucher cancelado', 'O cancelamento foi registrado.')
   })
 
   it('409 VOUCHER_ALREADY_CONSUMED tem mensagem própria e não fecha o modal', async () => {
@@ -89,6 +90,25 @@ describe('CancelVoucherModal', () => {
       ),
     )
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('409: o voucher mudou desde que a página carregou, então o detalhe é recarregado', async () => {
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    vi.mocked(cancelVoucher).mockRejectedValueOnce(
+      new ApiError({ message: 'x', status: 409, code: 'VOUCHER_ALREADY_CANCELLED' }),
+    )
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={vi.fn()} />, {
+      queryClient,
+    })
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['vouchers'] }),
+    )
   })
 
   it('trata o próprio erro e o default global do MutationCache fica mudo (sem isso o toast dobra)', async () => {

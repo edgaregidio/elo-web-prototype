@@ -21,6 +21,9 @@ const REASON_LABELS: Record<string, string> = {
   TSE_REVERSED: 'estornado no TSE',
   TSE_INVALIDATED: 'invalidado no TSE',
   TSE_DELETED: 'removido no TSE',
+  // `voucher.cancelled` v2 (PP-131/PP-145): os cancelamentos feitos no Elo.
+  ELO_CANCELLED: 'cancelado pela central',
+  ELO_REPLACED: 'substituído pela central',
   // `voucher.reverted` leva `reason: 'TTL_EXPIRED'` (a reserva venceu e o voucher voltou a disponível).
   TTL_EXPIRED: 'a reserva expirou',
 }

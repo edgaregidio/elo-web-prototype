@@ -1182,6 +1182,19 @@ describe('VoucherDetails', () => {
       expect(botao).toHaveAttribute('title', VOUCHER_IN_USE_MESSAGE)
     })
 
+    it('AVAILABLE já vencido (a varredura ainda não passou): Cancelar desabilitado', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        status: 'AVAILABLE',
+        expiresAt: '2020-01-01T00:00:00.000Z',
+      })
+      renderPage(paganaUser({ permissions: ['canCancelVouchers'] }))
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      const botao = screen.getByRole('button', { name: /cancelar/i })
+      expect(botao).toBeDisabled()
+      expect(botao).toHaveAttribute('title', 'Voucher vencido: não pode mais ser cancelado.')
+    })
+
     it('abre o modal, cancela e o toast de sucesso aparece', async () => {
       const user = userEvent.setup()
       vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })

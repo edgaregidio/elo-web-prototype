@@ -151,6 +151,9 @@ export function VoucherDetails() {
   // reabre o modal sozinho.
   const [emailModal, setEmailModal] = useState<{ id: string; nonce: number } | null>(null)
   const [showCancelModal, setShowCancelModal] = useState(false)
+  // Instante da montagem: basta para decidir "vencido" no botão Cancelar
+  // (a API decide de novo no POST).
+  const [mountedAt] = useState(() => Date.now())
   const modalNonce = useRef(0)
   const [modalRoute, setModalRoute] = useState(idOrCode)
   if (modalRoute !== idOrCode) {
@@ -237,7 +240,10 @@ export function VoucherDetails() {
   const options = v.benefit ? valueOptionsOf(v.benefit) : []
   const renderable = isRenderableStatus(v.status)
   // Cancelar segue a regra de ação, não a de ticket (hoje coincidem).
-  const cancellable = isActionableStatus(v.status)
+  // A API também recusa ISSUED/AVAILABLE vencido que a varredura ainda não
+  // passou para EXPIRED (409 VOUCHER_NOT_ACTIVE).
+  const expired = Date.parse(v.expiresAt) <= mountedAt
+  const cancellable = isActionableStatus(v.status) && !expired
   // Operador, método e online/offline vêm da linha do tempo; sem a seção
   // (403/erro/carregando), esses campos não aparecem.
   const events = timeline.status === 'ready' ? timeline.data.items : []
@@ -386,7 +392,9 @@ export function VoucherDetails() {
                       ? 'Cancelar este voucher'
                       : v.status === 'VALIDATED'
                         ? VOUCHER_IN_USE_MESSAGE
-                        : 'Apenas vouchers disponíveis/emitidos podem ser cancelados'
+                        : isActionableStatus(v.status) && expired
+                          ? 'Voucher vencido: não pode mais ser cancelado.'
+                          : 'Apenas vouchers disponíveis/emitidos podem ser cancelados'
                   }
                   className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
                     cancellable

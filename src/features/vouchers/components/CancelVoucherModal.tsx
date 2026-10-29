@@ -7,6 +7,7 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { describeCancelVoucherError } from '../cancel-voucher-error'
 import { cancelVoucher } from '../api/vouchers-api'
 import type { Voucher } from '../types/voucher.types'
+import { ApiError } from '../../../lib/api/api-error'
 
 const REASON_MIN_LENGTH = 10
 const REASON_MAX_LENGTH = 500
@@ -36,7 +37,9 @@ export function CancelVoucherModal({
     // default global do MutationCache também dispara e o toast dobra (CLAUDE.md).
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (cancelled) => {
-      notify.success('Voucher cancelado', 'O beneficiário foi avisado.')
+      // Não promete aviso: o e-mail depende da flag voucherCancelledEmail e do
+      // contato do beneficiário.
+      notify.success('Voucher cancelado', 'O cancelamento foi registrado.')
       // `all` cobre listas, totais, detalhe (id e código) e linha do tempo.
       await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
       if (voucher.beneficiary?.id) {
@@ -49,6 +52,11 @@ export function CancelVoucherModal({
     },
     onError: (err) => {
       notify.error('Erro ao cancelar', describeCancelVoucherError(err))
+      // 409: o voucher mudou desde que a página carregou (consumido, reservado,
+      // cancelado por outro). Recarrega o detalhe para o botão refletir isso.
+      if (err instanceof ApiError && err.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
+      }
     },
   })
 

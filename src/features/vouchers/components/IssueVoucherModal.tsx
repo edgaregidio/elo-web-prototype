@@ -170,7 +170,10 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
         err instanceof ApiError &&
         (err.code === 'VOUCHER_NOT_ACTIVE' ||
           err.code === 'VOUCHER_IN_USE' ||
-          err.code === 'REPLACE_BENEFICIARY_MISMATCH')
+          err.code === 'REPLACE_BENEFICIARY_MISMATCH' ||
+          err.code === 'REPLACE_RESTRICTED_TO_CENTRAL' ||
+          // 404 sem código durante a troca: o voucher a trocar saiu do escopo.
+          (err.status === 404 && replaceVoucherId !== null))
       ) {
         setReplaceVoucherId(null)
         setReplaceVoucherCode(null)

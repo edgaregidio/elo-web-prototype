@@ -856,6 +856,23 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
     expect(last.period).toBe('2026-10')
   })
 
+  it('na aba Cancelados um limite de CONSUMO não desliga o intervalo de cancelamento', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-10&status=CANCELLED&consumedFrom=2026-01-01'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          consumedFrom: '2026-01-01',
+          cancelledFrom: '2026-10-01T00:00:00.000Z',
+          cancelledTo: '2026-11-01T00:00:00.000Z',
+        }),
+      ),
+    )
+  })
+
   // Review do #86: o período do cabeçalho filtra a lista, então conta em
   // "Filtros · N", aparece como chip e sai no "Limpar".
   it('o período ativo conta nos filtros, vira chip e sai no Limpar', async () => {

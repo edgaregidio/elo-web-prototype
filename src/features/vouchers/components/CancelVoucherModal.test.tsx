@@ -116,7 +116,8 @@ describe('CancelVoucherModal', () => {
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
     vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(() => new Promise(() => {}))
     const detailById = ['vouchers', 'detail', 'v-1']
-    const detailByCode = ['vouchers', 'detail', 'K7M2QX']
+    // Aberto pela URL em minúsculas: a chave da tela é o idOrCode cru.
+    const detailByCode = ['vouchers', 'detail', 'k7m2qx']
     queryClient.setQueryData(detailById, { ...VOUCHER, extra: 'mantido' })
     queryClient.setQueryData(detailByCode, { ...VOUCHER })
     vi.mocked(cancelVoucher).mockResolvedValueOnce({ ...VOUCHER, status: 'CANCELLED' })

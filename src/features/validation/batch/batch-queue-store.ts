@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import {
+  onSessionEndCleanup,
   readStoredListState,
   removeStoredListState,
   writeStoredListState,
@@ -12,6 +13,9 @@ export const BATCH_QUEUE_SCHEMA_VERSION = 1
 
 /** Mesmo teto do `VALIDATION_BATCH_LIMIT` da API. */
 export const BATCH_LIMIT = 100
+
+/** Uma fila gravada há mais que isso não volta: o voucher pode ter vencido ou sido baixado em outro caixa. */
+export const BATCH_QUEUE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 
 /** A partir daqui a tela avisa que lotes grandes demoram mais. */
 export const BATCH_WARNING_AT = 50
@@ -32,6 +36,9 @@ export interface BatchItem {
   /** Resposta do `CONSUME` para este item, quando houve. */
   result?: ReadVoucherResult
 }
+
+/** O que a abertura da página encontrou no `sessionStorage` (PP-746). */
+export type BatchQueueNotice = { kind: 'restored'; count: number } | { kind: 'discarded' }
 
 export type AddResult = 'added' | 'duplicate' | 'full'
 
@@ -74,6 +81,9 @@ export const batchQueueStorageKey = (establishmentId: string) => `batch-queue:${
 export interface BatchQueueStore {
   subscribe: (listener: () => void) => () => void
   getSnapshot: () => readonly BatchItem[]
+  /** Aviso da restauração/descarte; fica até ser dispensado (ou a fila ser limpa). */
+  getNotice: () => BatchQueueNotice | null
+  dismissNotice: () => void
   add: (entry: { voucher: ReadVoucherDetails; scan: BatchItem['scan'] }) => AddResult
   remove: (id: string) => void
   clear: () => void
@@ -86,19 +96,48 @@ export interface BatchQueueStore {
   setResult: (id: string, result: ReadVoucherResult) => void
 }
 
-function load(storageKey: string): BatchItem[] {
+interface Loaded {
+  items: BatchItem[]
+  notice: BatchQueueNotice | null
+}
+
+/**
+ * Lê a fila gravada. Só volta se for do mesmo usuário e estabelecimento, da
+ * versão atual do esquema e de menos de 12 h; o resto é apagado e vira o aviso
+ * de descarte. Um item que estava `sending` quando a página recarregou pode ter
+ * sido gravado: volta `uncertain`, nunca `queued`.
+ */
+function load(
+  storageKey: string,
+  owner: { userId: string; establishmentId: string },
+  now: number,
+): Loaded {
   const raw = readStoredListState(storageKey)
-  if (!raw) return []
+  if (!raw) return { items: [], notice: null }
+  const discard = (): Loaded => {
+    removeStoredListState(storageKey)
+    return { items: [], notice: { kind: 'discarded' } }
+  }
   try {
     const parsed = JSON.parse(raw) as Partial<Persisted>
-    if (parsed.version !== BATCH_QUEUE_SCHEMA_VERSION || !Array.isArray(parsed.items)) {
-      removeStoredListState(storageKey)
-      return []
+    const savedAt = Date.parse(parsed.savedAt ?? '')
+    if (
+      parsed.version !== BATCH_QUEUE_SCHEMA_VERSION ||
+      !Array.isArray(parsed.items) ||
+      parsed.userId !== owner.userId ||
+      parsed.establishmentId !== owner.establishmentId ||
+      Number.isNaN(savedAt) ||
+      now - savedAt >= BATCH_QUEUE_MAX_AGE_MS
+    ) {
+      return discard()
     }
-    return parsed.items
+    const items = parsed.items.map((item) =>
+      item.status === 'sending' ? { ...item, status: 'uncertain' as const } : item,
+    )
+    if (items.length === 0) return { items: [], notice: null }
+    return { items, notice: { kind: 'restored', count: items.length } }
   } catch {
-    removeStoredListState(storageKey)
-    return []
+    return discard()
   }
 }
 
@@ -108,13 +147,15 @@ function load(storageKey: string): BatchItem[] {
  * refresh. O snapshot só muda de referência quando a fila muda
  * (`useSyncExternalStore`).
  */
-export function createBatchQueueStore(owner: {
-  userId: string
-  establishmentId: string
-}): BatchQueueStore {
+export function createBatchQueueStore(
+  owner: { userId: string; establishmentId: string },
+  now: () => number = Date.now,
+): BatchQueueStore {
   const storageKey = batchQueueStorageKey(owner.establishmentId)
   const listeners = new Set<() => void>()
-  let items: readonly BatchItem[] = load(storageKey)
+  const loaded = load(storageKey, owner, now())
+  let items: readonly BatchItem[] = loaded.items
+  let notice: BatchQueueNotice | null = loaded.notice
 
   const commit = (next: readonly BatchItem[]) => {
     items = next
@@ -125,7 +166,7 @@ export function createBatchQueueStore(owner: {
         version: BATCH_QUEUE_SCHEMA_VERSION,
         userId: owner.userId,
         establishmentId: owner.establishmentId,
-        savedAt: new Date().toISOString(),
+        savedAt: new Date(now()).toISOString(),
         items: [...next],
       }
       writeStoredListState(storageKey, JSON.stringify(payload))
@@ -144,6 +185,12 @@ export function createBatchQueueStore(owner: {
       return () => listeners.delete(listener)
     },
     getSnapshot: () => items,
+    getNotice: () => notice,
+    dismissNotice() {
+      if (notice === null) return
+      notice = null
+      listeners.forEach((listener) => listener())
+    },
     add({ voucher, scan }) {
       if (items.some((item) => item.id === voucher.id)) return 'duplicate'
       if (items.length >= BATCH_LIMIT) return 'full'
@@ -164,7 +211,9 @@ export function createBatchQueueStore(owner: {
       if (items.some((item) => item.id === id)) commit(items.filter((item) => item.id !== id))
     },
     clear() {
+      notice = null
       if (items.length > 0) commit([])
+      else listeners.forEach((listener) => listener())
     },
     clearResolved() {
       if (items.some((item) => item.status === 'done')) {
@@ -185,6 +234,20 @@ export function createBatchQueueStore(owner: {
 
 const stores = new Map<string, BatchQueueStore>()
 
+const QUEUE_KEY_PREFIX = 'batch-queue:'
+
+function clearPersistedQueues(): void {
+  try {
+    const storage = window.sessionStorage
+    for (let index = storage.length - 1; index >= 0; index--) {
+      const key = storage.key(index)
+      if (key?.startsWith(QUEUE_KEY_PREFIX)) storage.removeItem(key)
+    }
+  } catch {
+    // Storage indisponível: não há o que limpar.
+  }
+}
+
 /** Uma instância por usuário + estabelecimento: componentes diferentes veem a mesma fila. */
 export function getBatchQueueStore(owner: {
   userId: string
@@ -204,6 +267,18 @@ export function resetBatchQueueStores(): void {
   stores.clear()
 }
 
+// Fim de sessão (logout, expiração, outra aba): a cópia em memória não pode
+// sobreviver para a próxima conta. O `sessionStorage` é limpo por
+// `clearStoredListStates`, que dispara este mesmo gancho.
+onSessionEndCleanup(() => {
+  stores.clear()
+  clearPersistedQueues()
+})
+
 export function useBatchQueue(store: BatchQueueStore): readonly BatchItem[] {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+}
+
+export function useBatchQueueNotice(store: BatchQueueStore): BatchQueueNotice | null {
+  return useSyncExternalStore(store.subscribe, store.getNotice, store.getNotice)
 }

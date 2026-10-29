@@ -72,6 +72,11 @@ export default defineConfig([
 ])
 ```
 
+## Documentação do fluxo
+
+- [Validação em lote do parceiro](docs/validacao-em-lote.md): fila, chaves de idempotência,
+  incerteza, reenvio, restauração e limpeza.
+
 ## Variáveis de ambiente
 
 Lidas por `config/env.ts` e embutidas no bundle no build (um bundle estático não lê

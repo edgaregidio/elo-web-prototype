@@ -68,6 +68,7 @@ import { getFirstAllowedRoute, PARTNER_HOME } from './features/auth/permissions/
 import { usePartnerArea } from './features/auth/permissions/use-partner-area'
 import { env } from '../config/env'
 import { PartnerHome } from './pages/parceiro/PartnerHome'
+import { Equipe } from './pages/parceiro/Equipe'
 import { PartnerPlaceholder } from './pages/parceiro/PartnerPlaceholder'
 import { Validar } from './pages/parceiro/Validar'
 import { ValidarLote } from './pages/parceiro/ValidarLote'
@@ -476,6 +477,8 @@ export function MainRoutes() {
                             <Hoje />
                           ) : route.path === '/parceiro/consultar' ? (
                             <Consultar />
+                          ) : route.path === '/parceiro/equipe' ? (
+                            <Equipe />
                           ) : (
                             <PartnerPlaceholder title={route.menu.label} />
                           )

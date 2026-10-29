@@ -71,6 +71,13 @@ export const API_OPERATIONS = [
   'establishment.get',
   'establishment.update',
   'establishment.facets',
+  // equipe do estabelecimento (PP-646)
+  'team.list',
+  'team.get',
+  'team.create',
+  'team.update',
+  'team.resetPassword',
+  'team.temporaryPassword',
   // uploads
   'upload.presign',
   'upload.avatarPresign',

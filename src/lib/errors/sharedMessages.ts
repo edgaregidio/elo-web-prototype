@@ -34,8 +34,10 @@ export const API_CODE_MESSAGES = {
   FORBIDDEN_ESTABLISHMENT: 'Você não tem acesso a esse estabelecimento.',
   APP_ACCESS_DISABLED:
     'Seu acesso ao aplicativo está desativado. Fale com o administrador do seu estabelecimento.',
-  TARGET_NOT_OPERATOR: 'Esta conta de usuário não é um operador do estabelecimento.',
-  ESTABLISHMENT_DEACTIVATED: 'Este estabelecimento está desativado e não aceita novas emissões.',
+  TARGET_NOT_OPERATOR:
+    'Esta conta de usuário não é um operador do estabelecimento.',
+  ESTABLISHMENT_DEACTIVATED:
+    'Este estabelecimento está desativado e não aceita novas emissões.',
   ESTABLISHMENT_SCOPE_REQUIRED:
     'Seu usuário não está vinculado a nenhum estabelecimento. Peça ao GAV para fazer o vínculo.',
   /**
@@ -101,7 +103,8 @@ export const API_CODE_MESSAGES = {
   CURRENT_PASSWORD_INVALID: 'Senha atual incorreta.',
   PASSWORD_UNCHANGED: 'A nova senha precisa ser diferente da atual.',
   PASSWORD_CONFIRMATION_MISMATCH: 'As senhas não conferem.',
-  CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use a troca de senha da sua conta.',
+  CANNOT_RESET_OWN_PASSWORD:
+    'Para trocar a sua própria senha, use a troca de senha da sua conta.',
   /**
    * 403 só para o token restrito (`scope: 'password-change'`, PP-41) fora de
    * `POST /auth/change-password` (`PasswordChangeScopeGuard`): a conta precisa
@@ -111,7 +114,7 @@ export const API_CODE_MESSAGES = {
   PASSWORD_CHANGE_REQUIRED: 'É preciso definir uma nova senha para continuar.',
   /**
    * A API responde este 409 em `PATCH /users/{id}` quando o corpo manda
-   * `version` (lido de um `GET` anterior) e ele não bate mais com a linha —
+   * `updatedAt` (lido de um `GET` anterior) e ele não bate mais com a linha —
    * outro administrador salvou uma alteração nesse meio-tempo (PP-240). Nada
    * foi gravado; o chamador precisa recarregar a conta antes de tentar de
    * novo.
@@ -160,8 +163,7 @@ export const API_CODE_MESSAGES = {
    *   recusada.
    */
   EMAIL_TAKEN: 'Este e-mail já está em uso por outra conta.',
-  LOGIN_EMAIL_MISMATCH:
-    'O login da conta é o próprio e-mail: os dois precisam ser o mesmo endereço.',
+  LOGIN_EMAIL_MISMATCH: 'O login da conta é o próprio e-mail: os dois precisam ser o mesmo endereço.',
   EMAIL_CHANGE_NOT_SELF_SERVICE:
     'Você não pode trocar o seu próprio e-mail. Peça a um administrador para fazer a troca.',
   EMAIL_CHANGE_UNAVAILABLE:
@@ -207,7 +209,48 @@ export const API_CODE_MESSAGES = {
    */
   PROFILE_ARCHIVED: 'Este perfil foi arquivado e não pode ser atribuído.',
   PROFILE_KIND_MISMATCH: 'Este perfil não é compatível com o tipo desta conta.',
-} as const
+  /**
+   * PP-545: códigos que a API já emite e que o Partner Web alcança (equipe,
+   * nota fiscal do extrato, exportações, login e redefinição de senha). Só
+   * entram códigos de `common/api-error.ts`; os de fluxos exclusivos da GAV
+   * central (estrutura, TSE, sync-config, conversão de conta) ficam de fora.
+   *
+   * - `CODE_CONSUME_FORBIDDEN` (403, PP-590): baixa digitando o código sem
+   *   `canConsumeByCode`; o QR continua valendo.
+   * - `TEMPORARY_PASSWORD_TOO_SHORT` (400): senha temporária curta demais.
+   * - `USER_INACTIVE`, `TEMPORARY_PASSWORD_PENDING` e `TEMPORARY_PASSWORD_EXPIRED`
+   *   ficam de fora de propósito: já têm texto por `(operação, status)` em
+   *   `operationMessages.ts` (PP-443), e um texto por código passaria na frente.
+   * - `EMAIL_REQUIRED` (400) e `EMAIL_CHANGE_CONFLICTING_INTENT` (400):
+   *   `PATCH` de operador que apaga o e-mail, ou cancela e pede troca juntos.
+   * - `SESSION_INACTIVE` (401): conta desativada ou inexistente (a API
+   *   responde igual de propósito, então o texto também não distingue).
+   * - `PASSWORD_RESET_TOKEN_INVALID` (400): link de redefinição inexistente,
+   *   usado, expirado ou de conta desativada (um código só, de propósito).
+   * - `STATEMENT_ATTACHMENT_*`: envio da nota fiscal do extrato.
+   * - `*_EXPORT_ROW_LIMIT_EXCEEDED` (422): o recorte passa do teto; o remédio
+   *   é estreitar o filtro, nunca repetir o pedido.
+   */
+  CODE_CONSUME_FORBIDDEN:
+    'Seu usuário não pode dar baixa digitando o código. Use o QR ou peça a permissão ao GAV.',
+  TEMPORARY_PASSWORD_TOO_SHORT:
+    'A senha temporária é curta demais. Gere uma senha pelo sistema ou digite uma mais longa.',
+  EMAIL_REQUIRED: 'O e-mail é o login da conta e não pode ser apagado.',
+  EMAIL_CHANGE_CONFLICTING_INTENT:
+    'Não dá para cancelar a troca de e-mail e pedir outra no mesmo envio. Faça uma de cada vez.',
+  SESSION_INACTIVE: 'Sua conta foi desativada ou não existe mais. Fale com o administrador.',
+  PASSWORD_RESET_TOKEN_INVALID: 'Este link de redefinição de senha não é mais válido. Peça um novo link.',
+  STATEMENT_ATTACHMENT_EXISTS:
+    'Este extrato já tem uma nota fiscal anexada. Aguarde a GAV removê-la ou recusar o extrato para enviar outra.',
+  STATEMENT_ATTACHMENT_FORBIDDEN:
+    'Seu usuário não tem permissão para enviar a nota fiscal deste extrato.',
+  STATEMENT_ATTACHMENT_KEY_OUT_OF_SCOPE:
+    'O arquivo enviado não pertence a este extrato. Envie a nota fiscal de novo.',
+  VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED:
+    'O recorte pedido tem linhas demais para exportar. Reduza o período ou os filtros e tente de novo.',
+  ACCOUNT_EXPORT_ROW_LIMIT_EXCEEDED:
+    'O recorte da conta tem linhas demais para exportar. Reduza o período e tente de novo.',
+} as const;
 
 /**
  * Camada 1b — códigos sintéticos, produzidos pelo próprio cliente para falhas
@@ -219,18 +262,23 @@ export const API_CODE_MESSAGES = {
  * a única coisa acionável — que o problema pode ser a conexão dele.
  */
 export const CLIENT_CODE_MESSAGES = {
-  NETWORK_UNAVAILABLE: 'Sem conexão com a internet. Verifique sua rede e tente de novo.',
+  NETWORK_UNAVAILABLE:
+    'Sem conexão com a internet. Verifique sua rede e tente de novo.',
   REQUEST_TIMEOUT: 'O servidor demorou demais para responder. Tente de novo.',
-  UNREADABLE_RESPONSE: 'Recebemos uma resposta inesperada do servidor. Tente de novo em instantes.',
-  UPLOAD_FAILED: 'Não foi possível enviar o arquivo. Verifique sua conexão e tente de novo.',
+  UNREADABLE_RESPONSE:
+    'Recebemos uma resposta inesperada do servidor. Tente de novo em instantes.',
+  UPLOAD_FAILED:
+    'Não foi possível enviar o arquivo. Verifique sua conexão e tente de novo.',
   /**
    * Fim de sessão decidido pelo cliente (PP-202): o refresh foi recusado ou a
    * sessão sumiu no meio de uma operação.
    */
   SESSION_ENDED: 'Sua sessão expirou. Entre novamente.',
-  /** A API recusou a sessão com `SESSION_REVOKED` fora de uma escrita própria (PP-295). */
-  SESSION_REVOKED:
-    'Suas permissões ou os dados da sua conta mudaram. Entre novamente para continuar.',
+  /**
+   * O backend respondeu 401 `SESSION_REVOKED` (PP-295/PP-296): permissões ou
+   * dados da conta mudaram e a sessão foi encerrada no servidor.
+   */
+  SESSION_REVOKED: 'Suas permissões ou os dados da sua conta mudaram. Entre novamente para continuar.',
   /** A troca de senha foi aceita, mas a sessão não pôde continuar. */
   PASSWORD_CHANGED_SESSION_GONE: 'Senha alterada. Entre com a nova senha.',
   /**
@@ -258,7 +306,7 @@ export const CLIENT_CODE_MESSAGES = {
    * só um login novo resolve.
    */
   LOGIN_PASSWORD_STALE: 'A senha usada no login não confere mais. Entre de novo.',
-} as const
+} as const;
 
 /**
  * Camada 3 — fallback por status HTTP, quando nem o código nem o par
@@ -283,18 +331,17 @@ export const STATUS_MESSAGES = {
   502: 'O sistema está com instabilidade. Tente de novo em alguns instantes.',
   503: 'O sistema está com instabilidade. Tente de novo em alguns instantes.',
   504: 'O sistema está com instabilidade. Tente de novo em alguns instantes.',
-} as const
+} as const;
 
 /**
  * Camada 4 — o último degrau da cadeia.
  *
- * É o que garante o critério de aceite comum a PP-15 e PP-16: um erro sem
- * tradução mapeada vira mensagem amigável, nunca o texto técnico original.
+ * Um erro sem tradução mapeada vira mensagem amigável, nunca o texto técnico original.
  * Nenhum caminho de resolução pode terminar em outro lugar que não aqui.
  */
 export const GENERIC_MESSAGE =
-  'Não foi possível concluir a ação. Tente de novo — se o problema continuar, fale com o suporte.'
+  'Não foi possível concluir a ação. Tente de novo — se o problema continuar, fale com o suporte.';
 
-export type ApiErrorCode = keyof typeof API_CODE_MESSAGES
-export type ClientErrorCode = keyof typeof CLIENT_CODE_MESSAGES
-export type KnownErrorCode = ApiErrorCode | ClientErrorCode
+export type ApiErrorCode = keyof typeof API_CODE_MESSAGES;
+export type ClientErrorCode = keyof typeof CLIENT_CODE_MESSAGES;
+export type KnownErrorCode = ApiErrorCode | ClientErrorCode;

@@ -401,6 +401,8 @@ describe('ReportsPage (PP-106)', () => {
   })
 
   it('Uso nunca manda empresa, sala nem parceiro', async () => {
+    // Com o seletor de parceiro visível: é a regra da aba que corta o parceiro.
+    flags = ['canViewMonthlyHistory', 'canReviewStatements']
     Object.assign(ctxState, { companyId: 'c1', unitIds: ['u1'] })
     renderPage(`/relatorios?aba=uso&de=${RANGE.from}&ate=${RANGE.to}&parceiro=e1`)
     await waitFor(() => expect(getUsage).toHaveBeenCalledWith({ ...RANGE, groupBy: 'period' }))

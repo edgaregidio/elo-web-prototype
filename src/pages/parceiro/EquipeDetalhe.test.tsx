@@ -1,0 +1,105 @@
+import { render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { EquipeDetalhe } from './EquipeDetalhe'
+import { getOperator } from '../../features/team/api/team-api'
+import type { TeamMember } from '../../features/team/types/team.types'
+import { httpError } from '../../lib/errors/factory'
+
+vi.mock('../../features/auth/context/use-auth', () => ({
+  useAuth: () => ({ user: { establishmentId: 'est-1' } }),
+}))
+vi.mock('../../features/team/api/team-api', () => ({
+  getOperator: vi.fn(),
+  updateOperator: vi.fn(),
+}))
+vi.mock('../../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
+
+const member = (extra: Partial<TeamMember> = {}): TeamMember => ({
+  id: 'u1',
+  name: 'Ana Lima',
+  login: 'ana@loja.com',
+  email: 'ana@loja.com',
+  pendingEmail: null,
+  emailVerified: true,
+  phone: '+5511987654321',
+  profile: { name: 'PARTNER_OPERATOR', label: 'Operador' },
+  active: true,
+  appAccessEnabled: true,
+  ...extra,
+})
+
+function renderPage(path = '/parceiro/equipe/u1') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/parceiro/equipe/:id" element={<EquipeDetalhe />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(getOperator).mockResolvedValue(member())
+})
+
+describe('EquipeDetalhe (PP-729)', () => {
+  it('carrega por GET por id, sem depender do objeto da lista', async () => {
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Ana Lima' })).toBeInTheDocument()
+    expect(getOperator).toHaveBeenCalledWith('est-1', 'u1')
+    const data = screen.getByRole('region', { name: 'Dados do operador' })
+    expect(within(data).getByText('ana@loja.com')).toBeInTheDocument()
+    expect(within(data).getByTestId('email-verified-badge')).toHaveTextContent('Validado')
+    expect(within(data).getByText('(11) 98765-4321')).toBeInTheDocument()
+    expect(within(data).getByText('Operador', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Acesso ao aplicativo móvel' })).toBeInTheDocument()
+  })
+
+  it('mostra o e-mail pendente e os selos', async () => {
+    vi.mocked(getOperator).mockResolvedValue(
+      member({ pendingEmail: 'novo@loja.com', appAccessEnabled: false }),
+    )
+    renderPage()
+    expect(await screen.findByTestId('pending-email-notice')).toHaveTextContent('novo@loja.com')
+    expect(screen.getByText('Sem acesso ao aplicativo móvel')).toBeInTheDocument()
+  })
+
+  it('sem e-mail: "Sem e-mail" e o nome cai no fallback', async () => {
+    vi.mocked(getOperator).mockResolvedValue(member({ name: null, email: null, phone: null }))
+    renderPage()
+    expect((await screen.findAllByText('Sem e-mail')).length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: 'Operador' })).toBeInTheDocument()
+    expect(screen.getByText('Não informado')).toBeInTheDocument()
+  })
+
+  it('404: "Operador não encontrado" com link para a lista', async () => {
+    vi.mocked(getOperator).mockRejectedValue(httpError('team.get', 404, { technicalMessage: 'nf' }))
+    renderPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Operador não encontrado.')
+    expect(screen.getByRole('link', { name: 'Voltar para a equipe' })).toHaveAttribute(
+      'href',
+      '/parceiro/equipe',
+    )
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  it('403 TARGET_NOT_OPERATOR tem mensagem própria, com "Tentar novamente"', async () => {
+    vi.mocked(getOperator).mockRejectedValueOnce(
+      httpError('team.get', 403, { technicalMessage: 'x', code: 'TARGET_NOT_OPERATOR' }),
+    )
+    renderPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Esta conta de usuário não é um operador do estabelecimento.',
+    )
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Voltar para a equipe' })).toBeInTheDocument()
+  })
+})

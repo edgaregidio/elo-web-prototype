@@ -51,6 +51,17 @@ export interface CreateOperatorBody {
   temporaryPassword?: true
 }
 
+/**
+ * Corpo de `PATCH /establishments/:id/users/:userId` (`UpdateEstablishmentUserDto`).
+ * `email` e `cancelPendingEmail` não vão juntos (400 `EMAIL_CHANGE_CONFLICTING_INTENT`).
+ */
+export interface UpdateOperatorBody {
+  active?: boolean
+  appAccessEnabled?: boolean
+  email?: string
+  cancelPendingEmail?: true
+}
+
 export interface TeamPage {
   items: TeamMember[]
   limit: number

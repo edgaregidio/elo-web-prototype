@@ -1,5 +1,11 @@
 import { apiRequest } from '../../../lib/api/api-client'
-import type { CreateOperatorBody, ListTeamParams, TeamMember, TeamPage } from '../types/team.types'
+import type {
+  CreateOperatorBody,
+  ListTeamParams,
+  TeamMember,
+  TeamPage,
+  UpdateOperatorBody,
+} from '../types/team.types'
 
 /**
  * PP-646. `GET /establishments/:id/users` (`canManageUsers`): só operadores do
@@ -26,6 +32,31 @@ export function createOperator(
   return apiRequest<TeamMember>(`/establishments/${encodeURIComponent(establishmentId)}/users`, {
     op: 'team.create',
     method: 'POST',
+    body,
+  })
+}
+
+const operatorPath = (establishmentId: string, userId: string) =>
+  `/establishments/${encodeURIComponent(establishmentId)}/users/${encodeURIComponent(userId)}`
+
+/**
+ * PP-729. `GET /establishments/:id/users/:userId` (rota nova do PP-541): abre
+ * o operador por id, sem depender do objeto da lista. 403 `TARGET_NOT_OPERATOR`
+ * se o usuário não é operador do estabelecimento.
+ */
+export function getOperator(establishmentId: string, userId: string): Promise<TeamMember> {
+  return apiRequest<TeamMember>(operatorPath(establishmentId, userId), { op: 'team.get' })
+}
+
+/** PP-729. `PATCH /establishments/:id/users/:userId`: devolve o operador atualizado. */
+export function updateOperator(
+  establishmentId: string,
+  userId: string,
+  body: UpdateOperatorBody,
+): Promise<TeamMember> {
+  return apiRequest<TeamMember>(operatorPath(establishmentId, userId), {
+    op: 'team.update',
+    method: 'PATCH',
     body,
   })
 }

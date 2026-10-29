@@ -18,6 +18,7 @@ import {
   PERMISSION_CHANNEL_LABEL,
   PERMISSION_PRESENTATION,
 } from '../../profiles/permission-presentation'
+import { normalizeError } from '../../../lib/errors'
 import { getGrantStatus } from './grant-status'
 import { listAllUserGrants } from '../live-grants'
 import { userGrantsKey } from '../user-grants'
@@ -303,6 +304,21 @@ export function UserGrantsPanel({
             </div>
           )
         })}
+        {grantsQuery.isError && (
+          <div
+            role="alert"
+            className="flex flex-col gap-2 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-4 text-sm font-medium text-red-600 dark:text-red-400 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <span>{normalizeError(grantsQuery.error).message}</span>
+            <button
+              type="button"
+              onClick={() => void grantsQuery.refetch()}
+              className="text-xs font-bold underline"
+            >
+              Tentar de novo
+            </button>
+          </div>
+        )}
         {grantsQuery.isSuccess && visible.length === 0 && (
           <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm font-medium text-text-muted text-center">
             {variant === 'manage'

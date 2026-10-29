@@ -35,6 +35,10 @@ describe('policyStatusBadge', () => {
     expect(syncFrom.formatSyncFrom).toHaveBeenCalledWith(iso)
   })
 
+  it('ACTIVE com syncFrom inválido: "Ativa", sem quebrar a árvore (Intl lança RangeError)', () => {
+    expect(policyStatusBadge(policy({ syncFrom: 'não-é-data' })).label).toBe('Ativa')
+  })
+
   it('ACTIVE sem syncFrom: "Ativa", tom verde', () => {
     expect(policyStatusBadge(policy({ syncFrom: null }))).toEqual({
       tone: 'green',

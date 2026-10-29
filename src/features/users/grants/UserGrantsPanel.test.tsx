@@ -17,7 +17,8 @@ function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
 let lastQueryClient: QueryClient
 
 function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> = {}) {
-  const queryClient = new QueryClient()
+  // Sem retry: o teste de falha veria o erro só depois dos 3 retries padrão.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   lastQueryClient = queryClient
   return render(
     <QueryClientProvider client={queryClient}>
@@ -216,5 +217,13 @@ describe('UserGrantsPanel', () => {
     })
     renderPanel({ variant: 'history', allowIndividualGrant: false })
     await waitFor(() => expect(screen.getAllByText('canIssueVouchers')).toHaveLength(3))
+  })
+
+  it('falha na leitura: mostra o erro com "Tentar de novo", não uma lista vazia muda', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockRejectedValue(new Error('boom'))
+    renderPanel({ isPagana: true, allowIndividualGrant: true })
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
+    expect(screen.queryByText(/Nenhuma concessão/)).not.toBeInTheDocument()
   })
 })

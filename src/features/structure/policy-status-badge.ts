@@ -15,7 +15,12 @@ export function policyStatusBadge(policy: EffectiveSyncPolicy): { tone: BadgeTon
         tone: 'green',
         // `syncFrom` é meia-noite de São Paulo: formatada nesse fuso, como no
         // editor da política — nunca no do navegador (UTC-4/-5 via a véspera).
-        label: policy.syncFrom ? `Ativa desde ${formatSyncFrom(policy.syncFrom)}` : 'Ativa',
+        // Data ilegível: `Intl.DateTimeFormat#format` lança RangeError, e o
+        // chip derrubaria a árvore inteira — melhor "Ativa" sem a data.
+        label:
+          policy.syncFrom && !isNaN(new Date(policy.syncFrom).getTime())
+            ? `Ativa desde ${formatSyncFrom(policy.syncFrom)}`
+            : 'Ativa',
       }
     case 'PAUSED':
       return { tone: 'amber', label: 'Pausada' }

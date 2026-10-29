@@ -15,8 +15,8 @@ export async function listLiveGrants(userId: string): Promise<PermissionGrant[]>
   // Os dois status em paralelo; a falha de um falha a leitura toda: meia
   // lista esconderia, sem aviso, vigentes ou vencidas revogáveis.
   const [active, expired] = await Promise.all([
-    listAllWithStatus(userId, 'ACTIVE'),
-    listAllWithStatus(userId, 'EXPIRED'),
+    listAllUserGrants(userId, 'ACTIVE'),
+    listAllUserGrants(userId, 'EXPIRED'),
   ])
   return [...active, ...expired]
 }
@@ -46,13 +46,6 @@ export async function listAllUserGrants(
     offset += page.items.length
     if (offset >= page.total) return all
   }
-}
-
-function listAllWithStatus(
-  userId: string,
-  status: 'ACTIVE' | 'EXPIRED',
-): Promise<PermissionGrant[]> {
-  return listAllUserGrants(userId, status)
 }
 
 export const additionalGrantsKey = (userId: string) =>

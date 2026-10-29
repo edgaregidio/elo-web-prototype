@@ -2,16 +2,31 @@ import { Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { PageHeader } from '../../components/@core/PageHeader'
 import { PaginationControl } from '../../components/common/PaginationControl'
+import { usePermission } from '../../features/auth/hooks/use-permission'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
+import { summarizeToday } from '../../features/partner/today/use-today-summary'
 import { TicketRow } from '../../features/partner/today/TicketRow'
 import { TODAY_PAGE_SIZE, useTodayVouchers } from '../../features/partner/today/use-today-vouchers'
+import { formatCentsBRL } from '../../lib/format'
 import { normalizeError } from '../../lib/errors'
+
+function TodaySummaryBar({ summary }: { summary: ReturnType<typeof summarizeToday> }) {
+  return (
+    <p className="text-sm font-black text-text-base" aria-live="polite">
+      {summary.count} {summary.count === 1 ? 'check-in' : 'check-ins'}
+      {summary.totalCents !== undefined && (
+        <span> · Total do dia {formatCentsBRL(summary.totalCents)}</span>
+      )}
+    </p>
+  )
+}
 
 /**
  * `/parceiro/hoje` (PP-524): os check-ins do dia, do mais recente ao mais
  * antigo, com a hora de consumo. Filtro, ordem e paginação são do servidor.
  */
 export function Hoje() {
+  const { can } = usePermission()
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(TODAY_PAGE_SIZE)
   const { data, isPending, isError, error, refetch, isFetching } = useTodayVouchers(page, limit)
@@ -51,6 +66,7 @@ export function Hoje() {
         </p>
       ) : (
         <div className="flex flex-col gap-3">
+          <TodaySummaryBar summary={summarizeToday(data, can('canViewMonthlyHistory'))} />
           <ul aria-label="Check-ins de hoje" className="flex flex-col gap-2">
             {data.items.map((voucher) => (
               <TicketRow key={voucher.id} voucher={voucher} />

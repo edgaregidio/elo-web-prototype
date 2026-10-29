@@ -8,7 +8,7 @@ import type { AgingRow } from '../../../features/reports/types/reports.types'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { ReportState } from '../ReportState'
 import type { ReportContext } from '../use-report-context'
-import { StructureFilteredNote } from './StructureFilteredNote'
+import { StructureFilteredNote } from '../../../features/reports/StructureFilteredNote'
 
 type Row = Omit<AgingRow, 'bucket'> & { bucket: string; label: string }
 

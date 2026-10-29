@@ -15,7 +15,7 @@ import { VOUCHER_STATUS_BADGE } from '../../features/vouchers/voucher-status'
 import { useNow } from '../../hooks/use-now'
 import { formatCentsBRL, formatDate, formatDateTime } from '../../lib/format'
 import { monthLabel } from '../reports/report-filters'
-import { StructureFilteredNote } from '../reports/tabs/StructureFilteredNote'
+import { StructureFilteredNote } from '../../features/reports/StructureFilteredNote'
 import type { HomeBlockId, HomeWidgetId } from './home-plan'
 import {
   AWAITING_INVOICE_DAYS,

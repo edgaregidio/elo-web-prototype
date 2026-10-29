@@ -49,6 +49,7 @@ import {
 } from '../features/vouchers/voucher-status'
 import type { TimelineItem } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
+import { formatVoucherValue, isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 
@@ -300,7 +301,10 @@ export function VoucherDetails() {
                 <p className="text-sm text-text-muted font-medium mt-3">
                   Valor oficial:{' '}
                   <span className="font-black text-text-base">
-                    {formatCentsBRL(v.valueSnapshotCents)}
+                    {formatVoucherValue({
+                      valueCents: v.valueSnapshotCents,
+                      quantitativeReference: isQuantitativeVoucher(v),
+                    })}
                   </span>
                   {' · '}Origem: {origin}
                 </p>
@@ -374,7 +378,11 @@ export function VoucherDetails() {
                 </div>
                 {valueOutOfOptions && (
                   <p className="mt-2 text-[11px] font-medium text-text-muted">
-                    Valor do voucher (fora da lista atual): {formatCentsBRL(v.valueSnapshotCents)}
+                    Valor do voucher (fora da lista atual):{' '}
+                    {formatVoucherValue({
+                      valueCents: v.valueSnapshotCents,
+                      quantitativeReference: isQuantitativeVoucher(v),
+                    })}
                   </p>
                 )}
               </div>

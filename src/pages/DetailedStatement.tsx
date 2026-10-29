@@ -1,4 +1,4 @@
-import { isQuantitativeVoucher } from '../features/vouchers/voucher-value'
+import { COURTESY_LABEL, isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import { Fragment, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Loader2 } from 'lucide-react'
@@ -167,7 +167,7 @@ function VoucherRow({ voucher, dimmed }: { voucher: Voucher; dimmed?: boolean })
       <td className={`${TD_CLASS} font-bold text-right`}>
         {quantitative ? (
           <span className="text-xs font-black uppercase tracking-wide text-text-muted">
-            Referência quantitativa
+            {COURTESY_LABEL}
           </span>
         ) : (
           formatCentsBRL(voucher.valueSnapshotCents)

@@ -385,7 +385,7 @@ describe('DetailedStatement — referência quantitativa (5.6)', () => {
     renderTela()
 
     const linha = (await screen.findByText('QTD-1')).closest('tr')!
-    expect(within(linha).getByText(/refer[êe]ncia quantitativa/i)).toBeInTheDocument()
+    expect(within(linha).getByText('Cortesia')).toBeInTheDocument()
     expect(within(linha).queryByText(/R\$/)).not.toBeInTheDocument()
 
     // Contada à parte: o total financeiro é só a linha financeira.

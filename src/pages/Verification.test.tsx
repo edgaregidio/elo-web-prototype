@@ -44,6 +44,30 @@ describe('Verification', () => {
     expect(screen.queryByText('Código não encontrado no sistema GAV.')).toBeNull()
   })
 
+  it('voucher de cortesia mostra "Cortesia" e não R$ 0,00 (PP-668)', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      valueSnapshotCents: 0,
+      quantitativeReference: true,
+    } as unknown as Voucher)
+    renderVerification()
+
+    consult('8583G2')
+
+    expect(await screen.findByText('Cortesia')).toBeInTheDocument()
+    expect(screen.queryByText(/R\$\s*0,00/)).toBeNull()
+  })
+
+  it('voucher comum segue com o valor em reais (PP-668)', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderVerification()
+
+    consult('8583G2')
+
+    expect(await screen.findByText(/R\$\s*150,00/)).toBeInTheDocument()
+    expect(screen.queryByText('Cortesia')).toBeNull()
+  })
+
   it('resposta sem code: o ticket mostra "—" e nenhum botão de copiar', async () => {
     const { code: _omitido, ...semCode } = VOUCHER as Voucher & { code?: string }
     void _omitido

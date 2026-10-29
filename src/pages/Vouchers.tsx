@@ -155,11 +155,10 @@ export function Vouchers() {
       const [year, month] = period.split('-').map(Number)
       params.cancelledFrom = new Date(Date.UTC(year, month - 1, 1)).toISOString()
       params.cancelledTo = new Date(Date.UTC(year, month, 1)).toISOString()
+      if (params.sort === '-issuedAt') params.sort = '-cancelledAt'
     } else if (period) {
       params.period = period
     }
-    // Na aba Cancelados a ordem padrão é a do cancelamento, com ou sem período.
-    if (params.status === 'CANCELLED' && params.sort === '-issuedAt') params.sort = '-cancelledAt'
     return params
   }, [list.queryParams, period])
 

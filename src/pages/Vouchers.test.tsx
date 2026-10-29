@@ -838,19 +838,6 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
     expect(last.period).toBeUndefined()
   })
 
-  it('na aba Cancelados sem período, a ordem padrão também é a do cancelamento', async () => {
-    renderVouchers(<Vouchers />, {
-      user: central([]),
-      initialEntries: ['/vouchers?status=CANCELLED'],
-    })
-
-    await waitFor(() =>
-      expect(listVouchers).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'CANCELLED', sort: '-cancelledAt' }),
-      ),
-    )
-  })
-
   // Review do #86: o período do cabeçalho filtra a lista, então conta em
   // "Filtros · N", aparece como chip e sai no "Limpar".
   it('o período ativo conta nos filtros, vira chip e sai no Limpar', async () => {

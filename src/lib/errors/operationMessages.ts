@@ -26,6 +26,13 @@ export const OPERATION_MESSAGES = {
     401: 'E-mail ou senha incorretos.',
   },
 
+  // PP-747. O 400 do `PATCH /auth/me` é o `@IsPhoneNumber('BR')` recusando o
+  // telefone (o corpo só leva avatarKey e phone): a tela já valida antes, então
+  // chegar aqui é um número que a API não aceita como celular.
+  'auth.updateMe': {
+    400: 'A API não aceitou esse telefone. Confira o DDD e o número do celular.',
+  },
+
   // PP-248. O 429 do pedido de link de validação não traz `code` (é o limite
   // por hora da conta): o texto genérico de "muitas tentativas" não diz que o
   // que se esgotou foram os LINKS. A tela soma o `Retry-After` quando vem.

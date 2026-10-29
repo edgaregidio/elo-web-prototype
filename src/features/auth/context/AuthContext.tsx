@@ -178,6 +178,7 @@ function mergeProfile(prev: User, profile: User): User {
     role: profile.role,
     login: profile.login,
     avatarUrl: profile.avatarUrl,
+    phone: profile.phone,
     pagana: profile.pagana,
     // PP-250: a troca de e-mail pedida por um administrador e ainda não
     // confirmada (`null` sem nenhuma).

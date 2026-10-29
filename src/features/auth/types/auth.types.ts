@@ -95,6 +95,8 @@ export interface User {
   login?: string | null
   /** PP-736: URL pré-assinada da foto; `null` sem foto. Só `/auth/me` devolve. */
   avatarUrl?: string | null
+  /** PP-747: telefone em E.164 (`/auth/me`); `null` sem telefone. */
+  phone?: string | null
   pagana?: boolean
   /**
    * PP-247: o `email` ATUAL da conta foi confirmado pelo link? `false` também

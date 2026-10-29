@@ -12,6 +12,28 @@
       rel="stylesheet"
     />
 
+    <!-- PP-749: aplica o tema ANTES do primeiro render, para não piscar o claro
+         ao abrir no escuro. Mesma regra de src/lib/theme.ts: escolha salva
+         ('light'/'dark') vence; sem ela (ou 'system') vale o sistema. -->
+    <script>
+      ;(function () {
+        var preference = null
+        try {
+          preference = localStorage.getItem('theme')
+        } catch (e) {}
+        var dark = preference === 'dark'
+        if (preference !== 'light' && preference !== 'dark') {
+          try {
+            dark = window.matchMedia('(prefers-color-scheme: dark)').matches
+          } catch (e) {}
+        }
+        if (dark) {
+          document.documentElement.classList.add('dark')
+          document.documentElement.style.colorScheme = 'dark'
+        }
+      })()
+    </script>
+
     <title>Elo GAV</title>
   </head>
   <body>

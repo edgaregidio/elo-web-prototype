@@ -214,16 +214,24 @@ export function dependentsOf<T extends PermissionName>(
  * para a tela) → o próprio nome. Nunca some: no pior caso aparece o código.
  */
 export function permissionLabel(name: PermissionName, catalog?: CatalogIndex): string {
+  return namedPermissionLabel(name, catalog) ?? name
+}
+
+/** O rótulo, ou `undefined` quando nada nomeia a permissão (só sobraria o código). */
+export function namedPermissionLabel(
+  name: PermissionName,
+  catalog?: CatalogIndex,
+): string | undefined {
   // `hasOwn`: um nome como `constructor` não pode cair no protótipo do objeto.
   const legacy = Object.hasOwn(LEGACY_PERMISSION_LABELS, name)
     ? LEGACY_PERMISSION_LABELS[name]
     : undefined
   if (legacy) return legacy
   const definition = catalog?.get(name)
-  if (!definition) return name
-  if (definition.deprecated !== true) return definition.description || name
+  if (!definition) return undefined
+  if (definition.deprecated !== true) return definition.description || undefined
   const primary = definition.replacedBy?.[0]
-  return (primary && catalog?.get(primary)?.description) || name
+  return (primary && catalog?.get(primary)?.description) || undefined
 }
 
 /**

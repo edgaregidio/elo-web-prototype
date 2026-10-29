@@ -487,9 +487,7 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
     await screen.findAllByTestId('permission-group')
     await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'partner')
     expect(screen.getByRole('checkbox', { name: /Emitir vouchers/ })).toBeDisabled()
-    expect(
-      screen.getByText('Exige uma permissão que este tipo de perfil não aceita.'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Exige uma permissão que este perfil não aceita.')).toBeInTheDocument()
   })
 
   it('tirar um pré-requisito que o tipo recusa tira junto as que dependem dele', async () => {
@@ -565,6 +563,42 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
     await userEvent.click(unknown)
     await userEvent.click(screen.getByRole('checkbox', { name: /canNuncaVista/ }))
     expect(screen.getByRole('checkbox', { name: /canNuncaVista/ })).toBeChecked()
+  })
+
+  it('trocar o tipo para parceiro tira a da GAV, avisa das dependentes e limpa os automáticos', async () => {
+    vi.mocked(notify.warning).mockClear()
+    renderWithProviders(<ProfileForm />, withApi)
+    const detailed = await screen.findByRole('checkbox', { name: /Ver extrato detalhado/ })
+    const read = screen.getByRole('checkbox', { name: /Ler QR Code e código/ })
+    await userEvent.click(detailed)
+    expect(read).toBeChecked()
+    await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'partner')
+    expect(detailed).not.toBeChecked()
+    // O automático que só a da GAV exigia sai junto.
+    expect(read).not.toBeChecked()
+  })
+
+  it('perfil com chave v2 gravada: re-marcar não traz pré-requisito v2 inconcedível', async () => {
+    const profile: PermissionProfile = {
+      id: 'p5',
+      name: 'V',
+      label: 'V',
+      description: 'V',
+      kind: 'gav',
+      immutable: false,
+      permissions: ['voucher.issueCorporate'],
+    }
+    vi.mocked(getProfile).mockReset().mockResolvedValue(profile)
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { ...withApi, initialEntries: ['/perfis/p5'] },
+    )
+    const v2 = await screen.findByRole('checkbox', { name: /^Emitir voucher corporativo/ })
+    await userEvent.click(v2)
+    expect(v2).not.toBeChecked()
+    expect(v2).toBeDisabled()
   })
 
   it('nada some por `scope`: a da GAV fica visível (desabilitada, com o motivo) num perfil de parceiro', async () => {

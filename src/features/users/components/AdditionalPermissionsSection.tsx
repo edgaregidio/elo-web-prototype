@@ -140,7 +140,7 @@ export function AdditionalPermissionsSection({
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            ...revokeGrantErrorMessages(error, presentation.labelOf),
+            ...revokeGrantErrorMessages(error, presentation.namedLabelOf),
           },
           byStatus: {
             403: 'Seu usuário não tem permissão para revogar concessões.',
@@ -308,10 +308,9 @@ function AdditionalRow({
 }) {
   const status = grantStatusOf(grant)
   const expired = status === 'EXPIRED'
-  const { labelOf, channelOf } = usePermissionPresentation()
+  const { namedLabelOf, channelOf } = usePermissionPresentation()
   // Sem nada que a nomeie (catálogo carregando ou fora dele), nunca o código cru.
-  const named = labelOf(grant.permission)
-  const label = named === grant.permission ? 'Permissão do sistema' : named
+  const label = namedLabelOf(grant.permission) ?? 'Permissão do sistema'
   const channel = channelOf(grant.permission, grant.channel)
   const expiresAt = formatGrantDate(grant.expiresAt)
   const origin = grantOriginText(grant)

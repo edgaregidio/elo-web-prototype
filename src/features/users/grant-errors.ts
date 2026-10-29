@@ -1,5 +1,5 @@
 import { ApiError } from '../../lib/api/api-error'
-import { permissionLabel } from '../auth/permissions/permission-catalog'
+import { namedPermissionLabel } from '../auth/permissions/permission-catalog'
 import { named } from '../../lib/named-list'
 
 /**
@@ -9,8 +9,11 @@ import { named } from '../../lib/named-list'
  * permissões que a tela precisa nomear. Só entram aqui códigos que a API emite.
  */
 
-/** Como nomear uma permissão: `usePermissionPresentation().labelOf`, quando há catálogo. */
-export type PermissionLabelOf = (name: string) => string
+/**
+ * Como nomear uma permissão: `usePermissionPresentation().namedLabelOf`,
+ * quando há catálogo. `undefined` = nada a nomeia (só sobraria o código).
+ */
+export type PermissionLabelOf = (name: string) => string | undefined
 
 /**
  * Os rótulos das permissões do corpo do erro: o legado, ou o `description`
@@ -32,12 +35,11 @@ export function permissionLabelsOf(list: unknown, labelOf: PermissionLabelOf): s
   if (!Array.isArray(list)) return []
   return list
     .filter((flag): flag is string => typeof flag === 'string' && flag !== '')
-    .map((flag) => ({ flag, label: labelOf(flag) }))
-    .filter(({ flag, label }) => label !== '' && label !== flag)
-    .map(({ label }) => label)
+    .map((flag) => labelOf(flag))
+    .filter((label): label is string => Boolean(label))
 }
 
-const defaultLabelOf: PermissionLabelOf = (name) => permissionLabel(name)
+const defaultLabelOf: PermissionLabelOf = (name) => namedPermissionLabel(name)
 
 /** `POST /users/{id}/grants`: 409 cobertas/pré-requisito e 403 de parceiro. */
 export function additionalGrantErrorMessages(

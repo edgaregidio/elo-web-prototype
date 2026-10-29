@@ -55,7 +55,7 @@ export function AddAdditionalPermissionForm({
   const queryClient = useQueryClient()
   const catalog = usePermissionsCatalog(true)
   const presentation = usePermissionPresentation()
-  const { labelOf, channelOf } = presentation
+  const { labelOf, namedLabelOf, channelOf } = presentation
   const idPrefix = useId()
   const [selected, setSelected] = useState<PermissionName[]>([])
   const [expiresAt, setExpiresAt] = useState('')
@@ -120,7 +120,7 @@ export function AddAdditionalPermissionForm({
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            ...additionalGrantErrorMessages(error, labelOf),
+            ...additionalGrantErrorMessages(error, namedLabelOf),
           },
           byStatus: USER_ACCESS_STATUS_MESSAGES,
           fallback: 'Revise as permissões e tente novamente.',

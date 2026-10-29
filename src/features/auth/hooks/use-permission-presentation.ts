@@ -6,6 +6,7 @@ import {
   groupPermissions,
   indexCatalog,
   isGrantable,
+  namedPermissionLabel,
   permissionChannel,
   permissionIncludes,
   permissionLabel,
@@ -21,6 +22,8 @@ export interface PermissionPresentation {
   /** As concedíveis hoje, na ordem da API (PP-474 muda `isGrantable`). */
   grantable: readonly PermissionName[]
   labelOf: (name: PermissionName) => string
+  /** O rótulo, ou `undefined` quando só sobraria o código (mensagens de erro). */
+  namedLabelOf: (name: PermissionName) => string | undefined
   includesOf: (name: PermissionName) => string | undefined
   channelOf: (
     name: PermissionName,
@@ -46,6 +49,7 @@ export function usePermissionPresentation(): PermissionPresentation {
       catalog,
       grantable: definitions.filter(isGrantable).map((definition) => definition.name),
       labelOf: (name) => permissionLabel(name, catalog),
+      namedLabelOf: (name) => namedPermissionLabel(name, catalog),
       includesOf: (name) => permissionIncludes(name, catalog),
       channelOf: (name, grantChannel) => permissionChannel(name, catalog, grantChannel),
       group: (names) => groupPermissions(names, catalog, categories),

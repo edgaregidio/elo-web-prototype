@@ -3,9 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArrowLeft, Check, Save, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
-  dependentsOf,
   missingPrerequisites,
-  permissionLabel,
   type PermissionName,
 } from '../features/auth/permissions/permission-catalog'
 import { useAuth } from '../features/auth/context/use-auth'
@@ -21,6 +19,7 @@ import { PERMISSION_CHANNEL_LABEL } from '../features/profiles/permission-channe
 import { PermissionGroups } from '../features/profiles/components/PermissionGroups'
 import { useRequiresOf } from '../features/users/use-requires-of'
 import { permissionLabelsOf } from '../features/users/grant-errors'
+import { removePermissions, selectPermission } from '../features/profiles/profile-selection'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { ConfirmProfilePermissionsModal } from '../features/profiles/components/ConfirmProfilePermissionsModal'
@@ -47,7 +46,7 @@ const GAV_FORBIDDEN_FLAG: PermissionName = 'canValidateVouchers'
  */
 function requiredByGrantedMessage(
   error: unknown,
-  labelOf: (name: string) => string = (name) => permissionLabel(name),
+  labelOf: (name: string) => string | undefined,
 ): string {
   const base = PROFILE_DEPENDENCY_MESSAGES.PERMISSION_REQUIRED_BY_GRANTED
   if (!(error instanceof ApiError) || error.code !== 'PERMISSION_REQUIRED_BY_GRANTED') return base
@@ -82,8 +81,7 @@ export function ProfileForm() {
   const [permissions, setPermissions] = useState<PermissionName[]>([])
   // Os pré-requisitos que o editor marcou sozinho (PP-473 AC2): saem de novo
   // quando nada marcado os exige mais, para desmarcar desfazer o marcar.
-  // Ref, não estado: não desenha nada, e o `toggle` lê o valor do momento.
-  const autoAdded = useRef<Set<PermissionName>>(new Set())
+  const [autoAdded, setAutoAdded] = useState<ReadonlySet<PermissionName>>(new Set())
   const [confirming, setConfirming] = useState(false)
   // As permissões como estão GRAVADAS no servidor: o diff do modal e o "mudou?"
   // comparam com isto. O rascunho só é hidratado uma vez (um refetch não apaga
@@ -119,7 +117,7 @@ export function ProfileForm() {
       setDescription(profile.data.description)
       setKind(profile.data.kind)
       setPermissions(profile.data.permissions ?? [])
-      autoAdded.current = new Set()
+      setAutoAdded(new Set())
       setHydratedPermissions(profile.data.permissions ?? [])
       setHydratedText({ label: profile.data.label, description: profile.data.description })
     }
@@ -157,7 +155,10 @@ export function ProfileForm() {
             ...COMMON_API_ERROR_MESSAGES,
             PERMISSION_PREREQUISITE_MISSING:
               PROFILE_DEPENDENCY_MESSAGES.PERMISSION_PREREQUISITE_MISSING,
-            PERMISSION_REQUIRED_BY_GRANTED: requiredByGrantedMessage(error, presentation.labelOf),
+            PERMISSION_REQUIRED_BY_GRANTED: requiredByGrantedMessage(
+              error,
+              presentation.namedLabelOf,
+            ),
           },
           byStatus: {
             409: 'Já existe um perfil com este identificador, ou ele mudou. Revise e tente de novo.',
@@ -219,50 +220,32 @@ export function ProfileForm() {
   // O tipo de perfil recusa a permissão (a API devolve 400/409 no salvar).
   // Só `scope: 'gav'` explícito: uma v2 ou um nome desconhecido não tem
   // `scope` (ADR-0034 D1) e não é, por isso, da GAV.
-  const forbiddenFor = (flag: PermissionName) =>
-    (kind === 'partner' && remoteDefinitions.get(flag)?.scope === 'gav') ||
-    (kind === 'gav' && flag === GAV_FORBIDDEN_FLAG)
-  // Atualização funcional: dois cliques antes de um render não se atropelam.
-  const toggle = (flag: PermissionName) => {
-    const current = permissions
-    if (!current.includes(flag)) {
-      setPermissions((latest) => {
-        if (latest.includes(flag)) return latest
-        const missing = [...missingPrerequisites([flag], new Set(latest), requiresOf).keys()]
-        autoAdded.current.delete(flag)
-        for (const item of missing) autoAdded.current.add(item)
-        return [...latest, flag, ...missing]
-      })
-      return
-    }
-    // Só se desmarca um pré-requisito destravado — o que o tipo de perfil
-    // recusa —: as marcadas que dependem dele (em qualquer nível) saem junto,
-    // senão o salvar levaria a dependente sem ele (409). O operador é avisado.
-    const cascaded = dependentsOf([flag], current, requiresOf)
-    if (cascaded.size > 0) {
+  const forbiddenUnder = (profileKind: 'gav' | 'partner', flag: PermissionName) =>
+    (profileKind === 'partner' && remoteDefinitions.get(flag)?.scope === 'gav') ||
+    (profileKind === 'gav' && flag === GAV_FORBIDDEN_FLAG)
+  const forbiddenFor = (flag: PermissionName) => forbiddenUnder(kind, flag)
+  // Um evento de clique já chega com o estado do render anterior aplicado
+  // (React descarrega eventos discretos em sincronia), e o próximo estado sai
+  // de funções puras (`profile-selection.ts`): nada muda dentro de um updater.
+  const applyRemoval = (names: readonly PermissionName[], nextKind = kind) => {
+    const { selection, cascaded } = removePermissions({ permissions, autoAdded }, names, requiresOf)
+    setPermissions(selection.permissions)
+    setAutoAdded(selection.autoAdded)
+    if (cascaded.length > 0) {
       notify.warning(
         'Permissões retiradas junto',
-        `Dependiam da que você desmarcou: ${named([...cascaded].map(presentation.labelOf))}.`,
+        `Dependiam de uma permissão que ${nextKind === kind ? 'você desmarcou' : 'este tipo de perfil não aceita'}: ${named(cascaded.map(presentation.labelOf))}.`,
       )
     }
-    setPermissions((latest) => {
-      const gone = new Set([flag, ...dependentsOf([flag], latest, requiresOf)])
-      let next = latest.filter((item) => !gone.has(item))
-      // E os que o editor marcou sozinho e ninguém mais exige saem também.
-      let pruned = true
-      while (pruned) {
-        pruned = false
-        const needed = new Set(next.flatMap((item) => [...requiresOf(item)]))
-        const orphan = next.filter((item) => autoAdded.current.has(item) && !needed.has(item))
-        if (orphan.length > 0) {
-          next = next.filter((item) => !orphan.includes(item))
-          pruned = true
-        }
-      }
-      for (const item of [...autoAdded.current])
-        if (!next.includes(item)) autoAdded.current.delete(item)
-      return next
-    })
+  }
+  const toggle = (flag: PermissionName) => {
+    if (permissions.includes(flag)) {
+      applyRemoval([flag])
+      return
+    }
+    const selection = selectPermission({ permissions, autoAdded }, flag, requiresOf)
+    setPermissions(selection.permissions)
+    setAutoAdded(selection.autoAdded)
   }
   // As concedíveis do catálogo (as legadas até o PP-474) e, no fim, qualquer
   // permissão gravada no perfil que não está entre elas — fora do catálogo ou
@@ -363,16 +346,14 @@ export function ProfileForm() {
                 // e a API recusaria o salvamento.
                 // Sem o catálogo (a grade espera por ele) não há escopo para
                 // julgar: a seleção fica como está.
-                if (next === 'partner') {
-                  if (remoteDefinitions.size > 0) {
-                    setPermissions((current) =>
-                      current.filter((flag) => remoteDefinitions.get(flag)?.scope === 'partner'),
-                    )
-                  }
-                } else {
-                  // A API recusa `canValidateVouchers` num perfil GAV (400).
-                  setPermissions((current) => current.filter((flag) => flag !== GAV_FORBIDDEN_FLAG))
-                }
+                // A mesma regra da grade (`forbiddenFor`): só `scope: 'gav'`
+                // explícito sai de um perfil de parceiro, e a API recusa
+                // `canValidateVouchers` num perfil GAV (400). As dependentes
+                // saem junto, com aviso; os automáticos órfãos também.
+                applyRemoval(
+                  permissions.filter((flag) => forbiddenUnder(next, flag)),
+                  next,
+                )
               }}
               disabled={editing || immutable}
               className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none transition-all focus:border-primary"
@@ -432,12 +413,14 @@ export function ProfileForm() {
                     // nunca uma que o tipo de perfil recusa (essa sempre sai).
                     const dependent = requiredBy.get(flag)
                     const locked = selected && dependent !== undefined && !forbiddenFor(flag)
-                    // Marcá-la traria junto um pré-requisito que o tipo recusa.
+                    // Marcá-la traria junto um pré-requisito que o tipo recusa
+                    // ou que ainda não se concede (uma v2 gravada, antes do
+                    // PP-474: a API recusaria o conjunto com 400).
                     const needsForbidden =
                       !selected &&
                       [
                         ...missingPrerequisites([flag], new Set(permissions), requiresOf).keys(),
-                      ].some(forbiddenFor)
+                      ].some((required) => forbiddenFor(required) || !grantableSet.has(required))
                     const disabled =
                       immutable ||
                       ((gavOnPartner || partnerOnly || needsForbidden) && !selected) ||
@@ -503,7 +486,7 @@ export function ProfileForm() {
                           )}
                           {needsForbidden && !gavOnPartner && !partnerOnly && (
                             <small className="font-semibold text-amber-700">
-                              Exige uma permissão que este tipo de perfil não aceita.
+                              Exige uma permissão que este perfil não aceita.
                             </small>
                           )}
                           {locked && (

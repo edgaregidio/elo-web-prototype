@@ -94,7 +94,6 @@ function GavUserForm({ userId }: { userId?: string }) {
   const queryClient = useQueryClient()
   const { hasPermission, isPagana, user: currentUser } = usePermission()
   const permissionPresentation = usePermissionPresentation()
-  const permissionLabelOf = permissionPresentation.labelOf
   const canManageStructure = hasPermission('canManageCompanyMembers')
   // Quem edita a PRÓPRIA conta não mexe no próprio acesso (perfil, situação,
   // concessões, vínculos, cidades): se desativar, rebaixar ou se conceder algo,
@@ -574,7 +573,7 @@ function GavUserForm({ userId }: { userId?: string }) {
             ...USER_WRITE_CODE_MESSAGES,
             ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
             // PP-504: trocar o perfil deixaria uma adicional ativa sem pré-requisito.
-            ...profileSwitchErrorMessages(error, permissionLabelOf),
+            ...profileSwitchErrorMessages(error, permissionPresentation.namedLabelOf),
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise os dados e tente novamente.',
@@ -863,7 +862,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                 {!isEditingSelf && (
                   <GrantRequestForm
                     userId={userId!}
-                    flags={[...gavPermissions]}
+                    flags={gavPermissions}
                     profileFlags={profileFlags}
                   />
                 )}

@@ -39,7 +39,7 @@ const formatDateTime = (value: string) =>
   new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 export function GrantRequests() {
-  const { labelOf } = usePermissionPresentation()
+  const { labelOf, namedLabelOf } = usePermissionPresentation()
   const queryClient = useQueryClient()
   const { user, hasPermission } = usePermission()
   const canDecide = hasPermission('canApproveGrantRequests')
@@ -95,7 +95,7 @@ export function GrantRequests() {
             ...COMMON_API_ERROR_MESSAGES,
             // O perfil, o tipo da conta ou os pré-requisitos mudaram depois do
             // pedido: a API recusa a aprovação e nada é gravado.
-            ...grantRequestApprovalErrorMessages(error, labelOf),
+            ...grantRequestApprovalErrorMessages(error, namedLabelOf),
           },
           byStatus: {
             403: 'Você não pode decidir este pedido.',

@@ -19,7 +19,7 @@ const MAX_JUSTIFICATION = 500
 interface GrantRequestFormProps {
   userId: string
   /** As permissões concedíveis que o catálogo da API oferece para a central. */
-  flags: PermissionName[]
+  flags: readonly PermissionName[]
   /**
    * O perfil atual do usuário: o que ele já dá não se pede. A API também
    * recusa criar (409 `PERMISSION_COVERED_BY_PROFILE`), e aí a conta é relida.
@@ -39,7 +39,7 @@ export function GrantRequestForm({
 }: GrantRequestFormProps) {
   const flags = allFlags.filter((flag) => !profileFlags.includes(flag))
   const queryClient = useQueryClient()
-  const { labelOf, includesOf, group } = usePermissionPresentation()
+  const { labelOf, namedLabelOf, includesOf, group } = usePermissionPresentation()
   const [selected, setSelected] = useState<PermissionName[]>([])
   const [expiresAt, setExpiresAt] = useState('')
   const [justification, setJustification] = useState('')
@@ -90,7 +90,7 @@ export function GrantRequestForm({
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            PERMISSION_COVERED_BY_PROFILE: additionalGrantErrorMessages(error, labelOf)
+            PERMISSION_COVERED_BY_PROFILE: additionalGrantErrorMessages(error, namedLabelOf)
               .PERMISSION_COVERED_BY_PROFILE,
           },
           byStatus: {

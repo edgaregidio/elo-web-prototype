@@ -131,7 +131,7 @@ export default function UserCreatePage() {
   const queryClient = useQueryClient()
   const isEditing = Boolean(userId)
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
-  const { labelOf: permissionLabelOf } = usePermissionPresentation()
+  const { namedLabelOf: permissionLabelOf } = usePermissionPresentation()
   const { writeOwnAccount, user: sessionUser } = useAuth()
   const canManageMasterData = hasPermission('canManageMasterData')
   // Quem não gerencia cadastros não escolhe parceiro: `form.partnerId` nem é

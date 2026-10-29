@@ -35,6 +35,22 @@ export interface ListTeamParams {
   offset?: number
 }
 
+/**
+ * Corpo de `POST /establishments/:id/users` (PP-647). `login` é o campo
+ * deprecado da transição PP-437: se enviado, a API exige que seja igual a
+ * `email` (400 `LOGIN_EMAIL_MISMATCH`).
+ */
+export interface CreateOperatorBody {
+  name: string
+  email: string
+  login?: string
+  /** E.164. */
+  phone?: string
+  password: string
+  /** `true` marca a senha como temporária (vale 2 horas e exige troca). */
+  temporaryPassword?: true
+}
+
 export interface TeamPage {
   items: TeamMember[]
   limit: number

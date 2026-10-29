@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import { listTeam } from './team-api'
+import { createOperator, listTeam } from './team-api'
 
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 
@@ -21,6 +21,21 @@ describe('team-api (PP-646)', () => {
     void listTeam('est-1', { active: true })
     expect(apiRequest).toHaveBeenLastCalledWith('/establishments/est-1/users?active=true', {
       op: 'team.list',
+    })
+  })
+
+  it('PP-647: cadastra por POST na rota do estabelecimento com o corpo recebido', () => {
+    const body = {
+      name: 'Ana',
+      email: 'ana@loja.com',
+      login: 'ana@loja.com',
+      password: 'senha-definida-1',
+    }
+    void createOperator('est-1', body)
+    expect(apiRequest).toHaveBeenCalledWith('/establishments/est-1/users', {
+      op: 'team.create',
+      method: 'POST',
+      body,
     })
   })
 })

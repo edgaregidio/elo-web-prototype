@@ -77,6 +77,8 @@ export interface BatchQueueStore {
   add: (entry: { voucher: ReadVoucherDetails; scan: BatchItem['scan'] }) => AddResult
   remove: (id: string) => void
   clear: () => void
+  /** Tira da fila os itens já respondidos (`done`): validados e recusas definitivas. */
+  clearResolved: () => void
   /** Marca como `sending` e fixa o `occurredAt` (só se ainda não houver um). */
   markSending: (ids: readonly string[], occurredAt: string) => void
   markUncertain: (ids: readonly string[]) => void
@@ -163,6 +165,11 @@ export function createBatchQueueStore(owner: {
     },
     clear() {
       if (items.length > 0) commit([])
+    },
+    clearResolved() {
+      if (items.some((item) => item.status === 'done')) {
+        commit(items.filter((item) => item.status !== 'done'))
+      }
     },
     markSending: (ids, occurredAt) =>
       patch(ids, (item) => ({

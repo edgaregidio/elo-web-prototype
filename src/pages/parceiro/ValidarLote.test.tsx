@@ -184,6 +184,47 @@ describe('ValidarLote', () => {
     expect(screen.getByText('Brinde validado!')).toBeInTheDocument()
   })
 
+  it('resposta mista: separa validados e recusados, reenvia só os pendentes e Concluir limpa', async () => {
+    for (let n = 1; n <= 3; n++) vi.mocked(readVoucher).mockResolvedValueOnce(success(n) as never)
+    const res = (outcome: string, replayed = false) => ({
+      idempotency_key: 'x',
+      validation_event_id: 'e',
+      outcome,
+      replayed,
+    })
+    // 1º envio: só 2 respostas — o 3º item fica sem resultado (incerto).
+    vi.mocked(consumeBatch)
+      .mockResolvedValueOnce([res('SUCCESS'), res('ALREADY_CONSUMED')] as never)
+      .mockResolvedValueOnce([res('SUCCESS', true)] as never)
+    const input = renderPage()
+    for (let n = 1; n <= 3; n++) {
+      await scan(input, qr(n))
+      await waitFor(() => expect(screen.getByText(`Brinde ${n}`)).toBeInTheDocument())
+    }
+    const keys = (
+      JSON.parse(window.sessionStorage.getItem('batch-queue:e1') ?? '{}').items as {
+        idempotencyKey: string
+      }[]
+    ).map((i) => i.idempotencyKey)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar 3 entregas' }))
+    expect(await screen.findByRole('heading', { name: 'Validados (1)' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Recusados (1)' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente os pendentes' }))
+    expect(await screen.findByRole('heading', { name: 'Validados (2)' })).toBeInTheDocument()
+    expect(consumeBatch).toHaveBeenCalledTimes(2)
+    const retry = vi.mocked(consumeBatch).mock.calls[1][0]
+    expect(retry).toHaveLength(1)
+    expect(retry[0].idempotency_key).toBe(keys[2])
+    expect(screen.queryByRole('button', { name: /Tentar novamente/ })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /Validados/ })).toBeNull())
+    expect(screen.getByText(/A fila está vazia/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Leitura do QR')).toHaveFocus()
+  })
+
   it('aos 50 itens avisa; aos 100 bloqueia a leitura até confirmar', async () => {
     const items = Array.from({ length: 49 }, (_, i) => ({
       id: `p${i}`,

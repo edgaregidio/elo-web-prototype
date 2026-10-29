@@ -3,11 +3,31 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronsDown, ChevronsUp, Search } from 'lucide-react'
 import { listCompanies } from '../features/companies/api/companies-api'
 import { listStructurePending } from '../features/structure/api/structure-api'
+import type { StructurePendingItem } from '../features/structure/types/structure.types'
 import { CompanyBox } from '../features/structure/CompanyBox'
 import { PendingPanel } from '../features/structure/PendingPanel'
 import { queryKeys } from '../lib/query/query-keys'
 
 type View = 'tree' | 'pending'
+
+/** O teto de `limit` em `GET /structure/pending` (`@Max(100)` no DTO da API). */
+const PENDING_PAGE_LIMIT = 100
+
+/**
+ * Todas as pendências, página a página no teto da API. A fila do Dia 1 é para
+ * ser vista inteira: `limit=200` era 400 sempre, e uma página só cortaria o
+ * resto sem aviso (review high da release PP-26).
+ */
+async function listAllPending(): Promise<{ items: StructurePendingItem[]; total: number }> {
+  const items: StructurePendingItem[] = []
+  let offset = 0
+  while (true) {
+    const page = await listStructurePending({ limit: PENDING_PAGE_LIMIT, offset })
+    items.push(...page.items)
+    offset += page.items.length
+    if (page.items.length === 0 || offset >= page.total) return { items, total: page.total }
+  }
+}
 
 /**
  * `/estrutura` (PP-107, escopo reduzido): árvore empresa → sala, leitura
@@ -33,8 +53,8 @@ export function Structure() {
     queryFn: () => listCompanies({ limit: 200 }),
   })
   const pendingQuery = useQuery({
-    queryKey: queryKeys.structure.pending({ limit: 200 }),
-    queryFn: () => listStructurePending({ limit: 200 }),
+    queryKey: queryKeys.structure.pending({ all: true }),
+    queryFn: () => listAllPending(),
   })
 
   const companies = companiesQuery.data?.items ?? []

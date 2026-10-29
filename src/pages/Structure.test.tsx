@@ -175,6 +175,28 @@ describe('Structure', () => {
     expect(screen.getByText('FLOW')).toBeInTheDocument()
   })
 
+  it('Pendências: pede no máximo 100 por página (o teto da API) e lê todas; a contagem é o total', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({ items: [company()], total: 1, limit: 200, offset: 0 })
+    const unit = (n: number) =>
+      pendingItem({
+        subject: { id: `unit-${n}`, name: `SALA ${n}`, companyId: 'company-par', cityText: 'X' },
+      })
+    vi.mocked(listStructurePending).mockImplementation(async (params = {}) => {
+      const offset = params.offset ?? 0
+      return offset === 0
+        ? { items: [unit(1), unit(2)], total: 3, limit: params.limit ?? 50, offset: 0 }
+        : { items: [unit(3)], total: 3, limit: params.limit ?? 50, offset }
+    })
+
+    renderWithProviders(<Structure />)
+
+    const tab = await screen.findByRole('button', { name: /Pendências/ })
+    await waitFor(() => expect(tab).toHaveTextContent('Pendências (3)'))
+    for (const [params] of vi.mocked(listStructurePending).mock.calls) {
+      expect(params?.limit ?? 50).toBeLessThanOrEqual(100)
+    }
+  })
+
   it('aba Pendências mostra a contagem e os itens, com o botão de cidade sempre desabilitado', async () => {
     vi.mocked(listCompanies).mockResolvedValue({
       items: [company()],

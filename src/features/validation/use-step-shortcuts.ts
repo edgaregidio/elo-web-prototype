@@ -25,7 +25,7 @@ export function isTextEntry(target: EventTarget | null): boolean {
  * A pistola é um teclado: digita o QR e termina com Enter, com poucos ms entre
  * as teclas. Um Enter nessa rajada não é decisão do operador.
  */
-const SCANNER_BURST_MS = 80
+export const SCANNER_BURST_MS = 80
 
 interface StepShortcuts {
   onEnter: () => void

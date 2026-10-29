@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, NetworkError, UnreadableResponseError } from '../../../lib/api/api-error'
 import { resolveUserMessage } from '../../../lib/errors'
 import { notify } from '../../../components/@core/CustomToast'
+import { PARTNER_TODAY_QUERY_KEY } from '../../partner/query-keys'
 import { consumeBatch } from '../api/validations-api'
 import { BATCH_LIMIT, createBatchQueueStore } from './batch-queue-store'
 import { BatchTooLargeError, useConsumeBatch } from './use-consume-batch'
@@ -73,6 +74,22 @@ describe('useConsumeBatch', () => {
     expect(after.every((i) => i.status === 'done')).toBe(true)
     // Nenhuma chave nova na confirmação.
     expect(after.map((i) => i.idempotencyKey)).toEqual(keys)
+  })
+
+  it('invalida "Hoje" quando o POST responde, sem esperar o Concluir', async () => {
+    const store = fill(1)
+    vi.mocked(consumeBatch).mockResolvedValue([ok(1)] as never)
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const { result } = renderHook(() => useConsumeBatch(store), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    })
+    await act(async () => {
+      await result.current.mutateAsync([...store.getSnapshot()])
+    })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: PARTNER_TODAY_QUERY_KEY })
   })
 
   it('fixa o occurred_at no primeiro envio', async () => {

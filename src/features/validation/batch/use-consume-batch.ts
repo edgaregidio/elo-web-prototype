@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { isSessionEndError } from '../../../lib/api/api-client'
 import { ApiError } from '../../../lib/api/api-error'
 import {
@@ -7,6 +7,7 @@ import {
   resolveUserMessage,
   webErrorPresenter,
 } from '../../../lib/errors'
+import { PARTNER_TODAY_QUERY_KEY } from '../../partner/query-keys'
 import { consumeBatch } from '../api/validations-api'
 import { buildBatchEvents } from './build-batch-events'
 import { isIdempotencyKeyConflict, mayHaveBeenRecorded } from '../validation-failure-policy'
@@ -31,6 +32,7 @@ export class BatchTooLargeError extends Error {
  * default global).
  */
 export function useConsumeBatch(store: BatchQueueStore) {
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (items: readonly BatchItem[]) => {
       if (items.length > BATCH_LIMIT) throw new BatchTooLargeError(items.length)
@@ -47,6 +49,11 @@ export function useConsumeBatch(store: BatchQueueStore) {
       return results
     },
     meta: { skipGlobalErrorToast: true },
+    // "Hoje" e a soma do dia refletem a baixa assim que o POST responde, sem esperar
+    // o "Concluir". Também na falha: com rede/5xx o lote pode ter sido gravado.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: PARTNER_TODAY_QUERY_KEY })
+    },
     onError: (error, items) => {
       if (error instanceof BatchTooLargeError) {
         // Mesmo texto do 413 da API (dicionário de `validation.consume`).

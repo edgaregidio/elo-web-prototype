@@ -2,7 +2,6 @@ import { useId, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Mail, X } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
-import { isReportedGlobally } from '../../../lib/errors'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import { queryKeys } from '../../../lib/query/query-keys'
@@ -95,8 +94,6 @@ export function SendVoucherEmailModal({
       onSent?.()
     },
     onError: (err) => {
-      // Rede/5xx: o banner global já avisou (o mesmo corte de `notifyApiError`).
-      if (isReportedGlobally(err)) return
       notify.error(
         'Erro no envio',
         describeApiError(err, {

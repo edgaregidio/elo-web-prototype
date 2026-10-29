@@ -114,19 +114,18 @@ describe('CancelVoucherModal', () => {
     expect(present).not.toHaveBeenCalled()
   })
 
-  it('5xx/rede: o banner global já avisou, o modal não soma um toast', async () => {
+  it('5xx/timeout: o modal avisa (o banner global só aparece se o /health também cair)', async () => {
     const user = userEvent.setup()
     vi.mocked(notify.error).mockClear()
     vi.mocked(cancelVoucher).mockRejectedValueOnce(
-      new ApiError({ message: 'x', status: 503 }),
+      new ApiError({ message: 'x', status: 500 }),
     )
     renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={vi.fn()} />)
 
     await user.type(motivo(), 'Cliente desistiu da viagem')
     await user.click(confirmar())
 
-    await waitFor(() => expect(confirmar()).not.toBeDisabled())
-    expect(notify.error).not.toHaveBeenCalled()
+    await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
   })
 
   it('Escape e "Voltar" chamam onClose', async () => {

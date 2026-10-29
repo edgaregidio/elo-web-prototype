@@ -13,6 +13,7 @@ import {
   BATCH_LIMIT,
   BATCH_WARNING_AT,
   getBatchQueueStore,
+  type BatchItem,
   summarizeBatch,
   useBatchQueue,
 } from '../../features/validation/batch/batch-queue-store'
@@ -32,6 +33,10 @@ export const CODE_REFUSED_MESSAGE =
   'O lote aceita só QR. Para dar baixa por código, use Validar voucher.'
 export const LARGE_BATCH_WARNING =
   'Lotes grandes demoram mais para confirmar; considere confirmar agora'
+export const UNCERTAIN_MESSAGE =
+  'Pode ter sido registrado. Reenvie para conferir — não é consumido duas vezes'
+export const UNCERTAIN_REMOVE_WARNING =
+  'Este voucher pode já ter sido baixado. Se você o remover da fila, não conseguirá conferir o resultado aqui e a entrega pode ficar registrada sem você saber.'
 export const QUEUE_FULL_MESSAGE = `A fila está cheia (${BATCH_LIMIT}). Confirme para continuar`
 
 type Notice = { kind: 'text'; text: string } | { kind: 'refused'; result: ReadVoucherResult }
@@ -60,6 +65,7 @@ export function ValidarLote() {
   const [fieldKey, setFieldKey] = useState(0)
   const full = items.length >= BATCH_LIMIT
   const [confirmingClear, setConfirmingClear] = useState(false)
+  const [removing, setRemoving] = useState<BatchItem | null>(null)
   const [highlightId, setHighlightId] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [mode, setMode] = useState<ScanMode>(readScanMode)
@@ -172,6 +178,11 @@ export function ValidarLote() {
         ) : (
           <ValidationResult result={notice.result} onRetry={() => setNotice(null)} compact />
         ))}
+      {uncertain.length > 0 && (
+        <p role="alert" className="text-sm font-bold text-amber-800 dark:text-amber-400">
+          {UNCERTAIN_MESSAGE}
+        </p>
+      )}
       <BatchResult
         items={resolved}
         pendingCount={uncertain.length}
@@ -186,7 +197,9 @@ export function ValidarLote() {
       <BatchQueue
         items={pending}
         highlightId={highlightId}
-        onRemove={(item) => store.remove(item.id)}
+        onRemove={(item) =>
+          item.status === 'uncertain' ? setRemoving(item) : store.remove(item.id)
+        }
       />
       <BatchFooter
         summary={summarizeBatch(pending, can('canViewMonthlyHistory'))}
@@ -194,6 +207,35 @@ export function ValidarLote() {
         onConfirm={() => consume.mutate(pending.filter((item) => item.status === 'queued'))}
         onClear={() => setConfirmingClear(true)}
       />
+      {removing && (
+        <Dialog
+          title="Remover da fila?"
+          onClose={() => setRemoving(null)}
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={() => setRemoving(null)}
+                className="min-h-11 rounded-2xl border border-border px-6 py-3 font-bold text-text-muted hover:bg-border/50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  store.remove(removing.id)
+                  setRemoving(null)
+                }}
+                className="min-h-11 rounded-2xl bg-primary px-6 py-3 font-bold text-white hover:bg-primary-hover"
+              >
+                Remover mesmo assim
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-text-muted">{UNCERTAIN_REMOVE_WARNING}</p>
+        </Dialog>
+      )}
       {confirmingClear && (
         <Dialog
           title="Limpar a fila?"
@@ -221,8 +263,9 @@ export function ValidarLote() {
           }
         >
           <p className="text-sm text-text-muted">
-            Os {items.length} vouchers lidos saem da fila. Nada foi baixado, então nenhuma entrega é
-            desfeita.
+            {uncertain.length > 0
+              ? `${UNCERTAIN_REMOVE_WARNING} (${uncertain.length} nessa situação)`
+              : `Os ${items.length} vouchers lidos saem da fila. Nada foi baixado, então nenhuma entrega é desfeita.`}
           </p>
         </Dialog>
       )}

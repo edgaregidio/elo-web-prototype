@@ -2,7 +2,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../../../lib/api/api-error'
+import { ApiError, NetworkError, UnreadableResponseError } from '../../../lib/api/api-error'
 import { resolveUserMessage } from '../../../lib/errors'
 import { notify } from '../../../components/@core/CustomToast'
 import { consumeBatch } from '../api/validations-api'
@@ -134,4 +134,96 @@ describe('useConsumeBatch', () => {
       expect(store.getSnapshot().map((i) => i.status)).toEqual(['queued', 'queued'])
     },
   )
+
+  describe('incerteza (PP-745)', () => {
+    const http = (status: number) =>
+      new ApiError({
+        status,
+        op: 'validation.consume',
+        userMessage: resolveUserMessage({ op: 'validation.consume', status }),
+        technicalMessage: 'HTTP raw',
+      })
+
+    it.each([
+      ['queda de rede', new NetworkError({ message: 'x', userMessage: 'Sem conexão.' })],
+      ['500', http(500)],
+      ['502', http(502)],
+      [
+        'resposta ilegível',
+        new UnreadableResponseError({ message: 'x', userMessage: 'Ilegível', status: 200 }),
+      ],
+    ])(
+      '%s marca todos os enviados como incertos, sem trocar chave nem occurred_at',
+      async (_n, error) => {
+        const store = fill(3)
+        const keys = store.getSnapshot().map((i) => i.idempotencyKey)
+        vi.mocked(consumeBatch).mockRejectedValue(error)
+        const { result } = renderHook(() => useConsumeBatch(store), { wrapper })
+        await act(async () => {
+          await result.current.mutateAsync([...store.getSnapshot()]).catch(() => {})
+        })
+        expect(store.getSnapshot().map((i) => i.status)).toEqual([
+          'uncertain',
+          'uncertain',
+          'uncertain',
+        ])
+        expect(store.getSnapshot().map((i) => i.idempotencyKey)).toEqual(keys)
+        expect(store.getSnapshot().every((i) => i.occurredAt)).toBe(true)
+      },
+    )
+
+    it.each([[429], [403], [400], [413]])('%i não marca incerteza', async (status) => {
+      const store = fill(2)
+      vi.mocked(consumeBatch).mockRejectedValue(http(status))
+      const { result } = renderHook(() => useConsumeBatch(store), { wrapper })
+      await act(async () => {
+        await result.current.mutateAsync([...store.getSnapshot()]).catch(() => {})
+      })
+      expect(store.getSnapshot().map((i) => i.status)).toEqual(['queued', 'queued'])
+    })
+
+    it('409 IDEMPOTENCY_KEY_CONFLICT não marca incerteza e cada item mantém a sua chave', async () => {
+      const store = fill(2)
+      const keys = store.getSnapshot().map((i) => i.idempotencyKey)
+      vi.mocked(consumeBatch).mockRejectedValue(
+        new ApiError({
+          status: 409,
+          code: 'IDEMPOTENCY_KEY_CONFLICT',
+          op: 'validation.consume',
+          userMessage: 'x',
+        }),
+      )
+      const { result } = renderHook(() => useConsumeBatch(store), { wrapper })
+      await act(async () => {
+        await result.current.mutateAsync([...store.getSnapshot()]).catch(() => {})
+      })
+      expect(store.getSnapshot().map((i) => i.status)).toEqual(['queued', 'queued'])
+      expect(store.getSnapshot().map((i) => i.idempotencyKey)).toEqual(keys)
+    })
+
+    it('reenvio após a queda usa as mesmas chaves e o occurred_at original; replayed parcial', async () => {
+      const store = fill(2)
+      const keys = store.getSnapshot().map((i) => i.idempotencyKey)
+      vi.mocked(consumeBatch).mockRejectedValueOnce(
+        new NetworkError({ message: 'x', userMessage: 'Sem conexão.' }),
+      )
+      const { result } = renderHook(() => useConsumeBatch(store), { wrapper })
+      await act(async () => {
+        await result.current.mutateAsync([...store.getSnapshot()]).catch(() => {})
+      })
+      const first = vi.mocked(consumeBatch).mock.calls[0][0]
+      vi.mocked(consumeBatch).mockResolvedValueOnce([ok(1, true), ok(2, false)] as never)
+      await act(async () => {
+        await result.current.mutateAsync(
+          store.getSnapshot().filter((i) => i.status === 'uncertain'),
+        )
+      })
+      const second = vi.mocked(consumeBatch).mock.calls[1][0]
+      expect(second.map((e) => e.idempotency_key)).toEqual(keys)
+      expect(second.map((e) => e.occurred_at)).toEqual(first.map((e) => e.occurred_at))
+      expect(store.getSnapshot().map((i) => i.result?.replayed)).toEqual([true, false])
+      expect(store.getSnapshot().every((i) => i.status === 'done')).toBe(true)
+      expect(store.getSnapshot().map((i) => i.idempotencyKey)).toEqual(keys)
+    })
+  })
 })

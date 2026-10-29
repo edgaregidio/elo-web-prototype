@@ -230,6 +230,9 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
             }
             action={
               // O gate que `PATCH /establishments/{id}` exige; sem a flag, só leitura.
+              // Sem `requirePagana`, de propósito: a API aceita `billingCompanyId`
+              // de quem tem recorte de estrutura e recusa (403/404) a empresa fora
+              // dele — o mesmo critério de "Empresas clientes" no painel ao lado.
               <Can perform="canManageMasterData">
                 <button
                   type="button"

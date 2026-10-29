@@ -188,7 +188,10 @@ describe('StatementWindows (PP-68)', () => {
 
     await screen.findByText('LUGANO')
     const link = within(rowOf('LUGANO')).getByRole('link', { name: /enviar nf/i })
-    expect(link).toHaveAttribute('href', '/financeiro/extratos/est-lugano/2026-09?nf=enviar')
+    expect(link).toHaveAttribute(
+      'href',
+      '/financeiro/extratos/est-lugano/2026-09?extrato=st-1&nf=enviar',
+    )
     // Só a linha com NF pendente tem o atalho.
     expect(screen.getAllByRole('link', { name: /enviar nf/i })).toHaveLength(1)
   })

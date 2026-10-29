@@ -73,7 +73,9 @@ describe('scheduledChangeLabel', () => {
 
 describe('sendInvoiceHref', () => {
   it('um extrato pendente leva à página dele com o envio aberto', () => {
-    expect(sendInvoiceHref(closingWindow())).toBe('/financeiro/extratos/est-1/2026-09?nf=enviar')
+    expect(sendInvoiceHref(closingWindow())).toBe(
+      '/financeiro/extratos/est-1/2026-09?extrato=st-1&nf=enviar',
+    )
   })
 
   it('NF recusada também conta como pendente', () => {
@@ -84,7 +86,32 @@ describe('sendInvoiceHref', () => {
         statements: [statement({ status: 'REJECTED' })],
       },
     })
-    expect(sendInvoiceHref(w)).toBe('/financeiro/extratos/est-1/2026-09?nf=enviar')
+    expect(sendInvoiceHref(w)).toBe('/financeiro/extratos/est-1/2026-09?extrato=st-1&nf=enviar')
+  })
+
+  it('com vários extratos no mês e um só pendente, aponta para ESSE extrato', () => {
+    const w = closingWindow({
+      lastClosedPeriod: {
+        period: '2026-09',
+        closedAt: null,
+        statements: [
+          statement({ statementId: 'st-1', status: 'APPROVED', hasAttachment: true }),
+          statement({ statementId: 'st-2', salesUnit: { id: 'su-2', name: 'GRAMADO - NOITE' } }),
+        ],
+      },
+    })
+    expect(sendInvoiceHref(w)).toBe('/financeiro/extratos/est-1/2026-09?extrato=st-2&nf=enviar')
+  })
+
+  it('NF já anexada e não enviada: leva ao extrato sem abrir o envio', () => {
+    const w = closingWindow({
+      lastClosedPeriod: {
+        period: '2026-09',
+        closedAt: null,
+        statements: [statement({ status: 'REJECTED', hasAttachment: true })],
+      },
+    })
+    expect(sendInvoiceHref(w)).toBe('/financeiro/extratos/est-1/2026-09?extrato=st-1')
   })
 
   it('mais de um extrato pendente (um por sala) leva ao Fechamento mensal filtrado', () => {

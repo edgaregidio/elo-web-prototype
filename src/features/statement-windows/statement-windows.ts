@@ -63,10 +63,12 @@ const AWAITING_INVOICE_STATUSES: readonly StatementStatus[] = ['PENDING_ATTACHME
 
 /**
  * Para onde leva o atalho "Enviar NF" de uma linha, ou `null` quando não há
- * NF pendente. Um extrato pendente só: a página dele, já com o envio aberto.
- * Mais de um (um por sala, PP-197): a página do extrato é de UM extrato por
- * parceiro e mês, então o atalho leva ao Fechamento mensal filtrado no
- * parceiro e no período, onde cada extrato tem a sua linha.
+ * NF pendente. Um extrato pendente só: a página DELE (`?extrato=`, que o mês
+ * pode ter outros extratos, um por sala — PP-197), já com o envio aberto. Se
+ * a NF já está anexada e só falta mandar para análise, o envio não abre (o
+ * painel só o abre sem anexo): a página mostra "Enviar para análise". Mais de
+ * um pendente: o atalho leva ao Fechamento mensal filtrado no parceiro e no
+ * período, onde cada extrato tem a sua linha.
  */
 export function sendInvoiceHref(closingWindow: StatementWindow): string | null {
   const closed = closingWindow.lastClosedPeriod
@@ -74,7 +76,13 @@ export function sendInvoiceHref(closingWindow: StatementWindow): string | null {
   const pending = closed.statements.filter((s) => AWAITING_INVOICE_STATUSES.includes(s.status))
   if (pending.length === 0) return null
   if (pending.length === 1) {
-    return `${statementPagePath(closingWindow.establishmentId, closed.period)}?nf=enviar`
+    const [statement] = pending
+    const path = statementPagePath(
+      closingWindow.establishmentId,
+      closed.period,
+      statement.statementId,
+    )
+    return statement.hasAttachment ? path : `${path}&nf=enviar`
   }
   const params = new URLSearchParams({
     period: closed.period,

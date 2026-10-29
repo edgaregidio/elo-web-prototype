@@ -161,4 +161,16 @@ describe('VoucherDetails no escopo do parceiro (PP-543)', () => {
     await screen.findAllByText('Ana e Bruno')
     expect(screen.getByRole('link', { name: /Voltar/ })).toHaveAttribute('href', '/parceiro/hoje')
   })
+
+  it('sem o código na resposta, o título é o casal (não um "—")', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...CONSUMED, code: undefined })
+    renderPartner(['canReadQrCodeAndCode'])
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Ana e Bruno')
+  })
+
+  it('com o código, o título continua sendo o código', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(CONSUMED)
+    renderPartner(['canReadQrCodeAndCode'])
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('K7M2QX')
+  })
 })

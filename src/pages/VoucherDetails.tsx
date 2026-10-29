@@ -330,12 +330,24 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                 <div className="mb-2">
                   <StatusBadge tone={badge.tone} label={badge.label} />
                 </div>
-                <VoucherCode
-                  as="h1"
-                  code={v.code}
-                  iconSize={18}
-                  className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none"
-                />
+                {partnerScope && !v.code ? (
+                  // Sem `canConsumeByCode` a API não envia o código: o voucher é
+                  // identificado por casal e brinde, não por um "—".
+                  <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none break-words">
+                    {v.beneficiary?.name ??
+                      v.beneficiaryName ??
+                      v.benefit?.name ??
+                      v.benefitName ??
+                      'Voucher'}
+                  </h1>
+                ) : (
+                  <VoucherCode
+                    as="h1"
+                    code={v.code}
+                    iconSize={18}
+                    className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none"
+                  />
+                )}
                 <p className="text-sm text-text-muted font-medium mt-3">
                   Valor oficial:{' '}
                   <span className="font-black text-text-base">

@@ -47,7 +47,7 @@ describe('groupByDay', () => {
   it('uma referência quantitativa entra no dia, mas soma zero no subtotal', () => {
     const items = [
       voucher({ id: 'a', valueSnapshotCents: 1000 }),
-      voucher({ id: 'q', valueSnapshotCents: 9999, quantitativeReferenceSnapshot: true }),
+      voucher({ id: 'q', valueSnapshotCents: 9999, quantitativeReference: true }),
     ]
 
     const { groups } = groupByDay(items, { offset: 0, total: 2 })

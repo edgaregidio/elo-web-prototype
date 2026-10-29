@@ -318,7 +318,7 @@ describe('VoucherDetails', () => {
   })
 
   it('mostra o badge "Referência quantitativa" e omite o valor em R$', async () => {
-    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, quantitativeReferenceSnapshot: true })
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, quantitativeReference: true })
     renderPage()
 
     expect(await screen.findByText('Referência quantitativa')).toBeInTheDocument()

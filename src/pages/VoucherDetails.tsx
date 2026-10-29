@@ -287,7 +287,7 @@ export function VoucherDetails() {
   // Referência quantitativa: a linha existe para ser CONTADA, nunca somada —
   // mesmo critério de DetailedStatement.tsx. Até o PP-94 gravar o carimbo,
   // nenhum voucher responde true.
-  const isQuantitative = v.quantitativeReferenceSnapshot === true
+  const isQuantitative = v.quantitativeReference === true
 
   const handleCopyCode = async () => {
     try {
@@ -340,9 +340,7 @@ export function VoucherDetails() {
               <div className="min-w-0">
                 <div className="mb-2 flex flex-wrap gap-1.5">
                   <StatusBadge tone={badge.tone} label={badge.label} />
-                  {isQuantitative && (
-                    <StatusBadge tone="slate" label="Referência quantitativa" />
-                  )}
+                  {isQuantitative && <StatusBadge tone="slate" label="Referência quantitativa" />}
                 </div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">

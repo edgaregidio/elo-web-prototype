@@ -827,9 +827,7 @@ describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-
 
   it('voucher sem valor (cortesia) mostra "Cortesia", nunca "R$ 0,00"', async () => {
     vi.mocked(listVouchers).mockResolvedValue({
-      items: [
-        { ...VOUCHER_DISPONIVEL, valueSnapshotCents: 0, quantitativeReferenceSnapshot: true },
-      ],
+      items: [{ ...VOUCHER_DISPONIVEL, valueSnapshotCents: 0, quantitativeReference: true }],
       total: 1,
       limit: 50,
       offset: 0,
@@ -842,9 +840,9 @@ describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-
     expect(within(celula).queryByText(/R\$\s*0,00/)).toBeNull()
   })
 
-  it('quantitativeReferenceSnapshot true mostra "Cortesia" mesmo com valueSnapshotCents != 0', async () => {
+  it('quantitativeReference true mostra "Cortesia" mesmo com valueSnapshotCents != 0', async () => {
     vi.mocked(listVouchers).mockResolvedValue({
-      items: [{ ...VOUCHER_DISPONIVEL, quantitativeReferenceSnapshot: true }],
+      items: [{ ...VOUCHER_DISPONIVEL, quantitativeReference: true }],
       total: 1,
       limit: 50,
       offset: 0,

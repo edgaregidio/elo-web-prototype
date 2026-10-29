@@ -364,7 +364,7 @@ describe('DetailedStatement — referência quantitativa (5.6)', () => {
             id: 'v2',
             code: 'QTD-1',
             valueSnapshotCents: 15000,
-            quantitativeReferenceSnapshot: true,
+            quantitativeReference: true,
           }),
         ],
         { count: 2, sumCents: 15000, quantitativeCount: 1 },
@@ -404,7 +404,7 @@ describe('DetailedStatement — subtotal por dia (5.7)', () => {
           code: 'D8-Q',
           consumedAt: '2026-03-08T19:00:00.000Z',
           valueSnapshotCents: 99900,
-          quantitativeReferenceSnapshot: true,
+          quantitativeReference: true,
         }),
         voucher({
           id: 'v4',

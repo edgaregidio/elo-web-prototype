@@ -1,6 +1,6 @@
 /**
  * Metade COMPARTILHADA do dicionário de erros — idêntica, caractere a
- * caractere, à cópia em `pagana-voucher-app/src/errors/sharedMessages.ts`.
+ * caractere, à cópia do outro cliente (app ↔ web).
  *
  * Duas regras que fazem essa cópia funcionar:
  *
@@ -13,7 +13,7 @@
  *
  * Alterar qualquer texto daqui exige alterar os dois repositórios no mesmo
  * ciclo; `sharedMessages.test.ts` falha nomeando as chaves divergentes.
- * Ver `openspec/changes/translate-api-errors-ptbr/design.md` — Decisão 4,
+ * Ver `translate-api-errors-ptbr/design.md` (openspec do app) — Decisão 4,
  * inclusive o gatilho escrito para promover isto a pacote publicado.
  */
 
@@ -210,17 +210,25 @@ export const API_CODE_MESSAGES = {
   PROFILE_ARCHIVED: 'Este perfil foi arquivado e não pode ser atribuído.',
   PROFILE_KIND_MISMATCH: 'Este perfil não é compatível com o tipo desta conta.',
   /**
-   * PP-545: códigos que a API já emite e que o Partner Web alcança (equipe,
-   * nota fiscal do extrato, exportações, login e redefinição de senha). Só
-   * entram códigos de `common/api-error.ts`; os de fluxos exclusivos da GAV
-   * central (estrutura, TSE, sync-config, conversão de conta) ficam de fora.
+   * PP-545: códigos que a API já emite e ainda não tinham texto. Só entram
+   * códigos de `common/api-error.ts`. A Web é o painel inteiro (equipe, extrato,
+   * conta, concessões, perfis, TSE, sync-config), então a regra é "todo código
+   * emitido tem texto", com as exceções abaixo.
    *
    * - `CODE_CONSUME_FORBIDDEN` (403, PP-590): baixa digitando o código sem
    *   `canConsumeByCode`; o QR continua valendo.
    * - `TEMPORARY_PASSWORD_TOO_SHORT` (400): senha temporária curta demais.
-   * - `USER_INACTIVE`, `TEMPORARY_PASSWORD_PENDING` e `TEMPORARY_PASSWORD_EXPIRED`
-   *   ficam de fora de propósito: já têm texto por `(operação, status)` em
-   *   `operationMessages.ts` (PP-443), e um texto por código passaria na frente.
+   * - Ficam de fora de propósito os códigos que já têm texto por
+   *   `(operação, status)` em `operationMessages.ts`, porque um texto por código
+   *   passaria na frente (ordem `code` > `(operação, status)` > status):
+   *   `USER_INACTIVE`, `TEMPORARY_PASSWORD_PENDING`, `TEMPORARY_PASSWORD_EXPIRED`
+   *   e `PERMISSION_PREREQUISITE_MISSING` (App, PP-443: no `team.create` 409 o
+   *   texto neutro é de propósito); `SUPERADMIN_REQUIRED`, `TSE_REPLAY_*` (4) e
+   *   `UNIT_NOT_ACTIVATABLE` (Web, PP-344/PP-345: o texto diz a ação certa da
+   *   tela). Esses 10 são a única lacuna em relação à API.
+   * - Os textos que dependem de dado da resposta (tempo restante de bloqueio,
+   *   tamanho e limite, mínimo e máximo da justificativa) ficam genéricos aqui:
+   *   o dicionário não interpola, e o detalhe vem em `message` da API.
    * - `EMAIL_REQUIRED` (400) e `EMAIL_CHANGE_CONFLICTING_INTENT` (400):
    *   `PATCH` de operador que apaga o e-mail, ou cancela e pede troca juntos.
    * - `SESSION_INACTIVE` (401): conta desativada ou inexistente (a API
@@ -250,6 +258,80 @@ export const API_CODE_MESSAGES = {
     'O recorte pedido tem linhas demais para exportar. Reduza o período ou os filtros e tente de novo.',
   ACCOUNT_EXPORT_ROW_LIMIT_EXCEEDED:
     'O recorte da conta tem linhas demais para exportar. Reduza o período e tente de novo.',
+  ACCOUNT_ADJUSTMENT_NOTE_INVALID:
+    'A justificativa do ajuste está vazia ou fora do tamanho permitido. Revise o texto e tente de novo.',
+  ACCOUNT_SPANS_OUTSIDE_SCOPE:
+    'Esta conta tem vínculos fora do seu alcance. Peça a quem alcance a conta inteira, ou ao superadmin.',
+  APPROVAL_PASSWORD_INVALID:
+    'A senha de confirmação não confere. Digite a senha da sua conta e tente de novo.',
+  APPROVAL_PASSWORD_LOCKED:
+    'Houve confirmações demais com senha errada. Aguarde um pouco antes de tentar de novo.',
+  APPROVAL_PASSWORD_REQUIRED:
+    'Digite a senha da sua conta para confirmar a aprovação.',
+  BILLING_COMPANY_WITHOUT_DOCUMENT:
+    'A empresa de faturamento escolhida não tem CNPJ cadastrado. Cadastre o documento ou escolha outra empresa.',
+  CANNOT_CONVERT_OWN_ACCOUNT:
+    'Você não pode converter a sua própria conta. Peça a outra pessoa com essa permissão.',
+  CANNOT_CONVERT_SUPERADMIN:
+    'Contas de superadmin não podem ser convertidas. Retire primeiro o acesso de superadmin da conta.',
+  CENTRAL_MOVE_REQUIRES_SUPERADMIN:
+    'Só o superadmin pode mover uma conta de parceiro para a central.',
+  COMPANY_NOT_APPLICABLE:
+    'Esta conta não usa empresa. Envie o cadastro sem o campo de empresa.',
+  COMPANY_REQUIRED:
+    'Escolha a empresa da nova conta central.',
+  COUPLE_NAME_IS_DERIVED:
+    'O nome do casal é formado pelos nomes dos dois noivos e não é editado direto. Altere o nome de cada um.',
+  COUPLE_PHONE_NOT_BRAZILIAN:
+    'O telefone precisa ser um número brasileiro, com DDD.',
+  FORBIDDEN_STRUCTURE:
+    'Você escolheu uma empresa ou unidade fora do seu vínculo. Escolha uma das suas.',
+  GRANT_SELF_APPROVAL:
+    'Você não pode aprovar nem recusar um pedido em que é o solicitante ou o beneficiário. Peça a outra pessoa.',
+  ISSUER_COMPANY_REQUIRED:
+    'Escolha a empresa emissora do voucher.',
+  LAST_MEMBERSHIP:
+    'Este é o último vínculo da conta. Vincule a conta a outra empresa antes de remover este, ou desative a conta.',
+  LOGIN_IMMUTABLE:
+    'O login da conta não pode ser alterado.',
+  NO_ACTIVE_MEMBERSHIP:
+    'Sua conta ainda não está vinculada a nenhuma empresa. Procure o superadmin.',
+  PERMISSION_COVERED_BY_PROFILE:
+    'O perfil desta conta já inclui essa permissão. Não é preciso concedê-la à parte.',
+  PERMISSION_REQUIRED_BY_GRANTED:
+    'Outra permissão concedida depende desta. Revogue primeiro a que depende dela.',
+  PROFILE_IMMUTABLE:
+    'Este perfil é contratual e não pode ser alterado nem arquivado.',
+  PROFILE_IN_USE:
+    'Este perfil ainda está em uso por contas ou concessões. Troque o perfil delas antes de arquivá-lo.',
+  SALES_UNIT_REQUIRED:
+    'Escolha a sala de vendas do casal.',
+  STATEMENT_BILLED_TO_UNDEFINED:
+    'Este extrato não tem empresa de faturamento definida. Defina uma antes de aprovar.',
+  STRUCTURE_MISMATCH:
+    'A sala de vendas escolhida não pertence à empresa emissora. Escolha um par que combine.',
+  SYNC_CONFIG_DOCUMENT_TOO_LARGE:
+    'A configuração gerada é grande demais para ser publicada. Estreite o filtro.',
+  SYNC_CONFIG_DRAFT_STALE:
+    'O rascunho foi alterado por outra pessoa. Recarregue, revise e tente de novo.',
+  SYNC_CONFIG_NO_DRAFT:
+    'Não há rascunho para publicar. Salve as alterações antes de processar.',
+  SYNC_CONFIG_SCHEMA_REJECTED:
+    'O filtro tem combinações que o TSE não aceita. Revise os campos indicados.',
+  SYNC_CONFIG_UNFILTERED_UNCONFIRMED:
+    'Este filtro não limita nada e vai sincronizar tudo. Confirme de forma explícita para publicar.',
+  TSE_OWNED_RESOURCE_READ_ONLY:
+    'Este dado vem do TSE e não pode ser editado aqui.',
+  TSE_WRITE_REJECTED:
+    'O TSE recusou a alteração e nada foi salvo. Confira os dados antes de tentar de novo.',
+  TSE_WRITE_UNAVAILABLE:
+    'O TSE está indisponível e nada foi salvo. Tente de novo em instantes.',
+  USER_CONVERSION_SAME_KIND:
+    'A conta já é desse tipo, não há o que converter. Para mudar perfil ou estabelecimento, edite a conta.',
+  VOUCHER_VALUE_NOT_ALLOWED:
+    'Esse valor não está entre os oferecidos por este benefício. Escolha um da lista.',
+  VOUCHER_VALUE_REQUIRED:
+    'Este benefício tem vários valores. Escolha um para emitir.',
 } as const;
 
 /**

@@ -70,7 +70,9 @@ export function AdditionalPermissionsSection({
   const rowsByGroup = new Map<string, { grant: PermissionGrant; index: number }[]>()
   rows.forEach((grant, index) => {
     const key = groupOf.get(grant.permission) ?? ''
-    rowsByGroup.set(key, [...(rowsByGroup.get(key) ?? []), { grant, index }])
+    const bucket = rowsByGroup.get(key)
+    if (bucket) bucket.push({ grant, index })
+    else rowsByGroup.set(key, [{ grant, index }])
   })
   // Estável entre renders: o formulário memoriza o que já é tido sobre ela.
   const activeGrants = useMemo(

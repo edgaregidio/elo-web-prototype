@@ -28,7 +28,6 @@ export function selectPermission(
     ...missingPrerequisites([flag], new Set(selection.permissions), requiresOf).keys(),
   ]
   const autoAdded = new Set(selection.autoAdded)
-  autoAdded.delete(flag)
   for (const item of missing) autoAdded.add(item)
   return { permissions: [...selection.permissions, flag, ...missing], autoAdded }
 }

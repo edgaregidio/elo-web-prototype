@@ -13,7 +13,7 @@ import {
 import { PaginationControl } from '../../../components/common/PaginationControl'
 import { useListState } from '../../../hooks/use-list-state'
 import { normalizeError } from '../../../lib/errors'
-import { PERMISSION_CHANNEL_LABEL } from '../../profiles/permission-channel'
+import { PERMISSION_CHANNEL_LABEL, type PermissionChannel } from '../../profiles/permission-channel'
 import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
 import { useUserLabel } from '../../sync-config/hooks/use-user-label'
 import { listUserGrants, type ListUserGrantsParams } from '../api/user-access-api'
@@ -274,13 +274,7 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
   )
 }
 
-function GrantRow({
-  grant,
-  channel,
-}: {
-  grant: PermissionGrant
-  channel: 'web' | 'app' | 'both' | undefined
-}) {
+function GrantRow({ grant, channel }: { grant: PermissionGrant; channel?: PermissionChannel }) {
   const status = grantStatusOf(grant)
   const style = STATUS_STYLE[status]
   // O autor vem só como id: o nome sai da mesma consulta de rótulo, em cache,

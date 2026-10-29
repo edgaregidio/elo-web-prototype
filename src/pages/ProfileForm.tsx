@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArrowLeft, Check, Save, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
+  isGrantable,
   missingPrerequisites,
   type PermissionName,
 } from '../features/auth/permissions/permission-catalog'
@@ -18,7 +19,7 @@ import {
 import { PERMISSION_CHANNEL_LABEL } from '../features/profiles/permission-channel'
 import { PermissionGroups } from '../features/profiles/components/PermissionGroups'
 import { useRequiresOf } from '../features/users/use-requires-of'
-import { permissionLabelsOf } from '../features/users/grant-errors'
+import { permissionLabelsOf, type PermissionLabelOf } from '../features/users/grant-errors'
 import { removePermissions, selectPermission } from '../features/profiles/profile-selection'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -44,10 +45,7 @@ const GAV_FORBIDDEN_FLAG: PermissionName = 'canValidateVouchers'
  * tirada — os usuários com concessão adicional (`users`) e/ou as permissões que
  * seguem no perfil (`permissions`). Nunca mostra código nem id.
  */
-function requiredByGrantedMessage(
-  error: unknown,
-  labelOf: (name: string) => string | undefined,
-): string {
+function requiredByGrantedMessage(error: unknown, labelOf: PermissionLabelOf): string {
   const base = PROFILE_DEPENDENCY_MESSAGES.PERMISSION_REQUIRED_BY_GRANTED
   if (!(error instanceof ApiError) || error.code !== 'PERMISSION_REQUIRED_BY_GRANTED') return base
   const body = (error.responseBody ?? {}) as { users?: unknown; permissions?: unknown }
@@ -218,11 +216,14 @@ export function ProfileForm() {
     }
   }
   // O tipo de perfil recusa a permissão (a API devolve 400/409 no salvar).
-  // Só `scope: 'gav'` explícito: uma v2 ou um nome desconhecido não tem
-  // `scope` (ADR-0034 D1) e não é, por isso, da GAV.
-  const forbiddenUnder = (profileKind: 'gav' | 'partner', flag: PermissionName) =>
-    (profileKind === 'partner' && remoteDefinitions.get(flag)?.scope === 'gav') ||
-    (profileKind === 'gav' && flag === GAV_FORBIDDEN_FLAG)
+  // A regra de `scope` vale só para as legadas: uma v2 ou um nome desconhecido
+  // não tem `scope` (ADR-0034 D1) e não é, por isso, da GAV.
+  const forbiddenUnder = (profileKind: 'gav' | 'partner', flag: PermissionName) => {
+    if (profileKind === 'gav') return flag === GAV_FORBIDDEN_FLAG
+    const definition = remoteDefinitions.get(flag)
+    // Legada (concedível) só entra em perfil de parceiro com `scope: 'partner'`.
+    return definition !== undefined && isGrantable(definition) && definition.scope !== 'partner'
+  }
   const forbiddenFor = (flag: PermissionName) => forbiddenUnder(kind, flag)
   // Um evento de clique já chega com o estado do render anterior aplicado
   // (React descarrega eventos discretos em sincronia), e o próximo estado sai
@@ -341,13 +342,8 @@ export function ProfileForm() {
               onChange={(e) => {
                 const next = e.target.value as 'gav' | 'partner'
                 setKind(next)
-                // Um perfil de parceiro só aceita flags de escopo parceiro: as
-                // de escopo GAV já marcadas ficariam selecionadas e travadas,
-                // e a API recusaria o salvamento.
-                // Sem o catálogo (a grade espera por ele) não há escopo para
-                // julgar: a seleção fica como está.
-                // A mesma regra da grade (`forbiddenFor`): só `scope: 'gav'`
-                // explícito sai de um perfil de parceiro, e a API recusa
+                // A mesma regra da grade (`forbiddenUnder`): de um perfil de
+                // parceiro sai a legada que não é de escopo parceiro, e a API recusa
                 // `canValidateVouchers` num perfil GAV (400). As dependentes
                 // saem junto, com aviso; os automáticos órfãos também.
                 applyRemoval(

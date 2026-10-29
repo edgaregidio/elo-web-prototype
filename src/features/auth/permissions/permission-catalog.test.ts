@@ -203,6 +203,13 @@ describe('rótulos', () => {
     expect(permissionLabel('canFooBar', extra)).toBe(catalog.get('voucher.cancel')!.description)
   })
 
+  it('API anterior ao PP-472 (sem `deprecated`): legada sem rótulo local mostra o código, não o inglês', () => {
+    const old = indexCatalog([
+      { name: 'canFoo', channel: 'web', exposesMonetaryTotals: false, description: 'Allows foo' },
+    ])
+    expect(permissionLabel('canFoo', old)).toBe('canFoo')
+  })
+
   it('nome que coincide com o protótipo do objeto não vira função', () => {
     expect(permissionLabel('constructor', catalog)).toBe('constructor')
     expect(permissionLabel('toString')).toBe('toString')

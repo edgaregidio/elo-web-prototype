@@ -229,7 +229,9 @@ export function namedPermissionLabel(
   if (legacy) return legacy
   const definition = catalog?.get(name)
   if (!definition) return undefined
-  if (definition.deprecated !== true) return definition.description || undefined
+  // Só a v2 (`deprecated: false`) tem `description` pt-BR; ausente (API
+  // anterior ao PP-472) é legada, e o texto dela é inglês.
+  if (definition.deprecated === false) return definition.description || undefined
   const primary = definition.replacedBy?.[0]
   return (primary && catalog?.get(primary)?.description) || undefined
 }

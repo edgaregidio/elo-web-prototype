@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ABSENT_TICKS, CameraScanner, DETECT_INTERVAL_MS } from './CameraScanner'
+import { ABSENT_TICKS, CameraScanner, DETECT_INTERVAL_MS, SLOW_AFTER_MS } from './CameraScanner'
+import { playScanBeep } from '../scan-sound'
 
 const decodeFromCanvas = vi.fn()
+const drawImage = vi.fn()
+vi.mock('../scan-sound', () => ({ playScanBeep: vi.fn() }))
 vi.mock('@zxing/browser', () => ({
   BrowserQRCodeReader: class {
     decodeFromCanvas = decodeFromCanvas
@@ -51,6 +54,7 @@ describe('CameraScanner', () => {
     stop.mockReset()
     detect.mockReset()
     decodeFromCanvas.mockReset()
+    vi.mocked(playScanBeep).mockClear()
     getUserMedia.mockReset().mockResolvedValue(makeStream())
     enumerateDevices.mockReset().mockResolvedValue([{ kind: 'videoinput', deviceId: 'a' }])
     Object.defineProperty(navigator, 'mediaDevices', {
@@ -113,7 +117,17 @@ describe('CameraScanner', () => {
       configurable: true,
       get: () => 640,
     })
-    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({ drawImage: vi.fn() })
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', {
+      configurable: true,
+      get: () => 480,
+    })
+    HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
+      drawImage: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+    })
     const { onRead } = setup()
     await flush()
     await tick(3)
@@ -122,42 +136,66 @@ describe('CameraScanner', () => {
     expect(onRead).toHaveBeenCalledWith(QR)
   })
 
-  describe('quadro espelhado (webcam com "espelhar" ligado)', () => {
+  describe('área de leitura e quadro espelhado', () => {
     beforeEach(() => {
       Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', {
         configurable: true,
         get: () => 640,
       })
+      Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', {
+        configurable: true,
+        get: () => 480,
+      })
       HTMLCanvasElement.prototype.getContext = vi.fn().mockReturnValue({
-        drawImage: vi.fn(),
+        drawImage,
         save: vi.fn(),
         restore: vi.fn(),
         translate: vi.fn(),
         scale: vi.fn(),
       })
+      drawImage.mockReset()
     })
 
-    it('BarcodeDetector: sem QR no quadro normal, lê o quadro espelhado', async () => {
-      detect.mockImplementation(async (source: unknown) =>
-        source instanceof HTMLCanvasElement ? [{ rawValue: QR }] : [],
-      )
-      const { onRead } = setup()
-      await flush()
-      await tick(2)
-      expect(onRead).toHaveBeenCalledTimes(1)
-      expect(onRead).toHaveBeenCalledWith(QR)
-    })
-
-    it('BarcodeDetector: o quadro normal tem prioridade e não espelha à toa', async () => {
+    it('BarcodeDetector lê só o recorte central (70% do lado menor), não o quadro todo', async () => {
       detect.mockResolvedValue([{ rawValue: QR }])
       const { onRead } = setup()
       await flush()
-      await tick(2)
+      await tick(1)
       expect(onRead).toHaveBeenCalledWith(QR)
-      expect(detect.mock.calls.every(([source]) => source instanceof HTMLVideoElement)).toBe(true)
+      expect(detect.mock.calls[0][0]).toBeInstanceOf(HTMLCanvasElement)
+      const side = Math.floor(480 * 0.7)
+      expect(drawImage).toHaveBeenCalledWith(
+        expect.anything(),
+        (640 - side) / 2,
+        (480 - side) / 2,
+        side,
+        side,
+        0,
+        0,
+        side,
+        side,
+      )
     })
 
-    it('zxing: sem QR no quadro normal, lê o quadro espelhado', async () => {
+    it('BarcodeDetector: sem QR no recorte normal, lê o recorte espelhado', async () => {
+      detect.mockResolvedValueOnce([]).mockResolvedValue([{ rawValue: QR }])
+      const { onRead } = setup()
+      await flush()
+      await tick(1)
+      expect(onRead).toHaveBeenCalledTimes(1)
+      expect(onRead).toHaveBeenCalledWith(QR)
+      expect(detect).toHaveBeenCalledTimes(2)
+    })
+
+    it('BarcodeDetector: o recorte normal tem prioridade e não espelha à toa', async () => {
+      detect.mockResolvedValue([{ rawValue: QR }])
+      setup()
+      await flush()
+      await tick(1)
+      expect(detect).toHaveBeenCalledTimes(1)
+    })
+
+    it('zxing: sem QR no recorte normal, lê o recorte espelhado', async () => {
       delete (window as unknown as Record<string, unknown>).BarcodeDetector
       decodeFromCanvas
         .mockImplementationOnce(() => {
@@ -166,8 +204,73 @@ describe('CameraScanner', () => {
         .mockReturnValue({ getText: () => QR })
       const { onRead } = setup()
       await flush()
-      await tick(2)
+      await tick(1)
       expect(onRead).toHaveBeenCalledWith(QR)
+    })
+  })
+
+  describe('feedback visual e sonoro', () => {
+    const tone = () => screen.getByRole('status').getAttribute('data-tone')
+
+    it('começa âmbar, avisa para aproximar depois de SLOW_AFTER_MS e fica verde ao ler', async () => {
+      setup()
+      await flush()
+      expect(tone()).toBe('amber')
+      expect(screen.getByRole('status')).toHaveTextContent('Aponte o QR para dentro do quadrado')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SLOW_AFTER_MS)
+      })
+      expect(screen.getByRole('status')).toHaveTextContent('Aproxime ou afaste')
+      detect.mockResolvedValue([{ rawValue: QR }])
+      await tick(1)
+      expect(tone()).toBe('green')
+      expect(screen.getByRole('status')).toHaveTextContent('QR lido')
+    })
+
+    it('apita agudo ao ler o QR', async () => {
+      detect.mockResolvedValue([{ rawValue: QR }])
+      setup()
+      await flush()
+      await tick(1)
+      expect(playScanBeep).toHaveBeenCalledWith('ok')
+    })
+
+    it('status "checking" fica azul e "invalid" fica vermelho com apito grave', async () => {
+      detect.mockResolvedValue([{ rawValue: QR }])
+      const { rerender, onRead, onUseGun } = setup()
+      await flush()
+      await tick(1)
+      rerender(
+        <CameraScanner
+          onRead={onRead}
+          canConsumeByCode={false}
+          onUseGun={onUseGun}
+          status="checking"
+        />,
+      )
+      expect(tone()).toBe('blue')
+      expect(screen.getByRole('status')).toHaveTextContent('Conferindo voucher')
+      rerender(
+        <CameraScanner
+          onRead={onRead}
+          canConsumeByCode={false}
+          onUseGun={onUseGun}
+          status="invalid"
+        />,
+      )
+      expect(tone()).toBe('red')
+      expect(screen.getByRole('status')).toHaveTextContent('QR inválido')
+      expect(playScanBeep).toHaveBeenCalledWith('error')
+    })
+
+    it('volta a âmbar quando o QR sai do quadro', async () => {
+      detect.mockResolvedValueOnce([{ rawValue: QR }]).mockResolvedValue([])
+      setup()
+      await flush()
+      await tick(1)
+      expect(tone()).toBe('green')
+      await tick(ABSENT_TICKS)
+      expect(tone()).toBe('amber')
     })
   })
 

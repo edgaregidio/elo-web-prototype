@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { SwitchCamera } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Loader2, ScanLine, SwitchCamera } from 'lucide-react'
+import { playScanBeep } from '../scan-sound'
 import { CameraPermissionDenied } from './CameraPermissionDenied'
 import type { CameraFailure } from './CameraPermissionDenied'
 
@@ -7,6 +8,10 @@ import type { CameraFailure } from './CameraPermissionDenied'
 export const DETECT_INTERVAL_MS = 200
 /** Quadros seguidos sem QR para considerar que ele saiu do quadro (~1 s). */
 export const ABSENT_TICKS = 5
+/** Procurando há tanto tempo: sugere aproximar, afastar ou melhorar a luz. */
+export const SLOW_AFTER_MS = 5000
+/** Lado do quadrado de leitura, como fração da altura visível da imagem. */
+export const READ_AREA = 0.7
 
 interface DetectedBarcode {
   rawValue: string
@@ -19,43 +24,59 @@ type BarcodeDetectorCtor = new (opts: { formats: string[] }) => BarcodeDetectorL
 type Detect = (video: HTMLVideoElement) => Promise<string | null>
 
 /**
- * O quadro atual num canvas, espelhado na horizontal. Algumas webcams (driver
- * ou câmera virtual com "espelhar" ligado) entregam a imagem espelhada, e o QR
- * espelhado não é lido pelo detector — o operador teria de inverter o QR.
+ * A área do quadrado de leitura, em pixels do vídeo: centrada, de lado
+ * `READ_AREA` da altura visível (o vídeo é `object-cover`, então o que aparece é
+ * a parte central da imagem). Só o que está dentro do quadrado é lido.
  */
-function drawMirrored(canvas: HTMLCanvasElement, video: HTMLVideoElement): boolean {
+function readArea(video: HTMLVideoElement) {
+  const { videoWidth: vw, videoHeight: vh, clientWidth: cw, clientHeight: ch } = video
+  const scale = cw && ch ? Math.max(cw / vw, ch / vh) : 1
+  const visible = cw && ch ? Math.min(vw, vh, ch / scale) : Math.min(vw, vh)
+  const side = Math.max(1, Math.floor(visible * READ_AREA))
+  return { x: Math.floor((vw - side) / 2), y: Math.floor((vh - side) / 2), side }
+}
+
+/**
+ * Desenha a área de leitura num canvas, opcionalmente espelhada na horizontal.
+ * Algumas webcams (driver ou câmera virtual com "espelhar" ligado) entregam a
+ * imagem espelhada, e o QR espelhado não é lido pelo detector.
+ */
+function drawArea(canvas: HTMLCanvasElement, video: HTMLVideoElement, mirrored: boolean): boolean {
   if (!video.videoWidth) return false
   const ctx = canvas.getContext('2d')
   if (!ctx) return false
-  canvas.width = video.videoWidth
-  canvas.height = video.videoHeight
+  const { x, y, side } = readArea(video)
+  canvas.width = side
+  canvas.height = side
   ctx.save()
-  ctx.translate(canvas.width, 0)
-  ctx.scale(-1, 1)
-  ctx.drawImage(video, 0, 0)
+  if (mirrored) {
+    ctx.translate(side, 0)
+    ctx.scale(-1, 1)
+  }
+  ctx.drawImage(video, x, y, side, side, 0, 0, side, side)
   ctx.restore()
   return true
 }
 
 /**
  * `BarcodeDetector` (Chrome/Edge) ou, sem ele, `@zxing/browser` (carregado só se
- * preciso). Em ambos, se o quadro normal não tem QR, tenta o quadro espelhado.
+ * preciso). Lê só a área do quadrado; se ela não tem QR, tenta espelhada.
  */
 async function createDetector(): Promise<Detect> {
-  const mirror = document.createElement('canvas')
+  const area = document.createElement('canvas')
   const Native = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector
   if (Native) {
     const detector = new Native({ formats: ['qr_code'] })
     return async (video) => {
-      const direct = (await detector.detect(video))[0]?.rawValue
+      if (!drawArea(area, video, false)) return (await detector.detect(video))[0]?.rawValue ?? null
+      const direct = (await detector.detect(area))[0]?.rawValue
       if (direct) return direct
-      if (!drawMirrored(mirror, video)) return null
-      return (await detector.detect(mirror))[0]?.rawValue ?? null
+      drawArea(area, video, true)
+      return (await detector.detect(area))[0]?.rawValue ?? null
     }
   }
   const { BrowserQRCodeReader } = await import('@zxing/browser')
   const reader = new BrowserQRCodeReader()
-  const canvas = document.createElement('canvas')
   const decode = (source: HTMLCanvasElement): string | null => {
     try {
       return reader.decodeFromCanvas(source).getText()
@@ -65,13 +86,11 @@ async function createDetector(): Promise<Detect> {
     }
   }
   return async (video) => {
-    if (!video.videoWidth) return null
-    canvas.width = video.videoWidth
-    canvas.height = video.videoHeight
-    canvas.getContext('2d')?.drawImage(video, 0, 0)
-    const direct = decode(canvas)
+    if (!drawArea(area, video, false)) return null
+    const direct = decode(area)
     if (direct) return direct
-    return drawMirrored(mirror, video) ? decode(mirror) : null
+    drawArea(area, video, true)
+    return decode(area)
   }
 }
 
@@ -89,6 +108,33 @@ interface CameraScannerProps {
   blockedPayload?: string | null
   canConsumeByCode: boolean
   onUseGun: () => void
+  /** Do que veio depois da leitura: conferindo o voucher, ou QR que não vale. */
+  status?: 'checking' | 'invalid'
+}
+
+type Phase = 'searching' | 'slow' | 'read'
+type Tone = 'amber' | 'green' | 'blue' | 'red'
+
+const TONES: Record<Tone, { corner: string; text: string }> = {
+  amber: { corner: 'border-amber-400', text: 'text-amber-700 dark:text-amber-300' },
+  green: { corner: 'border-green-500', text: 'text-green-700 dark:text-green-300' },
+  blue: { corner: 'border-sky-400', text: 'text-sky-700 dark:text-sky-300' },
+  red: { corner: 'border-red-500', text: 'text-red-700 dark:text-red-300' },
+}
+
+function feedbackFor(phase: Phase, status: CameraScannerProps['status']) {
+  if (phase === 'read' && status === 'invalid')
+    return { tone: 'red' as const, text: 'QR inválido, tente de novo', Icon: AlertCircle }
+  if (phase === 'read' && status === 'checking')
+    return { tone: 'blue' as const, text: 'Conferindo voucher…', Icon: Loader2 }
+  if (phase === 'read') return { tone: 'green' as const, text: 'QR lido', Icon: CheckCircle2 }
+  if (phase === 'slow')
+    return {
+      tone: 'amber' as const,
+      text: 'Aproxime ou afaste um pouco o QR e melhore a luz',
+      Icon: ScanLine,
+    }
+  return { tone: 'amber' as const, text: 'Aponte o QR para dentro do quadrado', Icon: ScanLine }
 }
 
 /**
@@ -101,6 +147,7 @@ export function CameraScanner({
   blockedPayload = null,
   canConsumeByCode,
   onUseGun,
+  status,
 }: CameraScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const onReadRef = useRef(onRead)
@@ -108,6 +155,17 @@ export function CameraScanner({
   const [deviceId, setDeviceId] = useState<string | null>(null)
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
   const [failure, setFailure] = useState<CameraFailure | null>(null)
+  const [phase, setPhase] = useState<Phase>('searching')
+
+  useEffect(() => {
+    if (phase !== 'searching') return
+    const t = setTimeout(() => setPhase((p) => (p === 'searching' ? 'slow' : p)), SLOW_AFTER_MS)
+    return () => clearTimeout(t)
+  }, [phase])
+
+  useEffect(() => {
+    if (phase === 'read' && status === 'invalid') playScanBeep('error')
+  }, [phase, status])
 
   useEffect(() => {
     onReadRef.current = onRead
@@ -132,6 +190,7 @@ export function CameraScanner({
     const handle = (payload: string | null) => {
       if (payload === null) {
         if (++absent >= ABSENT_TICKS) {
+          if (current !== null) setPhase('searching')
           current = null
           blockedRef.current = null
         }
@@ -142,6 +201,8 @@ export function CameraScanner({
       blockedRef.current = null
       if (payload === current) return
       current = payload
+      setPhase('read')
+      playScanBeep('ok')
       onReadRef.current(payload)
     }
 
@@ -211,6 +272,10 @@ export function CameraScanner({
     setDeviceId(cameras[(index + 1) % cameras.length].deviceId)
   }
 
+  const feedback = feedbackFor(phase, status)
+  const tone = TONES[feedback.tone]
+  const corner = `absolute size-8 border-4 ${tone.corner} transition-colors`
+
   return (
     <div className="flex flex-col gap-3">
       <div className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
@@ -221,9 +286,38 @@ export function CameraScanner({
           aria-label="Imagem da câmera"
           className="aspect-video w-full object-cover"
         />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+          <div
+            data-slot="read-area"
+            className="absolute left-1/2 top-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
+            style={{ height: `${READ_AREA * 100}%` }}
+          >
+            <span
+              className={`${corner} left-0 top-0 rounded-tl-2xl border-b-0 border-r-0 ${phase === 'slow' ? 'motion-safe:animate-pulse' : ''}`}
+            />
+            <span
+              className={`${corner} right-0 top-0 rounded-tr-2xl border-b-0 border-l-0 ${phase === 'slow' ? 'motion-safe:animate-pulse' : ''}`}
+            />
+            <span
+              className={`${corner} bottom-0 left-0 rounded-bl-2xl border-r-0 border-t-0 ${phase === 'slow' ? 'motion-safe:animate-pulse' : ''}`}
+            />
+            <span
+              className={`${corner} bottom-0 right-0 rounded-br-2xl border-l-0 border-t-0 ${phase === 'slow' ? 'motion-safe:animate-pulse' : ''}`}
+            />
+          </div>
+        </div>
       </div>
-      <p role="status" className="text-sm font-medium text-text-muted">
-        Aponte o QR do voucher para a câmera.
+      <p
+        role="status"
+        data-tone={feedback.tone}
+        className={`flex items-center gap-2 text-sm font-bold ${tone.text}`}
+      >
+        <feedback.Icon
+          size={18}
+          aria-hidden="true"
+          className={feedback.tone === 'blue' ? 'motion-safe:animate-spin' : undefined}
+        />
+        {feedback.text}
       </p>
       {cameras.length > 1 && (
         <button

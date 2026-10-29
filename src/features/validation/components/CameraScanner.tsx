@@ -10,6 +10,10 @@ export const DETECT_INTERVAL_MS = 100
 export const ABSENT_TICKS = 10
 /** Lado máximo, em pixels, do recorte que vai ao detector: o custo do zxing cresce com a área. */
 export const MAX_READ_PX = 480
+/** A cada tantas tentativas sem QR no quadrado, olha a imagem inteira (QR fora do quadrado). */
+export const FULL_FRAME_EVERY = 3
+/** Lado maior, em pixels, da imagem inteira que vai ao detector. */
+export const FULL_FRAME_PX = 640
 /** Resolução pedida à câmera: webcams costumam cair em 640×480, pouco para um QR pequeno. */
 const IDEAL_SIZE = { width: { ideal: 1280 }, height: { ideal: 720 } }
 /** Procurando há tanto tempo: sugere aproximar, afastar ou melhorar a luz. */
@@ -27,89 +31,118 @@ type BarcodeDetectorCtor = new (opts: { formats: string[] }) => BarcodeDetectorL
 
 type Detect = (video: HTMLVideoElement) => Promise<string | null>
 
-/**
- * A área do quadrado de leitura, em pixels do vídeo: centrada, de lado
- * `READ_AREA` da altura visível (o vídeo é `object-cover`, então o que aparece é
- * a parte central da imagem). Só o que está dentro do quadrado é lido.
- */
-function readArea(video: HTMLVideoElement) {
-  const { videoWidth: vw, videoHeight: vh, clientWidth: cw, clientHeight: ch } = video
-  const scale = cw && ch ? Math.max(cw / vw, ch / vh) : 1
-  const visible = cw && ch ? Math.min(vw, vh, ch / scale) : Math.min(vw, vh)
-  const side = Math.max(1, Math.floor(visible * READ_AREA))
-  return { x: Math.floor((vw - side) / 2), y: Math.floor((vh - side) / 2), side }
+interface Region {
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
 /**
- * Desenha a área de leitura num canvas, opcionalmente espelhada na horizontal.
- * Algumas webcams (driver ou câmera virtual com "espelhar" ligado) entregam a
- * imagem espelhada, e o QR espelhado não é lido pelo detector.
+ * O que o vídeo mostra de verdade, em pixels do vídeo: ele é `object-cover`, então
+ * a imagem é cortada nas bordas para preencher o elemento.
  */
-function drawArea(canvas: HTMLCanvasElement, video: HTMLVideoElement, mirrored: boolean): boolean {
+function visibleRegion(video: HTMLVideoElement): Region {
+  const { videoWidth: vw, videoHeight: vh, clientWidth: cw, clientHeight: ch } = video
+  const scale = cw && ch ? Math.max(cw / vw, ch / vh) : 1
+  const w = cw && ch ? Math.min(vw, cw / scale) : vw
+  const h = cw && ch ? Math.min(vh, ch / scale) : vh
+  return {
+    x: Math.floor((vw - w) / 2),
+    y: Math.floor((vh - h) / 2),
+    w: Math.floor(w),
+    h: Math.floor(h),
+  }
+}
+
+/**
+ * A área do quadrado de leitura, em pixels do vídeo: centrada, de lado
+ * `READ_AREA` da altura visível. É a leitura de todo quadro.
+ */
+function squareRegion(video: HTMLVideoElement): Region {
+  const visible = visibleRegion(video)
+  const side = Math.max(1, Math.floor(Math.min(visible.w, visible.h) * READ_AREA))
+  const { videoWidth: vw, videoHeight: vh } = video
+  return { x: Math.floor((vw - side) / 2), y: Math.floor((vh - side) / 2), w: side, h: side }
+}
+
+/**
+ * Desenha uma região do vídeo num canvas, reduzida a no máximo `maxPx` no lado
+ * maior e opcionalmente espelhada na horizontal. Algumas webcams (driver ou
+ * câmera virtual com "espelhar" ligado) entregam a imagem espelhada, e o QR
+ * espelhado não é lido pelo detector.
+ */
+function drawRegion(
+  canvas: HTMLCanvasElement,
+  video: HTMLVideoElement,
+  region: (video: HTMLVideoElement) => Region,
+  maxPx: number,
+  mirrored: boolean,
+): boolean {
   if (!video.videoWidth) return false
   // `willReadFrequently`: o detector lê os pixels a cada quadro (getImageData no zxing);
   // sem a dica o canvas fica na GPU e cada leitura vira uma cópia lenta.
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return false
-  const { x, y, side } = readArea(video)
-  const out = Math.min(side, MAX_READ_PX)
+  const { x, y, w, h } = region(video)
+  const k = Math.min(1, maxPx / Math.max(w, h))
+  const ow = Math.max(1, Math.round(w * k))
+  const oh = Math.max(1, Math.round(h * k))
   // Atribuir width/height realoca o canvas mesmo com o mesmo valor: só quando muda.
-  if (canvas.width !== out) canvas.width = out
-  if (canvas.height !== out) canvas.height = out
+  if (canvas.width !== ow) canvas.width = ow
+  if (canvas.height !== oh) canvas.height = oh
   ctx.save()
   if (mirrored) {
-    ctx.translate(out, 0)
+    ctx.translate(ow, 0)
     ctx.scale(-1, 1)
   }
-  ctx.drawImage(video, x, y, side, side, 0, 0, out, out)
+  ctx.drawImage(video, x, y, w, h, 0, 0, ow, oh)
   ctx.restore()
   return true
 }
 
 /**
  * `BarcodeDetector` (Chrome/Edge) ou, sem ele, `@zxing/browser` (carregado só se
- * preciso). Lê só a área do quadrado; se ela não tem QR, tenta a outra
- * orientação (normal ou espelhada). A que acertou por último vai primeiro: uma
- * webcam que entrega a imagem espelhada não paga duas leituras por quadro.
+ * preciso). Todo quadro lê a área do quadrado; a cada `FULL_FRAME_EVERY` tentativas
+ * sem achar nada, lê também a imagem inteira, para o QR que está fora do quadrado.
+ * Em cada região tenta a orientação (normal ou espelhada) que acertou por último
+ * primeiro: uma webcam que entrega a imagem espelhada não paga duas leituras.
  */
 async function createDetector(): Promise<Detect> {
   const area = document.createElement('canvas')
   let preferMirrored = false
+  let attempts = 0
   const Native = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector
-  if (Native) {
-    const detector = new Native({ formats: ['qr_code'] })
-    return async (video) => {
-      const order = [preferMirrored, !preferMirrored]
-      if (!drawArea(area, video, order[0]))
-        return (await detector.detect(video))[0]?.rawValue ?? null
-      for (const [index, mirrored] of order.entries()) {
-        if (index > 0) drawArea(area, video, mirrored)
-        const found = (await detector.detect(area))[0]?.rawValue
+  const detector = Native ? new Native({ formats: ['qr_code'] }) : null
+  let read: (source: HTMLCanvasElement) => Promise<string | null>
+  if (detector) {
+    read = async (source) => (await detector.detect(source))[0]?.rawValue ?? null
+  } else {
+    const { BrowserQRCodeReader } = await import('@zxing/browser')
+    const reader = new BrowserQRCodeReader()
+    read = async (source) => {
+      try {
+        return reader.decodeFromCanvas(source).getText()
+      } catch {
+        // NotFoundException e afins: nenhum QR neste quadro.
+        return null
+      }
+    }
+  }
+  return async (video) => {
+    attempts += 1
+    const regions: [(v: HTMLVideoElement) => Region, number][] = [[squareRegion, MAX_READ_PX]]
+    if (attempts % FULL_FRAME_EVERY === 0) regions.push([visibleRegion, FULL_FRAME_PX])
+    for (const [region, maxPx] of regions) {
+      for (const mirrored of [preferMirrored, !preferMirrored]) {
+        if (!drawRegion(area, video, region, maxPx, mirrored)) {
+          return detector ? ((await detector.detect(video))[0]?.rawValue ?? null) : null
+        }
+        const found = await read(area)
         if (found) {
           preferMirrored = mirrored
           return found
         }
-      }
-      return null
-    }
-  }
-  const { BrowserQRCodeReader } = await import('@zxing/browser')
-  const reader = new BrowserQRCodeReader()
-  const decode = (source: HTMLCanvasElement): string | null => {
-    try {
-      return reader.decodeFromCanvas(source).getText()
-    } catch {
-      // NotFoundException e afins: nenhum QR neste quadro.
-      return null
-    }
-  }
-  return async (video) => {
-    for (const mirrored of [preferMirrored, !preferMirrored]) {
-      if (!drawArea(area, video, mirrored)) return null
-      const found = decode(area)
-      if (found) {
-        preferMirrored = mirrored
-        return found
       }
     }
     return null

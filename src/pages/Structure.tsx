@@ -23,9 +23,14 @@ async function listAllPending(): Promise<{ items: StructurePendingItem[]; total:
   let offset = 0
   while (true) {
     const page = await listStructurePending({ limit: PENDING_PAGE_LIMIT, offset })
+    // A mesma tranca do `allPages`: página fora do offset pedido, ou vazia
+    // antes do total, falha em vez de girar sem fim ou virar meia fila.
+    if (page.offset !== offset || (page.items.length === 0 && offset < page.total)) {
+      throw new Error('A API não retornou a página de pendências solicitada.')
+    }
     items.push(...page.items)
     offset += page.items.length
-    if (page.items.length === 0 || offset >= page.total) return { items, total: page.total }
+    if (offset >= page.total) return { items, total: page.total }
   }
 }
 
@@ -160,7 +165,7 @@ export function Structure() {
               : 'border-transparent text-text-muted hover:text-text-base'
           }`}
         >
-          Pendências {pendingQuery.isSuccess && `(${pendingItems.length})`}
+          Pendências {pendingQuery.isSuccess && `(${pendingQuery.data.total})`}
         </button>
       </div>
 

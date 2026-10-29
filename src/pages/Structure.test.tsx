@@ -187,14 +187,31 @@ describe('Structure', () => {
         ? { items: [unit(1), unit(2)], total: 3, limit: params.limit ?? 50, offset: 0 }
         : { items: [unit(3)], total: 3, limit: params.limit ?? 50, offset }
     })
-
     renderWithProviders(<Structure />)
-
     const tab = await screen.findByRole('button', { name: /Pendências/ })
     await waitFor(() => expect(tab).toHaveTextContent('Pendências (3)'))
     for (const [params] of vi.mocked(listStructurePending).mock.calls) {
       expect(params?.limit ?? 50).toBeLessThanOrEqual(100)
     }
+  })
+
+  it('Pendências: o número da aba é o total do servidor, e uma página fora do offset falha em vez de girar', async () => {
+    vi.mocked(listCompanies).mockResolvedValue({ items: [company()], total: 1, limit: 200, offset: 0 })
+    // Servidor que ignora o offset: sempre a 1ª página, total 3.
+    vi.mocked(listStructurePending).mockResolvedValue({
+      items: [pendingItem()],
+      total: 3,
+      limit: 100,
+      offset: 0,
+    })
+    renderWithProviders(<Structure />)
+    const tab = await screen.findByRole('button', { name: /Pendências/ })
+    await waitFor(() =>
+      expect(vi.mocked(listStructurePending).mock.calls.length).toBeGreaterThanOrEqual(2),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    // Sem a tranca, o laço juntaria a mesma página 3 vezes e diria "(3)".
+    expect(tab).not.toHaveTextContent('Pendências (')
   })
 
   it('aba Pendências mostra a contagem e os itens, com o botão de cidade sempre desabilitado', async () => {

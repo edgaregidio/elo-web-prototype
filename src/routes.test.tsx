@@ -844,13 +844,14 @@ describe('área do parceiro /parceiro (PP-526)', () => {
           'Validar em lote',
           'Consultar voucher',
           'Validados hoje',
+          'Minha conta',
         ])
       })
 
       it('administrador: o menu mostra todos os itens', async () => {
         renderAt('/parceiro', { user: as(ADMIN_FLAGS) })
         const nav = await screen.findByRole('navigation', { name: 'Menu do parceiro' })
-        expect(within(nav).getAllByRole('link')).toHaveLength(7)
+        expect(within(nav).getAllByRole('link')).toHaveLength(8)
       })
 
       it.each(['/parceiro/extratos', '/parceiro/extratos/s1', '/parceiro/equipe'])(

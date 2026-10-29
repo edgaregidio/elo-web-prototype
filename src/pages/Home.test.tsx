@@ -606,10 +606,15 @@ describe('Home — Início por perfil (PP-98)', () => {
         ],
       })
       renderHome()
-      // Repasse do mês e Estabelecimentos ativos dizem o mesmo com recorte.
-      expect(
-        (await screen.findAllByText('Indisponível com recorte de empresa/sala')).length,
-      ).toBeGreaterThan(0)
+      const section = await sectionOf('Administrativo')
+      const metric = (label: string) =>
+        within(section).getByText(label).closest('div') as HTMLElement
+      await waitFor(() =>
+        expect(metric('Repasse do mês')).toHaveTextContent(
+          /Indisponível com recorte de empresa\/sala/,
+        ),
+      )
+      expect(metric('Repasse do mês')).not.toHaveTextContent(/R\$/)
     })
 
     it('com recorte de empresa/sala, "Estabelecimentos ativos" não mostra a contagem do tenant inteiro', async () => {
@@ -630,7 +635,9 @@ describe('Home — Início por perfil (PP-98)', () => {
           /Indisponível com recorte de empresa\/sala/,
         ),
       )
-      expect(metric('Estabelecimentos ativos')).not.toHaveTextContent(/^Estabelecimentos ativos2/)
+      // O valor é o traço, nunca a contagem (1 aqui) que o summary traria.
+      expect(within(metric('Estabelecimentos ativos')).getByText('—')).toBeInTheDocument()
+      expect(metric('Estabelecimentos ativos')).not.toHaveTextContent(/^Estabelecimentos ativos1/)
     })
 
     it('Administrativo com extratos: pendências de NF (há mais de 7 dias e recebidas)', async () => {

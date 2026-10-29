@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Dialog } from '../../../components/common/Dialog'
 import { useLeaveGuard } from '../../../hooks/use-leave-guard'
 import { copySecret } from '../../users/copy-secret'
+import { formatDateTime } from '../../../lib/format'
 import { TEMPORARY_PASSWORD_TTL_LONG } from '../../users/temporary-password'
+import { formatCountdown, useCountdown } from '../use-countdown'
 
 interface TemporaryPasswordDialogProps {
   /** O e-mail com que o operador entra. */
@@ -10,6 +12,9 @@ interface TemporaryPasswordDialogProps {
   /** A senha em claro: existe só aqui, em estado local, e nunca é guardada. */
   password: string
   title?: string
+  /** Quando a API devolveu a validade (geração no detalhe): horário e contagem regressiva. */
+  expiresAt?: string
+  expiresInSeconds?: number
   onClose: () => void
 }
 
@@ -22,12 +27,16 @@ export function TemporaryPasswordDialog({
   email,
   password,
   title = 'Senha temporária',
+  expiresAt,
+  expiresInSeconds,
   onClose,
 }: TemporaryPasswordDialogProps) {
   const [copied, setCopied] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
   const canClose = copied || acknowledged
   useLeaveGuard(!canClose)
+  const remaining = useCountdown(expiresInSeconds)
+  const expiresAtReadable = Boolean(expiresAt) && Number.isFinite(new Date(expiresAt!).getTime())
 
   const handleCopy = async () => {
     const ok = await copySecret(password, {
@@ -77,10 +86,29 @@ export function TemporaryPasswordDialog({
             {password}
           </span>
         </p>
-        <p>
-          Válida por {TEMPORARY_PASSWORD_TTL_LONG}. O operador troca a senha ao entrar. Ela aparece
-          só agora: copie e envie por um canal seguro.
-        </p>
+        {remaining !== null ? (
+          <p>
+            {remaining > 0 ? (
+              <>
+                Válida até {expiresAtReadable ? formatDateTime(expiresAt) : 'o prazo'}. Expira em{' '}
+                <strong data-testid="countdown" className="text-text-base">
+                  {formatCountdown(remaining)}
+                </strong>
+                .
+              </>
+            ) : (
+              <strong data-testid="countdown" className="text-red-500">
+                Esta senha expirou. Feche e gere outra.
+              </strong>
+            )}{' '}
+            Ela aparece só agora: copie e envie por um canal seguro.
+          </p>
+        ) : (
+          <p>
+            Válida por {TEMPORARY_PASSWORD_TTL_LONG}. O operador troca a senha ao entrar. Ela
+            aparece só agora: copie e envie por um canal seguro.
+          </p>
+        )}
         <label className="flex items-center gap-2 font-bold text-text-base">
           <input
             type="checkbox"

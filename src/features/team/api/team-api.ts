@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../lib/api/api-client'
+import type { TemporaryPasswordResponse } from '../../users/types/user.types'
 import type {
   CreateOperatorBody,
   ListTeamParams,
@@ -59,4 +60,32 @@ export function updateOperator(
     method: 'PATCH',
     body,
   })
+}
+
+/**
+ * PP-734. `POST …/password-reset` (204): o operador mantém a senha atual e a
+ * troca no próximo login. 409 `TEMPORARY_PASSWORD_PENDING` se a senha atual já
+ * é temporária.
+ */
+export function resetOperatorPassword(establishmentId: string, userId: string): Promise<void> {
+  return apiRequest<void>(`${operatorPath(establishmentId, userId)}/password-reset`, {
+    op: 'team.resetPassword',
+    method: 'POST',
+  })
+}
+
+/**
+ * PP-734. `POST …/temporary-password`: a senha atual é substituída AGORA por uma
+ * temporária. A resposta é a ÚNICA vez que ela existe em claro: quem chama
+ * guarda só em estado local de componente, nunca em React Query, storage ou log.
+ * 409 `USER_INACTIVE` em conta desativada; 429 por orçamento.
+ */
+export function temporaryOperatorPassword(
+  establishmentId: string,
+  userId: string,
+): Promise<TemporaryPasswordResponse> {
+  return apiRequest<TemporaryPasswordResponse>(
+    `${operatorPath(establishmentId, userId)}/temporary-password`,
+    { op: 'team.temporaryPassword', method: 'POST', cache: 'no-store' },
+  )
 }

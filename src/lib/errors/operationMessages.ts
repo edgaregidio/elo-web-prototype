@@ -190,6 +190,22 @@ export const OPERATION_MESSAGES = {
     422: 'Formato de arquivo não aceito.',
   },
 
+  // Equipe do estabelecimento (PP-734): portado do App. 409
+  // `TEMPORARY_PASSWORD_PENDING` (sem texto próprio em `sharedMessages.ts` nesta
+  // base): a API recusa exigir troca quando a senha atual é temporária, vigente
+  // OU vencida; o texto cobre os dois casos.
+  'team.resetPassword': {
+    409: 'A senha atual deste operador é temporária e ainda precisa ser trocada por ele. Se ela já venceu, gere uma nova senha temporária.',
+  },
+
+  // Equipe do estabelecimento (PP-734): 409 `USER_INACTIVE` (sem texto próprio em
+  // `sharedMessages.ts` nesta base), o único 409 desta rota; uma conta
+  // desativada não entra, então a senha não serviria.
+  'team.temporaryPassword': {
+    409: 'Reative a conta do operador antes de gerar uma senha temporária.',
+    429: 'Muitas senhas geradas em sequência. Aguarde um pouco e tente de novo.',
+  },
+
   // Equipe do estabelecimento (PP-729): o operador aberto por id não existe (ou
   // não é deste estabelecimento). O 403 `TARGET_NOT_OPERATOR` tem texto próprio
   // no catálogo por `code`.

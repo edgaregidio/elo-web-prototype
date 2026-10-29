@@ -3,11 +3,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Send } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
-import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import {
+  missingPrerequisites,
+  needsUnavailablePrerequisite,
+  UNAVAILABLE_PREREQUISITE_REASON,
+  type PermissionName,
+} from '../../auth/permissions/permission-catalog'
+import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
 import { queryKeys } from '../../../lib/query/query-keys'
-import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
+import { PermissionGroups } from '../../profiles/components/PermissionGroups'
 import { createGrantRequest } from '../api/grant-requests-api'
-import { missingPrerequisites } from '../grant-rules'
 import { useRequiresOf } from '../use-requires-of'
 import { additionalGrantErrorMessages } from '../grant-errors'
 
@@ -15,13 +20,13 @@ const MAX_JUSTIFICATION = 500
 
 interface GrantRequestFormProps {
   userId: string
-  /** As flags que o catálogo da API oferece para a central. */
-  flags: PermissionFlag[]
+  /** As permissões concedíveis que o catálogo da API oferece para a central. */
+  flags: readonly PermissionName[]
   /**
    * O perfil atual do usuário: o que ele já dá não se pede. A API também
    * recusa criar (409 `PERMISSION_COVERED_BY_PROFILE`), e aí a conta é relida.
    */
-  profileFlags?: readonly PermissionFlag[]
+  profileFlags?: readonly PermissionName[]
 }
 
 /**
@@ -36,7 +41,8 @@ export function GrantRequestForm({
 }: GrantRequestFormProps) {
   const flags = allFlags.filter((flag) => !profileFlags.includes(flag))
   const queryClient = useQueryClient()
-  const [selected, setSelected] = useState<PermissionFlag[]>([])
+  const { labelOf, namedLabelOf, includesOf, group, grantableSet } = usePermissionPresentation()
+  const [selected, setSelected] = useState<PermissionName[]>([])
   const [expiresAt, setExpiresAt] = useState('')
   const [justification, setJustification] = useState('')
 
@@ -50,12 +56,16 @@ export function GrantRequestForm({
   const expiresDate = expiresAt ? new Date(expiresAt) : null
   // Só o que ainda é oferecido: uma marcada que o perfil passou a dar (lista de
   // perfis carregada, conta relida) some da tela e não pode ir escondida no envio.
-  const chosen = selected.filter((flag) => flags.includes(flag))
   // Os pré-requisitos que o perfil não dá vão junto no pedido (como em
   // "Adicionar permissão"): sem eles, a aprovação seria recusada com 409
   // PERMISSION_PREREQUISITE_MISSING. Um que a conta já tenha como adicional só
   // estende a validade dele na aprovação.
   const requiresOf = useRequiresOf()
+  // O fecho traria um nome que não se concede hoje (v2 antes do PP-474, ou
+  // fora do catálogo): a aprovação seria recusada inteira.
+  const needsUnavailable = (flag: PermissionName) =>
+    needsUnavailablePrerequisite(flag, new Set(profileFlags), requiresOf, grantableSet)
+  const chosen = selected.filter((flag) => flags.includes(flag) && !needsUnavailable(flag))
   const suggested = missingPrerequisites(chosen, new Set(profileFlags), requiresOf)
   const requested = [...chosen, ...suggested.keys()]
   const canSubmit = chosen.length > 0 && expiryValid && justification.trim().length > 0
@@ -86,8 +96,8 @@ export function GrantRequestForm({
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            PERMISSION_COVERED_BY_PROFILE:
-              additionalGrantErrorMessages(error).PERMISSION_COVERED_BY_PROFILE,
+            PERMISSION_COVERED_BY_PROFILE: additionalGrantErrorMessages(error, namedLabelOf)
+              .PERMISSION_COVERED_BY_PROFILE,
           },
           byStatus: {
             400: 'Revise as permissões e a validade: ela precisa estar no futuro.',
@@ -99,7 +109,7 @@ export function GrantRequestForm({
     },
   })
 
-  const toggle = (flag: PermissionFlag) =>
+  const toggle = (flag: PermissionName) =>
     setSelected((current) =>
       current.includes(flag) ? current.filter((item) => item !== flag) : [...current, flag],
     )
@@ -110,30 +120,53 @@ export function GrantRequestForm({
       <p className="mt-1 text-xs font-medium text-text-muted">
         O pedido só vale depois que outro administrador aprovar em Solicitações.
       </p>
-      <fieldset className="mt-3 grid gap-2 sm:grid-cols-2">
+      <fieldset className="mt-3">
         <legend className="sr-only">Permissões solicitadas</legend>
-        {flags.map((flag) => {
-          const requiredBy = suggested.get(flag)
-          return (
-            <label key={flag} className="flex items-start gap-2 text-xs font-bold text-text-muted">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={selected.includes(flag) || requiredBy !== undefined}
-                disabled={requiredBy !== undefined}
-                onChange={() => toggle(flag)}
-              />
-              <span className="min-w-0">
-                {PERMISSION_PRESENTATION[flag]?.label ?? flag}
-                {requiredBy !== undefined && (
-                  <span className="block text-[11px] font-semibold text-text-muted">
-                    {`Exigida por ${PERMISSION_PRESENTATION[requiredBy]?.label ?? requiredBy}.`}
-                  </span>
-                )}
-              </span>
-            </label>
-          )
-        })}
+        <PermissionGroups groups={group(flags)} className="space-y-3">
+          {(permissionGroup) => (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {permissionGroup.names.map((flag) => {
+                const requiredBy = suggested.get(flag)
+                const includes = includesOf(flag)
+                const unavailable = requiredBy === undefined && needsUnavailable(flag)
+                return (
+                  <label
+                    key={flag}
+                    className="flex items-start gap-2 text-xs font-bold text-text-muted"
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      // `chosen`, não `selected`: uma marcada que ficou travada
+                      // (fecho inconcedível) não vai no envio e não aparece marcada.
+                      checked={chosen.includes(flag) || requiredBy !== undefined}
+                      disabled={requiredBy !== undefined || unavailable}
+                      onChange={() => toggle(flag)}
+                    />
+                    <span className="min-w-0">
+                      {labelOf(flag)}
+                      {includes && (
+                        <span className="block text-[11px] font-medium text-text-muted">
+                          {includes}
+                        </span>
+                      )}
+                      {requiredBy !== undefined && (
+                        <span className="block text-[11px] font-semibold text-text-muted">
+                          {`Exigida por ${labelOf(requiredBy)}.`}
+                        </span>
+                      )}
+                      {unavailable && (
+                        <span className="block text-[11px] font-semibold text-text-muted">
+                          {UNAVAILABLE_PREREQUISITE_REASON}
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          )}
+        </PermissionGroups>
       </fieldset>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block text-xs font-bold text-text-muted">

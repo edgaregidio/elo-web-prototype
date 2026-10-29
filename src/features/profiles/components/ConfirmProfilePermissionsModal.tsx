@@ -1,10 +1,10 @@
 import { Dialog } from '../../../components/common/Dialog'
-import { PERMISSION_PRESENTATION } from '../permission-presentation'
-import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
+import type { PermissionName } from '../../auth/permissions/permission-catalog'
 
 interface ConfirmProfilePermissionsModalProps {
-  added: PermissionFlag[]
-  removed: PermissionFlag[]
+  added: PermissionName[]
+  removed: PermissionName[]
   /** Usuários que hoje têm o perfil; ausente quando a API não o informou. */
   userCount?: number
   /** O usuário logado tem este perfil: a edição encerra a sessão dele também. */
@@ -30,10 +30,11 @@ function FlagList({
   tone,
 }: {
   title: string
-  flags: PermissionFlag[]
+  flags: PermissionName[]
   testId: string
   tone: string
 }) {
+  const { labelOf } = usePermissionPresentation()
   if (flags.length === 0) return null
   return (
     <div data-testid={testId}>
@@ -41,7 +42,7 @@ function FlagList({
       <ul className="mt-1 space-y-1">
         {flags.map((flag) => (
           <li key={flag} className="text-sm text-text-base">
-            {PERMISSION_PRESENTATION[flag]?.label ?? flag}
+            {labelOf(flag)}
           </li>
         ))}
       </ul>

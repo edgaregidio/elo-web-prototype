@@ -88,6 +88,15 @@ describe('UserGrantsHistory — lista paginada (PP-385)', () => {
     expect(screen.getByLabelText('Situação das concessões')).toHaveValue('ACTIVE')
   })
 
+  it('PP-473: sem canal no catálogo nem na concessão, não inventa "Aplicativo e portal web"', async () => {
+    renderWithProviders(<UserGrantsHistory userId="user-1" />, {
+      user: paganaUser({ permissions: ['canManageUsers'] }),
+      permissionsCatalog: [],
+    })
+    expect(await screen.findByText('Gerenciar usuários')).toBeInTheDocument()
+    expect(screen.queryByText('Aplicativo e portal web')).toBeNull()
+  })
+
   it('mostra a primeira concessão e quem concedeu por último, separados (o autor pelo nome)', async () => {
     render()
     // `createdAt` é a PRIMEIRA concessão; `grantedBy`, a ÚLTIMA: dois chips.

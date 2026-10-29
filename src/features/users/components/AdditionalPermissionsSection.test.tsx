@@ -90,7 +90,7 @@ describe('AdditionalPermissionsSection — lista', () => {
     expect(screen.getByRole('heading', { name: 'Permissões adicionais' })).toBeInTheDocument()
   })
 
-  it('PP-370: mostra o canal da permissão (o da concessão; sem ele, o da apresentação)', async () => {
+  it('PP-370: mostra o canal da permissão (o da concessão; sem ele e sem catálogo, nenhum)', async () => {
     vi.mocked(listUserGrants).mockImplementation(
       listOf([
         grant({ id: 'g-web', permission: 'canViewAudit' }),
@@ -98,15 +98,14 @@ describe('AdditionalPermissionsSection — lista', () => {
         grant({ id: 'g-both', permission: 'canReadQrCodeAndCode', channel: undefined }),
       ]),
     )
-    // Catálogo vazio: o canal vem da concessão e, sem ele, da apresentação local.
+    // Catálogo vazio: o canal vem da concessão; sem ele, não há chip (PP-473:
+    // o canal mora só na API, não há mais cópia local).
     renderSection({}, [])
     const rows = await screen.findAllByTestId('additional-row')
     const rowOf = (label: string) => rows.find((row) => within(row).queryByText(label))!
-    expect(within(rowOf('Ver trilha de auditoria')).getByText('Portal web')).toBeInTheDocument()
+    expect(within(rowOf('Ver trilha de auditoria')).queryByText('Portal web')).toBeNull()
     expect(within(rowOf('Anexar arquivos para GAV')).getByText('Aplicativo')).toBeInTheDocument()
-    expect(
-      within(rowOf('Ler QR Code e código')).getByText('Aplicativo e portal web'),
-    ).toBeInTheDocument()
+    expect(within(rowOf('Ler QR Code e código')).queryByText('Aplicativo e portal web')).toBeNull()
   })
 
   it('mostra "válida até" para a que tem prazo e "vencida" em cinza (revogável para limpar)', async () => {

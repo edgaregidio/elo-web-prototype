@@ -3,21 +3,24 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArrowLeft, Check, Save, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
-  PERMISSION_FLAGS,
-  type PermissionFlag,
-} from '../features/auth/permissions/permissions.catalog'
+  isGrantable,
+  missingPrerequisites,
+  type PermissionName,
+} from '../features/auth/permissions/permission-catalog'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
+import { usePermissionPresentation } from '../features/auth/hooks/use-permission-presentation'
 import {
   archiveProfile,
   createProfile,
   getProfile,
   updateProfile,
 } from '../features/profiles/api/profiles-api'
-import {
-  PERMISSION_CHANNEL_LABEL,
-  PERMISSION_PRESENTATION,
-} from '../features/profiles/permission-presentation'
+import { PERMISSION_CHANNEL_LABEL } from '../features/profiles/permission-channel'
+import { PermissionGroups } from '../features/profiles/components/PermissionGroups'
+import { useRequiresOf } from '../features/users/use-requires-of'
+import { permissionLabelsOf, type PermissionLabelOf } from '../features/users/grant-errors'
+import { removePermissions, selectPermission } from '../features/profiles/profile-selection'
 import { ApiError } from '../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { ConfirmProfilePermissionsModal } from '../features/profiles/components/ConfirmProfilePermissionsModal'
@@ -36,32 +39,30 @@ const PROFILE_DEPENDENCY_MESSAGES = {
 }
 
 // A validação de voucher é do parceiro: a API recusa a flag num perfil GAV.
-const GAV_FORBIDDEN_FLAG: PermissionFlag = 'canValidateVouchers'
+const GAV_FORBIDDEN_FLAG: PermissionName = 'canValidateVouchers'
 /**
  * 409 `PERMISSION_REQUIRED_BY_GRANTED` (PP-365): nomeia quem depende da permissão
  * tirada — os usuários com concessão adicional (`users`) e/ou as permissões que
  * seguem no perfil (`permissions`). Nunca mostra código nem id.
  */
-function requiredByGrantedMessage(error: unknown): string {
+function requiredByGrantedMessage(error: unknown, labelOf: PermissionLabelOf): string {
   const base = PROFILE_DEPENDENCY_MESSAGES.PERMISSION_REQUIRED_BY_GRANTED
   if (!(error instanceof ApiError) || error.code !== 'PERMISSION_REQUIRED_BY_GRANTED') return base
   const body = (error.responseBody ?? {}) as { users?: unknown; permissions?: unknown }
   const users = (Array.isArray(body.users) ? body.users : [])
     .map((user) => (user as { name?: unknown } | null)?.name)
     .filter((name): name is string => typeof name === 'string' && name.trim() !== '')
-  const flags = (Array.isArray(body.permissions) ? body.permissions : [])
-    .map((flag) => PERMISSION_PRESENTATION[flag as PermissionFlag]?.label)
-    .filter((label): label is string => Boolean(label))
+  const flags = permissionLabelsOf(body.permissions, labelOf)
   const parts = [base]
   if (users.length > 0) parts.push(`Usuários com concessão adicional: ${named(users)}.`)
   if (flags.length > 0) parts.push(`Permissões que dependem dela: ${named(flags)}.`)
   return parts.join(' ')
 }
 
-const NO_PERMISSIONS: PermissionFlag[] = []
-const NO_DIFF = { added: [] as PermissionFlag[], removed: [] as PermissionFlag[] }
+const NO_PERMISSIONS: PermissionName[] = []
+const NO_DIFF = { added: [] as PermissionName[], removed: [] as PermissionName[] }
 
-function sameFlags(a: readonly PermissionFlag[], b: readonly PermissionFlag[]): boolean {
+function sameFlags(a: readonly PermissionName[], b: readonly PermissionName[]): boolean {
   const set = new Set(b)
   return a.length === b.length && a.every((flag) => set.has(flag))
 }
@@ -75,7 +76,10 @@ export function ProfileForm() {
   const [label, setLabel] = useState('')
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<'gav' | 'partner'>('gav')
-  const [permissions, setPermissions] = useState<PermissionFlag[]>([])
+  const [permissions, setPermissions] = useState<PermissionName[]>([])
+  // Os pré-requisitos que o editor marcou sozinho (PP-473 AC2): saem de novo
+  // quando nada marcado os exige mais, para desmarcar desfazer o marcar.
+  const [autoAdded, setAutoAdded] = useState<ReadonlySet<PermissionName>>(new Set())
   const [confirming, setConfirming] = useState(false)
   // As permissões como estão GRAVADAS no servidor: o diff do modal e o "mudou?"
   // comparam com isto. O rascunho só é hidratado uma vez (um refetch não apaga
@@ -87,11 +91,13 @@ export function ProfileForm() {
   // O conjunto com que o rascunho foi hidratado: enquanto o operador não mexer
   // nas permissões, o salvar não as manda (um salvar só de rótulo/descrição
   // não pode reescrever o conjunto que outra pessoa mudou no meio tempo).
-  const [hydratedPermissions, setHydratedPermissions] = useState<PermissionFlag[]>([])
+  const [hydratedPermissions, setHydratedPermissions] = useState<PermissionName[]>([])
   // O mesmo para rótulo e descrição: o salvar só manda o que o operador mudou.
   const [hydratedText, setHydratedText] = useState({ label: '', description: '' })
   const { user } = useAuth()
   const permissionsCatalog = usePermissionsCatalog(true)
+  const presentation = usePermissionPresentation()
+  const requiresOf = useRequiresOf()
   const profile = useQuery({
     queryKey: queryKeys.profiles.detail(id ?? ''),
     queryFn: () => getProfile(id!),
@@ -109,6 +115,7 @@ export function ProfileForm() {
       setDescription(profile.data.description)
       setKind(profile.data.kind)
       setPermissions(profile.data.permissions ?? [])
+      setAutoAdded(new Set())
       setHydratedPermissions(profile.data.permissions ?? [])
       setHydratedText({ label: profile.data.label, description: profile.data.description })
     }
@@ -146,7 +153,10 @@ export function ProfileForm() {
             ...COMMON_API_ERROR_MESSAGES,
             PERMISSION_PREREQUISITE_MISSING:
               PROFILE_DEPENDENCY_MESSAGES.PERMISSION_PREREQUISITE_MISSING,
-            PERMISSION_REQUIRED_BY_GRANTED: requiredByGrantedMessage(error),
+            PERMISSION_REQUIRED_BY_GRANTED: requiredByGrantedMessage(
+              error,
+              presentation.namedLabelOf,
+            ),
           },
           byStatus: {
             409: 'Já existe um perfil com este identificador, ou ele mudou. Revise e tente de novo.',
@@ -178,9 +188,7 @@ export function ProfileForm() {
       ),
   })
   const immutable = Boolean(profile.data?.immutable)
-  const remoteDefinitions = new Map(
-    (permissionsCatalog.data ?? []).map((permission) => [permission.name, permission]),
-  )
+  const remoteDefinitions = presentation.catalog
   // PP-368: editar o conjunto de permissões vale já para os usuários do perfil
   // e encerra as sessões deles — só com a confirmação. Criar não pede.
   const baseline = profile.data?.permissions ?? NO_PERMISSIONS
@@ -196,10 +204,69 @@ export function ProfileForm() {
       ? role === profile.data?.name
       : role?.id === id || (role?.name !== undefined && role.name === profile.data?.name))
   const permissionsChanged = permissionsDiff.added.length + permissionsDiff.removed.length > 0
-  const toggle = (flag: PermissionFlag) =>
-    setPermissions((current) =>
-      current.includes(flag) ? current.filter((item) => item !== flag) : [...current, flag],
-    )
+  // PP-473 AC2: os pré-requisitos vêm juntos. Marcar uma permissão marca o
+  // que ela exige (o fecho inteiro: a API só declara os diretos), e um
+  // pré-requisito de outra marcada fica travado até a dependente sair — o
+  // salvar nunca leva um conjunto que a API recusaria com 409.
+  const requiredBy = new Map<PermissionName, PermissionName>()
+  const selectedSet = new Set(permissions)
+  for (const flag of permissions) {
+    for (const required of requiresOf(flag)) {
+      if (selectedSet.has(required) && !requiredBy.has(required)) requiredBy.set(required, flag)
+    }
+  }
+  // O tipo de perfil recusa a permissão (a API devolve 400/409 no salvar).
+  // A regra de `scope` vale só para as legadas: uma v2 ou um nome desconhecido
+  // não tem `scope` (ADR-0034 D1) e não é, por isso, da GAV.
+  // Fora do catálogo a API também não conhece o nome: em nenhum tipo de
+  // perfil ele volta a entrar (se gravado, pode sair).
+  const outOfCatalog = (flag: PermissionName) =>
+    remoteDefinitions.size > 0 && !remoteDefinitions.has(flag)
+  const forbiddenUnder = (profileKind: 'gav' | 'partner', flag: PermissionName) => {
+    if (outOfCatalog(flag)) return true
+    if (profileKind === 'gav') return flag === GAV_FORBIDDEN_FLAG
+    const definition = remoteDefinitions.get(flag)
+    // Legada (concedível) só entra em perfil de parceiro com `scope: 'partner'`.
+    return definition !== undefined && isGrantable(definition) && definition.scope !== 'partner'
+  }
+  const forbiddenFor = (flag: PermissionName) => forbiddenUnder(kind, flag)
+  // Um evento de clique já chega com o estado do render anterior aplicado
+  // (React descarrega eventos discretos em sincronia), e o próximo estado sai
+  // de funções puras (`profile-selection.ts`): nada muda dentro de um updater.
+  const applyRemoval = (names: readonly PermissionName[], nextKind = kind) => {
+    const { selection, cascaded } = removePermissions({ permissions, autoAdded }, names, requiresOf)
+    setPermissions(selection.permissions)
+    setAutoAdded(selection.autoAdded)
+    if (cascaded.length > 0) {
+      notify.warning(
+        'Permissões retiradas junto',
+        `Dependiam de uma permissão que ${nextKind === kind ? 'você desmarcou' : 'este tipo de perfil não aceita'}: ${named(cascaded.map(presentation.labelOf))}.`,
+      )
+    }
+  }
+  const toggle = (flag: PermissionName) => {
+    if (permissions.includes(flag)) {
+      applyRemoval([flag])
+      return
+    }
+    const selection = selectPermission({ permissions, autoAdded }, flag, requiresOf)
+    setPermissions(selection.permissions)
+    setAutoAdded(selection.autoAdded)
+  }
+  // As concedíveis do catálogo (as legadas até o PP-474) e, no fim, qualquer
+  // permissão gravada no perfil que não está entre elas — fora do catálogo ou
+  // uma chave v2 —: ela aparece e pode ser desmarcada, nunca some calada
+  // (PP-473 AC3).
+  // Inclui as gravadas: desmarcada por engano, a permissão continua na grade
+  // para voltar a ser marcada.
+  const grantableNames = presentation.grantable
+  const { grantableSet } = presentation
+  const gridNames = [
+    ...grantableNames,
+    ...[...new Set([...hydratedPermissions, ...permissions])].filter(
+      (flag) => !grantableSet.has(flag),
+    ),
+  ]
   return (
     <main className="mx-auto min-w-0 w-full max-w-7xl overflow-x-hidden">
       <div className="mb-6">
@@ -280,21 +347,14 @@ export function ProfileForm() {
               onChange={(e) => {
                 const next = e.target.value as 'gav' | 'partner'
                 setKind(next)
-                // Um perfil de parceiro só aceita flags de escopo parceiro: as
-                // de escopo GAV já marcadas ficariam selecionadas e travadas,
-                // e a API recusaria o salvamento.
-                // Sem o catálogo (a grade espera por ele) não há escopo para
-                // julgar: a seleção fica como está.
-                if (next === 'partner') {
-                  if (remoteDefinitions.size > 0) {
-                    setPermissions((current) =>
-                      current.filter((flag) => remoteDefinitions.get(flag)?.scope === 'partner'),
-                    )
-                  }
-                } else {
-                  // A API recusa `canValidateVouchers` num perfil GAV (400).
-                  setPermissions((current) => current.filter((flag) => flag !== GAV_FORBIDDEN_FLAG))
-                }
+                // A mesma regra da grade (`forbiddenUnder`): de um perfil de
+                // parceiro sai a legada que não é de escopo parceiro, e a API recusa
+                // `canValidateVouchers` num perfil GAV (400). As dependentes
+                // saem junto, com aviso; os automáticos órfãos também.
+                applyRemoval(
+                  permissions.filter((flag) => forbiddenUnder(next, flag)),
+                  next,
+                )
               }}
               disabled={editing || immutable}
               className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none transition-all focus:border-primary"
@@ -338,79 +398,127 @@ export function ProfileForm() {
               <p className="text-sm font-medium text-text-muted">Carregando permissões…</p>
             )
           ) : (
-            <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
-              {PERMISSION_FLAGS.map((flag) => {
-                const definition = remoteDefinitions.get(flag)
-                const scope = definition?.scope ?? 'gav'
-                const selected = permissions.includes(flag)
-                const partnerOnly = kind === 'gav' && flag === GAV_FORBIDDEN_FLAG
-                // Marcada num perfil já existente (GAV com a flag de parceiro, ou
-                // parceiro legado com uma flag da GAV): deixa desmarcar, senão o
-                // perfil nunca mais salvaria — a API recusa o conjunto com ela.
-                const gavOnPartner = kind === 'partner' && scope === 'gav'
-                const disabled = immutable || ((gavOnPartner || partnerOnly) && !selected)
-                const presentation = PERMISSION_PRESENTATION[flag]
+            <PermissionGroups groups={presentation.group(gridNames)} className="space-y-6">
+              {(group) => (
+                <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
+                  {group.names.map((flag) => {
+                    const definition = remoteDefinitions.get(flag)
+                    const selected = permissions.includes(flag)
+                    const partnerOnly = kind === 'gav' && flag === GAV_FORBIDDEN_FLAG
+                    // Marcada num perfil já existente (GAV com a flag de parceiro, ou
+                    // parceiro legado com uma flag da GAV): deixa desmarcar, senão o
+                    // perfil nunca mais salvaria — a API recusa o conjunto com ela.
+                    // A mesma regra do seletor de Tipo (`forbiddenUnder`).
+                    const unknownName = outOfCatalog(flag)
+                    const gavOnPartner = kind === 'partner' && !unknownName && forbiddenFor(flag)
+                    // Pré-requisito de outra marcada: travado até ela sair — mas
+                    // nunca uma que o tipo de perfil recusa (essa sempre sai).
+                    const dependent = requiredBy.get(flag)
+                    const locked = selected && dependent !== undefined && !forbiddenFor(flag)
+                    // Marcá-la traria junto um pré-requisito que o tipo recusa
+                    // ou que ainda não se concede (uma v2 gravada, antes do
+                    // PP-474: a API recusaria o conjunto com 400).
+                    const needsForbidden =
+                      !selected &&
+                      [
+                        ...missingPrerequisites([flag], new Set(permissions), requiresOf).keys(),
+                      ].some(
+                        (required) =>
+                          forbiddenFor(required) ||
+                          (!grantableSet.has(required) && !hydratedPermissions.includes(required)),
+                      )
+                    const disabled =
+                      immutable ||
+                      ((gavOnPartner || partnerOnly || needsForbidden || unknownName) &&
+                        !selected) ||
+                      locked
+                    const channel = presentation.channelOf(flag)
+                    const includes = presentation.includesOf(flag)
 
-                return (
-                  <label
-                    key={flag}
-                    className={`group relative flex min-w-0 items-start gap-4 rounded-2xl border p-4 transition-all ${
-                      selected
-                        ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
-                        : 'border-border bg-input/25 hover:border-primary/40 hover:bg-primary/[0.02]'
-                    } ${
-                      disabled
-                        ? 'cursor-not-allowed opacity-45'
-                        : 'cursor-pointer active:scale-[0.99]'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selected}
-                      disabled={disabled}
-                      onChange={() => toggle(flag)}
-                      className="peer sr-only"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 text-white transition-all peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20 ${
-                        selected
-                          ? 'border-primary bg-primary'
-                          : 'border-border bg-card group-hover:border-primary/60'
-                      }`}
-                    >
-                      <Check
-                        size={13}
-                        strokeWidth={3}
-                        className={`transition-transform ${selected ? 'scale-100' : 'scale-0'}`}
-                      />
-                    </span>
+                    return (
+                      <label
+                        key={flag}
+                        className={`group relative flex min-w-0 items-start gap-4 rounded-2xl border p-4 transition-all ${
+                          selected
+                            ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
+                            : 'border-border bg-input/25 hover:border-primary/40 hover:bg-primary/[0.02]'
+                        } ${
+                          disabled
+                            ? 'cursor-not-allowed opacity-45'
+                            : 'cursor-pointer active:scale-[0.99]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          disabled={disabled}
+                          onChange={() => toggle(flag)}
+                          className="peer sr-only"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border-2 text-white transition-all peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20 ${
+                            selected
+                              ? 'border-primary bg-primary'
+                              : 'border-border bg-card group-hover:border-primary/60'
+                          }`}
+                        >
+                          <Check
+                            size={13}
+                            strokeWidth={3}
+                            className={`transition-transform ${selected ? 'scale-100' : 'scale-0'}`}
+                          />
+                        </span>
 
-                    <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <strong className="break-words text-sm text-text-base">
-                          {presentation.label}
-                        </strong>
-                        <small className="shrink-0 rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
-                          {PERMISSION_CHANNEL_LABEL[presentation.channel]}
-                        </small>
-                      </span>
-                      {partnerOnly && (
-                        <small className="font-semibold text-amber-700">
-                          Exclusiva de perfis de parceiro.
-                        </small>
-                      )}
-                      {definition?.exposesMonetaryTotals && (
-                        <small className="font-semibold text-amber-700">Mostra totais</small>
-                      )}
-                      <small className="break-words text-text-muted">
-                        {presentation.description}
-                      </small>
-                    </span>
-                  </label>
-                )
-              })}
-            </div>
+                        <span className="flex min-w-0 flex-1 flex-col gap-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <strong className="break-words text-sm text-text-base">
+                              {presentation.labelOf(flag)}
+                            </strong>
+                            {channel && (
+                              <small className="shrink-0 rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
+                                {PERMISSION_CHANNEL_LABEL[channel]}
+                              </small>
+                            )}
+                          </span>
+                          {partnerOnly && (
+                            <small className="font-semibold text-amber-700">
+                              Exclusiva de perfis de parceiro.
+                            </small>
+                          )}
+                          {gavOnPartner && !selected && (
+                            <small className="font-semibold text-amber-700">
+                              Exclusiva de perfis da central GAV.
+                            </small>
+                          )}
+                          {unknownName && !selected && (
+                            <small className="font-semibold text-amber-700">
+                              Não existe mais no catálogo de permissões.
+                            </small>
+                          )}
+                          {needsForbidden && !gavOnPartner && !partnerOnly && !unknownName && (
+                            <small className="font-semibold text-amber-700">
+                              Exige uma permissão que este perfil não aceita.
+                            </small>
+                          )}
+                          {locked && (
+                            <small className="font-semibold text-text-muted">
+                              {`Exigida por ${presentation.labelOf(dependent)}.`}
+                            </small>
+                          )}
+                          {definition?.exposesMonetaryTotals && (
+                            <small className="font-semibold text-amber-700">Mostra totais</small>
+                          )}
+                          {includes && (
+                            <small className="break-words text-text-muted">{includes}</small>
+                          )}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            </PermissionGroups>
           )}
         </section>
         {!immutable && (

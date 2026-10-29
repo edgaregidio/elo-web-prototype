@@ -171,6 +171,30 @@ describe('hasAccountValues', () => {
     expect(hasAccountValues(base)).toBe(false)
     expect(hasAccountValues(undefined)).toBe(false)
   })
+
+  it('resposta só com currentBalanceCents: há valores, e as demais chaves continuam ausentes', () => {
+    const onlyCurrent: AccountSummary = { ...base, currentBalanceCents: 5000 }
+    expect(hasAccountValues(onlyCurrent)).toBe(true)
+    expect(onlyCurrent).not.toHaveProperty('openingBalanceCents')
+    expect(onlyCurrent).not.toHaveProperty('creditsCents')
+    expect(onlyCurrent).not.toHaveProperty('debitsCents')
+    expect(onlyCurrent).not.toHaveProperty('closingBalanceCents')
+  })
+
+  it('resposta sem nenhuma chave de valor (só contagens): não há valores', () => {
+    const countsOnly: AccountSummary = { ...base, creditCount: 7, debitCount: 2 }
+    expect(hasAccountValues(countsOnly)).toBe(false)
+  })
+})
+
+describe('balanceAfterCents ausente (sem permissão monetária)', () => {
+  it('a linha continua descrita e com valor; o saldo após não existe e não vira zero', () => {
+    const withoutBalance = entry({ balanceAfterCents: undefined })
+    expect(withoutBalance).not.toHaveProperty('balanceAfterCents', 0)
+    expect(withoutBalance.balanceAfterCents).toBeUndefined()
+    expect(formatEntryAmount(withoutBalance)).toMatch(/^\+.*50,00$/)
+    expect(describeEntry(withoutBalance)).toContain('Consumo de voucher')
+  })
 })
 
 describe('parseReaisToCents', () => {

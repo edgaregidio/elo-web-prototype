@@ -1,9 +1,20 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ValidarLote, NOTICE_MS, DUPLICATE_MESSAGE, CODE_REFUSED_MESSAGE } from './ValidarLote'
-import { readVoucher, consumeVoucher } from '../../features/validation/api/validations-api'
+import {
+  ValidarLote,
+  NOTICE_MS,
+  DUPLICATE_MESSAGE,
+  CODE_REFUSED_MESSAGE,
+  LARGE_BATCH_WARNING,
+  QUEUE_FULL_MESSAGE,
+} from './ValidarLote'
+import {
+  readVoucher,
+  consumeVoucher,
+  consumeBatch,
+} from '../../features/validation/api/validations-api'
 import { resetBatchQueueStores } from '../../features/validation/batch/batch-queue-store'
 
 vi.mock('../../features/auth/context/use-auth', () => ({
@@ -15,6 +26,7 @@ vi.mock('../../features/auth/hooks/use-permission', () => ({
 vi.mock('../../features/validation/api/validations-api', () => ({
   readVoucher: vi.fn(),
   consumeVoucher: vi.fn(),
+  consumeBatch: vi.fn(),
 }))
 vi.mock('../../components/@core/CustomToast', () => ({
   notify: { error: vi.fn(), success: vi.fn() },
@@ -59,6 +71,7 @@ describe('ValidarLote', () => {
     resetBatchQueueStores()
     vi.mocked(readVoucher).mockReset()
     vi.mocked(consumeVoucher).mockReset()
+    vi.mocked(consumeBatch).mockReset()
   })
   afterEach(() => vi.useRealTimers())
 
@@ -139,7 +152,82 @@ describe('ValidarLote', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Limpar fila' }))
     await waitFor(() => expect(screen.queryByText('Brinde 2')).not.toBeInTheDocument())
     expect(consumeVoucher).not.toHaveBeenCalled()
+    expect(consumeBatch).not.toHaveBeenCalled()
     expect(readVoucher).toHaveBeenCalledTimes(2)
+  })
+
+  it('Confirmar envia um único lote com as chaves da fila e mostra o resultado por item', async () => {
+    vi.mocked(readVoucher)
+      .mockResolvedValueOnce(success(1) as never)
+      .mockResolvedValueOnce(success(2) as never)
+    vi.mocked(consumeBatch).mockResolvedValue([
+      { idempotency_key: 'a', validation_event_id: 'x', outcome: 'SUCCESS', replayed: false },
+      { idempotency_key: 'b', validation_event_id: 'y', outcome: 'EXPIRED', replayed: false },
+    ] as never)
+    const input = renderPage()
+    await scan(input, qr(1))
+    await waitFor(() => expect(screen.getByText('Brinde 1')).toBeInTheDocument())
+    await scan(input, qr(2))
+    await waitFor(() => expect(screen.getByText('Brinde 2')).toBeInTheDocument())
+    const keys = (
+      JSON.parse(window.sessionStorage.getItem('batch-queue:e1') ?? '{}').items as {
+        idempotencyKey: string
+      }[]
+    ).map((i) => i.idempotencyKey)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar 2 entregas' }))
+    await waitFor(() => expect(screen.getByText('Brinde expirado')).toBeInTheDocument())
+    expect(consumeBatch).toHaveBeenCalledTimes(1)
+    const events = vi.mocked(consumeBatch).mock.calls[0][0]
+    expect(events).toHaveLength(2)
+    expect(events.map((e) => e.idempotency_key)).toEqual(keys)
+    expect(screen.getByText('Brinde validado!')).toBeInTheDocument()
+  })
+
+  it('aos 50 itens avisa; aos 100 bloqueia a leitura até confirmar', async () => {
+    const items = Array.from({ length: 49 }, (_, i) => ({
+      id: `p${i}`,
+      idempotencyKey: `k${i}`,
+      scan: { method: 'QR', qr_payload: `q${i}` },
+      voucher: { id: `p${i}`, valueSnapshotCents: 1 },
+      addedAt: '2026-10-28T10:00:00.000Z',
+      status: 'queued',
+    }))
+    window.sessionStorage.setItem(
+      'batch-queue:e1',
+      JSON.stringify({
+        version: 1,
+        userId: 'u1',
+        establishmentId: 'e1',
+        savedAt: new Date().toISOString(),
+        items,
+      }),
+    )
+    vi.mocked(readVoucher).mockResolvedValue(success(500) as never)
+    const input = renderPage()
+    expect(screen.queryByText(LARGE_BATCH_WARNING)).not.toBeInTheDocument()
+    await scan(input, qr(500))
+    await waitFor(() => expect(screen.getByText(LARGE_BATCH_WARNING)).toBeInTheDocument())
+
+    const more = Array.from({ length: 50 }, (_, i) => ({
+      ...items[0],
+      id: `m${i}`,
+      idempotencyKey: `mk${i}`,
+    }))
+    const stored = JSON.parse(window.sessionStorage.getItem('batch-queue:e1') ?? '{}')
+    stored.items.push(...more)
+    window.sessionStorage.setItem('batch-queue:e1', JSON.stringify(stored))
+    cleanup()
+    resetBatchQueueStores()
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <ValidarLote />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText(QUEUE_FULL_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Leitura do QR')).not.toBeInTheDocument()
   })
 
   it('restaura a fila gravada no sessionStorage e funciona com ele indisponível', async () => {

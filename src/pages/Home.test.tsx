@@ -606,9 +606,38 @@ describe('Home — Início por perfil (PP-98)', () => {
         ],
       })
       renderHome()
-      expect(
-        await screen.findByText('Indisponível com recorte de empresa/sala'),
-      ).toBeInTheDocument()
+      const section = await sectionOf('Administrativo')
+      const metric = (label: string) =>
+        within(section).getByText(label).closest('div') as HTMLElement
+      await waitFor(() =>
+        expect(metric('Repasse do mês')).toHaveTextContent(
+          /Indisponível com recorte de empresa\/sala/,
+        ),
+      )
+      expect(metric('Repasse do mês')).not.toHaveTextContent(/R\$/)
+    })
+
+    it('com recorte de empresa/sala, "Estabelecimentos ativos" não mostra a contagem do tenant inteiro', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      currentCanViewMonetaryTotals = true
+      Object.assign(ctx, { companyId: 'c1' })
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: true,
+        establishments: [establishment()],
+      })
+      renderHome()
+      const section = await sectionOf('Administrativo')
+      const metric = (label: string) =>
+        within(section).getByText(label).closest('div') as HTMLElement
+      await waitFor(() =>
+        expect(metric('Estabelecimentos ativos')).toHaveTextContent(
+          /Indisponível com recorte de empresa\/sala/,
+        ),
+      )
+      // O valor é o traço, nunca a contagem (1 aqui) que o summary traria.
+      expect(within(metric('Estabelecimentos ativos')).getByText('—')).toBeInTheDocument()
+      expect(metric('Estabelecimentos ativos')).not.toHaveTextContent(/^Estabelecimentos ativos1/)
     })
 
     it('Administrativo com extratos: pendências de NF (há mais de 7 dias e recebidas)', async () => {

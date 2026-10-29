@@ -39,6 +39,8 @@ import {
 
 const labelClass = 'text-[10px] font-black uppercase tracking-widest text-text-muted'
 const DASH = '—'
+/** D-T16-12: o que um cartão do resumo diz quando o recorte não o deixa responder. */
+const STRUCTURE_FILTERED_UNAVAILABLE = 'Indisponível com recorte de empresa/sala'
 
 /** Os grupos em que os widgets de um bloco aparecem, nesta ordem. */
 const SUMMARY_WIDGETS: HomeWidgetId[] = [
@@ -174,16 +176,25 @@ function SummaryMetric({ id }: { id: HomeWidgetId }) {
         <Metric
           label="Repasse do mês"
           value={t && !structureFiltered ? formatCentsBRL(t.totalDueCents) : DASH}
-          note={structureFiltered ? 'Indisponível com recorte de empresa/sala' : null}
+          note={structureFiltered ? STRUCTURE_FILTERED_UNAVAILABLE : null}
           pending={pending}
         />
       )
     case 'activeEstablishments':
+      // Com recorte de empresa/sala o summary ainda lista TODO estabelecimento
+      // ativo do tenant (os de fora com contagem zero): a contagem seria a do
+      // tenant inteiro ao lado de números recortados (review high PP-26).
       return (
         <Metric
           label="Estabelecimentos ativos"
-          value={t ? int(t.establishmentCount.active) : DASH}
-          note={t ? inactiveNote(t.establishmentCount.inactive) : null}
+          value={t && !structureFiltered ? int(t.establishmentCount.active) : DASH}
+          note={
+            structureFiltered
+              ? STRUCTURE_FILTERED_UNAVAILABLE
+              : t
+                ? inactiveNote(t.establishmentCount.inactive)
+                : null
+          }
           pending={pending}
         />
       )

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import { createOperator, listTeam } from './team-api'
+import { createOperator, getOperator, listTeam, updateOperator } from './team-api'
 
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 
@@ -36,6 +36,19 @@ describe('team-api (PP-646)', () => {
       op: 'team.create',
       method: 'POST',
       body,
+    })
+  })
+
+  it('PP-729: abre o operador por id e atualiza por PATCH', () => {
+    void getOperator('est-1', 'u 1')
+    expect(apiRequest).toHaveBeenLastCalledWith('/establishments/est-1/users/u%201', {
+      op: 'team.get',
+    })
+    void updateOperator('est-1', 'u1', { appAccessEnabled: false })
+    expect(apiRequest).toHaveBeenLastCalledWith('/establishments/est-1/users/u1', {
+      op: 'team.update',
+      method: 'PATCH',
+      body: { appAccessEnabled: false },
     })
   })
 })

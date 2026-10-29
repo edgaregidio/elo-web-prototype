@@ -190,6 +190,13 @@ export const OPERATION_MESSAGES = {
     422: 'Formato de arquivo não aceito.',
   },
 
+  // Equipe do estabelecimento (PP-729): o operador aberto por id não existe (ou
+  // não é deste estabelecimento). O 403 `TARGET_NOT_OPERATOR` tem texto próprio
+  // no catálogo por `code`.
+  'team.get': {
+    404: 'Operador não encontrado.',
+  },
+
   // Equipe do estabelecimento (PP-647): portado de `team.create` do App. Com
   // `temporaryPassword: true` a API recusa uma senha menor que o mínimo da
   // temporária (`TEMPORARY_PASSWORD_TOO_SHORT`, sem texto próprio em

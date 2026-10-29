@@ -69,6 +69,7 @@ import { usePartnerArea } from './features/auth/permissions/use-partner-area'
 import { env } from '../config/env'
 import { PartnerHome } from './pages/parceiro/PartnerHome'
 import { Equipe } from './pages/parceiro/Equipe'
+import { EquipeDetalhe } from './pages/parceiro/EquipeDetalhe'
 import { EquipeNovo } from './pages/parceiro/EquipeNovo'
 import { PartnerPlaceholder } from './pages/parceiro/PartnerPlaceholder'
 import { Validar } from './pages/parceiro/Validar'
@@ -487,7 +488,7 @@ export function MainRoutes() {
                       />
                     </Route>
                   ))}
-                  {/* Cadastro de operador (PP-647): a mesma guarda da lista de equipe. */}
+                  {/* Cadastro e detalhe de operador (PP-647/PP-729): guarda da equipe. */}
                   <Route
                     element={
                       <RequirePermission
@@ -499,6 +500,7 @@ export function MainRoutes() {
                     }
                   >
                     <Route path="equipe/novo" element={<EquipeNovo />} />
+                    <Route path="equipe/:id" element={<EquipeDetalhe />} />
                   </Route>
                   {/* Detalhe de um extrato (PP-573): a mesma guarda da lista. */}
                   <Route

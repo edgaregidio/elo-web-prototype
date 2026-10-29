@@ -1,9 +1,15 @@
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { usePermission } from '../../features/auth/hooks/use-permission'
 import { currentPeriod } from '../../features/context/current-period'
 import { useWorkContext } from '../../features/context/use-work-context'
 import type { ReportScopeParams } from '../../features/reports/types/reports.types'
-import { parseReportFilters, TAB_SUPPORT, type ReportFilters } from './report-filters'
+import {
+  PARTNER_PICKER_REQUIREMENT,
+  parseReportFilters,
+  TAB_SUPPORT,
+  type ReportFilters,
+} from './report-filters'
 
 export interface ReportContext {
   filters: ReportFilters
@@ -24,6 +30,11 @@ export interface ReportContext {
 export function useReportContext(): ReportContext {
   const [searchParams, setSearchParams] = useSearchParams()
   const { companyId, unitIds, mode } = useWorkContext()
+  const { can, isCentral } = usePermission()
+  // `?parceiro=` só vale para quem enxerga o seletor: senão o filtro ficaria
+  // ativo e invisível (um link compartilhado recortaria tudo sem aviso, ou
+  // daria 403 a um parceiro) — review high da release PP-26.
+  const canPickPartner = isCentral && can({ any: [...PARTNER_PICKER_REQUIREMENT.any] })
   const filters = useMemo(() => parseReportFilters(searchParams, currentPeriod()), [searchParams])
 
   const setParam = useCallback(
@@ -45,13 +56,13 @@ export function useReportContext(): ReportContext {
     return {
       from: support.period ? filters.from : undefined,
       to: support.period ? filters.to : undefined,
-      establishment: support.partner ? filters.partner : undefined,
+      establishment: support.partner && canPickPartner ? filters.partner : undefined,
       // Vínculo único: a empresa não vai — o token já recorta, e mandá-la
       // marcaria a resposta como recortada (R$ da série e do resumo em null).
       company: support.structure && mode !== 'fixed' ? (companyId ?? undefined) : undefined,
       salesUnit: support.structure && unitIds.length > 0 ? unitIds : undefined,
     }
-  }, [filters, companyId, unitIds, mode])
+  }, [filters, companyId, unitIds, mode, canPickPartner])
 
   return { filters, setParam, scope, companyId, unitIds }
 }

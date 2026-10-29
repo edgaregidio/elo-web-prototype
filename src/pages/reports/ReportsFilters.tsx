@@ -5,11 +5,14 @@ import {
   getEstablishment,
   listEstablishments,
 } from '../../features/establishments/api/establishments-api'
-import { FROM_PARAM, PARTNER_PARAM, TAB_SUPPORT, TO_PARAM } from './report-filters'
+import {
+  FROM_PARAM,
+  PARTNER_PARAM,
+  PARTNER_PICKER_REQUIREMENT,
+  TAB_SUPPORT,
+  TO_PARAM,
+} from './report-filters'
 import type { ReportContext } from './use-report-context'
-
-/** Quem pode buscar parceiros: as flags que `GET /establishments` aceita (AC5, sem 403). */
-const PARTNER_PICKER_REQUIREMENT = { any: ['canManageMasterData', 'canReviewStatements'] } as const
 
 const fieldClass =
   'rounded-xl border border-border bg-input px-3 py-2 text-sm font-bold text-text-base disabled:opacity-40'

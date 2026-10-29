@@ -107,3 +107,8 @@ export function monthRange(from: string, to: string): string[] {
   for (let m = from; m <= to && months.length < 240; m = shiftMonth(m, 1)) months.push(m)
   return months
 }
+
+/** Quem pode buscar parceiros: as flags que `GET /establishments` aceita (AC5, sem 403). */
+export const PARTNER_PICKER_REQUIREMENT = {
+  any: ['canManageMasterData', 'canReviewStatements'],
+} as const

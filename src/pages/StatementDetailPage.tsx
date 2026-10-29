@@ -407,6 +407,9 @@ function StatementMonthView({
     exportLockRef.current = true
     setExporting(format)
     try {
+      // O nome vem da API (`Content-Disposition`, exposto no CORS desde a
+      // release PP-26); este é só o fallback, genérico se o parceiro ainda
+      // não carregou ou não pôde ser lido.
       const slug = slugifyFilename(establishmentQuery.data?.name ?? '')
       await exportStatement(statementId, format, `extrato-${slug}-${period}.${format}`)
       notify.success(
@@ -477,10 +480,7 @@ function StatementMonthView({
                         key={format}
                         type="button"
                         onClick={() => void handleExport(format)}
-                        // Sem o parceiro carregado o nome de fallback sairia
-                        // "extrato-estabelecimento-…" (o CORS ainda não expõe o
-                        // Content-Disposition).
-                        disabled={exporting !== null || !establishmentQuery.data}
+                        disabled={exporting !== null}
                         className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {exporting === format ? (

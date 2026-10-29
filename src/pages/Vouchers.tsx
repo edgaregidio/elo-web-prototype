@@ -315,7 +315,7 @@ export function Vouchers() {
                   altura da célula, nunca a largura. Sem valor (cortesia)
                   mostra um badge, nunca "R$ 0,00". */}
               <div className="mt-1">
-                {v.quantitativeReferenceSnapshot === true ? (
+                {v.quantitativeReference === true ? (
                   <StatusBadge tone="slate" label="Cortesia" />
                 ) : (
                   <span className="text-sm font-black text-primary">

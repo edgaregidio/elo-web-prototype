@@ -318,7 +318,7 @@ describe('VoucherDetails', () => {
   })
 
   it('mostra o badge "Referência quantitativa" e omite o valor em R$', async () => {
-    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, quantitativeReferenceSnapshot: true })
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, quantitativeReference: true })
     renderPage()
 
     expect(await screen.findByText('Referência quantitativa')).toBeInTheDocument()
@@ -1264,6 +1264,17 @@ describe('VoucherDetails', () => {
     expect(screen.queryByText('Deste voucher')).toBeNull()
     const nota = screen.getByText(/Valor do voucher \(fora da lista atual\)/)
     expect(plain(nota.textContent ?? '')).toBe('Valor do voucher (fora da lista atual): R$ 120,00')
+  })
+
+  it('cortesia (quantitativeReference) não mostra "fora da lista atual: R$ 0,00"', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      valueSnapshotCents: 0,
+      quantitativeReference: true,
+    })
+    renderPage()
+    expect(await screen.findByText('Referência quantitativa')).toBeInTheDocument()
+    expect(screen.queryByText(/fora da lista atual/)).toBeNull()
   })
 
   it('valor dentro da lista não mostra a nota de fora da lista', async () => {

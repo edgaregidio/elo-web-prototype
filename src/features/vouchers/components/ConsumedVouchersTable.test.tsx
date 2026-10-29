@@ -114,7 +114,7 @@ describe('ConsumedVouchersTable', () => {
         {...base}
         items={[
           voucher({ id: 'a', valueSnapshotCents: 1000 }),
-          voucher({ id: 'q', valueSnapshotCents: 9999, quantitativeReferenceSnapshot: true }),
+          voucher({ id: 'q', valueSnapshotCents: 9999, quantitativeReference: true }),
         ]}
         total={2}
         columns={STATEMENT}

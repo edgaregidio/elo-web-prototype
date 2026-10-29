@@ -37,12 +37,10 @@ export function dayLabel(iso: string): string {
 
 /**
  * Referência quantitativa: a linha existe para ser CONTADA, nunca somada.
- * Ver `Voucher.quantitativeReferenceSnapshot` — até o PP-94 gravar o
- * carimbo, nenhum voucher responde true e a tela se comporta exatamente
- * como hoje.
+ * Ver `Voucher.quantitativeReference` (o campo da API, PP-94).
  */
 export function isQuantitativeReference(voucher: Voucher): boolean {
-  return voucher.quantitativeReferenceSnapshot === true
+  return voucher.quantitativeReference === true
 }
 
 export interface DayGroup {

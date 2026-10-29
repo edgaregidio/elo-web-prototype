@@ -77,6 +77,11 @@ export function Verification() {
     })
   }
 
+  // Cortesia (PP-94, `quantitativeReference`) não tem valor em R$: mostra o
+  // rótulo, nunca "R$ 0,00" — o mesmo critério da lista e do detalhe.
+  const voucherValueLabel = (voucher: Voucher) =>
+    voucher.quantitativeReference === true ? 'Cortesia' : formatCurrency(voucher.valueSnapshotCents)
+
   const formatDate = (isoString?: string | null) => {
     if (!isoString) return 'N/A'
     return new Date(isoString).toLocaleString('pt-BR', {
@@ -254,11 +259,11 @@ export function Verification() {
                       <p className="text-xl font-black text-slate-900 mt-2 leading-tight">
                         {validationResult.benefit?.name ??
                           validationResult.benefitName ??
-                          formatCurrency(validationResult.valueSnapshotCents)}
+                          voucherValueLabel(validationResult)}
                       </p>
                       {(validationResult.benefit?.name || validationResult.benefitName) && (
                         <p className="text-xs font-bold text-slate-500 mt-1">
-                          {formatCurrency(validationResult.valueSnapshotCents)}
+                          {voucherValueLabel(validationResult)}
                         </p>
                       )}
                     </div>

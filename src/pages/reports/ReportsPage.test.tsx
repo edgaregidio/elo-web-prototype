@@ -264,14 +264,12 @@ describe('ReportsPage (PP-106)', () => {
       expect(
         await screen.findByText(/só o consumo dos vouchers que você vê, sem as exceções/),
       ).toBeInTheDocument()
-      expect(screen.queryByText(/sem o recorte de empresa/)).not.toBeInTheDocument()
     })
 
     it('sem structureFiltered: por parceiro é o extrato e não leva aviso de recorte', async () => {
       renderPage(`/relatorios?aba=repasse&de=${RANGE.from}&ate=${RANGE.to}`)
       expect(await screen.findByText('Bar do Lago', { selector: 'td' })).toBeInTheDocument()
       expect(screen.queryByText(/sem as exceções/)).not.toBeInTheDocument()
-      expect(screen.queryByText(/sem o recorte de empresa/)).not.toBeInTheDocument()
     })
 
     it('Total vem do totals da API, não da soma; nome pelo summary; sem nome não inventa', async () => {
@@ -478,7 +476,6 @@ describe('ReportsPage (PP-106)', () => {
     expect(
       await screen.findByText(/só o consumo dos vouchers que você vê, sem as exceções/),
     ).toBeInTheDocument()
-    expect(screen.queryByText(/sem período nem recorte de empresa\/sala/)).not.toBeInTheDocument()
   })
 
   it('Pendências: só o parceiro vai à rota; Total do totals', async () => {

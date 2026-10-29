@@ -48,7 +48,7 @@ export function PayoutsTab({ ctx }: { ctx: ReportContext }) {
         <p className="text-xs font-bold text-text-muted">{PARTNER_GROUP_STRUCTURE_NOTE}</p>
       )}
       {groupBy === 'establishment' && (
-        <StructureFilteredNote show={query.data?.structureFiltered} />
+        <StructureFilteredNote show={!query.isError && query.data?.structureFiltered} />
       )}
       <ReportState query={query} isEmpty={(data) => (data?.rows ?? []).length === 0}>
         {(data) => {

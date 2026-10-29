@@ -21,6 +21,30 @@ vi.mock('../features/profiles/api/profiles-api', () => ({
 }))
 
 describe('ProfileForm', () => {
+  it('permissão só de conta já marcada aparece e pode ser desmarcada (o perfil volta a salvar)', async () => {
+    vi.mocked(getProfile).mockResolvedValueOnce({
+      id: 'p-acc',
+      name: 'Central',
+      kind: 'gav',
+      immutable: false,
+      permissions: ['canManageUsers', 'canViewTenantWideStatements'],
+      userCount: 1,
+    } as PermissionProfile)
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { user: paganaUser(), initialEntries: ['/perfis/p-acc'] },
+    )
+    const box = await screen.findByRole('checkbox', { name: /Ver o extrato do tenant inteiro/i })
+    expect(box).toBeChecked()
+    expect(box).toBeEnabled()
+    await userEvent.click(box)
+    expect(
+      screen.queryByRole('checkbox', { name: /Ver o extrato do tenant inteiro/i }),
+    ).not.toBeInTheDocument()
+  })
+
   it('não oferece permissão só de conta (canViewTenantWideStatements): a API recusa perfil com ela', async () => {
     renderWithProviders(<ProfileForm />, { user: paganaUser() })
     expect(

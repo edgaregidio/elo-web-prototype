@@ -4,4 +4,4 @@
  * nem sala). Vale para Repasse por parceiro e Pendências.
  */
 export const STRUCTURE_FILTERED_NOTE =
-  'Com o seu recorte de empresa/sala, o valor é só o consumo dos vouchers que você vê, sem as exceções do extrato.'
+  'Pelo vínculo da sua conta a empresas/salas, o valor é só o consumo dos vouchers que você vê, sem as exceções do extrato.'

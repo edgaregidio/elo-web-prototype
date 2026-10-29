@@ -26,7 +26,7 @@ export function AgingTab({ ctx }: { ctx: ReportContext }) {
   return (
     <div className="flex flex-col gap-4">
       {/* Fora do ReportState: o aviso vale também para o vazio. */}
-      <StructureFilteredNote show={query.data?.structureFiltered} />
+      <StructureFilteredNote show={!query.isError && query.data?.structureFiltered} />
       <ReportState query={query} isEmpty={(data) => (data?.totals?.count ?? 0) === 0}>
         {(data) => {
           const rows: Row[] = data.rows.map((r) => ({

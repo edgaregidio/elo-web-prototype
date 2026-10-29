@@ -340,8 +340,11 @@ export function ProfileForm() {
             )
           ) : (
             <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
-              {/* Permissão só de conta (PP-759) não entra em perfil: a API recusa. */}
-              {PERMISSION_FLAGS.filter((flag) => !isAccountOnly(flag)).map((flag) => {
+              {/* Permissão só de conta (PP-759) não entra em perfil: a API recusa.
+                  Se já vier marcada, aparece (desmarcável) para o perfil voltar a salvar. */}
+              {PERMISSION_FLAGS.filter(
+                (flag) => !isAccountOnly(flag) || permissions.includes(flag),
+              ).map((flag) => {
                 const definition = remoteDefinitions.get(flag)
                 const scope = definition?.scope ?? 'gav'
                 const selected = permissions.includes(flag)
@@ -350,7 +353,9 @@ export function ProfileForm() {
                 // parceiro legado com uma flag da GAV): deixa desmarcar, senão o
                 // perfil nunca mais salvaria — a API recusa o conjunto com ela.
                 const gavOnPartner = kind === 'partner' && scope === 'gav'
-                const disabled = immutable || ((gavOnPartner || partnerOnly) && !selected)
+                const accountOnly = isAccountOnly(flag)
+                const disabled =
+                  immutable || ((gavOnPartner || partnerOnly || accountOnly) && !selected)
                 const presentation = PERMISSION_PRESENTATION[flag]
 
                 return (

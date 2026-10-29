@@ -5,6 +5,7 @@ import { formatDate } from '../../../lib/format'
 import { formatVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
 import { useStepShortcuts } from '../use-step-shortcuts'
 import { Key, ShortcutHint } from './ShortcutHint'
+import { VoucherCode } from '../../vouchers/components/VoucherCode'
 import { resolveOutcomeCopy, type OutcomeIcon, type OutcomeTone } from '../outcomes'
 import type { ReadVoucherResult } from '../types/validation.types'
 
@@ -25,7 +26,7 @@ const TONES: Record<OutcomeTone, string> = {
   danger: 'bg-red-500/10 text-red-800 dark:text-red-400',
 }
 
-export function Row({ label, value }: { label: string; value: string }) {
+export function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col items-start gap-1 py-2 border-b border-border/50 last:border-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</dt>
@@ -120,7 +121,7 @@ export function ValidationResult({
       {!copy.hidesVoucher && hasData && (
         <dl>
           {benefit && <Row label="Brinde" value={benefit} />}
-          {code && <Row label="Código" value={code} />}
+          {code && <Row label="Código" value={<VoucherCode code={code} copyable={false} />} />}
           {client && <Row label="Cliente" value={client} />}
           {cents !== undefined && cents !== null && (
             <Row
@@ -128,36 +129,42 @@ export function ValidationResult({
               value={formatVoucherValue({ valueCents: cents, quantitativeReference: quantitative })}
             />
           )}
-          {details?.issuedAt && <Row label="Data de emissão" value={formatDate(details.issuedAt)} />}
-          {details?.expiresAt && <Row label="Data de vencimento" value={formatDate(details.expiresAt)} />}
-          {details?.consumedAt && <Row label="Data de utilização" value={formatDate(details.consumedAt)} />}
+          {details?.issuedAt && (
+            <Row label="Data de emissão" value={formatDate(details.issuedAt)} />
+          )}
+          {details?.expiresAt && (
+            <Row label="Data de vencimento" value={formatDate(details.expiresAt)} />
+          )}
+          {details?.consumedAt && (
+            <Row label="Data de utilização" value={formatDate(details.consumedAt)} />
+          )}
         </dl>
       )}
 
       {children}
 
-      {isSuccess
-        ? !lookup &&
-          onConclude && (
-            <button
-              type="button"
-              data-primary-action
-              onClick={onConclude}
-              className="min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-black uppercase"
-            >
-              Concluir entrega
-            </button>
-          )
-        : (
-            <button
-              type="button"
-              data-primary-action
-              onClick={onRetry}
-              className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-black uppercase"
-            >
-              Tentar novamente
-            </button>
-          )}
+      {isSuccess ? (
+        !lookup &&
+        onConclude && (
+          <button
+            type="button"
+            data-primary-action
+            onClick={onConclude}
+            className="min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-black uppercase"
+          >
+            Concluir entrega
+          </button>
+        )
+      ) : (
+        <button
+          type="button"
+          data-primary-action
+          onClick={onRetry}
+          className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-black uppercase"
+        >
+          Tentar novamente
+        </button>
+      )}
 
       {primary && (
         <ShortcutHint>

@@ -6,6 +6,7 @@ import { useConsumeVoucher } from '../hooks/use-consume-voucher'
 import type { ReadVoucherDetails, ReadVoucherResult, ScanInput } from '../types/validation.types'
 import { useStepShortcuts } from '../use-step-shortcuts'
 import { Key, ShortcutHint } from './ShortcutHint'
+import { VoucherCode } from '../../vouchers/components/VoucherCode'
 import { Row } from './ValidationResult'
 
 export const NOTHING_CONSUMED_TEXT =
@@ -65,7 +66,9 @@ export function ConfirmDelivery({ scan, voucher, onResult, onCancel }: ConfirmDe
 
       <dl>
         {benefit && <Row label="Brinde" value={benefit} />}
-        {voucher.code && <Row label="Código" value={voucher.code} />}
+        {voucher.code && (
+          <Row label="Código" value={<VoucherCode code={voucher.code} copyable={false} />} />
+        )}
         {client && <Row label="Cliente" value={client} />}
         {voucher.valueSnapshotCents !== undefined && voucher.valueSnapshotCents !== null && (
           <Row

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../lib/api/api-error'
+import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
 import { describeBatchItemFailure, describeBatchRequestRefusal } from './batch-transition-error'
 
 function apiError(status: number, code?: string, serverMessage?: string) {
@@ -71,5 +72,22 @@ describe('describeBatchItemFailure', () => {
 
   it('no pedido de um extrato só (menu da linha, PP-324), não fala de "demais"', () => {
     expect(describeBatchItemFailure(falha500, 'single')).not.toMatch(/demais/)
+  })
+
+  it('APPROVE recusado sem CNPJ faturado (PP-371) aponta a empresa de faturamento, não o 422 genérico', () => {
+    const semCnpj = {
+      statementId: 's-1',
+      outcome: 'REFUSED' as const,
+      status: 422,
+      code: 'STATEMENT_BILLED_TO_UNDEFINED',
+      message: 'Cannot APPROVE statement s-1: no faturamento company resolved',
+    }
+
+    for (const scope of ['batch', 'single'] as const) {
+      const text = describeBatchItemFailure(semCnpj, scope)
+      expect(text).toBe(API_CODE_MESSAGES.STATEMENT_BILLED_TO_UNDEFINED)
+      expect(text).not.toBe(describeBatchItemFailure({ ...semCnpj, code: undefined }, scope))
+      expect(text).not.toContain('Cannot APPROVE')
+    }
   })
 })

@@ -1,5 +1,6 @@
 import { ApiError } from '../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
+import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
 import { STATEMENT_REJECTION_REASON_MAX_LENGTH } from './rejection-reason'
 import type { StatementTransitionAction } from './types/statement.types'
 
@@ -41,6 +42,10 @@ export function describeStatementTransitionError(
         ...COMMON_API_ERROR_MESSAGES,
         STATEMENT_ATTACHMENT_REQUIRED:
           'A fatura só pode ser submetida depois que a nota fiscal for anexada.',
+        // 422 COM código (ADR-0026): sem ele, cairia no 422 do `byStatus`,
+        // que é a frase da rejeição sem motivo (PP-371). O texto é o canônico
+        // de `sharedMessages`, o mesmo do lote — um lugar só para mudá-lo.
+        STATEMENT_BILLED_TO_UNDEFINED: API_CODE_MESSAGES.STATEMENT_BILLED_TO_UNDEFINED,
         FORBIDDEN_ESTABLISHMENT: 'Esta fatura pertence a outro estabelecimento.',
       },
       byStatus: {

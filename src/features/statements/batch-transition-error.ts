@@ -1,5 +1,6 @@
 import { ApiError } from '../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
+import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
 import { STATEMENT_REJECTION_REASON_MAX_LENGTH } from './rejection-reason'
 import type { BatchStatementAction, BatchTransitionItem } from './types/statement.types'
 
@@ -27,6 +28,9 @@ export function describeBatchItemFailure(
   }
   if (item.code === 'STATEMENT_ATTACHMENT_REQUIRED') {
     return 'Falta a nota fiscal neste extrato.'
+  }
+  if (item.code === 'STATEMENT_BILLED_TO_UNDEFINED') {
+    return API_CODE_MESSAGES.STATEMENT_BILLED_TO_UNDEFINED
   }
   switch (item.status) {
     case 404:

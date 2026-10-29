@@ -128,8 +128,26 @@ export interface ListStatementsParams {
   periodTo?: string
   /** Um ou vários status; array vira `status=A&status=B`. */
   status?: StatementStatus | StatementStatus[]
+  /** `period`, `statusChangedAt` ou `consumedTotalCents`; `-` na frente é decrescente (padrão `-period`). */
+  sort?: string
+  /** Pede o bloco `totals` do recorte inteiro (PP-428); o total em dinheiro só vem com permissão. */
+  withTotals?: boolean
   limit?: number
   offset?: number
+}
+
+/**
+ * O bloco `totals` de `GET /statements?withTotals=true`. `sumCents` (o total
+ * devido), `consumedTotalCents` e `exceptionsTotalCents` são dinheiro: a API os
+ * omite — nunca zero — sem permissão monetária.
+ */
+export interface StatementTotals {
+  consumedCount: number
+  sumCents?: number
+  consumedTotalCents?: number
+  exceptionsTotalCents?: number
+  issuedCount: number
+  expiredCount: number
 }
 
 export interface TransitionStatementInput {

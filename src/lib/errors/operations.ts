@@ -18,6 +18,7 @@ export const API_OPERATIONS = [
   'auth.login',
   'auth.refresh',
   'auth.me',
+  'auth.updateMe',
   'auth.changePassword',
   'auth.passwordResetRequest',
   'auth.passwordResetConfirm',
@@ -72,6 +73,7 @@ export const API_OPERATIONS = [
   'establishment.facets',
   // uploads
   'upload.presign',
+  'upload.avatarPresign',
   /** O PUT direto no storage com a URL assinada — não passa pela API. */
   'upload.put',
   // configuração global de sincronização (superadmin Pagana)

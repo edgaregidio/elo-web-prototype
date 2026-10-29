@@ -5,25 +5,12 @@ import { AlertCircle, LogOut, Moon, Sun, UserCog } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { ScopeSummary } from '../../features/auth/components/ScopeSummary'
 import { useEscapeKey } from '../../hooks/use-escape-key'
+import { initialsOf } from '../../features/account-settings/initials'
 import type { UserRoleType } from '../../features/auth/types/auth.types'
 
 interface AccountMenuProps {
   theme: string
   toggleTheme: () => void
-}
-
-/**
- * Até 2 iniciais das duas primeiras palavras do nome, maiúsculas — o avatar
- * do menu de conta. Sem nome (login sem `/auth/me` ainda, ou nome vazio):
- * "U" de "Usuário", nunca um círculo em branco.
- */
-function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return 'U'
-  return words
-    .slice(0, 2)
-    .map((word) => word[0]!.toUpperCase())
-    .join('')
 }
 
 function roleLabelOf(role: UserRoleType | undefined): string {
@@ -44,6 +31,7 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
   const { user, logout } = useAuth()
   const [isOpen, setIsOpen] = useState(false)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
+  const [failedAvatar, setFailedAvatar] = useState<string | null>(null)
 
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -52,6 +40,7 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
 
   const userName = user?.name || 'Usuário'
   const userRole = roleLabelOf(user?.role)
+  const avatarUrl = user?.avatarUrl?.trim() || null
 
   const closeMenuToTrigger = useCallback(() => {
     setIsOpen(false)
@@ -131,9 +120,18 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Menu da conta"
-        className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center text-sm font-black text-primary cursor-pointer"
+        className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center overflow-hidden text-sm font-black text-primary cursor-pointer"
       >
-        {initialsOf(userName)}
+        {avatarUrl && failedAvatar !== avatarUrl ? (
+          <img
+            src={avatarUrl}
+            alt=""
+            onError={() => setFailedAvatar(avatarUrl)}
+            className="w-full h-full rounded-full object-cover"
+          />
+        ) : (
+          initialsOf(userName)
+        )}
       </button>
 
       {isOpen && (

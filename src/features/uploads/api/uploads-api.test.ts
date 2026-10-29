@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { uploadFileToPresignedUrl } from './uploads-api'
+import { presignAvatarUpload, uploadFileToPresignedUrl } from './uploads-api'
+import { apiRequest } from '../../../lib/api/api-client'
 import { UploadError } from '../../../lib/api/api-error'
+
+vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 
 class FakeXhr {
   static last: FakeXhr
@@ -91,6 +94,17 @@ describe('uploadFileToPresignedUrl sem onProgress (fetch)', () => {
       method: 'PUT',
       headers: { 'Content-Type': 'application/pdf' },
       body: pdf,
+    })
+  })
+})
+
+describe('presignAvatarUpload (PP-736)', () => {
+  it('pede POST /uploads/avatar/presign sem `kind` (a API fixa USER_AVATAR)', () => {
+    void presignAvatarUpload({ contentType: 'image/jpeg', sizeBytes: 1234 })
+    expect(apiRequest).toHaveBeenCalledWith('/uploads/avatar/presign', {
+      op: 'upload.avatarPresign',
+      method: 'POST',
+      body: { contentType: 'image/jpeg', sizeBytes: 1234 },
     })
   })
 })

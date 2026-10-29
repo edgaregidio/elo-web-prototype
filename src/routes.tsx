@@ -79,6 +79,7 @@ import { env } from '../config/env'
 import { PartnerHome } from './pages/parceiro/PartnerHome'
 import { PartnerPlaceholder } from './pages/parceiro/PartnerPlaceholder'
 import { Validar } from './pages/parceiro/Validar'
+import { ValidarLote } from './pages/parceiro/ValidarLote'
 import { Consultar } from './pages/parceiro/Consultar'
 import { PARTNER_ROUTES } from './features/partner/partner-routes'
 import { RestrictedCard } from './features/partner/components/RestrictedCard'
@@ -499,6 +500,8 @@ export function MainRoutes() {
                         element={
                           route.path === '/parceiro/validar' ? (
                             <Validar />
+                          ) : route.path === '/parceiro/validar/lote' ? (
+                            <ValidarLote />
                           ) : route.path === '/parceiro/consultar' ? (
                             <Consultar />
                           ) : (

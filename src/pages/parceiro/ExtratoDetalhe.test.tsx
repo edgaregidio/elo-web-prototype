@@ -145,4 +145,27 @@ describe('ExtratoDetalhe', () => {
     )
     expect(screen.getByRole('alert')).not.toHaveTextContent(/404|statement\.get/)
   })
+
+  it('REJECTED mostra o motivo e o anexo atual; outros estados não mostram o bloco do motivo', async () => {
+    vi.mocked(getStatementDetail).mockResolvedValueOnce(
+      detail({
+        status: 'REJECTED',
+        reason: 'NF ilegível',
+        attachment: { key: 'k', status: 'PRESENT', url: 'https://storage.example/nf.pdf' },
+      }),
+    )
+    renderPage()
+    expect(await screen.findByText('NF ilegível')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver nota fiscal enviada' })).toBeInTheDocument()
+  })
+
+  it('sem attachment e fora de REJECTED nada de motivo nem de anexo', async () => {
+    vi.mocked(getStatementDetail).mockResolvedValue(
+      detail({ status: 'SUBMITTED', attachment: null }),
+    )
+    renderPage()
+    await screen.findByText('Check-ins')
+    expect(screen.queryByText('Motivo da recusa')).not.toBeInTheDocument()
+    expect(screen.queryByText('Nota fiscal')).not.toBeInTheDocument()
+  })
 })

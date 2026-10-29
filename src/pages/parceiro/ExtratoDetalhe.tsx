@@ -6,6 +6,8 @@ import { InfoRow } from '../../components/detail/InfoRow'
 import { StatusBadge } from '../../components/list/StatusBadge'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
+import { AttachmentLink } from '../../features/partner-area/statements/AttachmentLink'
+import { RejectionReasonCard } from '../../features/partner-area/statements/RejectionReasonCard'
 import { StatementTotals } from '../../features/partner-area/statements/StatementTotals'
 import { monthLabel, statementTone } from '../../features/partner/statements/statement-view'
 import { getStatementDetail } from '../../features/statements/api/statements-api'
@@ -103,7 +105,16 @@ export function ExtratoDetalhe() {
           value={formatDateTime(detail.statusChangedAt)}
         />
       </div>
+      <RejectionReasonCard detail={detail} />
       <StatementTotals detail={detail} showValues={showValues} />
+      {detail.attachment && (
+        <section aria-label="Nota fiscal" className="flex flex-col gap-2">
+          <AttachmentLink
+            attachment={detail.attachment}
+            onRefresh={async () => (await query.refetch()).data?.attachment}
+          />
+        </section>
+      )}
     </div>
   )
 }

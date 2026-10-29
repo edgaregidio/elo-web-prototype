@@ -96,6 +96,11 @@ export interface StatementAttachment {
   /** `STORAGE_UNAVAILABLE` quando `status` é `UNAVAILABLE`. */
   error?: string
   url?: string
+  /**
+   * Quando a `url` pré-assinada expira, se a API a informar (PP-574). Opcional:
+   * o contrato do detalhe ainda não o promete — ver `AttachmentLink`.
+   */
+  expiresAt?: string
   /** Ausente numa NF anexada antes deste campo existir. */
   attachedBy?: StatementAttachedBy | null
   attachedAt?: string

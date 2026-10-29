@@ -101,6 +101,20 @@ export const OPERATION_MESSAGES = {
     429: EXPORT_RATE_LIMITED,
   },
 
+  // A conta do parceiro (PP-577; portado do App, PP-143). O 403 SEM código é o
+  // operador de balcão — ou qualquer perfil sem `canViewPartnerStatementPage`.
+  // Com `FORBIDDEN_ESTABLISHMENT` o código vence e a frase é a de
+  // `sharedMessages.ts`.
+  'account.summary': {
+    403: 'A conta do parceiro não está disponível para o seu perfil.',
+    404: 'Não encontramos a conta deste estabelecimento.',
+  },
+
+  'account.entries': {
+    403: 'A conta do parceiro não está disponível para o seu perfil.',
+    404: 'Não encontramos a conta deste estabelecimento.',
+  },
+
   // PP-555. Textos de `POST /validations` (a leitura desde o PP-611, a baixa desde o PP-618).
   // Os 403 sem `code` não dizem qual permissão falta, e o genérico não
   // diz O QUE falta nem a quem pedir. O 403 com `CODE_CONSUME_FORBIDDEN` (código

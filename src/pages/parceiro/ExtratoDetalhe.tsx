@@ -6,8 +6,10 @@ import { InfoRow } from '../../components/detail/InfoRow'
 import { StatusBadge } from '../../components/list/StatusBadge'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
+import { useAuth } from '../../features/auth/context/use-auth'
 import { AttachmentLink } from '../../features/partner-area/statements/AttachmentLink'
 import { InvoiceUploadCard } from '../../features/partner-area/statements/InvoiceUploadCard'
+import { PartnerAccountSection } from '../../features/partner-area/statements/PartnerAccountSection'
 import { RejectionReasonCard } from '../../features/partner-area/statements/RejectionReasonCard'
 import { StatementTotals } from '../../features/partner-area/statements/StatementTotals'
 import { monthLabel, statementTone } from '../../features/partner/statements/statement-view'
@@ -29,6 +31,8 @@ const EXTRATOS = '/parceiro/extratos'
 export function ExtratoDetalhe() {
   const { id = '' } = useParams<{ id: string }>()
   const { can } = usePermission()
+  const { user } = useAuth()
+  const establishmentId = user?.establishmentId ?? ''
   const showValues = can('canViewMonthlyHistory')
 
   const query = useQuery({
@@ -116,6 +120,9 @@ export function ExtratoDetalhe() {
             onRefresh={async () => (await query.refetch()).data?.attachment}
           />
         </section>
+      )}
+      {establishmentId && (
+        <PartnerAccountSection establishmentId={establishmentId} period={detail.period} />
       )}
     </div>
   )

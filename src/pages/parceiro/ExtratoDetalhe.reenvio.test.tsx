@@ -14,6 +14,9 @@ import type { StatementDetail } from '../../features/statements/types/statement.
 vi.mock('../../features/auth/hooks/use-permission', () => ({
   usePermission: () => ({ can: (p: string) => p === 'canAttachFilesToGav' }),
 }))
+vi.mock('../../features/auth/context/use-auth', () => ({
+  useAuth: () => ({ user: { establishmentId: null } }),
+}))
 vi.mock('../../features/statements/api/statements-api', () => ({
   getStatementDetail: vi.fn(),
   attachStatementDocument: vi.fn(),

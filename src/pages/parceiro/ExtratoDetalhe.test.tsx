@@ -18,6 +18,9 @@ vi.mock('../../features/auth/hooks/use-permission', () => ({
     isPermissionsCatalogLoading: false,
   }),
 }))
+vi.mock('../../features/auth/context/use-auth', () => ({
+  useAuth: () => ({ user: { establishmentId: null } }),
+}))
 vi.mock('../../features/statements/api/statements-api', () => ({ getStatementDetail: vi.fn() }))
 
 const detail = (over: Partial<StatementDetail> = {}): StatementDetail => ({

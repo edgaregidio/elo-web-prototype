@@ -8,6 +8,8 @@ import type { CameraFailure } from './CameraPermissionDenied'
 export const DETECT_INTERVAL_MS = 100
 /** Quadros seguidos sem QR para considerar que ele saiu do quadro (~1 s). */
 export const ABSENT_TICKS = 10
+/** Lado máximo, em pixels, do recorte que vai ao detector: o custo do zxing cresce com a área. */
+export const MAX_READ_PX = 480
 /** Resolução pedida à câmera: webcams costumam cair em 640×480, pouco para um QR pequeno. */
 const IDEAL_SIZE = { width: { ideal: 1280 }, height: { ideal: 720 } }
 /** Procurando há tanto tempo: sugere aproximar, afastar ou melhorar a luz. */
@@ -45,18 +47,21 @@ function readArea(video: HTMLVideoElement) {
  */
 function drawArea(canvas: HTMLCanvasElement, video: HTMLVideoElement, mirrored: boolean): boolean {
   if (!video.videoWidth) return false
-  const ctx = canvas.getContext('2d')
+  // `willReadFrequently`: o detector lê os pixels a cada quadro (getImageData no zxing);
+  // sem a dica o canvas fica na GPU e cada leitura vira uma cópia lenta.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return false
   const { x, y, side } = readArea(video)
+  const out = Math.min(side, MAX_READ_PX)
   // Atribuir width/height realoca o canvas mesmo com o mesmo valor: só quando muda.
-  if (canvas.width !== side) canvas.width = side
-  if (canvas.height !== side) canvas.height = side
+  if (canvas.width !== out) canvas.width = out
+  if (canvas.height !== out) canvas.height = out
   ctx.save()
   if (mirrored) {
-    ctx.translate(side, 0)
+    ctx.translate(out, 0)
     ctx.scale(-1, 1)
   }
-  ctx.drawImage(video, x, y, side, side, 0, 0, side, side)
+  ctx.drawImage(video, x, y, side, side, 0, 0, out, out)
   ctx.restore()
   return true
 }

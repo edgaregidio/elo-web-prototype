@@ -1,6 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ABSENT_TICKS, CameraScanner, DETECT_INTERVAL_MS, SLOW_AFTER_MS } from './CameraScanner'
+import {
+  ABSENT_TICKS,
+  CameraScanner,
+  DETECT_INTERVAL_MS,
+  MAX_READ_PX,
+  SLOW_AFTER_MS,
+} from './CameraScanner'
 import { playScanBeep } from '../scan-sound'
 
 const decodeFromCanvas = vi.fn()
@@ -206,6 +212,36 @@ describe('CameraScanner', () => {
       // Quadro 2: uma só leitura, já espelhada.
       expect(detect).toHaveBeenCalledTimes(1)
       expect(scale).toHaveBeenCalledWith(-1, 1)
+    })
+
+    it('lê o canvas com willReadFrequently e reduz o recorte grande a MAX_READ_PX', async () => {
+      Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', {
+        configurable: true,
+        get: () => 1920,
+      })
+      Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', {
+        configurable: true,
+        get: () => 1080,
+      })
+      detect.mockResolvedValue([{ rawValue: QR }])
+      setup()
+      await flush()
+      await tick(1)
+      expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledWith('2d', {
+        willReadFrequently: true,
+      })
+      const side = Math.floor(1080 * 0.7)
+      expect(drawImage).toHaveBeenCalledWith(
+        expect.anything(),
+        (1920 - side) / 2,
+        (1080 - side) / 2,
+        side,
+        side,
+        0,
+        0,
+        MAX_READ_PX,
+        MAX_READ_PX,
+      )
     })
 
     it('BarcodeDetector: o recorte normal tem prioridade e não espelha à toa', async () => {

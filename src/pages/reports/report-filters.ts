@@ -1,3 +1,4 @@
+import type { PermissionRequirement } from '../../features/auth/permissions/permission-requirement'
 import { isValidPeriod } from '../../features/context/current-period'
 
 /** As seis abas de `/relatorios` (`?aba=`), na ordem do Jira. */
@@ -109,6 +110,18 @@ export function monthRange(from: string, to: string): string[] {
 }
 
 /** Quem pode buscar parceiros: as flags que `GET /establishments` aceita (AC5, sem 403). */
-export const PARTNER_PICKER_REQUIREMENT = {
+export const PARTNER_PICKER_REQUIREMENT: PermissionRequirement = {
   any: ['canManageMasterData', 'canReviewStatements'],
-} as const
+}
+
+/**
+ * Se o seletor de parceiro aparece — e, portanto, se `?parceiro=` vale. Uma
+ * regra só para a barra e para o contexto: um filtro que a pessoa não vê nem
+ * consegue tirar não pode recortar a tela (review high da release PP-26).
+ */
+export function canPickPartner(perm: {
+  isCentral: boolean
+  can: (requirement: PermissionRequirement) => boolean
+}): boolean {
+  return perm.isCentral && perm.can(PARTNER_PICKER_REQUIREMENT)
+}

@@ -5,7 +5,7 @@ import { currentPeriod } from '../../features/context/current-period'
 import { useWorkContext } from '../../features/context/use-work-context'
 import type { ReportScopeParams } from '../../features/reports/types/reports.types'
 import {
-  PARTNER_PICKER_REQUIREMENT,
+  canPickPartner as partnerPickerVisible,
   parseReportFilters,
   TAB_SUPPORT,
   type ReportFilters,
@@ -30,12 +30,16 @@ export interface ReportContext {
 export function useReportContext(): ReportContext {
   const [searchParams, setSearchParams] = useSearchParams()
   const { companyId, unitIds, mode } = useWorkContext()
-  const { can, isCentral } = usePermission()
+  const permission = usePermission()
   // `?parceiro=` só vale para quem enxerga o seletor: senão o filtro ficaria
   // ativo e invisível (um link compartilhado recortaria tudo sem aviso, ou
-  // daria 403 a um parceiro) — review high da release PP-26.
-  const canPickPartner = isCentral && can({ any: [...PARTNER_PICKER_REQUIREMENT.any] })
-  const filters = useMemo(() => parseReportFilters(searchParams, currentPeriod()), [searchParams])
+  // daria 403 a um parceiro). Limpo nos próprios `filters`, a fonte de todo
+  // consumidor — não só no `scope` (review high da release PP-26).
+  const canPickPartner = partnerPickerVisible(permission)
+  const filters = useMemo(() => {
+    const parsed = parseReportFilters(searchParams, currentPeriod())
+    return canPickPartner ? parsed : { ...parsed, partner: undefined }
+  }, [searchParams, canPickPartner])
 
   const setParam = useCallback(
     (name: string, value: string | null) =>
@@ -56,13 +60,13 @@ export function useReportContext(): ReportContext {
     return {
       from: support.period ? filters.from : undefined,
       to: support.period ? filters.to : undefined,
-      establishment: support.partner && canPickPartner ? filters.partner : undefined,
+      establishment: support.partner ? filters.partner : undefined,
       // Vínculo único: a empresa não vai — o token já recorta, e mandá-la
       // marcaria a resposta como recortada (R$ da série e do resumo em null).
       company: support.structure && mode !== 'fixed' ? (companyId ?? undefined) : undefined,
       salesUnit: support.structure && unitIds.length > 0 ? unitIds : undefined,
     }
-  }, [filters, companyId, unitIds, mode, canPickPartner])
+  }, [filters, companyId, unitIds, mode])
 
   return { filters, setParam, scope, companyId, unitIds }
 }

@@ -6,9 +6,9 @@ import {
   listEstablishments,
 } from '../../features/establishments/api/establishments-api'
 import {
+  canPickPartner as partnerPickerVisible,
   FROM_PARAM,
   PARTNER_PARAM,
-  PARTNER_PICKER_REQUIREMENT,
   TAB_SUPPORT,
   TO_PARAM,
 } from './report-filters'
@@ -24,9 +24,9 @@ const labelClass = 'flex flex-col gap-1 text-xs font-bold uppercase tracking-wid
  * desabilitado, com a nota da aba explicando por quê.
  */
 export function ReportsFilters({ ctx }: { ctx: ReportContext }) {
-  const { can, isCentral } = usePermission()
+  const permission = usePermission()
   const support = TAB_SUPPORT[ctx.filters.tab]
-  const canPickPartner = isCentral && can({ any: [...PARTNER_PICKER_REQUIREMENT.any] })
+  const canPickPartner = partnerPickerVisible(permission)
   const structureIgnored = !support.structure && (ctx.companyId !== null || ctx.unitIds.length > 0)
 
   const setMonth = (param: string) => (value: string) => {

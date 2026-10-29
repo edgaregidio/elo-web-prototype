@@ -53,15 +53,16 @@ export function CancelVoucherModal({
       onCancelled?.(cancelled)
       onClose()
     },
-    onError: async (err) => {
+    onError: (err) => {
       notify.error('Erro ao cancelar', describeCancelVoucherError(err))
       // 409: o voucher mudou desde que a página carregou. Recarrega o detalhe
-      // e os ativos do beneficiário. Se o estado novo é final (cancelado,
-      // consumido, fora do prazo), fecha depois do refetch: insistir daria o
-      // mesmo 409. VOUCHER_IN_USE (reserva no balcão) é temporário: o modal
-      // fica aberto com o motivo digitado, para tentar de novo.
+      // e os ativos do beneficiário sem esperar (um endpoint lento não pode
+      // travar o modal em "pendente"). Se o estado novo é final (cancelado,
+      // consumido, fora do prazo), fecha: insistir daria o mesmo 409.
+      // VOUCHER_IN_USE (reserva no balcão) é temporário: o modal fica aberto
+      // com o motivo digitado, para tentar de novo.
       if (err instanceof ApiError && err.status === 409) {
-        await refreshVoucherViews()
+        void refreshVoucherViews()
         if (err.code !== 'VOUCHER_IN_USE') onClose()
       }
     },

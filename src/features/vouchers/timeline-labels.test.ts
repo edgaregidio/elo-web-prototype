@@ -49,7 +49,7 @@ describe('timeline-labels', () => {
   })
   it('CANCELLED pela central e por troca: rótulo, não o código cru', () => {
     expect(describeTimelineItem(item('CANCELLED', { reason: 'ELO_CANCELLED' }))).toBe(
-      'Cancelado — cancelado pela central',
+      'Cancelado — pela central',
     )
     expect(describeTimelineItem(item('CANCELLED', { reason: 'ELO_REPLACED' }))).toBe(
       'Cancelado — substituído pela central',

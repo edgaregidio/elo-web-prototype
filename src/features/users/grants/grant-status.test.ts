@@ -60,4 +60,31 @@ describe('getGrantStatus', () => {
     expect(result.status).toBe('active')
     expect(result.dateText).toBe('Sem prazo de expiração')
   })
+
+  it('revogada (revokedAt ou status REVOKED): "Revogada", nunca ativa, mesmo sem prazo', () => {
+    const result = getGrantStatus({
+      permission: 'canIssueVouchers',
+      expiresAt: null,
+      grantedVia: null,
+      grantedBy: null,
+      revokedAt: '2026-10-20T15:00:00.000Z',
+      status: 'REVOKED',
+    })
+    expect(result.status).toBe('revoked')
+    expect(result.label).toBe('Revogada')
+    expect(result.dateText).toMatch(/^Revogada em /)
+  })
+
+  it('status do servidor vence o relógio do navegador (EXPIRED com expiresAt "no futuro")', () => {
+    const future = new Date(Date.now() + 86_400_000).toISOString()
+    expect(
+      getGrantStatus({
+        permission: 'canIssueVouchers',
+        expiresAt: future,
+        grantedVia: null,
+        grantedBy: null,
+        status: 'EXPIRED',
+      }).status,
+    ).toBe('expired')
+  })
 })

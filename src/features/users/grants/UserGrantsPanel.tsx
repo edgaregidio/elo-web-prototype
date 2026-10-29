@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { grantUserPermissions, listUserGrants, revokeUserPermission } from '../api/user-access-api'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import type { PermissionGrant } from '../types/user.types'
 import {
   PERMISSION_CHANNEL_LABEL,
   PERMISSION_PRESENTATION,
@@ -60,6 +61,23 @@ function toIsoExpiresAt(value: string): string | undefined {
   return isNaN(date.getTime()) ? undefined : date.toISOString()
 }
 
+async function listAllGrants(
+  userId: string,
+  status: 'ACTIVE' | undefined,
+): Promise<{ items: PermissionGrant[] }> {
+  const items: PermissionGrant[] = []
+  for (let offset = 0; ;) {
+    const page = await listUserGrants(userId, {
+      ...(status ? { status } : {}),
+      limit: 200,
+      offset,
+    })
+    items.push(...page.items)
+    offset += page.items.length
+    if (page.items.length === 0 || offset >= page.total) return { items }
+  }
+}
+
 /**
  * Concessões de permissão de UM usuário (PP-287) — extraído da GavUserPage,
  * que já tinha isto pronto. `variant: 'manage'` conceder/revoga; `'history'`
@@ -81,8 +99,11 @@ export function UserGrantsPanel({
   const grantsQuery = useQuery({
     // Sob a raiz `userGrantsKey` (sync T27): é a chave que tudo que veio da
     // main invalida (ConvertUserButton, adicionais, troca de perfil).
-    queryKey: [...userGrantsKey(userId), 'panel'],
-    queryFn: () => listUserGrants(userId),
+    queryKey: [...userGrantsKey(userId), 'panel', variant],
+    // Todas as páginas (a API devolve 50 por padrão, até 200): o painel não
+    // pagina, e uma conta com histórico longo perdia concessões vigentes
+    // além da 1ª página. Em `manage`, só as vigentes (`status=ACTIVE`).
+    queryFn: () => listAllGrants(userId, variant === 'manage' ? 'ACTIVE' : undefined),
   })
 
   const invalidateGrants = async () => {

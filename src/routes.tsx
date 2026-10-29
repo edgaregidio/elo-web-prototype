@@ -69,6 +69,7 @@ import { usePartnerArea } from './features/auth/permissions/use-partner-area'
 import { env } from '../config/env'
 import { PartnerHome } from './pages/parceiro/PartnerHome'
 import { Equipe } from './pages/parceiro/Equipe'
+import { EquipeNovo } from './pages/parceiro/EquipeNovo'
 import { PartnerPlaceholder } from './pages/parceiro/PartnerPlaceholder'
 import { Validar } from './pages/parceiro/Validar'
 import { ValidarLote } from './pages/parceiro/ValidarLote'
@@ -486,6 +487,19 @@ export function MainRoutes() {
                       />
                     </Route>
                   ))}
+                  {/* Cadastro de operador (PP-647): a mesma guarda da lista de equipe. */}
+                  <Route
+                    element={
+                      <RequirePermission
+                        requirement="canManageUsers"
+                        fallback={
+                          <RestrictedCard description="A gestão da equipe não está liberada para a sua conta." />
+                        }
+                      />
+                    }
+                  >
+                    <Route path="equipe/novo" element={<EquipeNovo />} />
+                  </Route>
                   {/* Detalhe de um extrato (PP-573): a mesma guarda da lista. */}
                   <Route
                     element={

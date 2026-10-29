@@ -190,6 +190,18 @@ export const OPERATION_MESSAGES = {
     422: 'Formato de arquivo não aceito.',
   },
 
+  // Equipe do estabelecimento (PP-647): portado de `team.create` do App. Com
+  // `temporaryPassword: true` a API recusa uma senha menor que o mínimo da
+  // temporária (`TEMPORARY_PASSWORD_TOO_SHORT`, sem texto próprio em
+  // `sharedMessages.ts` nesta base); a tela valida o mínimo antes, então isto
+  // só aparece se o servidor mudar o mínimo no meio.
+  'team.create': {
+    400: 'Revise os dados do operador: algum campo não foi aceito.',
+    // O e-mail repetido (`EMAIL_TAKEN`) chega com código e o código vence; este
+    // cobre o resto (ex.: perfil de operador com permissões incompletas).
+    409: 'Não foi possível criar o operador por um conflito com os dados informados ou com a configuração do perfil de operador deste estabelecimento. Confira os dados e, se continuar, fale com o suporte.',
+  },
+
   // Foto de perfil (PP-736): o mesmo texto do `upload.presign` nos limites de
   // tamanho e formato; o tipo e o tamanho já são conferidos no navegador antes.
   'upload.avatarPresign': {

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Menu as MenuIcon, RefreshCw } from 'lucide-react'
 import { AccountMenu } from './AccountMenu'
+import { ThemeToggleButton } from './ThemeToggleButton'
 import { GlobalSearch } from './GlobalSearch'
 import { ContextBar } from '../../features/context/ContextBar'
 
@@ -67,6 +68,8 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
         >
           <RefreshCw size={20} className={isRefreshing ? 'animate-spin text-primary' : ''} />
         </button>
+
+        <ThemeToggleButton theme={theme} toggleTheme={toggleTheme} />
 
         <AccountMenu theme={theme} toggleTheme={toggleTheme} />
       </div>

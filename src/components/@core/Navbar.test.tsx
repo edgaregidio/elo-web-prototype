@@ -265,4 +265,23 @@ describe('Navbar', () => {
       expect(mockLogout).not.toHaveBeenCalled()
     })
   })
+
+  it('PP-749: "Alternar tema" chama toggleTheme, com o ícone do tema que vai entrar', async () => {
+    const toggleTheme = vi.fn()
+    const user = userEvent.setup()
+    const { unmount } = renderNavbar({ theme: 'light', toggleTheme })
+    await user.click(screen.getByRole('button', { name: 'Alternar tema' }))
+    expect(toggleTheme).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Alternar tema' })).toHaveAttribute(
+      'title',
+      'Tema escuro',
+    )
+    unmount()
+
+    renderNavbar({ theme: 'dark' })
+    expect(screen.getByRole('button', { name: 'Alternar tema' })).toHaveAttribute(
+      'title',
+      'Tema claro',
+    )
+  })
 })

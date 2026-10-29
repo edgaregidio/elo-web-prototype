@@ -116,4 +116,11 @@ describe('PartnerShell (PP-557)', () => {
     rerender(tree())
     expect(mounts.count).toBe(1)
   })
+
+  it('PP-749: o cabeçalho do parceiro tem o botão "Alternar tema"', () => {
+    state.partner = true
+    render(tree())
+    const header = screen.getByRole('banner')
+    expect(within(header).getByRole('button', { name: 'Alternar tema' })).toBeInTheDocument()
+  })
 })

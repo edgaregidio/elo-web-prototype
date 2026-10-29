@@ -8,6 +8,7 @@ import { FormError } from '../features/auth/components/form'
 import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
 import { ResendEmailVerificationButton } from '../features/auth/components/ResendEmailVerificationButton'
 import { PhoneForm } from '../features/account-settings/components/PhoneForm'
+import { AppearanceSection } from '../features/account-settings/components/AppearanceSection'
 import { AvatarUpload } from '../features/account-settings/components/AvatarUpload'
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
 import { useAuth } from '../features/auth/context/use-auth'
@@ -104,7 +105,7 @@ export function AccountPage() {
         ]}
         title="Minha conta"
       />
-      {/* Ordem da página: senha, e-mail validado, telefone, foto (PP-748). */}
+      {/* Ordem da página: senha, e-mail validado, telefone, foto, aparência (PP-748/PP-749). */}
       <form
         onSubmit={handleSubmit}
         className="rounded-3xl border border-border bg-card p-8 shadow-sm flex flex-col gap-5"
@@ -201,6 +202,7 @@ export function AccountPage() {
       {/* `key`: o campo recomeça do telefone salvo quando o perfil é relido. */}
       <PhoneForm key={user?.phone ?? 'sem-telefone'} />
       <AvatarUpload />
+      <AppearanceSection />
       {/* Sem vínculo, o layout vem sem menu: a própria página dá o caminho de
           volta (para a tela que explica a falta de vínculo). */}
       {noActiveMembership && (

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
+import { SCANNER_BURST_MS } from '../../features/validation/use-step-shortcuts'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Validar } from './Validar'
@@ -181,6 +182,16 @@ describe('Validar', () => {
       await user.keyboard('{Enter}')
     }
 
+    /**
+     * Enter de quem decide, não da pistola: o hook descarta Enter colado em outra
+     * tecla ou logo depois de a etapa abrir (`SCANNER_BURST_MS`); um operador só
+     * aperta depois disso.
+     */
+    async function pressEnter(user: ReturnType<typeof userEvent.setup>) {
+      await new Promise((resolve) => setTimeout(resolve, SCANNER_BURST_MS + 40))
+      await user.keyboard('{Enter}')
+    }
+
     beforeEach(() => {
       vi.mocked(getVoucher).mockResolvedValue({
         id: 'v1',
@@ -197,7 +208,7 @@ describe('Validar', () => {
       await waitFor(() =>
         expect(screen.getByRole('button', { name: 'Confirmar entrega' })).toHaveFocus(),
       )
-      await user.keyboard('{Enter}')
+      await pressEnter(user)
       await waitFor(() =>
         expect(screen.getByRole('button', { name: 'Concluir entrega' })).toHaveFocus(),
       )
@@ -210,7 +221,7 @@ describe('Validar', () => {
       await waitFor(() =>
         expect(screen.getByRole('button', { name: 'Tentar novamente' })).toHaveFocus(),
       )
-      await user.keyboard('{Enter}')
+      await pressEnter(user)
       await waitFor(() => expect(screen.getByLabelText('Leitura do QR')).toHaveFocus())
       expect(screen.getByLabelText('Leitura do QR')).toHaveValue('')
       expect(screen.queryByRole('status')).toBeNull()
@@ -222,9 +233,9 @@ describe('Validar', () => {
       const user = userEvent.setup()
       await scan(user, renderPage())
       await screen.findByLabelText('Conferência da entrega')
-      await user.keyboard('{Enter}')
+      await pressEnter(user)
       await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Brinde validado!'))
-      await user.keyboard('{Enter}')
+      await pressEnter(user)
       await waitFor(() => expect(screen.getByLabelText('Leitura do QR')).toHaveFocus())
       expect(screen.getByLabelText('Leitura do QR')).toHaveValue('')
       expect(consumeVoucher).toHaveBeenCalledTimes(1)
@@ -237,7 +248,7 @@ describe('Validar', () => {
       await scan(user, renderPage())
       await screen.findByLabelText('Conferência da entrega')
       ;(document.activeElement as HTMLElement).blur()
-      await user.keyboard('{Enter}')
+      await pressEnter(user)
       await waitFor(() => expect(consumeVoucher).toHaveBeenCalledTimes(1))
     })
 
@@ -269,7 +280,7 @@ describe('Validar', () => {
       const user = userEvent.setup()
       await scan(user, renderPage())
       await screen.findByLabelText('Conferência da entrega')
-      await user.keyboard('{Enter}')
+      await pressEnter(user)
       await waitFor(() => expect(consumeVoucher).toHaveBeenCalledTimes(1))
       await user.keyboard('{Enter}{Escape}')
       expect(consumeVoucher).toHaveBeenCalledTimes(1)

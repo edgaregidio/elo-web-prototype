@@ -285,8 +285,7 @@ export function VoucherDetails() {
   // A lista do benefício pode ter mudado depois da emissão.
   const valueOutOfOptions = options.length > 0 && !options.includes(v.valueSnapshotCents)
   // Referência quantitativa: a linha existe para ser CONTADA, nunca somada —
-  // mesmo critério de DetailedStatement.tsx. Até o PP-94 gravar o carimbo,
-  // nenhum voucher responde true.
+  // mesmo critério de DetailedStatement.tsx (PP-94, `quantitativeReference`).
   const isQuantitative = v.quantitativeReference === true
 
   const handleCopyCode = async () => {
@@ -340,7 +339,9 @@ export function VoucherDetails() {
               <div className="min-w-0">
                 <div className="mb-2 flex flex-wrap gap-1.5">
                   <StatusBadge tone={badge.tone} label={badge.label} />
-                  {isQuantitative && <StatusBadge tone="slate" label="Referência quantitativa" />}
+                  {isQuantitative && (
+                    <StatusBadge tone="slate" label="Referência quantitativa" />
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">

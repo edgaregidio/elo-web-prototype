@@ -827,7 +827,9 @@ describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-
 
   it('voucher sem valor (cortesia) mostra "Cortesia", nunca "R$ 0,00"', async () => {
     vi.mocked(listVouchers).mockResolvedValue({
-      items: [{ ...VOUCHER_DISPONIVEL, valueSnapshotCents: 0, quantitativeReference: true }],
+      items: [
+        { ...VOUCHER_DISPONIVEL, valueSnapshotCents: 0, quantitativeReference: true },
+      ],
       total: 1,
       limit: 50,
       offset: 0,

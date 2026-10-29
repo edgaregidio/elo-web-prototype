@@ -54,11 +54,9 @@ export interface Voucher {
   /**
    * Voucher de REFERÊNCIA QUANTITATIVA (PP-94): entra no extrato para ser
    * contado, nunca para ser somado — o valor dele não é devido ao parceiro.
-   * O nome é o do contrato da API (`VoucherResponseDto.quantitativeReference`,
-   * carimbado na emissão a partir do `quantitativeReferenceSnapshot` da
-   * entidade). A web lia `quantitativeReferenceSnapshot`, que a API nunca
-   * mandou: toda cortesia aparecia como voucher pago (review high da
-   * release PP-26).
+   * O nome é o do contrato da API (`VoucherResponseDto.quantitativeReference`).
+   * A web lia `quantitativeReferenceSnapshot` (a coluna da entidade), que a
+   * API nunca mandou: toda cortesia aparecia como paga (review high PP-26).
    */
   quantitativeReference?: boolean
   /**
@@ -132,7 +130,12 @@ export interface VoucherNotification {
 export type ValidationAction = 'VALIDATE' | 'CONSUME' | 'READ'
 export type ValidationMethod = 'QR' | 'CODE' | 'MANUAL'
 export type ValidationOutcome =
-  'SUCCESS' | 'ALREADY_CONSUMED' | 'EXPIRED' | 'WRONG_ESTABLISHMENT' | 'UNKNOWN_CODE' | 'BLOCKED'
+  | 'SUCCESS'
+  | 'ALREADY_CONSUMED'
+  | 'EXPIRED'
+  | 'WRONG_ESTABLISHMENT'
+  | 'UNKNOWN_CODE'
+  | 'BLOCKED'
 
 export interface VoucherValidation {
   id: string

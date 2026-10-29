@@ -13,6 +13,9 @@ export const BATCH_QUEUE_SCHEMA_VERSION = 1
 /** Mesmo teto do `VALIDATION_BATCH_LIMIT` da API. */
 export const BATCH_LIMIT = 100
 
+/** A partir daqui a tela avisa que lotes grandes demoram mais. */
+export const BATCH_WARNING_AT = 50
+
 export type BatchItemStatus = 'queued' | 'sending' | 'uncertain' | 'done'
 
 export interface BatchItem {
@@ -23,6 +26,8 @@ export interface BatchItem {
   scan: Extract<ScanInput, { method: 'QR' }>
   voucher: ReadVoucherDetails
   addedAt: string
+  /** Fixado no primeiro envio e reaproveitado no reenvio: o corpo do replay precisa ser idêntico. */
+  occurredAt?: string
   status: BatchItemStatus
   /** Resposta do `CONSUME` para este item, quando houve. */
   result?: ReadVoucherResult
@@ -72,6 +77,8 @@ export interface BatchQueueStore {
   add: (entry: { voucher: ReadVoucherDetails; scan: BatchItem['scan'] }) => AddResult
   remove: (id: string) => void
   clear: () => void
+  /** Marca como `sending` e fixa o `occurredAt` (só se ainda não houver um). */
+  markSending: (ids: readonly string[], occurredAt: string) => void
   markUncertain: (ids: readonly string[]) => void
   setStatus: (ids: readonly string[], status: BatchItemStatus) => void
   setResult: (id: string, result: ReadVoucherResult) => void
@@ -157,6 +164,12 @@ export function createBatchQueueStore(owner: {
     clear() {
       if (items.length > 0) commit([])
     },
+    markSending: (ids, occurredAt) =>
+      patch(ids, (item) => ({
+        ...item,
+        status: 'sending',
+        occurredAt: item.occurredAt ?? occurredAt,
+      })),
     markUncertain: (ids) => patch(ids, (item) => ({ ...item, status: 'uncertain' })),
     setStatus: (ids, status) => patch(ids, (item) => ({ ...item, status })),
     setResult: (id, result) => patch([id], (item) => ({ ...item, status: 'done', result })),

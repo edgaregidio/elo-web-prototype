@@ -26,3 +26,19 @@ export function consumeVoucher(request: ReadVoucherRequest): Promise<ReadVoucher
     body: { ...request, action: 'CONSUME', offline: false },
   })
 }
+
+/**
+ * A baixa em lote: um único `POST /validations` com um array de eventos
+ * `CONSUME` (até 100). A API processa cada evento na própria transação e
+ * responde um array na mesma ordem; cada evento repete a `idempotency_key` do
+ * seu item, então reenviar devolve o resultado gravado (`replayed: true`).
+ */
+export function consumeBatch(
+  requests: ReadonlyArray<ReadVoucherRequest>,
+): Promise<ReadVoucherResult[]> {
+  return apiRequest<ReadVoucherResult[]>('/validations', {
+    method: 'POST',
+    op: 'validation.consume',
+    body: requests.map((request) => ({ ...request, action: 'CONSUME', offline: false })),
+  })
+}

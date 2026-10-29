@@ -838,6 +838,24 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
     expect(last.period).toBeUndefined()
   })
 
+  it('na aba Cancelados com limite explícito de data, o período não vira intervalo de cancelamento', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-10&status=CANCELLED&issuedFrom=2026-03-01'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'CANCELLED', issuedFrom: '2026-03-01' }),
+      ),
+    )
+    const last = vi.mocked(listVouchers).mock.calls.at(-1)?.[0] as Record<string, unknown>
+    // Como antes: um limite explícito numa coluna substitui o `period` na API.
+    expect(last.cancelledFrom).toBeUndefined()
+    expect(last.cancelledTo).toBeUndefined()
+    expect(last.period).toBe('2026-10')
+  })
+
   // Review do #86: o período do cabeçalho filtra a lista, então conta em
   // "Filtros · N", aparece como chip e sai no "Limpar".
   it('o período ativo conta nos filtros, vira chip e sai no Limpar', async () => {

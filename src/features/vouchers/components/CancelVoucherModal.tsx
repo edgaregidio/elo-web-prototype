@@ -59,8 +59,7 @@ export function CancelVoucherModal({
       // sem esperar o refetch: senão a tela mostraria o voucher ativo com
       // "Cancelar" clicável até o GET voltar. Mescla, não substitui: a
       // resposta do POST pode não trazer tudo o que o GET do detalhe traz.
-      for (const key of new Set([cancelled.id ?? voucher.id, cancelled.code ?? voucher.code])) {
-        if (!key) continue
+      for (const key of new Set([cancelled.id, cancelled.code].filter(Boolean))) {
         queryClient.setQueryData<Voucher>(queryKeys.vouchers.detail(key), (old) =>
           old ? { ...old, ...cancelled } : old,
         )

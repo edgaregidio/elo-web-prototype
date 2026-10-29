@@ -147,7 +147,13 @@ export function Vouchers() {
   const apiParams = useMemo(() => {
     const params: ListVouchersParams = { ...list.queryParams }
     if (params.status === 'ALL') delete params.status
-    if (period && params.status === 'CANCELLED') {
+    // Um limite explícito numa coluna já substitui o `period` na API: aí o
+    // mês não vira intervalo de cancelamento (seria uma interseção que a
+    // tela não mostra).
+    const hasExplicitBound = Boolean(
+      params.issuedFrom || params.issuedTo || params.consumedFrom || params.consumedTo,
+    )
+    if (period && params.status === 'CANCELLED' && !hasExplicitBound) {
       // A API lê `period` pela data de EMISSÃO para CANCELLED (só CONSUMED
       // ganha a coluna própria): um voucher emitido em setembro e cancelado
       // em outubro sumiria de outubro. O mês vira o intervalo de cancelamento,

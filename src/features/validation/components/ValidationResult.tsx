@@ -45,6 +45,8 @@ interface ValidationResultProps {
   onConclude?: () => void
   /** Consulta sem baixa (PP-672): `SUCCESS` é "Disponível para entrega" e não há botão de baixa. */
   lookup?: boolean
+  /** Aviso transitório do lote (PP-741): só o motivo, sem dados, botão nem atalhos. */
+  compact?: boolean
   /** Rodapé extra opcional. */
   children?: ReactNode
 }
@@ -59,6 +61,7 @@ export function ValidationResult({
   onRetry,
   onConclude,
   lookup,
+  compact = false,
   children,
 }: ValidationResultProps) {
   const copy = resolveOutcomeCopy({
@@ -71,7 +74,7 @@ export function ValidationResult({
   const isSuccess = result.outcome === 'SUCCESS'
 
   // Enter e Esc fazem a única ação da etapa: concluir a entrega ou tentar de novo.
-  const primary = isSuccess ? (lookup ? undefined : onConclude) : onRetry
+  const primary = compact ? undefined : isSuccess ? (lookup ? undefined : onConclude) : onRetry
   useStepShortcuts({
     onEnter: () => primary?.(),
     onEscape: () => primary?.(),
@@ -91,6 +94,29 @@ export function ValidationResult({
       : beneficiary
     : undefined
   const hasData = Boolean(benefit || client || details || summary)
+
+  if (compact) {
+    return (
+      <section
+        role="status"
+        data-outcome={result.outcome}
+        className="rounded-2xl border border-border bg-card p-3 flex items-start gap-3"
+      >
+        <div
+          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${TONES[copy.tone]}`}
+        >
+          <Icon size={20} aria-hidden="true" />
+        </div>
+        <div className="min-w-0">
+          <h2 className="text-base font-black text-text-base break-words">{copy.title}</h2>
+          <p className="text-sm font-medium text-text-muted">{copy.subtitle}</p>
+          {!copy.hidesVoucher && benefit && (
+            <p className="text-sm font-bold text-text-base break-words">{benefit}</p>
+          )}
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section

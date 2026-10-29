@@ -55,6 +55,16 @@ export function CancelVoucherModal({
       notify.success('Voucher cancelado', 'O cancelamento foi registrado.')
       // Fecha sem esperar o refetch: o cancelamento já foi gravado, e um
       // endpoint lento não pode deixar o modal travado em "Cancelando...".
+      // O detalhe aberto (por id ou por código) ganha o voucher cancelado já,
+      // sem esperar o refetch: senão a tela mostraria o voucher ativo com
+      // "Cancelar" clicável até o GET voltar. Mescla, não substitui: a
+      // resposta do POST pode não trazer tudo o que o GET do detalhe traz.
+      for (const key of new Set([cancelled.id ?? voucher.id, cancelled.code ?? voucher.code])) {
+        if (!key) continue
+        queryClient.setQueryData<Voucher>(queryKeys.vouchers.detail(key), (old) =>
+          old ? { ...old, ...cancelled } : old,
+        )
+      }
       void refreshVoucherViews()
       onCancelled?.(cancelled)
       onClose()

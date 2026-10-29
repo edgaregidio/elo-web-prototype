@@ -5,6 +5,7 @@ import type {
   BatchTransitionInput,
   BatchTransitionResult,
   ListStatementsParams,
+  StatementTotals,
   RemoveStatementAttachmentInput,
   StatementDetail,
   StatementListItem,
@@ -18,9 +19,11 @@ import type {
  * mandava — e como a antiga página do parceiro chamava sem `limit`, pegava
  * os 50 do padrao do servidor e truncava em silencio.
  */
+export type ListStatementsResult = PageResult<StatementListItem> & { totals?: StatementTotals }
+
 export async function listStatements(
   params: ListStatementsParams = {},
-): Promise<PageResult<StatementListItem>> {
+): Promise<ListStatementsResult> {
   const searchParams = new URLSearchParams()
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.period) searchParams.set('period', params.period)
@@ -31,11 +34,13 @@ export async function listStatements(
   } else if (params.status) {
     searchParams.set('status', params.status)
   }
+  if (params.sort) searchParams.set('sort', params.sort)
+  if (params.withTotals) searchParams.set('withTotals', 'true')
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
 
   const query = searchParams.toString()
-  const response = await apiRequest<StatementListItem[] | PageResult<StatementListItem>>(
+  const response = await apiRequest<StatementListItem[] | ListStatementsResult>(
     `/statements${query ? `?${query}` : ''}`,
     { op: 'statement.list' },
   )

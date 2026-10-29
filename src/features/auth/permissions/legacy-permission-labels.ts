@@ -10,7 +10,9 @@
  * API: 22 flags aqui × 24 lá).
  *
  * Parcial de propósito (`Record<string, string>`): uma flag nova na API sem
- * rótulo aqui aparece com o `description` dela, nunca some. Este arquivo morre
+ * rótulo aqui aparece com o rótulo da v2 principal do `replacedBy` ou, sem
+ * ele, com o próprio código — nunca some, e nunca com o `description` inglês.
+ * `permission-catalog.test.ts` cobra um rótulo para cada `PERMISSION_FLAGS`. Este arquivo morre
  * com as legadas no E1/PP-478.
  */
 export const LEGACY_PERMISSION_LABELS: Readonly<Record<string, string>> = {

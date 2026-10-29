@@ -209,10 +209,10 @@ export function ProfileForm() {
   // pré-requisito de outra marcada fica travado até a dependente sair — o
   // salvar nunca leva um conjunto que a API recusaria com 409.
   const requiredBy = new Map<PermissionName, PermissionName>()
+  const selectedSet = new Set(permissions)
   for (const flag of permissions) {
     for (const required of requiresOf(flag)) {
-      if (permissions.includes(required) && !requiredBy.has(required))
-        requiredBy.set(required, flag)
+      if (selectedSet.has(required) && !requiredBy.has(required)) requiredBy.set(required, flag)
     }
   }
   // O tipo de perfil recusa a permissão (a API devolve 400/409 no salvar).

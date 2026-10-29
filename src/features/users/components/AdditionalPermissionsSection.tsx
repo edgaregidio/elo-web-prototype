@@ -69,7 +69,9 @@ export function AdditionalPermissionsSection({
   const groupOf = new Map(groups.flatMap((group) => group.names.map((name) => [name, group.key])))
   const rowsByGroup = new Map<string, { grant: PermissionGrant; index: number }[]>()
   rows.forEach((grant, index) => {
-    const key = groupOf.get(grant.permission) ?? ''
+    // Toda permissão tem grupo; se um dia faltar, a linha vai para o último
+    // (nunca some com o botão de revogar).
+    const key = groupOf.get(grant.permission) ?? groups.at(-1)?.key ?? ''
     const bucket = rowsByGroup.get(key)
     if (bucket) bucket.push({ grant, index })
     else rowsByGroup.set(key, [{ grant, index }])

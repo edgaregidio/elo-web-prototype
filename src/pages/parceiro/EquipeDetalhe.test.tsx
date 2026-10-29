@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -113,7 +114,8 @@ describe('EquipeDetalhe (PP-729)', () => {
 
     vi.mocked(getOperator).mockResolvedValue(member({ email: null }))
     renderPage()
-    expect(await screen.findByRole('button', { name: 'Cadastrar e-mail' })).toBeInTheDocument()
+    // Um no cartão de dados e o atalho do bloco de senha.
+    expect(await screen.findAllByRole('button', { name: 'Cadastrar e-mail' })).toHaveLength(2)
   })
 
   it('PP-732: com troca pendente aparece "Cancelar troca pendente"', async () => {
@@ -122,5 +124,31 @@ describe('EquipeDetalhe (PP-729)', () => {
     expect(
       await screen.findByRole('button', { name: 'Cancelar troca pendente' }),
     ).toBeInTheDocument()
+  })
+
+  it('PP-734: com e-mail, as duas ações de senha estão liberadas e abrem a confirmação', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const require = await screen.findByRole('button', { name: 'Exigir nova senha' })
+    const temporary = screen.getByRole('button', { name: 'Gerar senha temporária' })
+    expect(require).toBeEnabled()
+    expect(temporary).toBeEnabled()
+    await user.click(require)
+    expect(screen.getByRole('dialog')).toHaveTextContent('Exigir nova senha?')
+  })
+
+  it('PP-734: sem e-mail as duas ações ficam bloqueadas, com orientação e atalho para o e-mail', async () => {
+    vi.mocked(getOperator).mockResolvedValue(member({ email: null }))
+    const user = userEvent.setup()
+    renderPage()
+    expect(
+      await screen.findByText('Cadastre um e-mail de acesso antes de mexer na senha.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Exigir nova senha' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Gerar senha temporária' })).toBeDisabled()
+
+    const section = screen.getByRole('region', { name: 'Senha do operador' })
+    await user.click(within(section).getByRole('button', { name: 'Cadastrar e-mail' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Cadastrar e-mail')
   })
 })

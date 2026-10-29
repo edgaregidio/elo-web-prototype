@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiRequest } from '../../../lib/api/api-client'
-import { createOperator, getOperator, listTeam, updateOperator } from './team-api'
+import {
+  createOperator,
+  getOperator,
+  listTeam,
+  resetOperatorPassword,
+  temporaryOperatorPassword,
+  updateOperator,
+} from './team-api'
 
 vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
 
@@ -50,5 +57,18 @@ describe('team-api (PP-646)', () => {
       method: 'PATCH',
       body: { appAccessEnabled: false },
     })
+  })
+
+  it('PP-734: exigir nova senha e gerar a temporária são POST nas rotas do operador', () => {
+    void resetOperatorPassword('est-1', 'u1')
+    expect(apiRequest).toHaveBeenLastCalledWith('/establishments/est-1/users/u1/password-reset', {
+      op: 'team.resetPassword',
+      method: 'POST',
+    })
+    void temporaryOperatorPassword('est-1', 'u1')
+    expect(apiRequest).toHaveBeenLastCalledWith(
+      '/establishments/est-1/users/u1/temporary-password',
+      { op: 'team.temporaryPassword', method: 'POST', cache: 'no-store' },
+    )
   })
 })

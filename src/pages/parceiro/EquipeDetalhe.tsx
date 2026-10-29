@@ -8,7 +8,9 @@ import { useAuth } from '../../features/auth/context/use-auth'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
 import { getOperator } from '../../features/team/api/team-api'
 import { CancelOperatorPendingEmail } from '../../features/team/components/CancelOperatorPendingEmail'
+import { GenerateTemporaryPasswordDialog } from '../../features/team/components/GenerateTemporaryPasswordDialog'
 import { OperatorEmailDialog } from '../../features/team/components/OperatorEmailDialog'
+import { RequirePasswordChangeDialog } from '../../features/team/components/RequirePasswordChangeDialog'
 import { OperatorToggles } from '../../features/team/components/OperatorToggles'
 import { teamBadges } from '../../features/team/team-badges'
 import { PendingEmailNotice } from '../../features/users/components/PendingEmailNotice'
@@ -36,6 +38,7 @@ export function EquipeDetalhe() {
   const { id = '' } = useParams()
   const { user } = useAuth()
   const [emailOpen, setEmailOpen] = useState(false)
+  const [passwordDialog, setPasswordDialog] = useState<'require' | 'temporary' | null>(null)
   const establishmentId = user?.establishmentId ?? user?.establishment?.id ?? null
 
   const query = useQuery({
@@ -142,6 +145,58 @@ export function EquipeDetalhe() {
         )}
       </section>
       {establishmentId && <OperatorToggles establishmentId={establishmentId} member={member} />}
+      <section
+        aria-label="Senha do operador"
+        className="flex max-w-xl flex-col gap-3 rounded-3xl border border-border bg-card p-6 shadow-sm"
+      >
+        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">Senha</h2>
+        {!member.email && (
+          <div role="note" className="flex flex-col items-start gap-2">
+            <p className="text-sm font-semibold text-text-muted">
+              Cadastre um e-mail de acesso antes de mexer na senha.
+            </p>
+            <button
+              type="button"
+              onClick={() => setEmailOpen(true)}
+              className="cursor-pointer rounded-xl border border-border px-4 py-2 text-sm font-bold text-text-base hover:bg-primary/10"
+            >
+              Cadastrar e-mail
+            </button>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            disabled={!member.email}
+            onClick={() => setPasswordDialog('require')}
+            className="cursor-pointer rounded-xl border border-border px-4 py-2 text-sm font-bold text-text-base hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Exigir nova senha
+          </button>
+          <button
+            type="button"
+            disabled={!member.email}
+            onClick={() => setPasswordDialog('temporary')}
+            className="cursor-pointer rounded-xl border border-border px-4 py-2 text-sm font-bold text-text-base hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Gerar senha temporária
+          </button>
+        </div>
+      </section>
+      {passwordDialog === 'require' && establishmentId && (
+        <RequirePasswordChangeDialog
+          establishmentId={establishmentId}
+          member={member}
+          onClose={() => setPasswordDialog(null)}
+        />
+      )}
+      {passwordDialog === 'temporary' && establishmentId && (
+        <GenerateTemporaryPasswordDialog
+          establishmentId={establishmentId}
+          member={member}
+          onClose={() => setPasswordDialog(null)}
+        />
+      )}
       {emailOpen && establishmentId && (
         <OperatorEmailDialog
           establishmentId={establishmentId}

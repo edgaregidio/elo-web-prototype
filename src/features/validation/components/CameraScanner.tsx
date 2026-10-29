@@ -5,9 +5,11 @@ import { CameraPermissionDenied } from './CameraPermissionDenied'
 import type { CameraFailure } from './CameraPermissionDenied'
 
 /** Intervalo entre tentativas de detecção. */
-export const DETECT_INTERVAL_MS = 200
+export const DETECT_INTERVAL_MS = 100
 /** Quadros seguidos sem QR para considerar que ele saiu do quadro (~1 s). */
-export const ABSENT_TICKS = 5
+export const ABSENT_TICKS = 10
+/** Resolução pedida à câmera: webcams costumam cair em 640×480, pouco para um QR pequeno. */
+const IDEAL_SIZE = { width: { ideal: 1280 }, height: { ideal: 720 } }
 /** Procurando há tanto tempo: sugere aproximar, afastar ou melhorar a luz. */
 export const SLOW_AFTER_MS = 5000
 /** Lado do quadrado de leitura, como fração da altura visível da imagem. */
@@ -46,8 +48,9 @@ function drawArea(canvas: HTMLCanvasElement, video: HTMLVideoElement, mirrored: 
   const ctx = canvas.getContext('2d')
   if (!ctx) return false
   const { x, y, side } = readArea(video)
-  canvas.width = side
-  canvas.height = side
+  // Atribuir width/height realoca o canvas mesmo com o mesmo valor: só quando muda.
+  if (canvas.width !== side) canvas.width = side
+  if (canvas.height !== side) canvas.height = side
   ctx.save()
   if (mirrored) {
     ctx.translate(side, 0)
@@ -60,19 +63,29 @@ function drawArea(canvas: HTMLCanvasElement, video: HTMLVideoElement, mirrored: 
 
 /**
  * `BarcodeDetector` (Chrome/Edge) ou, sem ele, `@zxing/browser` (carregado só se
- * preciso). Lê só a área do quadrado; se ela não tem QR, tenta espelhada.
+ * preciso). Lê só a área do quadrado; se ela não tem QR, tenta a outra
+ * orientação (normal ou espelhada). A que acertou por último vai primeiro: uma
+ * webcam que entrega a imagem espelhada não paga duas leituras por quadro.
  */
 async function createDetector(): Promise<Detect> {
   const area = document.createElement('canvas')
+  let preferMirrored = false
   const Native = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector
   if (Native) {
     const detector = new Native({ formats: ['qr_code'] })
     return async (video) => {
-      if (!drawArea(area, video, false)) return (await detector.detect(video))[0]?.rawValue ?? null
-      const direct = (await detector.detect(area))[0]?.rawValue
-      if (direct) return direct
-      drawArea(area, video, true)
-      return (await detector.detect(area))[0]?.rawValue ?? null
+      const order = [preferMirrored, !preferMirrored]
+      if (!drawArea(area, video, order[0]))
+        return (await detector.detect(video))[0]?.rawValue ?? null
+      for (const [index, mirrored] of order.entries()) {
+        if (index > 0) drawArea(area, video, mirrored)
+        const found = (await detector.detect(area))[0]?.rawValue
+        if (found) {
+          preferMirrored = mirrored
+          return found
+        }
+      }
+      return null
     }
   }
   const { BrowserQRCodeReader } = await import('@zxing/browser')
@@ -86,11 +99,15 @@ async function createDetector(): Promise<Detect> {
     }
   }
   return async (video) => {
-    if (!drawArea(area, video, false)) return null
-    const direct = decode(area)
-    if (direct) return direct
-    drawArea(area, video, true)
-    return decode(area)
+    for (const mirrored of [preferMirrored, !preferMirrored]) {
+      if (!drawArea(area, video, mirrored)) return null
+      const found = decode(area)
+      if (found) {
+        preferMirrored = mirrored
+        return found
+      }
+    }
+    return null
   }
 }
 
@@ -209,14 +226,21 @@ export function CameraScanner({
     void (async () => {
       try {
         const video: MediaTrackConstraints = deviceId
-          ? { deviceId: { exact: deviceId } }
-          : { facingMode: { ideal: 'environment' } }
+          ? { deviceId: { exact: deviceId }, ...IDEAL_SIZE }
+          : { facingMode: { ideal: 'environment' }, ...IDEAL_SIZE }
         const acquired = await navigator.mediaDevices.getUserMedia({ video, audio: false })
         if (cancelled) {
           acquired.getTracks().forEach((t) => t.stop())
           return
         }
         stream = acquired
+        // Foco contínuo, quando a câmera o oferece: QR desfocado é o que mais atrasa a leitura.
+        void acquired
+          .getVideoTracks()[0]
+          ?.applyConstraints?.({
+            advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
+          })
+          .catch(() => undefined)
         const detect = await createDetector()
         if (cancelled) return stop()
         const el = videoRef.current

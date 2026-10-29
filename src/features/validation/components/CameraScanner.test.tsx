@@ -5,6 +5,7 @@ import { playScanBeep } from '../scan-sound'
 
 const decodeFromCanvas = vi.fn()
 const drawImage = vi.fn()
+const scale = vi.fn()
 vi.mock('../scan-sound', () => ({ playScanBeep: vi.fn() }))
 vi.mock('@zxing/browser', () => ({
   BrowserQRCodeReader: class {
@@ -77,7 +78,11 @@ describe('CameraScanner', () => {
     const { onRead } = setup()
     await flush()
     expect(getUserMedia).toHaveBeenCalledWith({
-      video: { facingMode: { ideal: 'environment' } },
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
       audio: false,
     })
     await tick(4)
@@ -151,9 +156,10 @@ describe('CameraScanner', () => {
         save: vi.fn(),
         restore: vi.fn(),
         translate: vi.fn(),
-        scale: vi.fn(),
+        scale,
       })
       drawImage.mockReset()
+      scale.mockReset()
     })
 
     it('BarcodeDetector lê só o recorte central (70% do lado menor), não o quadro todo', async () => {
@@ -185,6 +191,21 @@ describe('CameraScanner', () => {
       expect(onRead).toHaveBeenCalledTimes(1)
       expect(onRead).toHaveBeenCalledWith(QR)
       expect(detect).toHaveBeenCalledTimes(2)
+    })
+
+    it('BarcodeDetector: depois de ler espelhado, o quadro seguinte já começa espelhado', async () => {
+      detect.mockResolvedValueOnce([]).mockResolvedValue([{ rawValue: QR }])
+      setup()
+      await flush()
+      await tick(1)
+      // Quadro 1: normal (sem QR) e depois espelhado (leu).
+      expect(scale).toHaveBeenCalledTimes(1)
+      scale.mockClear()
+      detect.mockClear()
+      await tick(1)
+      // Quadro 2: uma só leitura, já espelhada.
+      expect(detect).toHaveBeenCalledTimes(1)
+      expect(scale).toHaveBeenCalledWith(-1, 1)
     })
 
     it('BarcodeDetector: o recorte normal tem prioridade e não espelha à toa', async () => {
@@ -319,7 +340,7 @@ describe('CameraScanner', () => {
     fireEvent.click(screen.getByRole('button', { name: /Trocar câmera/ }))
     await flush()
     expect(getUserMedia).toHaveBeenLastCalledWith({
-      video: { deviceId: { exact: 'b' } },
+      video: { deviceId: { exact: 'b' }, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false,
     })
   })

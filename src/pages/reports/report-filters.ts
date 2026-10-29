@@ -36,7 +36,7 @@ export const TAB_SUPPORT: Record<
     period: true,
     structure: false,
     partner: false,
-    note: 'A taxa de uso não se recorta por empresa, sala nem parceiro: a API calcula sobre todo o seu acesso.',
+    note: 'A taxa de uso é o consumo do intervalo dividido pelas emissões do intervalo (sem as quantitativas), e passa de 100% quando entram consumos de vouchers emitidos antes. A taxa não se recorta por empresa, sala nem parceiro: a API calcula sobre todo o seu acesso.',
   },
   repasse: { period: true, structure: true, partner: true },
   ranking: { period: true, structure: true, partner: true },
@@ -45,7 +45,7 @@ export const TAB_SUPPORT: Record<
     period: false,
     structure: false,
     partner: true,
-    note: 'Posição de hoje: as faixas contam os dias desde o fechamento do extrato, sem período e sem os filtros de empresa/sala do cabeçalho.',
+    note: 'Posição de hoje: só extratos fechados e ainda não pagos (rejeitados ficam de fora); as faixas contam os dias desde o fechamento, sem período e sem os filtros de empresa/sala do cabeçalho.',
   },
 }
 

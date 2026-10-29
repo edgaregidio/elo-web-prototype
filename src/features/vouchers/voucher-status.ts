@@ -34,7 +34,11 @@ export function isActionableStatus(status: VoucherStatus): boolean {
   return status === 'ISSUED' || status === 'AVAILABLE'
 }
 
-/** A frase única para VALIDATED/`VOUCHER_IN_USE` (aviso de troca e detalhe). */
+/**
+ * A frase de VALIDATED antes de agir: o aviso de troca e o botão Cancelar do
+ * detalhe. As respostas 409 `VOUCHER_IN_USE` de emitir e cancelar têm texto
+ * próprio do contexto (`issue-voucher-error.ts`, `cancel-voucher-error.ts`).
+ */
 export const VOUCHER_IN_USE_MESSAGE =
   'Reservado no balcão: não pode ser trocado nem cancelado agora.'
 

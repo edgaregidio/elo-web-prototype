@@ -123,6 +123,8 @@ const botaoEmitir = () => screen.getByRole('button', { name: 'Emitir Voucher' })
 describe('IssueVoucherModal', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    // Só os `spyOn` (vitest 4): um assert que falha não deixa o presenter mudo.
+    vi.restoreAllMocks()
   })
 
   describe('com beneficiário fixo (linha de Beneficiários)', () => {
@@ -643,7 +645,6 @@ describe('IssueVoucherModal', () => {
 
       await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
       expect(present).not.toHaveBeenCalled()
-      present.mockRestore()
     })
 
     it('"Desfazer troca" volta ao aviso e solta o replaceVoucherId', async () => {

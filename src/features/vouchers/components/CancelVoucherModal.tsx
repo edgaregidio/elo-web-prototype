@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Ban, X } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
+import { isReportedGlobally } from '../../../lib/errors'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { describeCancelVoucherError } from '../cancel-voucher-error'
@@ -48,6 +49,8 @@ export function CancelVoucherModal({
       onClose()
     },
     onError: (err) => {
+      // Rede/5xx: o banner global já avisou (o mesmo corte de `notifyApiError`).
+      if (isReportedGlobally(err)) return
       notify.error('Erro ao cancelar', describeCancelVoucherError(err))
     },
   })

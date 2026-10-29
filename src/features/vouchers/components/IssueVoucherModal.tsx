@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QrCode, Ticket, X } from 'lucide-react'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
+import { isReportedGlobally } from '../../../lib/errors'
 import { Combobox, PICKER_PAGE_SIZE } from '../../../components/common/Combobox'
 import { formatCentsBRL } from '../../../lib/format'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
@@ -163,7 +164,8 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     },
     onError: (err) => {
       const { title, description } = describeIssueVoucherError(err, beneficiary?.kind)
-      notify.error(title, description)
+      // Rede/5xx: o banner global já avisou (o mesmo corte de `notifyApiError`).
+      if (!isReportedGlobally(err)) notify.error(title, description)
       // O voucher escolhido para trocar deixou de servir: solta a escolha e
       // refaz a lista, o aviso volta com o que está ativo agora.
       if (

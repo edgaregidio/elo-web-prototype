@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../test/renderWithProviders'
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { presentMutationErrorGlobally } from '../../../lib/query/query-client'
@@ -28,6 +28,10 @@ const motivo = () => screen.getByLabelText('Motivo do cancelamento')
 const confirmar = () => screen.getByRole('button', { name: 'Cancelar voucher' })
 
 describe('CancelVoucherModal', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('trava o envio até o motivo ter 10+ caracteres e manda {voucherId, reason} aparado', async () => {
     const user = userEvent.setup()
     vi.mocked(cancelVoucher).mockResolvedValueOnce({ ...VOUCHER, status: 'CANCELLED' })
@@ -108,7 +112,21 @@ describe('CancelVoucherModal', () => {
 
     await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1))
     expect(present).not.toHaveBeenCalled()
-    present.mockRestore()
+  })
+
+  it('5xx/rede: o banner global já avisou, o modal não soma um toast', async () => {
+    const user = userEvent.setup()
+    vi.mocked(notify.error).mockClear()
+    vi.mocked(cancelVoucher).mockRejectedValueOnce(
+      new ApiError({ message: 'x', status: 503 }),
+    )
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={vi.fn()} />)
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() => expect(confirmar()).not.toBeDisabled())
+    expect(notify.error).not.toHaveBeenCalled()
   })
 
   it('Escape e "Voltar" chamam onClose', async () => {

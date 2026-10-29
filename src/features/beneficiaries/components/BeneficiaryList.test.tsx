@@ -566,8 +566,9 @@ describe('BeneficiaryList', () => {
     })
 
     it('erro sem código nunca mostra "A API respondeu com status N" ao operador', async () => {
+      // 4xx sem código: 5xx/rede ficam com o banner global (sem toast do modal).
       vi.mocked(issueVoucher).mockRejectedValueOnce(
-        new ApiError({ message: 'A API respondeu com status 500', status: 500 }),
+        new ApiError({ message: 'A API respondeu com status 400', status: 400 }),
       )
 
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {

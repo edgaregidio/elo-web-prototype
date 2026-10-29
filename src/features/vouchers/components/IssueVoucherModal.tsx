@@ -163,13 +163,15 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
       onClose()
     },
     onError: (err) => {
-      const replacing = replaceVoucherId !== null
-      // 404 sem código durante a troca: é o voucher a trocar que saiu do
-      // escopo (lockReplaceable), não o benefício nem o beneficiário.
-      if (replacing && err instanceof ApiError && err.status === 404 && !err.code) {
+      // 404 sem código durante a troca: o benefício OU o voucher a trocar
+      // saiu do escopo — a API não distingue os dois (só loga o motivo).
+      const replaceNotFound =
+        replaceVoucherId !== null && err instanceof ApiError && err.status === 404 && !err.code
+      if (replaceNotFound) {
         notify.error(
-          'Voucher a trocar indisponível',
-          'O voucher escolhido para trocar não está mais disponível para você. Escolha de novo.',
+          'Não encontrado',
+          'O benefício ou o voucher escolhido para trocar não está mais disponível para você. ' +
+            'Escolha de novo.',
         )
       } else {
         const { title, description } = describeIssueVoucherError(err, beneficiary?.kind)
@@ -188,7 +190,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
           err.code === 'REPLACE_BENEFICIARY_MISMATCH' ||
           err.code === 'REPLACE_RESTRICTED_TO_CENTRAL' ||
           // 404 sem código durante a troca: o voucher a trocar saiu do escopo.
-          (err.status === 404 && replacing))
+          replaceNotFound)
       ) {
         setReplaceVoucherId(null)
         setReplaceVoucherCode(null)

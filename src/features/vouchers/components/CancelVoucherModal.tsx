@@ -53,7 +53,8 @@ export function CancelVoucherModal({
     onError: (err) => {
       notify.error('Erro ao cancelar', describeCancelVoucherError(err))
       // 409: o voucher mudou desde que a página carregou (consumido, reservado,
-      // cancelado por outro). Recarrega o detalhe para o botão refletir isso.
+      // cancelado por outro). Recarrega o detalhe e fecha: insistir daria o
+      // mesmo 409, e o botão da página passa a refletir o estado real.
       if (err instanceof ApiError && err.status === 409) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
         if (voucher.beneficiary?.id) {
@@ -61,6 +62,7 @@ export function CancelVoucherModal({
             queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
           })
         }
+        onClose()
       }
     },
   })

@@ -753,7 +753,7 @@ describe('IssueVoucherModal', () => {
       expect(screen.queryByRole('button', { name: 'Trocar' })).toBeNull()
     })
 
-    it('404 na troca diz que o voucher a trocar não está disponível, não o benefício', async () => {
+    it('404 sem código na troca cita benefício OU voucher a trocar (a API não distingue)', async () => {
       const user = userEvent.setup()
       vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValue({
         active: [ATIVO],
@@ -776,8 +776,8 @@ describe('IssueVoucherModal', () => {
 
       await waitFor(() =>
         expect(notify.error).toHaveBeenCalledWith(
-          'Voucher a trocar indisponível',
-          expect.stringContaining('não está mais disponível'),
+          'Não encontrado',
+          expect.stringContaining('benefício ou o voucher escolhido para trocar'),
         ),
       )
     })

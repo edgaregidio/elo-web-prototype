@@ -666,8 +666,7 @@ export function VoucherDetails() {
         />
       )}
 
-      {/* Fecha sozinho se o detalhe recarregado (ex.: 409) não for mais cancelável. */}
-      {showCancelModal && cancellable && (
+      {showCancelModal && (
         <CancelVoucherModal voucher={v} onClose={() => setShowCancelModal(false)} />
       )}
     </div>

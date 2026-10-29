@@ -72,7 +72,7 @@ describe('CancelVoucherModal', () => {
     expect(notify.success).toHaveBeenCalledWith('Voucher cancelado', 'O cancelamento foi registrado.')
   })
 
-  it('409 VOUCHER_ALREADY_CONSUMED tem mensagem própria e não fecha o modal', async () => {
+  it('409 VOUCHER_ALREADY_CONSUMED tem mensagem própria e fecha o modal (o detalhe recarrega)', async () => {
     const user = userEvent.setup()
     vi.mocked(cancelVoucher).mockRejectedValueOnce(
       new ApiError({ message: 'x', status: 409, code: 'VOUCHER_ALREADY_CONSUMED' }),
@@ -89,7 +89,7 @@ describe('CancelVoucherModal', () => {
         expect.stringContaining('já foi utilizado'),
       ),
     )
-    expect(onClose).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('409: o voucher mudou desde que a página carregou, então o detalhe é recarregado', async () => {

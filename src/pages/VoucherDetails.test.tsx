@@ -1139,6 +1139,19 @@ describe('VoucherDetails', () => {
     expect(plain(nota.textContent ?? '')).toBe('Valor do voucher (fora da lista atual): R$ 120,00')
   })
 
+  it('voucher de cortesia mostra "Cortesia" no valor oficial, nunca R$ 0,00 (PP-668)', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      valueSnapshotCents: 0,
+      quantitativeReference: true,
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    const oficial = screen.getByText(/Valor oficial/)
+    expect(plain(oficial.textContent ?? '')).toContain('Valor oficial: Cortesia')
+    expect(plain(oficial.textContent ?? '')).not.toContain('R$ 0,00')
+  })
+
   it('valor dentro da lista não mostra a nota de fora da lista', async () => {
     vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
     renderPage()

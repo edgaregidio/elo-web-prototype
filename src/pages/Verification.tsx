@@ -6,13 +6,7 @@ import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { VoucherCode } from '../features/vouchers/components/VoucherCode'
 import { PageHeader } from '../components/@core/PageHeader'
 import { usePermission } from '../features/auth/hooks/use-permission'
-
-const formatCurrency = (cents: number) => {
-  return (cents / 100).toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  })
-}
+import { formatVoucherValue, isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 
 const formatDate = (isoString?: string | null) => {
   if (!isoString) return 'N/A'
@@ -79,11 +73,17 @@ function VoucherTicket({ voucher }: { voucher: Voucher }) {
         <p className="text-xl font-black text-slate-900 mt-2 leading-tight">
           {voucher.benefit?.name ??
             voucher.benefitName ??
-            formatCurrency(voucher.valueSnapshotCents)}
+            formatVoucherValue({
+              valueCents: voucher.valueSnapshotCents,
+              quantitativeReference: isQuantitativeVoucher(voucher),
+            })}
         </p>
         {(voucher.benefit?.name || voucher.benefitName) && (
           <p className="text-xs font-bold text-slate-500 mt-1">
-            {formatCurrency(voucher.valueSnapshotCents)}
+            {formatVoucherValue({
+              valueCents: voucher.valueSnapshotCents,
+              quantitativeReference: isQuantitativeVoucher(voucher),
+            })}
           </p>
         )}
       </div>

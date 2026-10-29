@@ -5,9 +5,13 @@ import type { ReportContext } from '../use-report-context'
 export const PARTNER_GROUP_STRUCTURE_NOTE =
   'Por parceiro, a empresa e a sala do cabeçalho não se aplicam: o repasse é por parceiro e não se divide por empresa ou sala.'
 
-/** T27: a rota por parceiro não aplica a visibilidade por empresa/sala do usuário. */
-export const PARTNER_GROUP_VISIBILITY_NOTE =
-  'Por parceiro, o repasse considera todos os parceiros do seu acesso, sem o recorte de empresa.'
+/**
+ * PP-752: com `structureFiltered`, a API não leu o extrato — somou ao vivo o
+ * consumo dos vouchers que a conta vê, sem as exceções (que não têm empresa
+ * nem sala). Vale para Repasse por parceiro e Pendências.
+ */
+export const STRUCTURE_FILTERED_NOTE =
+  'Com o seu recorte de empresa/sala, o valor é só o consumo dos vouchers que você vê, sem as exceções do extrato.'
 
 /**
  * Qual agrupamento pedir (D-T16-8, revisto no self-review). `groupBy=establishment`

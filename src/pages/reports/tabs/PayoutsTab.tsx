@@ -9,7 +9,7 @@ import { queryKeys } from '../../../lib/query/query-keys'
 import { GROUP_PARAM } from '../report-filters'
 import {
   PARTNER_GROUP_STRUCTURE_NOTE,
-  PARTNER_GROUP_VISIBILITY_NOTE,
+  STRUCTURE_FILTERED_NOTE,
   payoutsRequest,
 } from './payouts-request'
 import { GroupToggle } from '../GroupToggle'
@@ -50,8 +50,8 @@ export function PayoutsTab({ ctx }: { ctx: ReportContext }) {
       {groupBy === 'establishment' && structureInScope && (
         <p className="text-xs font-bold text-text-muted">{PARTNER_GROUP_STRUCTURE_NOTE}</p>
       )}
-      {groupBy === 'establishment' && (
-        <p className="text-xs font-bold text-text-muted">{PARTNER_GROUP_VISIBILITY_NOTE}</p>
+      {groupBy === 'establishment' && query.data?.structureFiltered && (
+        <p className="text-xs font-bold text-text-muted">{STRUCTURE_FILTERED_NOTE}</p>
       )}
       <ReportState query={query} isEmpty={(data) => (data?.rows ?? []).length === 0}>
         {(data) => {

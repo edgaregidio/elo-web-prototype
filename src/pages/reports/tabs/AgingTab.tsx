@@ -8,12 +8,14 @@ import type { AgingRow } from '../../../features/reports/types/reports.types'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { ReportState } from '../ReportState'
 import type { ReportContext } from '../use-report-context'
+import { STRUCTURE_FILTERED_NOTE } from './payouts-request'
 
 type Row = Omit<AgingRow, 'bucket'> & { bucket: string; label: string }
 
 /**
  * Extratos não pagos por idade. A rota só aceita o parceiro: sem período e
- * sem empresa/sala (e, achado T27, sem a visibilidade por empresa do usuário).
+ * sem empresa/sala. Conta recortada (PP-752): a API responde
+ * `structureFiltered` e o valor é só o consumo visível, sem exceções.
  */
 export function AgingTab({ ctx }: { ctx: ReportContext }) {
   const params = { establishment: ctx.scope.establishment }
@@ -45,6 +47,9 @@ export function AgingTab({ ctx }: { ctx: ReportContext }) {
         ]
         return (
           <div className="flex flex-col gap-6">
+            {data.structureFiltered && (
+              <p className="text-xs font-bold text-text-muted">{STRUCTURE_FILTERED_NOTE}</p>
+            )}
             <StackedBar
               title="Extratos pendentes por faixa de idade"
               stacks={[

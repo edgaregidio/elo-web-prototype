@@ -20,6 +20,7 @@ export const SUPERADMIN_RESERVED_FLAGS: readonly PermissionFlag[] = [
   'canManageGlobalSyncConfig',
   'canApproveGrantRequests',
   'canReplayTseRecords',
+  'canViewTenantWideStatements',
 ]
 
 export function isReservedForSuperadmin(flag: PermissionFlag): boolean {

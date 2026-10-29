@@ -253,6 +253,27 @@ describe('ReportsPage (PP-106)', () => {
   })
 
   describe('Repasse', () => {
+    it('structureFiltered (PP-752): por parceiro avisa que é só o consumo dos vouchers visíveis, sem exceções', async () => {
+      vi.mocked(getPayouts).mockResolvedValueOnce({
+        range: RANGE,
+        rows: [{ groupKey: 'e1', totalDueCents: 150000 }],
+        totals: { totalDueCents: 150000 },
+        structureFiltered: true,
+      })
+      renderPage(`/relatorios?aba=repasse&de=${RANGE.from}&ate=${RANGE.to}`)
+      expect(
+        await screen.findByText(/só o consumo dos vouchers que você vê, sem as exceções/),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(/sem o recorte de empresa/)).not.toBeInTheDocument()
+    })
+
+    it('sem structureFiltered: por parceiro é o extrato e não leva aviso de recorte', async () => {
+      renderPage(`/relatorios?aba=repasse&de=${RANGE.from}&ate=${RANGE.to}`)
+      expect(await screen.findByText('Bar do Lago', { selector: 'td' })).toBeInTheDocument()
+      expect(screen.queryByText(/sem as exceções/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/sem o recorte de empresa/)).not.toBeInTheDocument()
+    })
+
     it('Total vem do totals da API, não da soma; nome pelo summary; sem nome não inventa', async () => {
       renderPage(`/relatorios?aba=repasse&de=${RANGE.from}&ate=${RANGE.to}`)
       await waitFor(() =>
@@ -425,6 +446,22 @@ describe('ReportsPage (PP-106)', () => {
     })
     renderPage(`/relatorios?aba=uso&agrupar=sala&de=${RANGE.from}&ate=${RANGE.to}`)
     expect(await screen.findByText('Sem sala (PJ)', { selector: 'td' })).toBeInTheDocument()
+  })
+
+  it('Pendências com structureFiltered (PP-752): avisa que o valor é só o consumo visível, sem exceções', async () => {
+    vi.mocked(getAging).mockResolvedValueOnce({
+      rows: [
+        { bucket: '0-30', count: 1, totalDueCents: 500 },
+        { bucket: '31-60', count: 0, totalDueCents: 0 },
+        { bucket: '60+', count: 0, totalDueCents: 0 },
+      ],
+      totals: { count: 1, totalDueCents: 500 },
+      structureFiltered: true,
+    })
+    renderPage(`/relatorios?aba=pendencias`)
+    expect(
+      await screen.findByText(/só o consumo dos vouchers que você vê, sem as exceções/),
+    ).toBeInTheDocument()
   })
 
   it('Pendências: só o parceiro vai à rota; Total do totals', async () => {

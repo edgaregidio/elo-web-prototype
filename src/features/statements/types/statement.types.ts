@@ -106,6 +106,13 @@ export interface StatementDetail {
   period: string
   status: StatementStatus
   consumedCount: number
+  /**
+   * Cortesias do mês: contadas, nunca somadas em dinheiro. Opcional porque uma
+   * API anterior não o manda — a tela mostra "—", nunca 0 (PP-573).
+   */
+  quantitativeCount?: number
+  /** Exceções ainda abertas (PP-573). Opcional pelo mesmo motivo. */
+  exceptionsOpenedCount?: number
   consumedTotalCents: number
   exceptionsApprovedCount: number
   exceptionsTotalCents: number

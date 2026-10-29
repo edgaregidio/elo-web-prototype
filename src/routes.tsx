@@ -73,6 +73,7 @@ import { Validar } from './pages/parceiro/Validar'
 import { ValidarLote } from './pages/parceiro/ValidarLote'
 import { Consultar } from './pages/parceiro/Consultar'
 import { Extratos } from './pages/parceiro/Extratos'
+import { ExtratoDetalhe } from './pages/parceiro/ExtratoDetalhe'
 import { Hoje } from './pages/parceiro/Hoje'
 import { PARTNER_ROUTES } from './features/partner/partner-routes'
 import { RestrictedCard } from './features/partner/components/RestrictedCard'
@@ -482,6 +483,19 @@ export function MainRoutes() {
                       />
                     </Route>
                   ))}
+                  {/* Detalhe de um extrato (PP-573): a mesma guarda da lista. */}
+                  <Route
+                    element={
+                      <RequirePermission
+                        requirement="canViewPartnerStatementPage"
+                        fallback={
+                          <RestrictedCard description="Os extratos do estabelecimento não estão liberados para a sua conta." />
+                        }
+                      />
+                    }
+                  >
+                    <Route path="extratos/:id" element={<ExtratoDetalhe />} />
+                  </Route>
                   {/* Detalhe de um voucher do estabelecimento (PP-543), aberto a partir de "Hoje". */}
                   <Route
                     element={

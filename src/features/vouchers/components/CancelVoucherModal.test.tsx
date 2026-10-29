@@ -92,6 +92,22 @@ describe('CancelVoucherModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('409 VOUCHER_IN_USE (reserva no balcão, temporária) não fecha: o motivo digitado fica', async () => {
+    const user = userEvent.setup()
+    vi.mocked(cancelVoucher).mockRejectedValueOnce(
+      new ApiError({ message: 'x', status: 409, code: 'VOUCHER_IN_USE' }),
+    )
+    const onClose = vi.fn()
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={onClose} />)
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalled())
+    expect(onClose).not.toHaveBeenCalled()
+    expect(motivo()).toHaveValue('Cliente desistiu da viagem')
+  })
+
   it('409: o voucher mudou desde que a página carregou, então o detalhe é recarregado', async () => {
     const user = userEvent.setup()
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })

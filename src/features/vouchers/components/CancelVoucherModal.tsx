@@ -31,6 +31,15 @@ export function CancelVoucherModal({
   const inputId = useId()
   const trimmedLength = [...reason.trim()].length
   const valid = trimmedLength >= REASON_MIN_LENGTH && trimmedLength <= REASON_MAX_LENGTH
+  // `all` cobre listas, totais, detalhe (id e código) e linha do tempo.
+  const refreshVoucherViews = async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
+    if (voucher.beneficiary?.id) {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
+      })
+    }
+  }
   const mutation = useMutation({
     mutationFn: cancelVoucher,
     // O erro é tratado aqui (toast com a mensagem do código); sem a flag o
@@ -40,29 +49,20 @@ export function CancelVoucherModal({
       // Não promete aviso: o e-mail depende da flag voucherCancelledEmail e do
       // contato do beneficiário.
       notify.success('Voucher cancelado', 'O cancelamento foi registrado.')
-      // `all` cobre listas, totais, detalhe (id e código) e linha do tempo.
-      await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
-      if (voucher.beneficiary?.id) {
-        await queryClient.invalidateQueries({
-          queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
-        })
-      }
+      await refreshVoucherViews()
       onCancelled?.(cancelled)
       onClose()
     },
-    onError: (err) => {
+    onError: async (err) => {
       notify.error('Erro ao cancelar', describeCancelVoucherError(err))
-      // 409: o voucher mudou desde que a página carregou (consumido, reservado,
-      // cancelado por outro). Recarrega o detalhe e fecha: insistir daria o
-      // mesmo 409, e o botão da página passa a refletir o estado real.
+      // 409: o voucher mudou desde que a página carregou. Recarrega o detalhe
+      // e os ativos do beneficiário. Se o estado novo é final (cancelado,
+      // consumido, fora do prazo), fecha depois do refetch: insistir daria o
+      // mesmo 409. VOUCHER_IN_USE (reserva no balcão) é temporário: o modal
+      // fica aberto com o motivo digitado, para tentar de novo.
       if (err instanceof ApiError && err.status === 409) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
-        if (voucher.beneficiary?.id) {
-          void queryClient.invalidateQueries({
-            queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
-          })
-        }
-        onClose()
+        await refreshVoucherViews()
+        if (err.code !== 'VOUCHER_IN_USE') onClose()
       }
     },
   })

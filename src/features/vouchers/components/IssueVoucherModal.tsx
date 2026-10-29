@@ -163,15 +163,15 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
       onClose()
     },
     onError: (err) => {
-      // 404 sem código durante a troca: o benefício OU o voucher a trocar
-      // saiu do escopo — a API não distingue os dois (só loga o motivo).
+      // 404 sem código durante a troca: o beneficiário, o benefício OU o
+      // voucher a trocar saiu do escopo — a API não distingue (só loga o motivo).
       const replaceNotFound =
         replaceVoucherId !== null && err instanceof ApiError && err.status === 404 && !err.code
       if (replaceNotFound) {
         notify.error(
           'Não encontrado',
-          'O benefício ou o voucher escolhido para trocar não está mais disponível para você. ' +
-            'Escolha de novo.',
+          'O beneficiário, o benefício ou o voucher escolhido para trocar não está mais ' +
+            'disponível para você. Escolha de novo.',
         )
       } else {
         const { title, description } = describeIssueVoucherError(err, beneficiary?.kind)
@@ -195,6 +195,11 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
         setReplaceVoucherId(null)
         setReplaceVoucherCode(null)
         setWarningDismissed(false)
+        // O 404 pode ter sido do benefício: escolher de novo começa sem ele.
+        if (replaceNotFound) {
+          setBenefitId('')
+          setPickedBenefit(null)
+        }
         // reset (não só invalidate): a lista velha não pode voltar ao aviso.
         if (beneficiary) {
           void queryClient.resetQueries({

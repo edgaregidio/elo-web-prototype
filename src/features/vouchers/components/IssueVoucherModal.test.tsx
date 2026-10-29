@@ -777,7 +777,7 @@ describe('IssueVoucherModal', () => {
       await waitFor(() =>
         expect(notify.error).toHaveBeenCalledWith(
           'Não encontrado',
-          expect.stringContaining('benefício ou o voucher escolhido para trocar'),
+          expect.stringContaining('beneficiário, o benefício ou o voucher escolhido para trocar'),
         ),
       )
     })

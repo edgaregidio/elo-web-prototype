@@ -28,6 +28,18 @@ export function isReservedForSuperadmin(flag: PermissionFlag): boolean {
 }
 
 /**
+ * Permissões concedidas só conta a conta, nunca por perfil: a API recusa com
+ * 400 o perfil que as acrescenta. Espelha `TENANT_WIDE_STATEMENT_FLAGS` em
+ * `apps/voucher-api/src/access/permissions.catalog.ts` (PP-759), à mão, pelo
+ * mesmo motivo do espelho acima: `GET /permissions` não diz isso.
+ */
+export const ACCOUNT_ONLY_FLAGS: readonly PermissionFlag[] = ['canViewTenantWideStatements']
+
+export function isAccountOnly(flag: PermissionFlag): boolean {
+  return ACCOUNT_ONLY_FLAGS.includes(flag)
+}
+
+/**
  * Os pré-requisitos que faltam para `selected` valer (PP-170): o que cada uma
  * exige e o usuário ainda não tem, nem no perfil nem como adicional ativa, nem
  * já escolhido. O catálogo da API já traz `requires` fechado sob transitividade.

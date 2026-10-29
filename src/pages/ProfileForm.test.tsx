@@ -21,6 +21,16 @@ vi.mock('../features/profiles/api/profiles-api', () => ({
 }))
 
 describe('ProfileForm', () => {
+  it('não oferece permissão só de conta (canViewTenantWideStatements): a API recusa perfil com ela', async () => {
+    renderWithProviders(<ProfileForm />, { user: paganaUser() })
+    expect(
+      await screen.findByRole('checkbox', { name: /Gerenciar dados mestres/i }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('checkbox', { name: /Ver o extrato do tenant inteiro/i }),
+    ).not.toBeInTheDocument()
+  })
+
   it('blocks GAV permissions for a partner profile', async () => {
     renderWithProviders(<ProfileForm />, { user: paganaUser() })
     await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'partner')

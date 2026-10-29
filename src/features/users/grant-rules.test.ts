@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { SUPERADMIN_RESERVED_FLAGS, isReservedForSuperadmin } from './grant-rules'
+import {
+  ACCOUNT_ONLY_FLAGS,
+  SUPERADMIN_RESERVED_FLAGS,
+  isAccountOnly,
+  isReservedForSuperadmin,
+} from './grant-rules'
 
 describe('grant-rules', () => {
   it('fixa as seis permissões reservadas à Pagana (espelho da API)', () => {
@@ -15,5 +20,11 @@ describe('grant-rules', () => {
       ].sort(),
     )
     expect(isReservedForSuperadmin('canManageUsers')).toBe(false)
+  })
+
+  it('fixa as permissões só de conta, que nenhum perfil leva (espelho de TENANT_WIDE_STATEMENT_FLAGS)', () => {
+    expect([...ACCOUNT_ONLY_FLAGS]).toEqual(['canViewTenantWideStatements'])
+    expect(isAccountOnly('canViewTenantWideStatements')).toBe(true)
+    expect(isAccountOnly('canManageUsers')).toBe(false)
   })
 })

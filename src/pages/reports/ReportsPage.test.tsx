@@ -464,6 +464,23 @@ describe('ReportsPage (PP-106)', () => {
     ).toBeInTheDocument()
   })
 
+  it('Pendências vazia com structureFiltered: o aviso aparece também no vazio', async () => {
+    vi.mocked(getAging).mockResolvedValueOnce({
+      rows: [
+        { bucket: '0-30', count: 0 },
+        { bucket: '31-60', count: 0 },
+        { bucket: '60+', count: 0 },
+      ],
+      totals: { count: 0 },
+      structureFiltered: true,
+    })
+    renderPage(`/relatorios?aba=pendencias`)
+    expect(
+      await screen.findByText(/só o consumo dos vouchers que você vê, sem as exceções/),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/sem período nem recorte de empresa\/sala/)).not.toBeInTheDocument()
+  })
+
   it('Pendências: só o parceiro vai à rota; Total do totals', async () => {
     Object.assign(ctxState, { companyId: 'c1' })
     renderPage(`/relatorios?aba=pendencias&parceiro=e1`)

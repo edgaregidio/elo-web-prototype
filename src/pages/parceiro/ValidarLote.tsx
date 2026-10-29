@@ -8,12 +8,14 @@ import { BatchFooter } from '../../features/validation/batch/BatchFooter'
 import { BatchQueue } from '../../features/validation/batch/BatchQueue'
 import {
   BATCH_LIMIT,
+  BATCH_WARNING_AT,
   getBatchQueueStore,
   summarizeBatch,
   useBatchQueue,
 } from '../../features/validation/batch/batch-queue-store'
 import { QrInput } from '../../features/validation/components/QrInput'
 import { ValidationResult } from '../../features/validation/components/ValidationResult'
+import { useConsumeBatch } from '../../features/validation/batch/use-consume-batch'
 import { useReadVoucher } from '../../features/validation/hooks/use-read-voucher'
 import { readScanMode, writeScanMode } from '../../features/validation/scan-mode'
 import type { ScanMode } from '../../features/validation/scan-mode'
@@ -25,6 +27,8 @@ export const NOTICE_MS = 5_000
 export const DUPLICATE_MESSAGE = 'Já está na fila'
 export const CODE_REFUSED_MESSAGE =
   'O lote aceita só QR. Para dar baixa por código, use Validar voucher.'
+export const LARGE_BATCH_WARNING =
+  'Lotes grandes demoram mais para confirmar; considere confirmar agora'
 export const QUEUE_FULL_MESSAGE = `A fila está cheia (${BATCH_LIMIT}). Confirme para continuar`
 
 type Notice = { kind: 'text'; text: string } | { kind: 'refused'; result: ReadVoucherResult }
@@ -43,6 +47,10 @@ export function ValidarLote() {
     establishmentId: user?.establishmentId ?? '',
   })
   const items = useBatchQueue(store)
+  const consume = useConsumeBatch(store)
+  // Itens já respondidos (`done`) ficam na fila até o resultado ser concluído (PP-744).
+  const pending = items.filter((item) => item.status !== 'done')
+  const full = items.length >= BATCH_LIMIT
   const [confirmingClear, setConfirmingClear] = useState(false)
   const [highlightId, setHighlightId] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -129,13 +137,24 @@ export function ValidarLote() {
         ))}
       </div>
       {/* `canConsumeByCode` ligado só para o código chegar a `onRead`, que o recusa. */}
-      <QrInput
-        canConsumeByCode
-        onRead={onRead}
-        source={mode}
-        blockedPayload={lastPayload}
-        onUseGun={() => chooseMode('gun')}
-      />
+      {full ? (
+        <p role="alert" className="text-sm font-bold text-amber-800 dark:text-amber-400">
+          {QUEUE_FULL_MESSAGE}
+        </p>
+      ) : (
+        <QrInput
+          canConsumeByCode
+          onRead={onRead}
+          source={mode}
+          blockedPayload={lastPayload}
+          onUseGun={() => chooseMode('gun')}
+        />
+      )}
+      {items.length >= BATCH_WARNING_AT && !full && (
+        <p role="status" className="text-sm font-bold text-amber-800 dark:text-amber-400">
+          {LARGE_BATCH_WARNING}
+        </p>
+      )}
       {notice &&
         (notice.kind === 'text' ? (
           <p role="alert" className="text-sm font-bold text-amber-800 dark:text-amber-400">
@@ -150,7 +169,9 @@ export function ValidarLote() {
         onRemove={(item) => store.remove(item.id)}
       />
       <BatchFooter
-        summary={summarizeBatch(items, can('canViewMonthlyHistory'))}
+        summary={summarizeBatch(pending, can('canViewMonthlyHistory'))}
+        disabled={consume.isPending}
+        onConfirm={() => consume.mutate(pending.filter((item) => item.status === 'queued'))}
         onClear={() => setConfirmingClear(true)}
       />
       {confirmingClear && (

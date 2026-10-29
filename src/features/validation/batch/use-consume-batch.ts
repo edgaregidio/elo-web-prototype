@@ -1,0 +1,72 @@
+import { useMutation } from '@tanstack/react-query'
+import { isSessionEndError } from '../../../lib/api/api-client'
+import { ApiError } from '../../../lib/api/api-error'
+import {
+  isReportedGlobally,
+  normalizeError,
+  resolveUserMessage,
+  webErrorPresenter,
+} from '../../../lib/errors'
+import { consumeBatch } from '../api/validations-api'
+import { buildBatchEvents } from './build-batch-events'
+import { BATCH_LIMIT, type BatchItem, type BatchQueueStore } from './batch-queue-store'
+
+/** Recusa local, sem chamar a API: o lote não cabe em um `POST /validations`. */
+export class BatchTooLargeError extends Error {
+  readonly size: number
+
+  constructor(size: number) {
+    super(`Lote com ${size} itens (máximo ${BATCH_LIMIT})`)
+    this.name = 'BatchTooLargeError'
+    this.size = size
+  }
+}
+
+/**
+ * Baixa em lote (PP-743): um `POST /validations` com um `CONSUME` por item. A
+ * resposta é gravada item a item na fila, pela posição; um item sem resposta
+ * (resposta curta) fica `uncertain`. Erro do request inteiro: os itens voltam a
+ * `queued` e o erro é apresentado aqui (a flag evita o toast duplicado do
+ * default global).
+ */
+export function useConsumeBatch(store: BatchQueueStore) {
+  return useMutation({
+    mutationFn: async (items: readonly BatchItem[]) => {
+      if (items.length > BATCH_LIMIT) throw new BatchTooLargeError(items.length)
+      const ids = items.map((item) => item.id)
+      store.markSending(ids, new Date().toISOString())
+      // Relê da fila: o `occurredAt` recém-fixado é o que vai no corpo.
+      const sending = items.map((item) => store.getSnapshot().find((i) => i.id === item.id) ?? item)
+      const results = await consumeBatch(buildBatchEvents(sending, new Date().toISOString()))
+      ids.forEach((id, index) => {
+        const result = results[index]
+        if (result) store.setResult(id, result)
+        else store.markUncertain([id])
+      })
+      return results
+    },
+    meta: { skipGlobalErrorToast: true },
+    onError: (error, items) => {
+      if (error instanceof BatchTooLargeError) {
+        // Mesmo texto do 413 da API (dicionário de `validation.consume`).
+        const tooLarge = new ApiError({
+          status: 413,
+          op: 'validation.consume',
+          userMessage: resolveUserMessage({ op: 'validation.consume', status: 413 }),
+          technicalMessage: error.message,
+        })
+        webErrorPresenter.present(normalizeError(tooLarge), { title: 'Não foi possível confirmar' })
+        return
+      }
+      store.setStatus(
+        items.map((item) => item.id),
+        'queued',
+      )
+      // A sessão acabou no meio da baixa: o api-client já encerrou.
+      if (isSessionEndError(error)) return
+      // Rede/servidor: o banner global já cobre.
+      if (isReportedGlobally(error)) return
+      webErrorPresenter.present(normalizeError(error), { title: 'Não foi possível dar baixa' })
+    },
+  })
+}

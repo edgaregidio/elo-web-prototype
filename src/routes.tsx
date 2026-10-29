@@ -72,6 +72,7 @@ import { PartnerPlaceholder } from './pages/parceiro/PartnerPlaceholder'
 import { Validar } from './pages/parceiro/Validar'
 import { ValidarLote } from './pages/parceiro/ValidarLote'
 import { Consultar } from './pages/parceiro/Consultar'
+import { Hoje } from './pages/parceiro/Hoje'
 import { PARTNER_ROUTES } from './features/partner/partner-routes'
 import { RestrictedCard } from './features/partner/components/RestrictedCard'
 import { requirementForPath } from './features/auth/permissions/route-permissions'
@@ -467,6 +468,8 @@ export function MainRoutes() {
                             <Validar />
                           ) : route.path === '/parceiro/validar/lote' ? (
                             <ValidarLote />
+                          ) : route.path === '/parceiro/hoje' ? (
+                            <Hoje />
                           ) : route.path === '/parceiro/consultar' ? (
                             <Consultar />
                           ) : (

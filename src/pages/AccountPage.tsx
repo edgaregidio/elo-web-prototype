@@ -4,6 +4,7 @@ import { notify } from '../components/@core/CustomToast'
 import { FormError } from '../features/auth/components/form'
 import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
 import { ResendEmailVerificationButton } from '../features/auth/components/ResendEmailVerificationButton'
+import { PhoneForm } from '../features/account-settings/components/PhoneForm'
 import { AvatarUpload } from '../features/account-settings/components/AvatarUpload'
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
 import { useAuth } from '../features/auth/context/use-auth'
@@ -133,6 +134,8 @@ export function AccountPage() {
           </p>
         )}
       </section>
+      {/* `key`: o campo recomeça do telefone salvo quando o perfil é relido. */}
+      <PhoneForm key={user?.phone ?? 'sem-telefone'} />
       <AvatarUpload />
       <form
         onSubmit={handleSubmit}

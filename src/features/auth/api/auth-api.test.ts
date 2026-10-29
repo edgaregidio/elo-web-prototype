@@ -112,4 +112,19 @@ describe('auth-api (PP-45)', () => {
       body: { avatarKey: null },
     })
   })
+
+  it('updateMeApi (PP-747) manda o telefone em E.164 e null para apagar', () => {
+    void updateMeApi({ phone: '+5511987654321' })
+    expect(apiRequest).toHaveBeenLastCalledWith('/auth/me', {
+      op: 'auth.updateMe',
+      method: 'PATCH',
+      body: { phone: '+5511987654321' },
+    })
+    void updateMeApi({ phone: null })
+    expect(apiRequest).toHaveBeenLastCalledWith('/auth/me', {
+      op: 'auth.updateMe',
+      method: 'PATCH',
+      body: { phone: null },
+    })
+  })
 })

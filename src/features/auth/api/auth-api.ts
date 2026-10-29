@@ -79,10 +79,14 @@ export async function getMeApi(
 }
 
 /**
- * PP-736. `PATCH /auth/me` (a própria conta): `avatarKey` (chave devolvida pelo
- * presign; `null` remove a foto). Só os campos presentes vão no corpo.
+ * PP-736/PP-747. `PATCH /auth/me` (a própria conta): `avatarKey` (chave
+ * devolvida pelo presign) e `phone` (E.164); `null` apaga o campo. Só os
+ * campos presentes vão no corpo.
  */
-export async function updateMeApi(body: { avatarKey?: string | null }): Promise<User> {
+export async function updateMeApi(body: {
+  avatarKey?: string | null
+  phone?: string | null
+}): Promise<User> {
   return apiRequest<User>('/auth/me', { op: 'auth.updateMe', method: 'PATCH', body })
 }
 

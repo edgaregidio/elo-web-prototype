@@ -56,6 +56,11 @@ export function CancelVoucherModal({
       // cancelado por outro). Recarrega o detalhe para o botão refletir isso.
       if (err instanceof ApiError && err.status === 409) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
+        if (voucher.beneficiary?.id) {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
+          })
+        }
       }
     },
   })

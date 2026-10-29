@@ -725,6 +725,63 @@ describe('IssueVoucherModal', () => {
       expect(screen.queryByText(/vai substituir o voucher/)).toBeNull()
     })
 
+    it('depois de um 403 REPLACE_RESTRICTED_TO_CENTRAL o aviso não oferece "Trocar" de novo', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValue({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      vi.mocked(issueVoucher).mockRejectedValueOnce(
+        new ApiError({ message: 'x', status: 403, code: 'REPLACE_RESTRICTED_TO_CENTRAL' }),
+      )
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      await user.click(screen.getByRole('button', { name: 'Trocar' }))
+      await user.type(
+        await screen.findByLabelText('Justificativa'),
+        'Troca por voucher com valor errado',
+      )
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      // Como para o parceiro: sem "Trocar", só "Emitir um segundo".
+      expect(screen.queryByRole('button', { name: 'Trocar' })).toBeNull()
+    })
+
+    it('404 na troca diz que o voucher a trocar não está disponível, não o benefício', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getBeneficiaryActiveVouchers).mockResolvedValue({
+        active: [ATIVO],
+        justificationRequired: true,
+      })
+      vi.mocked(issueVoucher).mockRejectedValueOnce(new ApiError({ message: 'x', status: 404 }))
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        { user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }) },
+      )
+
+      await screen.findByText('Beneficiário já tem voucher ativo')
+      await user.click(screen.getByRole('button', { name: 'Trocar' }))
+      await user.type(
+        await screen.findByLabelText('Justificativa'),
+        'Troca por voucher com valor errado',
+      )
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() =>
+        expect(notify.error).toHaveBeenCalledWith(
+          'Voucher a trocar indisponível',
+          expect.stringContaining('não está mais disponível'),
+        ),
+      )
+    })
+
     it('Esc no aviso aciona só o "Voltar" dele, sem fechar o modal', async () => {
       const user = userEvent.setup()
       const onClose = vi.fn()

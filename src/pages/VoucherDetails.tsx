@@ -151,9 +151,6 @@ export function VoucherDetails() {
   // reabre o modal sozinho.
   const [emailModal, setEmailModal] = useState<{ id: string; nonce: number } | null>(null)
   const [showCancelModal, setShowCancelModal] = useState(false)
-  // Instante da montagem: basta para decidir "vencido" no botão Cancelar
-  // (a API decide de novo no POST).
-  const [mountedAt] = useState(() => Date.now())
   const modalNonce = useRef(0)
   const [modalRoute, setModalRoute] = useState(idOrCode)
   if (modalRoute !== idOrCode) {
@@ -242,7 +239,9 @@ export function VoucherDetails() {
   // Cancelar segue a regra de ação, não a de ticket (hoje coincidem).
   // A API também recusa ISSUED/AVAILABLE vencido que a varredura ainda não
   // passou para EXPIRED (409 VOUCHER_NOT_ACTIVE).
-  const expired = Date.parse(v.expiresAt) <= mountedAt
+  // "Agora" é o instante em que o detalhe chegou (render puro): um refetch,
+  // como o do 409 do cancelamento, atualiza a referência.
+  const expired = Date.parse(v.expiresAt) <= voucherQuery.dataUpdatedAt
   const cancellable = isActionableStatus(v.status) && !expired
   // Operador, método e online/offline vêm da linha do tempo; sem a seção
   // (403/erro/carregando), esses campos não aparecem.
@@ -667,7 +666,8 @@ export function VoucherDetails() {
         />
       )}
 
-      {showCancelModal && (
+      {/* Fecha sozinho se o detalhe recarregado (ex.: 409) não for mais cancelável. */}
+      {showCancelModal && cancellable && (
         <CancelVoucherModal voucher={v} onClose={() => setShowCancelModal(false)} />
       )}
     </div>

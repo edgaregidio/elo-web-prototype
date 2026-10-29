@@ -111,6 +111,27 @@ describe('CancelVoucherModal', () => {
     )
   })
 
+  it('409 também refaz a lista de ativos do beneficiário', async () => {
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    vi.mocked(cancelVoucher).mockRejectedValueOnce(
+      new ApiError({ message: 'x', status: 409, code: 'VOUCHER_ALREADY_CONSUMED' }),
+    )
+    const comBeneficiario = { ...VOUCHER, beneficiary: { id: 'b-1' } } as Voucher
+    renderWithProviders(<CancelVoucherModal voucher={comBeneficiario} onClose={vi.fn()} />, {
+      queryClient,
+    })
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(2))
+    expect(invalidate.mock.calls[1][0]).toEqual({
+      queryKey: expect.arrayContaining(['b-1']),
+    })
+  })
+
   it('trata o próprio erro e o default global do MutationCache fica mudo (sem isso o toast dobra)', async () => {
     const user = userEvent.setup()
     // O MESMO default global da aplicação (`query-client.ts`), num client de teste.

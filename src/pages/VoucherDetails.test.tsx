@@ -1215,6 +1215,30 @@ describe('VoucherDetails', () => {
       sucesso.mockRestore()
     })
 
+    it('409 no cancelamento recarrega o detalhe e o modal fecha quando o voucher deixa de ser cancelável', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getVoucher)
+        .mockResolvedValueOnce({ ...VOUCHER, status: 'AVAILABLE' })
+        .mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
+      vi.mocked(cancelVoucher).mockRejectedValueOnce(
+        new ApiError({ message: 'x', status: 409, code: 'VOUCHER_ALREADY_CONSUMED' }),
+      )
+      const erro = vi.spyOn(notify, 'error').mockImplementation(() => undefined as never)
+      renderPage(paganaUser({ permissions: ['canCancelVouchers'] }))
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+
+      await user.click(screen.getByRole('button', { name: /cancelar/i }))
+      await user.type(
+        await screen.findByLabelText('Motivo do cancelamento'),
+        'Cliente desistiu da viagem',
+      )
+      await user.click(screen.getByRole('button', { name: 'Cancelar voucher' }))
+
+      await waitFor(() => expect(screen.queryByText('Cancelar Voucher')).toBeNull())
+      expect(screen.getByRole('button', { name: /cancelar/i })).toBeDisabled()
+      erro.mockRestore()
+    })
+
     it('voucher CANCELLED mostra motivo, data e justificativa', async () => {
       vi.mocked(getVoucher).mockResolvedValue({
         ...VOUCHER,

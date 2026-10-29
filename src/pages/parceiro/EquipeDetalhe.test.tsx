@@ -102,4 +102,25 @@ describe('EquipeDetalhe (PP-729)', () => {
     expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Voltar para a equipe' })).toBeInTheDocument()
   })
+
+  it('PP-732: o botão do e-mail é "Trocar e-mail" com e-mail e "Cadastrar e-mail" sem', async () => {
+    const { unmount } = renderPage()
+    expect(await screen.findByRole('button', { name: 'Trocar e-mail' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Cancelar troca pendente' }),
+    ).not.toBeInTheDocument()
+    unmount()
+
+    vi.mocked(getOperator).mockResolvedValue(member({ email: null }))
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Cadastrar e-mail' })).toBeInTheDocument()
+  })
+
+  it('PP-732: com troca pendente aparece "Cancelar troca pendente"', async () => {
+    vi.mocked(getOperator).mockResolvedValue(member({ pendingEmail: 'novo@loja.com' }))
+    renderPage()
+    expect(
+      await screen.findByRole('button', { name: 'Cancelar troca pendente' }),
+    ).toBeInTheDocument()
+  })
 })

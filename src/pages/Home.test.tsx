@@ -606,9 +606,31 @@ describe('Home — Início por perfil (PP-98)', () => {
         ],
       })
       renderHome()
+      // Repasse do mês e Estabelecimentos ativos dizem o mesmo com recorte.
       expect(
-        await screen.findByText('Indisponível com recorte de empresa/sala'),
-      ).toBeInTheDocument()
+        (await screen.findAllByText('Indisponível com recorte de empresa/sala')).length,
+      ).toBeGreaterThan(0)
+    })
+
+    it('com recorte de empresa/sala, "Estabelecimentos ativos" não mostra a contagem do tenant inteiro', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      currentCanViewMonetaryTotals = true
+      Object.assign(ctx, { companyId: 'c1' })
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: true,
+        establishments: [establishment()],
+      })
+      renderHome()
+      const section = await sectionOf('Administrativo')
+      const metric = (label: string) =>
+        within(section).getByText(label).closest('div') as HTMLElement
+      await waitFor(() =>
+        expect(metric('Estabelecimentos ativos')).toHaveTextContent(
+          /Indisponível com recorte de empresa\/sala/,
+        ),
+      )
+      expect(metric('Estabelecimentos ativos')).not.toHaveTextContent(/^Estabelecimentos ativos2/)
     })
 
     it('Administrativo com extratos: pendências de NF (há mais de 7 dias e recebidas)', async () => {

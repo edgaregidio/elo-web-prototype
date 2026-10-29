@@ -179,11 +179,20 @@ function SummaryMetric({ id }: { id: HomeWidgetId }) {
         />
       )
     case 'activeEstablishments':
+      // Com recorte de empresa/sala o summary ainda lista TODO estabelecimento
+      // ativo do tenant (os de fora com contagem zero): a contagem seria a do
+      // tenant inteiro ao lado de números recortados (review high PP-26).
       return (
         <Metric
           label="Estabelecimentos ativos"
-          value={t ? int(t.establishmentCount.active) : DASH}
-          note={t ? inactiveNote(t.establishmentCount.inactive) : null}
+          value={t && !structureFiltered ? int(t.establishmentCount.active) : DASH}
+          note={
+            structureFiltered
+              ? 'Indisponível com recorte de empresa/sala'
+              : t
+                ? inactiveNote(t.establishmentCount.inactive)
+                : null
+          }
           pending={pending}
         />
       )

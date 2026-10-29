@@ -130,6 +130,13 @@ describe('Extratos', () => {
     expect(screen.queryByText(/Total acumulado/)).not.toBeInTheDocument()
   })
 
+  it('não mostra caixa de busca (a API de extratos não tem busca textual)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([item(1, 'PAID')]))
+    renderPage()
+    await screen.findByText('outubro de 2026')
+    expect(screen.queryByPlaceholderText('Buscar')).not.toBeInTheDocument()
+  })
+
   it('vazio', async () => {
     vi.mocked(listStatements).mockResolvedValue(page([]))
     renderPage()

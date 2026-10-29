@@ -113,6 +113,7 @@ export function Extratos() {
       <ListToolbar
         list={list}
         searchPlaceholder="Buscar"
+        hideSearch
         advancedFields={[
           { type: 'select', name: 'status', label: 'Estado', options: STATUS_OPTIONS },
           { type: 'month', name: 'period', label: 'Mês' },

@@ -87,4 +87,17 @@ describe('getGrantStatus', () => {
       }).status,
     ).toBe('expired')
   })
+
+  it('o relógio só endurece: cache dizendo ACTIVE com expiresAt já passado vira "Expirada"', () => {
+    const past = new Date(Date.now() - 60_000).toISOString()
+    expect(
+      getGrantStatus({
+        permission: 'canIssueVouchers',
+        expiresAt: past,
+        grantedVia: null,
+        grantedBy: null,
+        status: 'ACTIVE',
+      }).status,
+    ).toBe('expired')
+  })
 })

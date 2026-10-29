@@ -8,17 +8,18 @@ import {
   Plus,
   ShieldAlert,
   ShieldCheck,
+  ShieldOff,
   Smartphone,
   Trash2,
 } from 'lucide-react'
-import { grantUserPermissions, listUserGrants, revokeUserPermission } from '../api/user-access-api'
+import { grantUserPermissions, revokeUserPermission } from '../api/user-access-api'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
-import type { PermissionGrant } from '../types/user.types'
 import {
   PERMISSION_CHANNEL_LABEL,
   PERMISSION_PRESENTATION,
 } from '../../profiles/permission-presentation'
 import { getGrantStatus } from './grant-status'
+import { listAllUserGrants } from '../live-grants'
 import { userGrantsKey } from '../user-grants'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { notify } from '../../../components/@core/CustomToast'
@@ -61,28 +62,11 @@ function toIsoExpiresAt(value: string): string | undefined {
   return isNaN(date.getTime()) ? undefined : date.toISOString()
 }
 
-async function listAllGrants(
-  userId: string,
-  status: 'ACTIVE' | undefined,
-): Promise<{ items: PermissionGrant[] }> {
-  const items: PermissionGrant[] = []
-  for (let offset = 0; ;) {
-    const page = await listUserGrants(userId, {
-      ...(status ? { status } : {}),
-      limit: 200,
-      offset,
-    })
-    items.push(...page.items)
-    offset += page.items.length
-    if (page.items.length === 0 || offset >= page.total) return { items }
-  }
-}
-
 /**
  * Concessões de permissão de UM usuário (PP-287) — extraído da GavUserPage,
  * que já tinha isto pronto. `variant: 'manage'` conceder/revoga; `'history'`
- * só mostra a lista completa (ativas+inativas+expiradas), sem ações — não é
- * audit log de verdade (revogar apaga a linha; ver spec).
+ * só mostra a lista completa (ativas, expiradas e revogadas), sem ações. A
+ * revogação é lógica (PP-384): a linha fica, como "Revogada".
  */
 export function UserGrantsPanel({
   userId,
@@ -103,7 +87,9 @@ export function UserGrantsPanel({
     // Todas as páginas (a API devolve 50 por padrão, até 200): o painel não
     // pagina, e uma conta com histórico longo perdia concessões vigentes
     // além da 1ª página. Em `manage`, só as vigentes (`status=ACTIVE`).
-    queryFn: () => listAllGrants(userId, variant === 'manage' ? 'ACTIVE' : undefined),
+    queryFn: async () => ({
+      items: await listAllUserGrants(userId, variant === 'manage' ? 'ACTIVE' : undefined),
+    }),
   })
 
   const invalidateGrants = async () => {
@@ -176,6 +162,8 @@ export function UserGrantsPanel({
   }
 
   const grants = grantsQuery.data?.items ?? []
+  // O servidor já filtra `status=ACTIVE` em manage; o filtro local só pega
+  // resposta de API antiga, que ignora o filtro, e o `effective === false`.
   const visible =
     variant === 'manage'
       ? grants.filter((grant) => getGrantStatus(grant).status === 'active')
@@ -260,6 +248,8 @@ export function UserGrantsPanel({
                     <ShieldCheck size={18} />
                   ) : status === 'expired' ? (
                     <Clock size={18} />
+                  ) : status === 'revoked' ? (
+                    <ShieldOff size={18} />
                   ) : (
                     <ShieldAlert size={18} />
                   )}

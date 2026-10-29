@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { listUserGrants } from './api/user-access-api'
-import type { PermissionGrant } from './types/user.types'
+import type { PermissionGrant, PermissionGrantStatus } from './types/user.types'
 import { userGrantsKey } from './user-grants'
 
 const GRANTS_BATCH = 200
@@ -21,19 +21,38 @@ export async function listLiveGrants(userId: string): Promise<PermissionGrant[]>
   return [...active, ...expired]
 }
 
-async function listAllWithStatus(
+/**
+ * Todas as páginas de `GET /users/{id}/grants`, com ou sem filtro de status.
+ * Falha em vez de devolver meia lista: página fora do offset pedido, ou página
+ * vazia antes do total, é resposta em que não dá para confiar (a mesma tranca
+ * do `allPages` de `user-access-api.ts`).
+ */
+export async function listAllUserGrants(
   userId: string,
-  status: 'ACTIVE' | 'EXPIRED',
+  status?: PermissionGrantStatus,
 ): Promise<PermissionGrant[]> {
   const all: PermissionGrant[] = []
   let offset = 0
   while (true) {
-    const page = await listUserGrants(userId, { status, limit: GRANTS_BATCH, offset })
+    const page = await listUserGrants(userId, {
+      ...(status ? { status } : {}),
+      limit: GRANTS_BATCH,
+      offset,
+    })
+    if (page.offset !== offset || (page.items.length === 0 && offset < page.total)) {
+      throw new Error('A API não retornou a página de concessões solicitada.')
+    }
     all.push(...page.items)
     offset += page.items.length
-    if (page.items.length === 0 || offset >= page.total) break
+    if (offset >= page.total) return all
   }
-  return all
+}
+
+function listAllWithStatus(
+  userId: string,
+  status: 'ACTIVE' | 'EXPIRED',
+): Promise<PermissionGrant[]> {
+  return listAllUserGrants(userId, status)
 }
 
 export const additionalGrantsKey = (userId: string) =>

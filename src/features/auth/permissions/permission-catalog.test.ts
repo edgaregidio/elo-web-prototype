@@ -44,6 +44,11 @@ describe('o contrato da API (PP-472) que a web lê', () => {
     ).toBe(true)
   })
 
+  it('statement.viewTenantWide não mostra totais (API #547, a legada nasce sem $)', () => {
+    const entry = API_PERMISSION_CATALOG.find((item) => item.name === 'statement.viewTenantWide')
+    expect(entry?.exposesMonetaryTotals).toBe(false)
+  })
+
   it('toda flag que a web declara existe no catálogo da API', () => {
     const names = new Set(API_PERMISSION_CATALOG.map((item) => item.name))
     expect(PERMISSION_FLAGS.filter((flag) => !names.has(flag))).toEqual([])

@@ -478,6 +478,25 @@ describe('ReportsPage (PP-106)', () => {
     ).toBeInTheDocument()
   })
 
+  it('Pendências: a nota explica as faixas pelo fechamento do extrato (closedAt), como a API conta', async () => {
+    renderPage(`/relatorios?aba=pendencias`)
+    expect(await screen.findByText(/dias desde o fechamento/)).toBeInTheDocument()
+    expect(screen.getByText(/só extratos fechados e ainda não pagos/)).toBeInTheDocument()
+    expect(screen.queryByText(/mudança de status/)).not.toBeInTheDocument()
+  })
+
+  it('Uso: sem rosca "usados × não usados" (a taxa não é de coorte e passa de 100%); a nota define a taxa', async () => {
+    vi.mocked(getUsage).mockResolvedValueOnce({
+      range: RANGE,
+      rows: [{ groupKey: '2026-07', usageRate: 1.3, medianDaysToUse: 3, p90DaysToUse: 10 }],
+      totals: { usageRate: 1.3, medianDaysToUse: 3, p90DaysToUse: 10 },
+    })
+    renderPage(`/relatorios?aba=uso&de=${RANGE.from}&ate=${RANGE.to}`)
+    expect(await screen.findByText(/passa de 100% quando entram consumos/)).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: /Taxa de uso por mês/ })).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /Uso no intervalo/ })).not.toBeInTheDocument()
+  })
+
   it('Pendências: só o parceiro vai à rota; Total do totals', async () => {
     Object.assign(ctxState, { companyId: 'c1' })
     renderPage(`/relatorios?aba=pendencias&parceiro=e1`)

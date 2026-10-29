@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { BarSeries } from '../../../components/charts/BarSeries'
-import { Donut } from '../../../components/charts/Donut'
 import { getUsage } from '../../../features/reports/api/reports-api'
 import { formatCell, type ReportColumn } from '../../../features/reports/report-columns'
 import { ReportTable } from '../../../features/reports/ReportTable'
@@ -67,28 +66,15 @@ export function UsageTab({ ctx }: { ctx: ReportContext }) {
               value: (r) => r.p90DaysToUse,
             },
           ]
-          const total = data.totals.usageRate
           return (
             <div className="flex flex-col gap-6">
-              <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-                <BarSeries
-                  title={`Taxa de uso por ${groupBy === 'period' ? 'mês' : 'sala'}`}
-                  bars={rows
-                    .filter((r) => r.usageRate !== null)
-                    .map((r) => ({ label: r.label, value: r.usageRate as number }))}
-                  format={pct}
-                />
-                {total !== null && (
-                  <Donut
-                    title="Uso no intervalo"
-                    slices={[
-                      { label: 'Usados', value: total },
-                      { label: 'Não usados', value: Math.max(0, 1 - total) },
-                    ]}
-                    format={pct}
-                  />
-                )}
-              </div>
+              <BarSeries
+                title={`Taxa de uso por ${groupBy === 'period' ? 'mês' : 'sala'}`}
+                bars={rows
+                  .filter((r) => r.usageRate !== null)
+                  .map((r) => ({ label: r.label, value: r.usageRate as number }))}
+                format={pct}
+              />
               <ReportTable
                 caption="Taxa de uso e tempo até o uso"
                 columns={columns}

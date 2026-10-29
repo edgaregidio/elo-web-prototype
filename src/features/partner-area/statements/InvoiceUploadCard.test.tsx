@@ -3,10 +3,13 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { InvoiceUploadCard } from './InvoiceUploadCard'
 import { presignUpload, uploadFileToPresignedUrl } from '../../uploads/api/uploads-api'
+import { ATTACH_REQUIRES_ADMIN } from './restriction-texts'
 import { ATTACHMENT_TYPE_MESSAGE } from '../../uploads/statement-attachment'
 import { attachStatementDocument, transitionStatement } from '../../statements/api/statements-api'
 import type { StatementDetail, StatementStatus } from '../../statements/types/statement.types'
+import { notify } from '../../../components/@core/CustomToast'
 import { httpError } from '../../../lib/errors'
+import { queryKeys } from '../../../lib/query/query-keys'
 
 const perm = vi.hoisted(() => ({ attach: true }))
 vi.mock('../../auth/hooks/use-permission', () => ({
@@ -27,11 +30,12 @@ const statement = (status: StatementStatus = 'PENDING_ATTACHMENT', attachment = 
 
 function renderCard(props = statement()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <InvoiceUploadCard statement={props} />
     </QueryClientProvider>,
   )
+  return { ...view, client }
 }
 
 const choose = (file: File) =>
@@ -51,10 +55,20 @@ beforeEach(() => {
 })
 
 describe('InvoiceUploadCard', () => {
-  it('sem canAttachFilesToGav não há botão nem campo de arquivo', () => {
-    perm.attach = false
-    const { container } = renderCard()
-    expect(container).toBeEmptyDOMElement()
+  it.each<StatementStatus>(['PENDING_ATTACHMENT', 'REJECTED'])(
+    'sem canAttachFilesToGav em %s: só o texto de restrição, sem botão nem campo de arquivo',
+    (status) => {
+      perm.attach = false
+      renderCard(statement(status))
+      expect(screen.getByRole('note')).toHaveTextContent(ATTACH_REQUIRES_ADMIN)
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText(/Arquivo da nota fiscal/)).not.toBeInTheDocument()
+    },
+  )
+
+  it('com a flag nenhum texto de restrição é renderizado', () => {
+    renderCard()
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
   })
 
   it.each<StatementStatus>(['OPEN', 'CLOSED', 'SUBMITTED', 'IN_REVIEW', 'APPROVED', 'PAID'])(
@@ -142,5 +156,80 @@ describe('InvoiceUploadCard', () => {
     renderCard(statement('PENDING_ATTACHMENT', { key: 'k', status: 'PRESENT' } as never))
     expect(screen.getByText('Anexo gravado, envio pendente')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Repetir envio' })).toBeInTheDocument()
+  })
+
+  describe('reenvio em REJECTED (PP-576)', () => {
+    const rejected = () => statement('REJECTED', { key: 'old', status: 'PRESENT' } as never)
+
+    it('o botão é "Corrigir e enviar" e o anexo recusado não vira "envio pendente"', () => {
+      renderCard(rejected())
+      expect(screen.getByRole('button', { name: 'Corrigir e enviar' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Enviar nota fiscal' })).not.toBeInTheDocument()
+      expect(screen.queryByText('Anexo gravado, envio pendente')).not.toBeInTheDocument()
+    })
+
+    it('pede confirmação, e Cancelar não chama nada', () => {
+      renderCard(rejected())
+      choose(pdf)
+      fireEvent.click(screen.getByRole('button', { name: 'Corrigir e enviar' }))
+      expect(screen.getByText('O arquivo anterior será substituído.')).toBeInTheDocument()
+      expect(presignUpload).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+      expect(screen.queryByText('O arquivo anterior será substituído.')).not.toBeInTheDocument()
+      expect(presignUpload).not.toHaveBeenCalled()
+    })
+
+    it('mesmas validações do primeiro envio: tipo inválido é recusado antes da confirmação', () => {
+      renderCard(rejected())
+      choose(new File(['x'], 'a.gif', { type: 'image/gif' }))
+      expect(screen.getByRole('alert')).toHaveTextContent(ATTACHMENT_TYPE_MESSAGE)
+      expect(screen.getByRole('button', { name: 'Corrigir e enviar' })).toBeDisabled()
+    })
+
+    it('confirmado: presign → PUT → attach → SUBMIT, nessa ordem, com toast de reenvio', async () => {
+      const order: string[] = []
+      vi.mocked(presignUpload).mockImplementation(async () => {
+        order.push('presign')
+        return { key: 'k2', url: 'https://s/u', expiresAt: 'x' }
+      })
+      vi.mocked(uploadFileToPresignedUrl).mockImplementation(async () => {
+        order.push('put')
+      })
+      vi.mocked(attachStatementDocument).mockImplementation(async () => {
+        order.push('attach')
+        return { id: 's1' } as StatementDetail
+      })
+      vi.mocked(transitionStatement).mockImplementation(async () => {
+        order.push('submit')
+        return { id: 's1', status: 'SUBMITTED' } as StatementDetail
+      })
+      renderCard(rejected())
+      choose(pdf)
+      fireEvent.click(screen.getByRole('button', { name: 'Corrigir e enviar' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmar envio' }))
+
+      await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Nota fiscal reenviada'))
+      expect(order).toEqual(['presign', 'put', 'attach', 'submit'])
+      expect(attachStatementDocument).toHaveBeenCalledWith('s1', { key: 'k2' })
+    })
+
+    it('409 por transição ilegal mostra a mensagem do dicionário e refaz o detalhe', async () => {
+      vi.mocked(transitionStatement).mockRejectedValue(
+        httpError('statement.transition', 409, {
+          technicalMessage: 'x',
+          code: 'STATEMENT_ILLEGAL_TRANSITION',
+        }),
+      )
+      const { client } = renderCard(rejected())
+      const invalidate = vi.spyOn(client, 'invalidateQueries')
+      choose(pdf)
+      fireEvent.click(screen.getByRole('button', { name: 'Corrigir e enviar' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmar envio' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Esta ação não é permitida na situação atual do extrato.',
+      )
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.statements.detail('s1') })
+    })
   })
 })

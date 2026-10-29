@@ -7,6 +7,7 @@ import {
   STATEMENT_ATTACHMENT_ACCEPT,
   validateStatementAttachment,
 } from '../../uploads/statement-attachment'
+import { ATTACH_REQUIRES_ADMIN } from './restriction-texts'
 import { UploadProgress } from './UploadProgress'
 import { useStatementUpload } from './use-statement-upload'
 
@@ -19,10 +20,14 @@ const STAGE_LABELS = {
 } as const
 
 /**
- * O envio da nota fiscal do extrato (PP-575): arquivo + "Enviar nota fiscal" em
- * `PENDING_ATTACHMENT`, só com `canAttachFilesToGav`. Sem a flag nada é
- * renderizado — o texto de restrição é do PP-645. O botão e o campo ficam
- * desabilitados durante o envio.
+ * O envio da nota fiscal do extrato: arquivo + "Enviar nota fiscal" em
+ * `PENDING_ATTACHMENT` (PP-575) e "Corrigir e enviar" em `REJECTED` (PP-576,
+ * com a confirmação "O arquivo anterior será substituído."). Só com
+ * `canAttachFilesToGav`; sem a flag fica o texto de restrição, sem botão nem
+ * campo. O botão e o campo ficam desabilitados durante o envio.
+ *
+ * O motivo da recusa e o link do anexo anterior são da página e continuam na
+ * tela até o detalhe voltar como `SUBMITTED`.
  */
 export function InvoiceUploadCard({
   statement,
@@ -33,18 +38,33 @@ export function InvoiceUploadCard({
   const inputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const resend = statement.status === 'REJECTED'
   const upload = useStatementUpload(statement.id, {
+    // Em `REJECTED` o anexo gravado é o RECUSADO; só em `PENDING_ATTACHMENT` ele
+    // quer dizer "gravado, falta o SUBMIT".
     hasAttachment:
-      statement.attachment !== null && attachmentAvailability(statement.attachment) !== 'ABSENT',
+      !resend &&
+      statement.attachment !== null &&
+      attachmentAvailability(statement.attachment) !== 'ABSENT',
+    resend,
   })
 
-  if (statement.status !== 'PENDING_ATTACHMENT' || !can('canAttachFilesToGav')) return null
+  if (statement.status !== 'PENDING_ATTACHMENT' && !resend) return null
+  if (!can('canAttachFilesToGav')) {
+    return (
+      <p role="note" className="text-sm font-bold text-text-muted">
+        {ATTACH_REQUIRES_ADMIN}
+      </p>
+    )
+  }
 
   const error = fileError ?? upload.error
 
   const handleChange = (selected: File | null) => {
     setFile(null)
     setFileError(null)
+    setConfirming(false)
     if (!selected) return
     const validation = validateStatementAttachment(selected)
     if (!validation.ok) {
@@ -108,10 +128,41 @@ export function InvoiceUploadCard({
         </p>
       )}
 
+      {confirming && !upload.isPending && (
+        <div
+          role="group"
+          aria-label="Confirmar reenvio"
+          className="flex flex-wrap items-center gap-3"
+        >
+          <p className="text-sm font-bold text-text-base">O arquivo anterior será substituído.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setConfirming(false)
+              if (file) upload.upload(file)
+            }}
+            className="text-sm font-black text-primary cursor-pointer"
+          >
+            Confirmar envio
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(false)}
+            className="text-sm font-black text-text-muted cursor-pointer"
+          >
+            Cancelar
+          </button>
+        </div>
+      )}
+
       <button
         type="button"
-        disabled={!file || upload.isPending}
-        onClick={() => file && upload.upload(file)}
+        disabled={!file || upload.isPending || confirming}
+        onClick={() => {
+          if (!file) return
+          if (resend) setConfirming(true)
+          else upload.upload(file)
+        }}
         className="inline-flex items-center gap-2 self-start rounded-2xl bg-primary px-4 py-2 text-sm font-black text-white disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
       >
         {upload.isPending ? (
@@ -119,7 +170,7 @@ export function InvoiceUploadCard({
         ) : (
           <Upload size={16} aria-hidden="true" />
         )}
-        Enviar nota fiscal
+        {resend ? 'Corrigir e enviar' : 'Enviar nota fiscal'}
       </button>
     </section>
   )

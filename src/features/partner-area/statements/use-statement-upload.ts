@@ -24,12 +24,18 @@ type UploadVariables = { upload: { file: File; contentType: string } | null }
  * pela tela (`meta.skipGlobalErrorToast`), com a mensagem segura de
  * `normalizeError`.
  *
+ * `resend` (extrato `REJECTED`, PP-576) só troca o texto do toast: o fluxo é o
+ * mesmo e o servidor substitui o anexo anterior.
+ *
  * Sucesso grava o `StatementDetail` devolvido em `statements.detail(id)` e
  * invalida as LISTAS de extratos (a linha do mês mudou de estado). Um 409
  * `STATEMENT_ILLEGAL_TRANSITION` (outra pessoa já moveu o extrato) refaz o
  * detalhe.
  */
-export function useStatementUpload(statementId: string, options: { hasAttachment?: boolean } = {}) {
+export function useStatementUpload(
+  statementId: string,
+  options: { hasAttachment?: boolean; resend?: boolean } = {},
+) {
   const queryClient = useQueryClient()
   const [stage, setStage] = useState<UploadStage>('idle')
   const [progress, setProgress] = useState(0)
@@ -75,7 +81,7 @@ export function useStatementUpload(statementId: string, options: { hasAttachment
         predicate: (query) =>
           !(query.queryKey[1] === 'detail' && query.queryKey[2] === statementId),
       })
-      notify.success('Nota fiscal enviada')
+      notify.success(options.resend ? 'Nota fiscal reenviada' : 'Nota fiscal enviada')
     },
     onError: (err) => {
       const normalized = normalizeError(err)

@@ -1,0 +1,144 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { PageHeader } from '../../components/@core/PageHeader'
+import { useAuth } from '../../features/auth/context/use-auth'
+import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
+import { BatchQueue } from '../../features/validation/batch/BatchQueue'
+import {
+  BATCH_LIMIT,
+  getBatchQueueStore,
+  useBatchQueue,
+} from '../../features/validation/batch/batch-queue-store'
+import { QrInput } from '../../features/validation/components/QrInput'
+import { ValidationResult } from '../../features/validation/components/ValidationResult'
+import { useReadVoucher } from '../../features/validation/hooks/use-read-voucher'
+import { readScanMode, writeScanMode } from '../../features/validation/scan-mode'
+import type { ScanMode } from '../../features/validation/scan-mode'
+import type { ReadVoucherResult, ScanInput } from '../../features/validation/types/validation.types'
+
+/** Quanto tempo a recusa/aviso de uma leitura fica na tela. */
+export const NOTICE_MS = 5_000
+
+export const DUPLICATE_MESSAGE = 'Já está na fila'
+export const CODE_REFUSED_MESSAGE =
+  'O lote aceita só QR. Para dar baixa por código, use Validar voucher.'
+export const QUEUE_FULL_MESSAGE = `A fila está cheia (${BATCH_LIMIT}). Confirme para continuar`
+
+type Notice = { kind: 'text'; text: string } | { kind: 'refused'; result: ReadVoucherResult }
+
+/**
+ * `/parceiro/validar/lote` (PP-741): cada QR lido passa pelo `READ`; só `SUCCESS`
+ * entra na fila (com a própria `idempotency_key`). Recusa e duplicata viram aviso
+ * de 5 s e a leitura segue com o foco no campo. Não há entrada por código.
+ */
+export function ValidarLote() {
+  const { user } = useAuth()
+  const { mutateAsync } = useReadVoucher()
+  const store = getBatchQueueStore({
+    userId: user?.id ?? '',
+    establishmentId: user?.establishmentId ?? '',
+  })
+  const items = useBatchQueue(store)
+  const [highlightId, setHighlightId] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [mode, setMode] = useState<ScanMode>(readScanMode)
+  const [lastPayload, setLastPayload] = useState<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const showNotice = useCallback((next: Notice) => {
+    if (timer.current !== null) clearTimeout(timer.current)
+    setNotice(next)
+    timer.current = setTimeout(() => {
+      timer.current = null
+      setNotice(null)
+    }, NOTICE_MS)
+  }, [])
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current)
+    },
+    [],
+  )
+
+  const chooseMode = (next: ScanMode) => {
+    setMode(next)
+    writeScanMode(next)
+  }
+
+  const onRead = useCallback(
+    async (scan: ScanInput) => {
+      if (scan.method !== 'QR') {
+        showNotice({ kind: 'text', text: CODE_REFUSED_MESSAGE })
+        return
+      }
+      setLastPayload(scan.qr_payload)
+      if (store.getSnapshot().length >= BATCH_LIMIT) {
+        showNotice({ kind: 'text', text: QUEUE_FULL_MESSAGE })
+        return
+      }
+      const result = await mutateAsync(scan)
+      if (result.outcome !== 'SUCCESS' || !result.voucher_details) {
+        showNotice({ kind: 'refused', result })
+        return
+      }
+      const added = store.add({ voucher: result.voucher_details, scan })
+      if (added === 'duplicate') {
+        showNotice({ kind: 'text', text: DUPLICATE_MESSAGE })
+      } else if (added === 'full') {
+        showNotice({ kind: 'text', text: QUEUE_FULL_MESSAGE })
+      } else {
+        setNotice(null)
+        setHighlightId(result.voucher_details.id)
+      }
+    },
+    [mutateAsync, showNotice, store],
+  )
+
+  return (
+    <div className="flex flex-col gap-6 md:gap-8 px-1 pb-10">
+      <PageHeader
+        breadcrumb={[{ label: 'Início', to: PARTNER_HOME }, { label: 'Validar em lote' }]}
+        title="Validar em lote"
+        subtitle={
+          mode === 'webcam'
+            ? 'Aponte o QR de cada voucher para a webcam.'
+            : 'Leia o QR de cada voucher com a pistola.'
+        }
+      />
+      <div role="group" aria-label="Forma de leitura" className="flex gap-2">
+        {(['gun', 'webcam'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            onClick={() => chooseMode(m)}
+            className={`min-h-11 rounded-full border py-2 px-5 text-sm font-black uppercase ${
+              mode === m
+                ? 'border-primary bg-primary text-white'
+                : 'border-border bg-card text-text-base hover:bg-page'
+            }`}
+          >
+            {m === 'gun' ? 'Pistola' : 'Webcam'}
+          </button>
+        ))}
+      </div>
+      {/* `canConsumeByCode` ligado só para o código chegar a `onRead`, que o recusa. */}
+      <QrInput
+        canConsumeByCode
+        onRead={onRead}
+        source={mode}
+        blockedPayload={lastPayload}
+        onUseGun={() => chooseMode('gun')}
+      />
+      {notice &&
+        (notice.kind === 'text' ? (
+          <p role="alert" className="text-sm font-bold text-amber-800 dark:text-amber-400">
+            {notice.text}
+          </p>
+        ) : (
+          <ValidationResult result={notice.result} onRetry={() => setNotice(null)} compact />
+        ))}
+      <BatchQueue items={items} highlightId={highlightId} />
+    </div>
+  )
+}

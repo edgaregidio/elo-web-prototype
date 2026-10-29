@@ -4,6 +4,7 @@ import { notify } from '../components/@core/CustomToast'
 import { FormError } from '../features/auth/components/form'
 import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
 import { ResendEmailVerificationButton } from '../features/auth/components/ResendEmailVerificationButton'
+import { AvatarUpload } from '../features/account-settings/components/AvatarUpload'
 import { PendingEmailNotice } from '../features/users/components/PendingEmailNotice'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePasswordMutation } from '../features/auth/hooks/use-password-mutation'
@@ -132,6 +133,7 @@ export function AccountPage() {
           </p>
         )}
       </section>
+      <AvatarUpload />
       <form
         onSubmit={handleSubmit}
         className="rounded-3xl border border-border bg-card p-8 shadow-sm flex flex-col gap-5"

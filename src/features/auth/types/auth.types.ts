@@ -93,6 +93,8 @@ export interface User {
   email?: string | null
   role?: UserRoleType
   login?: string | null
+  /** PP-736: URL pré-assinada da foto; `null` sem foto. Só `/auth/me` devolve. */
+  avatarUrl?: string | null
   pagana?: boolean
   /**
    * PP-247: o `email` ATUAL da conta foi confirmado pelo link? `false` também

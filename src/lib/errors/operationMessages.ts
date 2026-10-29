@@ -183,6 +183,13 @@ export const OPERATION_MESSAGES = {
     422: 'Formato de arquivo não aceito.',
   },
 
+  // Foto de perfil (PP-736): o mesmo texto do `upload.presign` nos limites de
+  // tamanho e formato; o tipo e o tamanho já são conferidos no navegador antes.
+  'upload.avatarPresign': {
+    413: 'O arquivo é grande demais. Envie um arquivo menor.',
+    422: 'Formato de arquivo não aceito.',
+  },
+
   // Reenvio do TSE por chave (PP-344). Os códigos `TSE_REPLAY_*` do voucher-api
   // são desta tela só e NÃO moram em `sharedMessages.ts` (compartilhado com o
   // App, que nunca chama estas rotas): cada um tem um status próprio por

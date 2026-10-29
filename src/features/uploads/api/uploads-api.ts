@@ -1,7 +1,7 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import { uploadError } from '../../../lib/errors'
 
-export type UploadKind = 'EXCEPTION_EVIDENCE' | 'STATEMENT_ATTACHMENT'
+export type UploadKind = 'EXCEPTION_EVIDENCE' | 'STATEMENT_ATTACHMENT' | 'USER_AVATAR'
 
 export interface PresignUploadInput {
   kind: UploadKind
@@ -20,6 +20,21 @@ export interface PresignResult {
 export function presignUpload(input: PresignUploadInput): Promise<PresignResult> {
   return apiRequest<PresignResult>('/uploads/presign', {
     op: 'upload.presign',
+    method: 'POST',
+    body: input,
+  })
+}
+
+/**
+ * PP-736. `POST /uploads/avatar/presign`: a API fixa o `kind` em `USER_AVATAR`
+ * (jpeg/png/webp, até 2 MiB) e o prefixo da chave é o do próprio usuário.
+ */
+export function presignAvatarUpload(input: {
+  contentType: string
+  sizeBytes: number
+}): Promise<PresignResult> {
+  return apiRequest<PresignResult>('/uploads/avatar/presign', {
+    op: 'upload.avatarPresign',
     method: 'POST',
     body: input,
   })

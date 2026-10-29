@@ -282,11 +282,13 @@ export function VoucherDetails() {
   const tseBaixa = consumedEvent ? isTseBaixa(consumedEvent) : false
   // Origem que esta Web ainda não conhece aparece crua, não em branco.
   const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
-  // A lista do benefício pode ter mudado depois da emissão.
-  const valueOutOfOptions = options.length > 0 && !options.includes(v.valueSnapshotCents)
   // Referência quantitativa: a linha existe para ser CONTADA, nunca somada —
   // mesmo critério de DetailedStatement.tsx (PP-94, `quantitativeReference`).
   const isQuantitative = v.quantitativeReference === true
+  // A lista do benefício pode ter mudado depois da emissão. Cortesia não tem
+  // valor em R$: nunca "fora da lista atual: R$ 0,00".
+  const valueOutOfOptions =
+    !isQuantitative && options.length > 0 && !options.includes(v.valueSnapshotCents)
 
   const handleCopyCode = async () => {
     try {

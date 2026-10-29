@@ -69,6 +69,12 @@ export interface PayoutsResponse {
   range: ReportsRange
   rows: PayoutsRow[]
   totals: { totalDueCents?: number }
+  /**
+   * PP-752: `true` quando a conta é recortada por empresa/sala e
+   * `groupBy=establishment` saiu do consumo ao vivo dos vouchers que ela vê,
+   * sem as exceções — não do extrato. Ausente em respostas antigas.
+   */
+  structureFiltered?: boolean
 }
 
 export interface RankingParams extends ReportScopeParams {
@@ -116,4 +122,6 @@ export interface AgingRow {
 export interface AgingResponse {
   rows: AgingRow[]
   totals: { count: number; totalDueCents?: number }
+  /** PP-752: mesmo sentido de `PayoutsResponse.structureFiltered`. */
+  structureFiltered?: boolean
 }

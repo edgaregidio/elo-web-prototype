@@ -714,6 +714,25 @@ describe('Home — Início por perfil (PP-98)', () => {
       expect(getAging).toHaveBeenCalledWith()
     })
 
+    it('aging com structureFiltered (PP-752): o widget avisa que é só o consumo visível, sem exceções', async () => {
+      currentFlags = ['canReviewStatements', 'canViewMonthlyHistory']
+      currentCanViewMonetaryTotals = true
+      vi.mocked(getAging).mockResolvedValue({
+        rows: [
+          { bucket: '0-30', count: 1, totalDueCents: 500 },
+          { bucket: '31-60', count: 0, totalDueCents: 0 },
+          { bucket: '60+', count: 0, totalDueCents: 0 },
+        ],
+        totals: { count: 1, totalDueCents: 500 },
+        structureFiltered: true,
+      })
+      renderHome()
+      const section = await sectionOf('Financeiro')
+      expect(
+        await within(section).findByText(/só o consumo dos vouchers que você vê, sem as exceções/),
+      ).toBeInTheDocument()
+    })
+
     it('Financeiro sem canViewMonthlyHistory: nem aging nem resumo são chamados (sem 403)', async () => {
       currentFlags = ['canReviewStatements']
       renderHome()

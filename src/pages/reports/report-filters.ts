@@ -45,7 +45,7 @@ export const TAB_SUPPORT: Record<
     period: false,
     structure: false,
     partner: true,
-    note: 'Posição de hoje: as faixas contam os dias desde a mudança de status do extrato, sem período nem recorte de empresa/sala.',
+    note: 'Posição de hoje: as faixas contam os dias desde a mudança de status do extrato, sem período e sem os filtros de empresa/sala do cabeçalho.',
   },
 }
 

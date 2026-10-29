@@ -15,6 +15,7 @@ import { VOUCHER_STATUS_BADGE } from '../../features/vouchers/voucher-status'
 import { useNow } from '../../hooks/use-now'
 import { formatCentsBRL, formatDate, formatDateTime } from '../../lib/format'
 import { monthLabel } from '../reports/report-filters'
+import { StructureFilteredNote } from '../../features/reports/StructureFilteredNote'
 import type { HomeBlockId, HomeWidgetId } from './home-plan'
 import {
   AWAITING_INVOICE_DAYS,
@@ -333,23 +334,26 @@ function AgingWidget() {
           onRetry={() => void query.refetch()}
         />
       ) : (
-        <dl className="grid grid-cols-3 gap-4">
-          {(query.data?.rows ?? [{ bucket: '0-30' }, { bucket: '31-60' }, { bucket: '60+' }]).map(
-            (row) => (
-              <Metric
-                key={row.bucket}
-                label={AGING_LABELS[row.bucket] ?? row.bucket}
-                value={'count' in row ? int(row.count) : DASH}
-                note={
-                  'totalDueCents' in row && row.totalDueCents !== undefined
-                    ? formatCentsBRL(row.totalDueCents)
-                    : null
-                }
-                pending={query.isPending}
-              />
-            ),
-          )}
-        </dl>
+        <>
+          <StructureFilteredNote show={query.data?.structureFiltered} />
+          <dl className="grid grid-cols-3 gap-4">
+            {(query.data?.rows ?? [{ bucket: '0-30' }, { bucket: '31-60' }, { bucket: '60+' }]).map(
+              (row) => (
+                <Metric
+                  key={row.bucket}
+                  label={AGING_LABELS[row.bucket] ?? row.bucket}
+                  value={'count' in row ? int(row.count) : DASH}
+                  note={
+                    'totalDueCents' in row && row.totalDueCents !== undefined
+                      ? formatCentsBRL(row.totalDueCents)
+                      : null
+                  }
+                  pending={query.isPending}
+                />
+              ),
+            )}
+          </dl>
+        </>
       )}
     </Section>
   )

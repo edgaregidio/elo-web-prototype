@@ -30,6 +30,9 @@ export function Hoje() {
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(TODAY_PAGE_SIZE)
   const { data, isPending, isError, error, refetch, isFetching } = useTodayVouchers(page, limit)
+  // A lista pode encolher com a página aberta (outro caixa, tamanho da página): volta à última que existe.
+  const lastPage = data ? Math.max(1, Math.ceil(data.total / limit)) : 1
+  if (page > lastPage) setPage(lastPage)
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 px-1 pb-10">
@@ -60,7 +63,7 @@ export function Hoje() {
             Tentar novamente
           </button>
         </div>
-      ) : data.items.length === 0 ? (
+      ) : data.total === 0 ? (
         <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-text-muted">
           Nenhum check-in hoje
         </p>

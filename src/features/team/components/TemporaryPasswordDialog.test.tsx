@@ -57,6 +57,8 @@ describe('TemporaryPasswordDialog (PP-734)', () => {
       vi.advanceTimersByTime(7_200_000)
     })
     expect(screen.getByTestId('countdown')).toHaveTextContent('Esta senha expirou')
+    // Senha vencida: Fechar não exige copiar nem marcar "anotei".
+    expect(screen.getByRole('button', { name: 'Fechar' })).toBeEnabled()
   })
 })
 

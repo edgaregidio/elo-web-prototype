@@ -33,9 +33,11 @@ export function TemporaryPasswordDialog({
 }: TemporaryPasswordDialogProps) {
   const [copied, setCopied] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
-  const canClose = copied || acknowledged
-  useLeaveGuard(!canClose)
   const remaining = useCountdown(expiresInSeconds)
+  // Senha vencida não tem o que anotar: o Fechar e a saída da página não ficam presos a ela.
+  const expired = remaining !== null && remaining <= 0
+  const canClose = copied || acknowledged || expired
+  useLeaveGuard(!canClose)
   const expiresAtReadable = Boolean(expiresAt) && Number.isFinite(new Date(expiresAt!).getTime())
 
   const handleCopy = async () => {

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -102,6 +102,19 @@ describe('EquipeNovo (PP-647)', () => {
     await user.clear(field)
     await user.type(field, 'uma-senha-bem-maior-1')
     expect(submit()).toBeEnabled()
+  })
+
+  it('trocar para "Definir a senha" durante a geração: a resposta não escreve no campo do outro modo', async () => {
+    let resolve!: (value: { password: string; minLength: number }) => void
+    vi.mocked(generateCandidatePassword).mockReturnValue(new Promise((r) => (resolve = r)))
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(screen.getByRole('button', { name: 'Gerar senha' }))
+    await user.click(screen.getByRole('radio', { name: /Definir a senha/ }))
+    await act(async () => {
+      resolve({ password: 'Gerada-Do-Servidor-9', minLength: 14 })
+    })
+    expect(screen.getByLabelText('Senha')).toHaveValue('')
   })
 
   it('modo definida: envia a senha digitada, sem temporaryPassword, e vai ao detalhe', async () => {

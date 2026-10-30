@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatTimeSaoPaulo, saoPauloDay, todayBounds } from './day-bounds'
+import { formatDateTimeSaoPaulo, formatTimeSaoPaulo, saoPauloDay, todayBounds } from './day-bounds'
 
 describe('day-bounds', () => {
   it('o dia vai de 00:00 a 00:00 do dia seguinte em São Paulo (UTC-3), não no fuso do navegador', () => {
@@ -28,6 +28,9 @@ describe('day-bounds', () => {
   it('formata HH:mm em São Paulo e tolera ausente/inválido', () => {
     expect(formatTimeSaoPaulo('2026-10-28T15:07:00.000Z')).toBe('12:07')
     expect(formatTimeSaoPaulo(null)).toBe('—')
+    // 02:30Z ainda é o dia anterior em São Paulo, qualquer que seja o fuso do aparelho.
+    expect(formatDateTimeSaoPaulo('2026-10-29T02:30:00.000Z')).toBe('28/10/2026 - 23:30')
+    expect(formatDateTimeSaoPaulo(undefined)).toBe('—')
     expect(formatTimeSaoPaulo('lixo')).toBe('—')
   })
 })

@@ -137,6 +137,15 @@ describe('EquipeDetalhe (PP-729)', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('Exigir nova senha?')
   })
 
+  it('conta inativa: "Gerar senha temporária" fica bloqueado (409 USER_INACTIVE) e "Exigir nova senha" não', async () => {
+    vi.mocked(getOperator).mockResolvedValue(member({ active: false }))
+    renderPage()
+    const generate = await screen.findByRole('button', { name: 'Gerar senha temporária' })
+    expect(generate).toBeDisabled()
+    expect(generate).toHaveAttribute('title', 'Ative a conta antes de gerar uma senha temporária.')
+    expect(screen.getByRole('button', { name: 'Exigir nova senha' })).toBeEnabled()
+  })
+
   it('PP-734: sem e-mail as duas ações ficam bloqueadas, com orientação e atalho para o e-mail', async () => {
     vi.mocked(getOperator).mockResolvedValue(member({ email: null }))
     const user = userEvent.setup()

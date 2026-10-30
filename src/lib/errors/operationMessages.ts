@@ -32,6 +32,10 @@ export const OPERATION_MESSAGES = {
   'auth.updateMe': {
     400: 'A API não aceitou esse telefone. Confira o DDD e o número do celular.',
   },
+  // O mesmo `PATCH /auth/me`, só com `avatarKey`: o 400 é da foto, não do telefone.
+  'auth.updateMeAvatar': {
+    400: 'Não foi possível salvar a foto. Escolha outra imagem e tente de novo.',
+  },
 
   // PP-248. O 429 do pedido de link de validação não traz `code` (é o limite
   // por hora da conta): o texto genérico de "muitas tentativas" não diz que o
@@ -137,7 +141,7 @@ export const OPERATION_MESSAGES = {
     400: 'Não foi possível confirmar a baixa. Revise os vouchers e tente de novo; se continuar, fale com o suporte.',
     403: 'Seu usuário não tem permissão para dar baixa em vouchers. Peça ao administrador para revisar suas permissões.',
     // Limite de 100 vouchers por lote; o 413 genérico não explica o lote.
-    413: 'O lote passou de 100 vouchers. Confirme em partes menores',
+    413: 'O lote passou de 100 vouchers. Confirme em partes menores.',
     429: 'Muitas baixas em sequência. Aguarde alguns segundos e tente de novo.',
   },
 

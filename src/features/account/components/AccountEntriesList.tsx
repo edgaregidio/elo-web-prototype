@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { PaginationControl } from '../../../components/common/PaginationControl'
 import { normalizeError } from '../../../lib/errors'
@@ -37,7 +37,10 @@ export function AccountEntriesList({
   showValues: boolean
   pageSize?: number
 }) {
-  const [page, setPage] = useState(1)
+  // A página é do período em que foi escolhida: trocar o período volta à primeira.
+  const [pageState, setPageState] = useState({ period, page: 1 })
+  const page = pageState.period === period ? pageState.page : 1
+  const setPage = (next: number) => setPageState({ period, page: next })
   const params = useMemo<ListAccountEntriesParams>(
     () => ({ period, limit: pageSize, offset: (page - 1) * pageSize }),
     [period, pageSize, page],
@@ -46,6 +49,7 @@ export function AccountEntriesList({
     queryKey: queryKeys.account.entries(establishmentId, params as Record<string, unknown>),
     queryFn: () => listAccountEntries(establishmentId, params),
     enabled: Boolean(establishmentId),
+    placeholderData: keepPreviousData,
   })
 
   if (query.isError) {

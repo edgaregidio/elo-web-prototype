@@ -80,6 +80,7 @@ O Partner Web é instalável (PP-522). O service worker (`sw.js`, gerado por `vi
 - **`/api` nunca vem de cache:** `NetworkOnly` para `/api/*` e para a origem de `VITE_API_URL`. Com a rede fora a chamada falha, em vez de devolver dado velho. Resposta de API e dado de sessão (`localStorage`) não entram no cache do service worker. Não há página offline.
 - **Só com `VITE_PARTNER_WEB` ligada:** o registro é do hook `useServiceWorkerUpdate` (`src/pwa/`). A flag é embutida no bundle; desligada, nenhum service worker é registrado.
 - **Atualização:** `registerType: 'prompt'`. Ao publicar versão nova, o SW novo espera e a tela mostra "Nova versão disponível" com o botão "Recarregar". A página nunca recarrega sozinha (não perde uma baixa em andamento). Não usamos `autoUpdate` porque ele recarrega sozinho e nunca avisa.
+- **Instalar:** na área do parceiro, o menu da conta (`AccountMenu`) tem "Instalar o app" (`useInstallPrompt`). Chrome, Edge e Android abrem o prompt nativo; no Safari do iPhone abre a instrução "Compartilhar → Adicionar à Tela de Início". O item some com o app já instalado (modo standalone) e em navegador sem suporte.
 - **Ícones:** `npm run pwa:icons` regenera `public/icons/*` e `public/apple-touch-icon.png` a partir de `public/icon-voucher-purple.png`.
 
 ### Testar a atualização em `vite preview`

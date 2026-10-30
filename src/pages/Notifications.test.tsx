@@ -169,6 +169,35 @@ describe('Notifications (página)', () => {
     expect(markRead).toHaveBeenCalledWith('n-2')
   })
 
+  it('seleção: o que falhou ao marcar volta não lido E continua selecionado, para tentar de novo', async () => {
+    mockList([item({ id: 'n-1', title: 'Um' }), item({ id: 'n-2', title: 'Dois' })])
+    vi.mocked(markRead).mockImplementation(async (id: string) => {
+      if (id === 'n-2') throw new Error('falhou')
+      return item({ id, readAt: '2026-10-14T13:00:00.000Z' })
+    })
+    renderPage()
+    const user = userEvent.setup()
+    await screen.findByText('Um')
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar Um' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar Dois' }))
+    await user.click(screen.getByRole('button', { name: 'Marcar como lidas (2)' }))
+
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar Dois' })).toBeChecked()
+  })
+
+  it('os filtros não ficam salvos na sessão: "Ver todas" (/notificacoes sem query) abre a caixa inteira', async () => {
+    window.sessionStorage.clear()
+    mockList([item({})])
+    const first = renderPage('/notificacoes?status=lidas')
+    await screen.findByText('NF recusada — 09/2026')
+    first.unmount()
+
+    renderPage('/notificacoes')
+    await screen.findByText('NF recusada — 09/2026')
+    expect(vi.mocked(listNotifications).mock.calls.at(-1)?.[0]).not.toHaveProperty('unread')
+  })
+
   it('"Selecionar todas" só pega as não lidas da página', async () => {
     mockList([
       item({ id: 'n-1', title: 'Um' }),

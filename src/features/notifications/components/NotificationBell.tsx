@@ -51,7 +51,7 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
       // página — deixa esta resposta velha; o `onSettled` dela relê o selo.
       // Cancelada (uma marcação chama `cancelQueries`): a resposta, se ainda
       // chegar, é de antes da marcação e não escreve nada.
-      if (!signal.aborted && !markRequestsInFlight()) {
+      if (!signal.aborted && !markRequestsInFlight(queryClient)) {
         queryClient.setQueryData(queryKeys.notifications.unread(), result.unreadCount)
       }
       return result
@@ -74,6 +74,10 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
     navigate(href)
   }
 
+  // O `before` de "Marcar todas": sem item carregado não há o que a pessoa
+  // tenha visto, e sem `before` o servidor marcaria tudo — o botão desliga.
+  const newest = newestCreatedAt(query.data?.items ?? [])
+
   // `unread` é o do SELO (o poll ou a última resposta que chegou), não o da
   // lista em cache: com a releitura em voo, o botão já reflete o que o selo
   // diz.
@@ -86,10 +90,10 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
         </p>
         <button
           type="button"
-          onClick={() => markAllRead.mutate(newestCreatedAt(query.data?.items ?? []))}
-          // Sem a lista carregada não há `before`, e sem ele o servidor
-          // marcaria tudo, inclusive o que a pessoa nunca viu.
-          disabled={unread === 0 || !query.data || markAllRead.isPending}
+          onClick={() => {
+            if (newest) markAllRead.mutate(newest)
+          }}
+          disabled={unread === 0 || !newest || markAllRead.isPending}
           className="text-xs font-bold text-primary hover:underline disabled:cursor-default disabled:opacity-50 cursor-pointer"
         >
           Marcar todas como lidas

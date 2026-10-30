@@ -126,6 +126,9 @@ function NotificationInbox() {
     filterOptions: { status: STATUS_VALUES, type: NOTIFICATION_TYPES },
     // A API aceita `limit` em [1, 100] e responde 400 fora disso.
     maxLimit: MAX_LIMIT,
+    // Sem restaurar filtros da sessão: "Ver todas" (no sino) e o menu da conta
+    // levam a `/notificacoes` sem query, e esperam a caixa inteira.
+    persist: false,
   })
   const markRead = useMarkRead()
   const markMany = useMarkManyRead()
@@ -180,8 +183,10 @@ function NotificationInbox() {
   }, [allUnreadSelected, unreadOnPage])
 
   const markSelected = () => {
+    // A seleção fica: o que deu certo vira lido e sai dela sozinho (só conta
+    // o não lido da página); o que falhou volta não lido ainda marcado, pronto
+    // para tentar de novo.
     if (selectedIds.length > 0) markMany.mutate(selectedIds)
-    setSelected(new Set())
   }
 
   const open = useCallback(
@@ -298,16 +303,7 @@ function NotificationInbox() {
         },
       },
     ],
-    [
-      allUnreadSelected,
-      canReach,
-      markRead,
-      open,
-      selected,
-      toggle,
-      toggleAll,
-      unreadOnPage.length,
-    ],
+    [allUnreadSelected, canReach, markRead, open, selected, toggle, toggleAll, unreadOnPage.length],
   )
 
   const status = list.filters.status ?? 'todas'

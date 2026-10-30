@@ -7,23 +7,24 @@ import type { NotificationListResult } from '../types/notification.types'
 type Item = NotificationListResult['items'][number]
 
 /**
- * Quantos PATCH/POST de marcação estão no ar AGORA. Quem copia um
+ * Quantos PATCH/POST de marcação estão no ar AGORA, por `QueryClient` (um
+ * segundo client, como num teste, não enxerga as marcações do outro). Quem copia um
  * `unreadCount` de uma resposta (o poll do selo, o painel do sino) pergunta
  * isto: uma resposta que chega com uma marcação no ar foi contada pelo
  * servidor antes dela e baixaria o otimista. Não é `isMutating`: o
  * `onSettled` (que relê o contador) roda com a mutação ainda pendente, e
  * aquela releitura, já depois da resposta da marcação, precisa valer.
  */
-let marksInFlight = 0
-export function markRequestsInFlight(): boolean {
-  return marksInFlight > 0
+const marksInFlight = new WeakMap<QueryClient, number>()
+export function markRequestsInFlight(queryClient: QueryClient): boolean {
+  return (marksInFlight.get(queryClient) ?? 0) > 0
 }
-async function tracked<T>(request: () => Promise<T>): Promise<T> {
-  marksInFlight += 1
+async function tracked<T>(queryClient: QueryClient, request: () => Promise<T>): Promise<T> {
+  marksInFlight.set(queryClient, (marksInFlight.get(queryClient) ?? 0) + 1)
   try {
     return await request()
   } finally {
-    marksInFlight -= 1
+    marksInFlight.set(queryClient, (marksInFlight.get(queryClient) ?? 1) - 1)
   }
 }
 
@@ -122,7 +123,7 @@ function atOrBefore(createdAt: string, before: string): boolean {
 export function useMarkRead() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => tracked(() => markRead(id)),
+    mutationFn: (id: string) => tracked(queryClient, () => markRead(id)),
     onMutate: async (id) => {
       await cancelInbox(queryClient)
       return applyOptimistic(queryClient, (item) => item.id === id, new Date().toISOString())
@@ -146,7 +147,9 @@ export function useMarkManyRead() {
   const failedBy = useRef(new WeakMap<object, Set<string>>()).current
   return useMutation({
     mutationFn: async (ids: string[]) => {
-      const results = await tracked(() => Promise.allSettled(ids.map((id) => markRead(id))))
+      const results = await tracked(queryClient, () =>
+        Promise.allSettled(ids.map((id) => markRead(id))),
+      )
       const failed = new Set<string>()
       let firstError: unknown
       results.forEach((result, index) => {
@@ -187,7 +190,7 @@ export function useMarkManyRead() {
 export function useMarkAllRead() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (before?: string) => tracked(() => markAllRead(before)),
+    mutationFn: (before?: string) => tracked(queryClient, () => markAllRead(before)),
     onMutate: async (before) => {
       await cancelInbox(queryClient)
       return applyOptimistic(

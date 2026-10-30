@@ -31,7 +31,7 @@ export function useUnreadCount() {
       // Uma marcação em voo (otimista) é mais nova que esta resposta, que o
       // servidor contou antes do PATCH: fica o valor em cache, e o
       // `onSettled` da marcação relê o contador.
-      if (markRequestsInFlight()) {
+      if (markRequestsInFlight(queryClient)) {
         return (
           queryClient.getQueryData<number>(queryKeys.notifications.unread()) ?? result.unreadCount
         )

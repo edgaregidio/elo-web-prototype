@@ -324,8 +324,8 @@ describe('NotificationBell', () => {
     vi.mocked(listNotifications).mockReturnValue(new Promise(() => {}))
     const queryClient = createTestQueryClient()
     queryClient.setQueryData(queryKeys.notifications.list({ limit: 10 }), {
-      items: [],
-      total: 0,
+      items: [item({ readAt: '2026-10-14T12:00:00.000Z' })],
+      total: 1,
       limit: 10,
       offset: 0,
       unreadCount: 0,
@@ -377,6 +377,26 @@ describe('NotificationBell', () => {
     expect(queryClient.getQueryData(queryKeys.notifications.unread())).toBe(0)
     // Fecha o PATCH: o contador de marcações no ar é do módulo.
     await act(async () => finishPatch(item({ readAt: '2026-10-14T12:01:00.000Z' })))
+  })
+
+  it('"Marcar todas" fica desligado com a lista vazia: sem item visto não há `before`', async () => {
+    vi.mocked(listNotifications).mockReturnValue(new Promise(() => {}))
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.notifications.list({ limit: 10 }), {
+      items: [],
+      total: 0,
+      limit: 10,
+      offset: 0,
+      unreadCount: 0,
+    })
+    queryClient.setQueryData(queryKeys.notifications.unread(), 1)
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(1), queryClient })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: 'Notificações, 1 não lida' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+
+    expect(within(dialog).getByRole('button', { name: 'Marcar todas como lidas' })).toBeDisabled()
   })
 
   it('reabrir o painel com a lista em cache (ainda fresca) não baixa o selo que o poll subiu', async () => {

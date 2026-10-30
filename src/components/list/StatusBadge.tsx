@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 
 const TONES = {
@@ -28,9 +28,10 @@ const BADGE = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-blac
  * - o balão aberto vai para o `body` por portal, em `position: fixed` sob o
  *   selo: dentro do `overflow-x-auto` da tabela ele era cortado na última
  *   linha e criava a barra de rolagem enquanto aberto;
- * - o `Escape` que fecha o balão para ali (`stopPropagation`): sem isso ele
- *   chegava ao atalho global da página (na Validação, `Escape` limpa o
- *   cupom). Com o balão já fechado, o `Escape` segue normalmente;
+ * - o `Escape` fecha o balão aberto com o foco em qualquer lugar e para ali
+ *   (`stopPropagation` na captura): sem isso ele chegava ao atalho global da
+ *   página (na Validação, `Escape` limpa o cupom). Com o balão já fechado, o
+ *   `Escape` segue normalmente;
  * - o botão leva `data-row-passthrough`: é gatilho de tooltip, não ação, então
  *   o clique do ponteiro nele abre a linha da tabela como em qualquer outra
  *   célula; Enter/Espaço não (não navega quem só quer ouvir a descrição);
@@ -70,9 +71,19 @@ function HintedBadge({ tone, label, hint }: { tone: BadgeTone; label: string; hi
 
   useEffect(() => {
     if (!visible) return
+    // Escape fecha o balão aberto, esteja o foco onde estiver (aberto pelo
+    // hover, o foco pode estar na busca): na captura da `window`, antes dos
+    // atalhos globais da página, que não recebem este Escape.
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setDismissed(true)
+    }
+    window.addEventListener('keydown', onEscape, true)
     window.addEventListener('scroll', place, true)
     window.addEventListener('resize', place)
     return () => {
+      window.removeEventListener('keydown', onEscape, true)
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
@@ -82,11 +93,6 @@ function HintedBadge({ tone, label, hint }: { tone: BadgeTone; label: string; hi
     place()
     setDismissed(false)
     set(true)
-  }
-  const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
-    if (event.key !== 'Escape' || !visible) return
-    event.stopPropagation()
-    setDismissed(true)
   }
   // Enter/Espaço disparam `click` com `detail === 0`: o selo não tem ação
   // própria, então pelo teclado o clique não sobe para a linha da tabela
@@ -102,7 +108,6 @@ function HintedBadge({ tone, label, hint }: { tone: BadgeTone; label: string; hi
       onMouseLeave={() => setHovered(false)}
       onFocus={open(setFocused)}
       onBlur={() => setFocused(false)}
-      onKeyDown={onKeyDown}
     >
       <button
         ref={buttonRef}

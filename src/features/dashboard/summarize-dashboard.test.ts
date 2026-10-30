@@ -60,4 +60,24 @@ describe('summarizeDashboard', () => {
       totalDueCents: 2000,
     })
   })
+
+  it('a taxa de uso desconta as emissões quantitativas do denominador, como a API (review da PR #140)', () => {
+    const totals = summarizeDashboard([
+      row({ issuedCount: 100, quantitativeIssuedCount: 40, consumedCount: 60 }),
+    ])
+    expect(totals.issuedCount).toBe(100)
+    expect(totals.usageRate).toBe(100)
+  })
+
+  it('só emissões quantitativas: taxa indefinida, nunca divisão por zero', () => {
+    const totals = summarizeDashboard([
+      row({ issuedCount: 5, quantitativeIssuedCount: 5, consumedCount: 0 }),
+    ])
+    expect(totals.usageRate).toBeNull()
+  })
+
+  it('API anterior ao PP-94 (sem quantitativeIssuedCount): a base é o total, como antes', () => {
+    const totals = summarizeDashboard([row({ issuedCount: 10, consumedCount: 5 })])
+    expect(totals.usageRate).toBe(50)
+  })
 })

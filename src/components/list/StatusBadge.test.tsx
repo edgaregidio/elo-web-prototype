@@ -144,6 +144,28 @@ describe('StatusBadge', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 
+  it('aberto pelo hover, Escape fecha o balão mesmo com o foco em outro lugar, sem chegar à página', () => {
+    const onWindowEscape = vi.fn()
+    window.addEventListener('keydown', onWindowEscape)
+    render(
+      <>
+        <input aria-label="busca" />
+        <StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />
+      </>,
+    )
+    const input = screen.getByRole('textbox', { name: 'busca' })
+    input.focus()
+    fireEvent.mouseEnter(
+      screen.getByRole('button', { name: 'Referência quantitativa' }).parentElement!,
+    )
+    expect(screen.getByRole('tooltip')).toBeInTheDocument()
+
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(onWindowEscape).not.toHaveBeenCalled()
+    window.removeEventListener('keydown', onWindowEscape)
+  })
+
   it('sem dica, o selo é texto simples: sem botão, sem foco, sem descrição', () => {
     render(<StatusBadge tone="green" label="Disponível" />)
     const badge = screen.getByText('Disponível')

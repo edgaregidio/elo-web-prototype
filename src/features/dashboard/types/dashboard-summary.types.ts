@@ -27,6 +27,12 @@ export interface EstablishmentDashboardSummary {
    * `consumedCount`. Ausente numa API anterior ao PP-94; a ausência vale zero.
    */
   quantitativeConsumedCount?: number
+  /**
+   * Emissões de referência quantitativa (PP-94) no período: um SUBCONJUNTO de
+   * `issuedCount`. A taxa de uso da API as tira do denominador; ausente numa
+   * API anterior ao PP-94, vale zero.
+   */
+  quantitativeIssuedCount?: number
   expiredCount: number
   usageRate: number | null
   exceptionRate: number | null

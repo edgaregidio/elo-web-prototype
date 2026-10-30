@@ -7,7 +7,11 @@ export interface DashboardTotals {
   issuedCount: number
   consumedCount: number
   expiredCount: number
-  /** % de consumidos sobre emitidos; `null` sem nenhum emitido. */
+  /**
+   * % de consumidos sobre emitidos FINANCEIROS (`issuedCount` menos as
+   * emissões quantitativas), a mesma base do `usageRate` da API (PP-94):
+   * `consumedCount` já é só financeiro. `null` sem nenhuma emissão financeira.
+   */
   usageRate: number | null
   /** Repasse do período: a soma de `totalDueCents` de todos os extratos. */
   totalDueCents: number
@@ -22,11 +26,13 @@ export function summarizeDashboard(
   establishments: EstablishmentDashboardSummary[],
 ): DashboardTotals {
   let issuedCount = 0
+  let financialIssuedCount = 0
   let consumedCount = 0
   let expiredCount = 0
   let totalDueCents = 0
   for (const item of establishments) {
     issuedCount += item.issuedCount
+    financialIssuedCount += item.issuedCount - (item.quantitativeIssuedCount ?? 0)
     consumedCount += item.consumedCount
     expiredCount += item.expiredCount
     for (const statement of item.statements) totalDueCents += statement.totalDueCents ?? 0
@@ -36,7 +42,7 @@ export function summarizeDashboard(
     issuedCount,
     consumedCount,
     expiredCount,
-    usageRate: issuedCount > 0 ? (consumedCount / issuedCount) * 100 : null,
+    usageRate: financialIssuedCount > 0 ? (consumedCount / financialIssuedCount) * 100 : null,
     totalDueCents,
   }
 }

@@ -126,4 +126,17 @@ describe('useMarkRead / useMarkManyRead', () => {
     expect(queryClient.getQueryState(LIST_KEY)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(queryKeys.notifications.unread())?.isInvalidated).toBe(true)
   })
+
+  it('marcar várias: um id que falha mas já estava lido no cache não sobe o contador', async () => {
+    const { wrapper, unreadCount } = setup([item('a', '2026-10-01T00:00:00.000Z'), item('b')], 3)
+    vi.mocked(markRead).mockRejectedValue(new Error('falhou'))
+    const { result } = renderHook(() => useMarkManyRead(), { wrapper })
+
+    await act(async () => {
+      await expect(result.current.mutateAsync(['a', 'b'])).rejects.toThrow('falhou')
+    })
+
+    // Só `b` desceu no otimista; só `b` volta.
+    expect(unreadCount()).toBe(3)
+  })
 })

@@ -1,9 +1,17 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { markAllRead, markRead } from '../api/notifications-api'
 import type { NotificationListResult } from '../types/notification.types'
 
 type Item = NotificationListResult['items'][number]
+
+/**
+ * A chave das três marcações: quem copia um `unreadCount` de uma resposta
+ * (o painel do sino) pergunta `isMutating` por ela — uma marcação em voo,
+ * venha da página ou do sino, deixa essa resposta velha.
+ */
+export const MARK_READ_KEY = [...queryKeys.notifications.all, 'mark-read'] as const
 
 /** Prefixo de toda lista da caixa em cache (o sino e cada página/filtro). */
 const LISTS = [...queryKeys.notifications.all, 'list'] as const
@@ -106,6 +114,7 @@ function atOrBefore(createdAt: string, before: string): boolean {
 export function useMarkRead() {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: MARK_READ_KEY,
     mutationFn: (id: string) => markRead(id),
     onMutate: async (id) => {
       await cancelInbox(queryClient)
@@ -125,17 +134,24 @@ export function useMarkRead() {
  */
 export function useMarkManyRead() {
   const queryClient = useQueryClient()
+  // O que o otimista de CADA chamada mudou, pela identidade do array de ids
+  // (o mesmo objeto chega ao `onMutate` e ao `mutationFn`).
+  const changedBy = useRef(new WeakMap<string[], Set<string>>()).current
   return useMutation({
+    mutationKey: MARK_READ_KEY,
     mutationFn: async (ids: string[]) => {
       const results = await Promise.allSettled(ids.map((id) => markRead(id)))
+      const changed = changedBy.get(ids) ?? new Set<string>()
       const failed = new Set<string>()
       let firstError: unknown
       results.forEach((result, index) => {
         if (result.status === 'fulfilled') return
-        failed.add(ids[index])
+        // Só volta o que falhou E que o otimista desta chamada mudou: um id
+        // que já estava lido no cache não desceu o contador, então não sobe.
+        if (changed.has(ids[index])) failed.add(ids[index])
         firstError ??= result.reason
       })
-      if (failed.size > 0) {
+      if (firstError !== undefined) {
         revert(queryClient, failed)
         throw firstError
       }
@@ -143,7 +159,10 @@ export function useMarkManyRead() {
     onMutate: async (ids) => {
       await cancelInbox(queryClient)
       const wanted = new Set(ids)
-      applyOptimistic(queryClient, (item) => wanted.has(item.id), new Date().toISOString())
+      changedBy.set(
+        ids,
+        applyOptimistic(queryClient, (item) => wanted.has(item.id), new Date().toISOString()),
+      )
     },
     onSettled: () => invalidateInbox(queryClient),
   })
@@ -160,6 +179,7 @@ export function useMarkManyRead() {
 export function useMarkAllRead() {
   const queryClient = useQueryClient()
   return useMutation({
+    mutationKey: MARK_READ_KEY,
     mutationFn: (before?: string) => markAllRead(before),
     onMutate: async (before) => {
       await cancelInbox(queryClient)

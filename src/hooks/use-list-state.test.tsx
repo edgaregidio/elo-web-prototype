@@ -523,4 +523,18 @@ describe('useListState — initial (valor gravado de verdade na URL)', () => {
 
     expect(result.current.filters).toMatchObject({ status: 'CONSUMED', period: '2026-09' })
   })
+
+  it('maxLimit limita o limit lido da URL a [1, maxLimit] e mantém a página', () => {
+    const over = renderHook(() => useListState({ ...CONFIG, maxLimit: 100 }), {
+      wrapper: wrapperWithEntry('/vouchers?limit=200&page=3'),
+    })
+    expect(over.result.current.limit).toBe(100)
+    expect(over.result.current.page).toBe(3)
+    expect(over.result.current.queryParams).toMatchObject({ limit: 100, offset: 200 })
+
+    const negative = renderHook(() => useListState({ ...CONFIG, maxLimit: 100 }), {
+      wrapper: wrapperWithEntry('/vouchers?limit=-5'),
+    })
+    expect(negative.result.current.limit).toBe(1)
+  })
 })

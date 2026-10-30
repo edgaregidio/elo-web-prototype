@@ -92,6 +92,20 @@ describe('NotificationBell', () => {
     expect(options?.refetchIntervalInBackground).toBe(false)
   })
 
+  it('o poll falhando antes de qualquer resposta não zera o selo: fica o número do /auth/me', async () => {
+    vi.mocked(listNotifications).mockRejectedValue(new Error('API fora'))
+    const queryClient = createTestQueryClient()
+    queryClient.setDefaultOptions({
+      queries: { ...queryClient.getDefaultOptions().queries, refetchOnMount: true },
+    })
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(5), queryClient })
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(queryKeys.notifications.unread())?.status).toBe('error'),
+    )
+    expect(screen.getByRole('button', { name: 'Notificações, 5 não lidas' })).toBeInTheDocument()
+  })
+
   it('acima de 99 o selo diz "99+"; sem não lidas não há selo nem número', async () => {
     mockList([], 120)
     const { unmount } = renderWithProviders(<NotificationBell />, { user: userWithUnread(120) })

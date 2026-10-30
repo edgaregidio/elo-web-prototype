@@ -1,13 +1,13 @@
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell } from 'lucide-react'
-import { useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { formatRelative } from '../../../lib/format'
 import { listNotifications } from '../api/notifications-api'
-import { useMarkAllRead, useMarkRead } from '../hooks/use-mark-read'
+import { MARK_READ_KEY, useMarkAllRead, useMarkRead } from '../hooks/use-mark-read'
 import { useUnreadCount } from '../hooks/use-unread-count'
+import { useAuth } from '../../auth/context/use-auth'
 import { linkFor } from '../link-for'
 import type { NotificationItem } from '../types/notification.types'
 import { badgeText, unreadLabel } from '../unread-label'
@@ -42,7 +42,18 @@ function NotificationPanel({ close }: { close: () => void }) {
   const params = { limit: PANEL_LIMIT }
   const query = useQuery({
     queryKey: queryKeys.notifications.list(params),
-    queryFn: () => listNotifications(params),
+    queryFn: async () => {
+      const result = await listNotifications(params)
+      // A lista traz o `unreadCount` do chamador inteiro, e o instante em que
+      // ela CHEGA é o único em que ele vale: o selo acompanha aqui, sem
+      // esperar o próximo poll. Um valor em cache nunca é copiado (ele pode
+      // ser mais velho que o poll), e uma marcação em voo — do sino ou da
+      // página — deixa esta resposta velha; o `onSettled` dela relê o selo.
+      if (queryClient.isMutating({ mutationKey: MARK_READ_KEY }) === 0) {
+        queryClient.setQueryData(queryKeys.notifications.unread(), result.unreadCount)
+      }
+      return result
+    },
     // Abrir o sino sempre relê: com o `staleTime` global (30 s), uma lista
     // ainda fresca em cache esconderia o item que o poll já contou no selo.
     refetchOnMount: 'always',
@@ -50,22 +61,6 @@ function NotificationPanel({ close }: { close: () => void }) {
   const markRead = useMarkRead()
   const markAllRead = useMarkAllRead()
   const canReach = useCanReach()
-
-  // A lista traz o `unreadCount` do chamador inteiro: o selo acompanha sem
-  // esperar o próximo poll — só quando a lista é a resposta mais nova. Com um
-  // refetch em voo (ou uma marcação otimista pendente) o valor em cache é
-  // velho; e uma lista em cache ainda fresca, lida ANTES do último poll,
-  // também é: copiá-la andaria o selo para trás.
-  const listedUnread = query.data?.unreadCount
-  const listUpdatedAt = query.dataUpdatedAt
-  const settled = !query.isFetching && !markRead.isPending && !markAllRead.isPending
-  useEffect(() => {
-    if (!settled || listedUnread === undefined) return
-    const unreadUpdatedAt =
-      queryClient.getQueryState(queryKeys.notifications.unread())?.dataUpdatedAt ?? 0
-    if (listUpdatedAt < unreadUpdatedAt) return
-    queryClient.setQueryData(queryKeys.notifications.unread(), listedUnread)
-  }, [listedUnread, listUpdatedAt, settled, queryClient])
 
   // Sem destino (`linkFor` null — tipo que este web não conhece), o clique só
   // marca lida e o painel fica aberto: a pessoa vê o item virar lido.
@@ -169,8 +164,11 @@ function NotificationPanel({ close }: { close: () => void }) {
  * fora fecham, e o foco volta ao botão.
  */
 export function NotificationBell() {
+  const { user } = useAuth()
   const unreadQuery = useUnreadCount()
-  const unread = unreadQuery.data ?? 0
+  // Com o poll em erro antes de qualquer resposta, `data` some (a semente é
+  // só `placeholderData`): o selo fica com o número do `/auth/me`, nunca zero.
+  const unread = unreadQuery.data ?? user?.notifications?.unreadCount ?? 0
 
   return (
     <Popover className="relative">

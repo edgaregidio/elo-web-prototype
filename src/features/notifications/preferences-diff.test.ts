@@ -34,4 +34,13 @@ describe('changedPreferences', () => {
   it('ignora chaves que não estão na matriz salva', () => {
     expect(changedPreferences(saved, { 'X:EMAIL': false })).toEqual([])
   })
+
+  it('uma célula travada em QUALQUER canal nunca vai no PUT (a tela já a mostra travada)', () => {
+    const lockedEmail: NotificationPreference[] = [
+      { type: 'STATEMENT_REJECTED', channel: 'EMAIL', enabled: true, locked: true },
+    ]
+    expect(
+      changedPreferences(lockedEmail, { [preferenceKey('STATEMENT_REJECTED', 'EMAIL')]: false }),
+    ).toEqual([])
+  })
 })

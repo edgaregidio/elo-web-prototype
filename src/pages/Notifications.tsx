@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -36,10 +36,6 @@ const PREFERENCES_TAB = 'preferencias'
 
 /** O teto de `limit` de `GET /notifications`. */
 const MAX_LIMIT = 100
-
-function clampLimit(limit: number): number {
-  return Math.min(MAX_LIMIT, Math.max(1, Math.trunc(limit)))
-}
 
 const PANEL_ID = 'notificacoes-painel'
 const tabId = (id: 'inbox' | 'preferences') => `notificacoes-aba-${id}`
@@ -128,6 +124,8 @@ function NotificationInbox() {
     filters: ['status', 'type'],
     quickFilters: ['status'],
     filterOptions: { status: STATUS_VALUES, type: NOTIFICATION_TYPES },
+    // A API aceita `limit` em [1, 100] e responde 400 fora disso.
+    maxLimit: MAX_LIMIT,
   })
   const markRead = useMarkRead()
   const markMany = useMarkManyRead()
@@ -135,23 +133,13 @@ function NotificationInbox() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
 
   const apiParams = useMemo<ListNotificationsParams>(() => {
-    const { status, type } = list.queryParams
-    // A API aceita `limit` em [1, 100] e responde 400 fora disso: um link
-    // editado à mão (`?limit=200`) não pode deixar a caixa em erro para sempre.
-    const limit = clampLimit(list.limit)
-    const params: ListNotificationsParams = { limit, offset: (list.page - 1) * limit }
+    const { status, type, limit, offset } = list.queryParams
+    const params: ListNotificationsParams = { limit: Number(limit), offset: Number(offset) }
     if (status === 'nao-lidas') params.unread = true
     if (status === 'lidas') params.unread = false
     if (typeof type === 'string' && type) params.type = type
     return params
-  }, [list.queryParams, list.limit, list.page])
-
-  // A URL acompanha o limite: a tabela pagina por `list.limit`, e com o valor
-  // cru ela contaria páginas que a API não devolve.
-  const { limit: urlLimit, setLimit } = list
-  useEffect(() => {
-    if (clampLimit(urlLimit) !== urlLimit) setLimit(clampLimit(urlLimit))
-  }, [urlLimit, setLimit])
+  }, [list.queryParams])
 
   const query = useQuery({
     queryKey: queryKeys.notifications.list({ ...apiParams }),

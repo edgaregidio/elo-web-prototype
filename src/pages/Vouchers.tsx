@@ -356,7 +356,9 @@ export function Vouchers() {
             <div className="flex flex-col items-start gap-1">
               <StatusBadge tone={badge.tone} label={badge.label} />
               {cancellation && (
-                <span className="text-[10px] text-text-muted">
+                // `font-normal`: no cartão (ListCard, PP-469) a célula de
+                // destaque herda `font-bold` da linha; o motivo fica discreto.
+                <span className="text-[10px] font-normal text-text-muted">
                   {VOUCHER_CANCEL_REASON_LABELS[cancellation.reason] ?? cancellation.reason}
                 </span>
               )}

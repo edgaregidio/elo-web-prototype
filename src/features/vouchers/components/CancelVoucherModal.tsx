@@ -6,7 +6,6 @@ import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { describeCancelVoucherError } from '../cancel-voucher-error'
 import { cancelVoucher } from '../api/vouchers-api'
-import { invalidateVoucherCounts } from '../voucher-counts'
 import type { Voucher } from '../types/voucher.types'
 import { ApiError } from '../../../lib/api/api-error'
 
@@ -43,7 +42,6 @@ export function CancelVoucherModal({
             queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
           })
         : Promise.resolve(),
-      invalidateVoucherCounts(queryClient),
     ])
   }
   const mutation = useMutation({

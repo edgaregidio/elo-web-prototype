@@ -141,7 +141,9 @@ describe('Dashboard — números da API', () => {
     renderDashboard('/relatorios?periodo=2026-09')
 
     await screen.findByText('Vouchers Emitidos')
-    await waitFor(() => expect(cardValue('Vouchers Emitidos')).toHaveTextContent('25'))
+    await waitFor(() => expect(cardValue('Vouchers Emitidos').firstChild?.textContent).toBe('25'))
+    // A taxa usa a mesma base financeira: 13 / 25.
+    expect(cardValue('Taxa de Uso')).toHaveTextContent('52.0%')
     const card = screen.getByText('Vouchers Emitidos').closest('div.bg-card') as HTMLElement
     // A nota VISÍVEL (linha do ícone), não só a cópia do leitor de tela.
     const visible = card.querySelector('p[aria-hidden="true"]')

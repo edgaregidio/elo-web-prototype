@@ -80,6 +80,8 @@ compartilhado.
 
 ## Fora do escopo, anotado
 
+> Superado em parte pelo "Ajuste 30/10" no fim deste arquivo: a taxa de uso e o `MonthlyClosing` foram corrigidos. Continua fora a emissão quantitativa pela web.
+
 - A taxa de uso agregada do Dashboard (`consumed / issued`) usa `issuedCount`, que inclui os
   quantitativos emitidos, no denominador. A correção seria `issued - quantitativeIssued`. É
   débito, não faz parte do PP-95.
@@ -134,7 +136,7 @@ O `main` removeu `PartnerDetails.tsx` (PP-102, virou a `PartnerPage` com abas) e
 
 O que está em "Fora do escopo, anotado" ficou assim:
 
-- **Taxa de uso:** o denominador passou a ser `issuedCount - quantitativeIssuedCount`, a mesma base do `usageRate` da API quando os contadores são coerentes. O Q de cada estabelecimento é limitado ao `issuedCount` dele (os contadores não são reconciliados no fechamento), então financeiro + Q = `issuedCount`. Nesse caso a web diverge da API de propósito. Isso não impede taxa acima de 100%: um estabelecimento incoerente com consumos ainda os soma ao numerador. Corrigir isso cabe à reconciliação na API.
+- **Taxa de uso:** o denominador passou a ser `issuedCount - quantitativeIssuedCount`, a mesma base do `usageRate` da API quando os contadores são coerentes. O Q de cada estabelecimento é limitado ao `issuedCount` dele (os contadores não são reconciliados no fechamento), então financeiro + Q = `issuedCount`. Com dado coerente a base é idêntica à da API; só quando Q > `issuedCount` a web diverge dela, de propósito. Isso não impede taxa acima de 100%: um estabelecimento incoerente com consumos ainda os soma ao numerador. Corrigir isso cabe à reconciliação na API.
 - **Card "Vouchers Emitidos"** (Dashboard e Início), por decisão do dono em 30/10: segue a regra de "Consumidos". O número é só o financeiro (`financialIssuedCount`), e as emissões quantitativas vão na nota "+ Q quantitativos".
 - **`MonthlyClosing.tsx`:** mostra "+ Q quantitativos" por linha.
 - **"Vouchers Expirados" continua contando os quantitativos.** A API não separa a expiração por tipo, então a web não tem como aplicar a regra. Fica como débito do lado da API.

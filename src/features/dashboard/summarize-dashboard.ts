@@ -37,9 +37,7 @@ export function summarizeDashboard(
   let totalDueCents = 0
   for (const item of establishments) {
     issuedCount += item.issuedCount
-    // Piso em zero: os dois contadores não são reconciliados no fechamento, e
-    // um Q maior que o total não pode virar número negativo no card.
-    financialIssuedCount += Math.max(0, item.issuedCount - (item.quantitativeIssuedCount ?? 0))
+    financialIssuedCount += item.issuedCount - (item.quantitativeIssuedCount ?? 0)
     consumedCount += item.consumedCount
     expiredCount += item.expiredCount
     for (const statement of item.statements) totalDueCents += statement.totalDueCents ?? 0
@@ -47,7 +45,11 @@ export function summarizeDashboard(
   return {
     establishmentCount: countEstablishments(establishments),
     issuedCount,
-    financialIssuedCount,
+    // Piso em zero só no TOTAL: os contadores não são reconciliados no
+    // fechamento, e um Q maior que o total não pode virar número negativo no
+    // card. Por estabelecimento, o piso fazia card + nota passarem do
+    // issuedCount e tirava a taxa da base da API (review da PR #140).
+    financialIssuedCount: Math.max(0, financialIssuedCount),
     consumedCount,
     expiredCount,
     usageRate: financialIssuedCount > 0 ? (consumedCount / financialIssuedCount) * 100 : null,

@@ -97,4 +97,14 @@ describe('summarizeDashboard', () => {
     expect(totals.financialIssuedCount).toBe(0)
     expect(totals.usageRate).toBeNull()
   })
+
+  it('o piso vale para o total, não por estabelecimento: card + nota somam o issuedCount, e a taxa usa a base da API', () => {
+    const totals = summarizeDashboard([
+      row({ issuedCount: 3, quantitativeIssuedCount: 5, consumedCount: 2 }),
+      row({ issuedCount: 10, consumedCount: 5 }),
+    ])
+    // 13 emitidos, 5 quantitativos: 8 financeiros + "+ 5" = 13.
+    expect(totals.financialIssuedCount).toBe(8)
+    expect(totals.usageRate).toBeCloseTo(87.5)
+  })
 })

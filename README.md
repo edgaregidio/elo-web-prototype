@@ -83,6 +83,14 @@ O Partner Web é instalável (PP-522). O service worker (`sw.js`, gerado por `vi
 - **Instalar:** na área do parceiro, o menu da conta (`AccountMenu`) tem "Instalar o app" (`useInstallPrompt`). Chrome, Edge e Android abrem o prompt nativo; no Safari do iPhone abre a instrução "Compartilhar → Adicionar à Tela de Início". O item some com o app já instalado (modo standalone) e em navegador sem suporte.
 - **Ícones:** `npm run pwa:icons` regenera `public/icons/*` e `public/apple-touch-icon.png` a partir de `public/icon-voucher-purple.png`.
 
+### Cabeçalhos de cache na publicação (PP-689)
+
+`.github/workflows/deploy.yml` publica `sw.js`, `registerSW.js` (se o build gerar) e `manifest.webmanifest` com `Cache-Control: no-cache,must-revalidate`, como o `index.html`; o manifesto sai com `Content-Type: application/manifest+json`. Sem hash no nome, como imutáveis eles ficariam um ano em cache e o app instalado nunca veria a versão nova. Assets com hash (inclusive `workbox-*.js`) seguem `public,max-age=31536000,immutable`. A invalidação do CloudFront cobre `/index.html`, `/`, `/sw.js`, `/registerSW.js` e `/manifest.webmanifest`. A cache policy da distribuição (`CachingOptimized`) respeita o `Cache-Control` da origem, então `infra/` não muda. Conferir após publicar:
+
+```bash
+for p in sw.js manifest.webmanifest index.html; do curl -sI "https://<host>/$p" | grep -i '^cache-control'; done
+```
+
 ### Testar a atualização em `vite preview`
 
 O service worker só existe no build (não em `npm run dev`).

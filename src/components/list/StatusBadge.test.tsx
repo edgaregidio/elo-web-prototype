@@ -168,7 +168,7 @@ describe('StatusBadge', () => {
     window.removeEventListener('keydown', onWindowEscape)
   })
 
-  it('o foco que vem de um clique do ponteiro não prende o balão aberto', () => {
+  it('o foco que vem de um clique do ponteiro não prende o balão aberto', async () => {
     render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
     const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
     const wrapper = badge.parentElement!
@@ -181,6 +181,18 @@ describe('StatusBadge', () => {
 
     // Um foco seguinte pelo teclado volta a abrir.
     fireEvent.blur(badge)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    fireEvent.focus(badge)
+    expect(screen.getByRole('tooltip')).toBeInTheDocument()
+  })
+
+  it('soltar o botão do mouse fora do selo não desliga o foco pelo teclado depois', async () => {
+    render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
+    const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
+    fireEvent.mouseDown(badge)
+    // mouseup em outro elemento: o wrapper nunca o vê.
+    fireEvent.mouseUp(document.body)
+    await new Promise((resolve) => setTimeout(resolve, 0))
     fireEvent.focus(badge)
     expect(screen.getByRole('tooltip')).toBeInTheDocument()
   })

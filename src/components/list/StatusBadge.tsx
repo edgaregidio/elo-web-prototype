@@ -122,10 +122,13 @@ function HintedBadge({ tone, label, hint }: { tone: BadgeTone; label: string; hi
         if (!pointerDown.current) open(setFocused)()
       }}
       onMouseDown={() => {
+        // O foco do clique chega na mesma tarefa do mousedown; a marca só vale
+        // para ele. Zerar no mouseup falhava quando o botão era solto fora do
+        // selo (o wrapper nunca via o mouseup) e prendia a marca.
         pointerDown.current = true
-      }}
-      onMouseUp={() => {
-        pointerDown.current = false
+        setTimeout(() => {
+          pointerDown.current = false
+        }, 0)
       }}
       onBlur={() => setFocused(false)}
     >

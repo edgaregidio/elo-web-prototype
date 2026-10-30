@@ -384,4 +384,19 @@ describe('ValidarLote', () => {
     await waitFor(() => expect(screen.getByText('Brinde 1')).toBeInTheDocument())
     expect(window.sessionStorage.getItem('batch-queue:e1')).toContain('"v1"')
   })
+
+  it('com todos os itens incertos, Confirmar fica desabilitado e não manda POST vazio', async () => {
+    vi.mocked(readVoucher).mockResolvedValueOnce(success(1) as never)
+    vi.mocked(consumeBatch).mockRejectedValueOnce(
+      new NetworkError({ message: 'x', userMessage: 'Sem conexão.' }),
+    )
+    const input = renderPage()
+    await scan(input, qr(1))
+    await waitFor(() => expect(screen.getByText('Brinde 1')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar 1 entrega' }))
+    expect(await screen.findByText(UNCERTAIN_MESSAGE)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Confirmar 1 entrega' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Limpar fila' })).toBeEnabled()
+    expect(consumeBatch).toHaveBeenCalledTimes(1)
+  })
 })

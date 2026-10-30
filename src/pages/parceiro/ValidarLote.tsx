@@ -59,8 +59,8 @@ export function ValidarLote() {
   const pending = items.filter((item) => item.status !== 'done')
   const resolved = items.filter((item) => item.status === 'done')
   const uncertain = items.filter((item) => item.status === 'uncertain')
-  // Incerto reenvia com a mesma chave e o mesmo `occurredAt`: a API devolve `replayed`, não baixa de novo.
-  const sendable = pending.filter((item) => item.status === 'queued' || item.status === 'uncertain')
+  // Confirmar manda só os `queued`; o incerto tem o próprio "tentar de novo" (mesma chave, `replayed`).
+  const sendable = pending.filter((item) => item.status === 'queued')
   const queryClient = useQueryClient()
   // Remonta o campo (foco + limpeza) ao concluir o resultado.
   const [fieldKey, setFieldKey] = useState(0)
@@ -234,8 +234,9 @@ export function ValidarLote() {
       />
       <BatchFooter
         summary={summarizeBatch(pending, can('canViewMonthlyHistory'))}
-        disabled={consume.isPending || sendable.length === 0}
-        onConfirm={() => consume.mutate(sendable)}
+        disabled={consume.isPending}
+        // Sem nada em `queued` o botão fica desabilitado (BatchFooter) em vez de mandar um POST vazio.
+        onConfirm={sendable.length > 0 ? () => consume.mutate(sendable) : undefined}
         onClear={() => setConfirmingClear(true)}
       />
       {removing && (

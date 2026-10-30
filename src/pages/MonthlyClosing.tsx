@@ -13,6 +13,7 @@ import {
 import { notify } from '../components/@core/CustomToast'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
+import { QuantitativeNote } from '../features/partners/statement-flow/QuantitativeNote'
 import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { requirementForPath } from '../features/auth/permissions/route-permissions'
@@ -722,7 +723,11 @@ export function MonthlyClosing() {
                             )}
                           </div>
                         </td>
-                        <td className={`${TD_CLASS} text-right`}>{item.consumedCount}</td>
+                        <td className={`${TD_CLASS} text-right`}>
+                          {item.consumedCount}
+                          {/* PP-95: o Q fica à parte, fora da contagem e do valor. */}
+                          <QuantitativeNote count={item.quantitativeCount ?? 0} />
+                        </td>
                         <td className={`${TD_CLASS} font-bold text-right`}>
                           {formatCentsBRL(item.totalDueCents)}
                         </td>

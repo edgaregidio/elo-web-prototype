@@ -42,6 +42,10 @@ describe('formatVoucherValue', () => {
 })
 
 describe('formatQuantitativeCount', () => {
+  it('formata a contagem em pt-BR, como as contagens ao lado (review da PR #140)', () => {
+    expect(formatQuantitativeCount(1500)).toBe('1.500 quantitativos')
+  })
+
   it('zero ou negativo não tem texto', () => {
     expect(formatQuantitativeCount(0)).toBeNull()
     expect(formatQuantitativeCount(-1)).toBeNull()

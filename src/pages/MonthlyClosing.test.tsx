@@ -1826,3 +1826,21 @@ describe('MonthlyClosing — foco no diálogo (M4)', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Aprovar' }))
   })
 })
+
+describe('MonthlyClosing — referência quantitativa (review da PR #140)', () => {
+  it('a coluna de vouchers mostra "+ Q quantitativos" ao lado da contagem financeira', async () => {
+    mockList.mockResolvedValue(
+      page([statement({ id: 'a', consumedCount: 9, quantitativeCount: 3 })]),
+    )
+    renderScreen()
+    const row = (await screen.findByText('Parceiro a')).closest('tr') as HTMLElement
+    expect(within(row).getByText('+ 3 quantitativos')).toBeInTheDocument()
+  })
+
+  it('sem quantitativos (ou API anterior ao PP-94), nada a mais', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a', consumedCount: 9 })]))
+    renderScreen()
+    const row = (await screen.findByText('Parceiro a')).closest('tr') as HTMLElement
+    expect(within(row).queryByText(/quantitativo/)).not.toBeInTheDocument()
+  })
+})

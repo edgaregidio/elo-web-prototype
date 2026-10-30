@@ -101,6 +101,32 @@ describe('StatusBadge', () => {
     )
   })
 
+  it('Enter/Espaço no selo (clique sem ponteiro) não sobe para a linha da tabela', () => {
+    const onRowClick = vi.fn()
+    render(
+      <div onClick={onRowClick}>
+        <StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />
+      </div>,
+    )
+    const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
+    // Teclado: o navegador dispara `click` com `detail === 0`.
+    fireEvent.click(badge, { detail: 0 })
+    expect(onRowClick).not.toHaveBeenCalled()
+    // Ponteiro: `detail >= 1`, segue para a linha.
+    fireEvent.click(badge, { detail: 1 })
+    expect(onRowClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('o balão fecha quando a página (ou um contêiner) rola, em vez de ficar solto', () => {
+    render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
+    const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
+    fireEvent.focus(badge)
+    expect(screen.getByRole('tooltip')).toBeInTheDocument()
+    fireEvent.scroll(window)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(badge).toHaveAccessibleDescription('Sem valor')
+  })
+
   it('sem dica, o selo é texto simples: sem botão, sem foco, sem descrição', () => {
     render(<StatusBadge tone="green" label="Disponível" />)
     const badge = screen.getByText('Disponível')

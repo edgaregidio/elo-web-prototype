@@ -32,5 +32,5 @@ export function formatVoucherValue(
  */
 export function formatQuantitativeCount(count: number): string | null {
   if (count <= 0) return null
-  return count === 1 ? '1 quantitativo' : `${count} quantitativos`
+  return count === 1 ? '1 quantitativo' : `${count.toLocaleString('pt-BR')} quantitativos`
 }

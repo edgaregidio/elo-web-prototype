@@ -162,7 +162,12 @@ export function useMarkManyRead() {
       })
       if (failed.size === 0) return
       // O erro relançado é o original: o toast global continua o mesmo.
-      const error = firstError instanceof Error ? firstError : new Error(String(firstError))
+      // O objeto original (um ApiError, com `op`/`status`), para o toast global
+      // achar a mensagem da operação; só um valor primitivo vira Error.
+      const error =
+        typeof firstError === 'object' && firstError !== null
+          ? firstError
+          : new Error(String(firstError))
       failedBy.set(error, failed)
       throw error
     },

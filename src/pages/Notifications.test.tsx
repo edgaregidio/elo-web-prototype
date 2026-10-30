@@ -211,6 +211,19 @@ describe('Notifications (página)', () => {
     expect(markRead).toHaveBeenCalledTimes(1)
   })
 
+  it('marcar a seleção pelo teclado não tira o foco do checkbox (a linha não remonta)', async () => {
+    mockList([item({ id: 'n-1', title: 'Um' }), item({ id: 'n-2', title: 'Dois' })])
+    renderPage()
+    const user = userEvent.setup()
+    await screen.findByText('Um')
+    const box = screen.getByRole('checkbox', { name: 'Selecionar Um' })
+    box.focus()
+    await user.keyboard(' ')
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Um' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Um' })).toBe(box)
+    expect(box).toHaveFocus()
+  })
+
   it('"Selecionar todas" só pega as não lidas da página', async () => {
     mockList([
       item({ id: 'n-1', title: 'Um' }),

@@ -35,6 +35,14 @@ const STATUS_VALUES = STATUS_OPTIONS.map((option) => option.id)
 const TAB_PARAM = 'aba'
 const PREFERENCES_TAB = 'preferencias'
 
+interface InboxTableMeta {
+  selected: ReadonlySet<string>
+  toggle: (id: string) => void
+  allUnreadSelected: boolean
+  toggleAll: () => void
+  unreadOnPage: number
+}
+
 /** O teto de `limit` de `GET /notifications`. */
 const MAX_LIMIT = 100
 
@@ -210,31 +218,46 @@ function NotificationInbox() {
     [markRead, navigate, canReach],
   )
 
+  const tableMeta: InboxTableMeta = {
+    selected,
+    toggle,
+    allUnreadSelected,
+    toggleAll,
+    unreadOnPage: unreadOnPage.length,
+  }
+
   const columns = useMemo<ColumnDef<NotificationItem, unknown>[]>(
     () => [
       {
         id: 'select',
-        header: () =>
-          unreadOnPage.length > 0 ? (
+        // Lê a seleção por `table.options.meta` (como a FinanceQueue), e não por
+        // closure: uma closure nova a cada marca refaria as colunas, a linha
+        // remontaria e o checkbox perderia o foco do teclado.
+        header: ({ table }) => {
+          const meta = table.options.meta as InboxTableMeta
+          return meta.unreadOnPage > 0 ? (
             <input
               type="checkbox"
               aria-label="Selecionar todas as não lidas da página"
-              checked={allUnreadSelected}
-              onChange={toggleAll}
+              checked={meta.allUnreadSelected}
+              onChange={meta.toggleAll}
               className="size-4 accent-primary cursor-pointer"
             />
-          ) : null,
+          ) : null
+        },
         meta: { interactive: true },
-        cell: ({ row }) =>
-          row.original.readAt ? null : (
+        cell: ({ row, table }) => {
+          const meta = table.options.meta as InboxTableMeta
+          return row.original.readAt ? null : (
             <input
               type="checkbox"
               aria-label={`Selecionar ${row.original.title}`}
-              checked={selected.has(row.original.id)}
-              onChange={() => toggle(row.original.id)}
+              checked={meta.selected.has(row.original.id)}
+              onChange={() => meta.toggle(row.original.id)}
               className="size-4 accent-primary cursor-pointer"
             />
-          ),
+          )
+        },
       },
       {
         id: 'date',
@@ -315,7 +338,7 @@ function NotificationInbox() {
         },
       },
     ],
-    [allUnreadSelected, canReach, markRead, open, selected, toggle, toggleAll, unreadOnPage.length],
+    [canReach, markRead, open],
   )
 
   const status = list.filters.status ?? 'todas'
@@ -381,6 +404,7 @@ function NotificationInbox() {
 
       <DataTable
         listId={LIST_IDS.notifications}
+        tableMeta={tableMeta}
         columns={columns}
         data={items}
         total={query.data?.total ?? 0}

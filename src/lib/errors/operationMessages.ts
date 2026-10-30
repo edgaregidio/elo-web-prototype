@@ -101,6 +101,12 @@ export const OPERATION_MESSAGES = {
     429: EXPORT_RATE_LIMITED,
   },
 
+  // O mesmo orçamento de export de `voucher.export` (429 com `Retry-After`).
+  'statement.export': {
+    404: 'Extrato não encontrado.',
+    429: EXPORT_RATE_LIMITED,
+  },
+
   'statement.list': {
     403: 'Você não tem acesso aos extratos desse estabelecimento.',
   },

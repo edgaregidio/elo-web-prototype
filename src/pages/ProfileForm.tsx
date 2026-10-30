@@ -8,6 +8,7 @@ import {
 } from '../features/auth/permissions/permissions.catalog'
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
+import { isAccountOnly } from '../features/users/grant-rules'
 import {
   archiveProfile,
   createProfile,
@@ -339,7 +340,11 @@ export function ProfileForm() {
             )
           ) : (
             <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
-              {PERMISSION_FLAGS.map((flag) => {
+              {/* Permissão só de conta (PP-759) não entra em perfil: a API recusa.
+                  Se já vier marcada, aparece (desmarcável) para o perfil voltar a salvar. */}
+              {PERMISSION_FLAGS.filter(
+                (flag) => !isAccountOnly(flag) || permissions.includes(flag),
+              ).map((flag) => {
                 const definition = remoteDefinitions.get(flag)
                 const scope = definition?.scope ?? 'gav'
                 const selected = permissions.includes(flag)

@@ -130,14 +130,40 @@ export interface StatementDetail {
 
 export interface ListStatementsParams {
   establishment?: string
+  /** PP-428: a rede de parceiros desta empresa, pela classificação atual (PP-105 parte A). */
+  company?: string
   period?: string
   /** Intervalo de competência (YYYY-MM): `periodFrom` inclusivo, `periodTo` EXCLUSIVO. */
   periodFrom?: string
   periodTo?: string
   /** Um ou vários status; array vira `status=A&status=B`. */
   status?: StatementStatus | StatementStatus[]
+  /** `period`, `statusChangedAt` ou `consumedTotalCents`; prefixo `-` inverte. */
+  sort?: string
   limit?: number
   offset?: number
+  /**
+   * Pede o bloco `totals` — contagem e somas do recorte FILTRADO INTEIRO, não
+   * da página (PP-58/PP-428). Omitido, a resposta é idêntica à de sempre e
+   * nenhuma agregação roda no servidor; ver `StatementTotals`.
+   */
+  withTotals?: boolean
+}
+
+/**
+ * O bloco `totals` de `GET /statements?withTotals=true` (PP-428). Os campos de
+ * dinheiro (`sumCents`/`consumedTotalCents`/`exceptionsTotalCents`) ficam
+ * AUSENTES — nunca zerados — para quem não detém permissão de agregado
+ * monetário; os de contagem sempre vêm.
+ */
+export interface StatementTotals {
+  count: number
+  consumedCount: number
+  issuedCount: number
+  expiredCount: number
+  sumCents?: number
+  consumedTotalCents?: number
+  exceptionsTotalCents?: number
 }
 
 export interface TransitionStatementInput {

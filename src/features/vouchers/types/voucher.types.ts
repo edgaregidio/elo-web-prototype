@@ -54,11 +54,13 @@ export interface Voucher {
    */
   beneficiaryKind?: BeneficiaryKind
   /**
-   * Voucher de REFERÊNCIA QUANTITATIVA (PP-94): brinde sem valor financeiro,
-   * contado no extrato e nunca somado. É o carimbo da emissão
-   * (o campo `...Snapshot` do voucher no banco), mas o fio o envia como
-   * `quantitativeReference`. Opcional porque uma API anterior ao PP-94 não o
-   * envia; a ausência vale "com valor". Leia por `isQuantitativeVoucher`.
+   * Voucher de REFERÊNCIA QUANTITATIVA (PP-94): entra no extrato para ser
+   * contado, nunca para ser somado — o valor dele não é devido ao parceiro.
+   * O nome é o do contrato da API (`VoucherResponseDto.quantitativeReference`).
+   * A web lia `quantitativeReferenceSnapshot` (a coluna da entidade), que a
+   * API nunca mandou: toda cortesia aparecia como paga (review high PP-26).
+   * Opcional porque uma API anterior ao PP-94 não o envia; a ausência vale
+   * "com valor". Leia por `isQuantitativeVoucher`.
    */
   quantitativeReference?: boolean
   /**
@@ -67,6 +69,13 @@ export interface Voucher {
    * PP-156 chegar à API; a ausência não mostra selo nenhum.
    */
   showsValue?: boolean
+  /**
+   * O `idcasal` do casal no TSE (PP-381/PP-382) — não o uuid interno de
+   * `beneficiary.id`, nem o `tseId` do PRÓPRIO voucher (`GET
+   * /vouchers/:id/tse`). Só em `GET /vouchers/:idOrCode` (detalhe); a lista
+   * não traz. Nulo pra PJ ou pra casal sem origem no TSE.
+   */
+  beneficiaryTseId?: string | null
   // Propriedades retrocompatíveis caso backend envie em flat
   benefitName?: string | null
   beneficiaryName?: string | null
@@ -126,6 +135,21 @@ export interface VoucherNotification {
   providerRef: string | null
   attemptedAt: string
   requestedBy: { id: string; name: string | null } | null
+}
+
+export type ValidationAction = 'VALIDATE' | 'CONSUME' | 'READ'
+export type ValidationMethod = 'QR' | 'CODE' | 'MANUAL'
+export type ValidationOutcome =
+  'SUCCESS' | 'ALREADY_CONSUMED' | 'EXPIRED' | 'WRONG_ESTABLISHMENT' | 'UNKNOWN_CODE' | 'BLOCKED'
+
+export interface VoucherValidation {
+  id: string
+  action: ValidationAction
+  method: ValidationMethod
+  outcome: ValidationOutcome
+  occurredAt: string
+  establishment: { id: string; name: string } | null
+  offline: boolean
 }
 
 export type TseState = 'MIRRORED' | 'WRITTEN' | 'PENDING' | 'SKIPPED' | 'FAILED' | 'NOT_APPLICABLE'

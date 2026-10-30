@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Loader2 } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
@@ -14,17 +14,13 @@ import {
 } from '../features/establishments/api/establishments-api'
 import { previousMonth } from '../features/statements/monthly-closing'
 import { downloadVoucherExport, listVouchers } from '../features/vouchers/api/vouchers-api'
-import type {
-  ListVouchersParams,
-  ListVouchersResult,
-  VoucherExportParams,
-} from '../features/vouchers/api/vouchers-api'
-import { VoucherValue } from '../features/vouchers/components/VoucherValue'
-import type { Voucher } from '../features/vouchers/types/voucher.types'
-import { formatQuantitativeCount, isQuantitativeVoucher } from '../features/vouchers/voucher-value'
+import type { ListVouchersParams, VoucherExportParams } from '../features/vouchers/api/vouchers-api'
+import {
+  ConsumedVouchersTable,
+  type ConsumedVoucherColumn,
+} from '../features/vouchers/components/ConsumedVouchersTable'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { describeExportRateLimit } from '../lib/errors/exportRateLimit'
-import { formatCentsBRL, formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
 
@@ -38,155 +34,13 @@ const STATUS_OPTIONS = [
   { value: 'BLOCKED', label: 'Bloqueado' },
 ]
 
-const TH_CLASS = 'px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
-const TD_CLASS = 'px-6 py-4 text-sm text-text-base'
-
-/**
- * O fuso em que `period` é resolvido no servidor (ver `ListVouchersParams`) —
- * nunca o fuso do navegador. Um uso perto da meia-noite agrupado pelo fuso
- * local pode cair num dia (ou mês) diferente do que o filtro/export do
- * servidor atribui ao mesmo voucher.
- */
-const STATEMENT_TIMEZONE = 'America/Sao_Paulo'
-const DAY_KEY_FORMATTER = new Intl.DateTimeFormat('en-CA', { timeZone: STATEMENT_TIMEZONE })
-const DAY_LABEL_FORMATTER = new Intl.DateTimeFormat('pt-BR', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  timeZone: STATEMENT_TIMEZONE,
-})
-
-/**
- * `yyyy-mm-dd` no fuso do negócio, a partir de um ISO — a chave do
- * agrupamento por dia (task 5.7).
- */
-function dayKey(iso: string): string {
-  return DAY_KEY_FORMATTER.format(new Date(iso))
-}
-
-/** Rótulo `dd/mm/aaaa` no MESMO fuso de `dayKey` — nunca o fuso do navegador. */
-function dayLabel(iso: string): string {
-  return DAY_LABEL_FORMATTER.format(new Date(iso))
-}
-
-interface DayGroup {
-  key: string
-  label: string
-  rows: Voucher[]
-  subtotalCents: number
-  /**
-   * O grupo toca a borda da página (primeira linha de uma página que não é
-   * a primeira, ou última linha de uma página com mais depois) — o subtotal
-   * pode não ser o do dia inteiro, só o que coube nesta página.
-   */
-  partial: boolean
-}
-
-/**
- * A contagem do rodapé: "N vouchers · Q quantitativos". `totals.count` da API
- * INCLUI os quantitativos, então N os desconta — assim N e Q não se
- * sobrepõem, como no extrato mensal. A parte Q só aparece com Q > 0.
- */
-function footerCountLabel(totals: ListVouchersResult['totals']): string {
-  if (!totals) return '— vouchers'
-  const quantitative = totals.quantitativeCount ?? 0
-  const financial = totals.count - quantitative
-  const vouchers = `${financial.toLocaleString('pt-BR')} ${financial === 1 ? 'voucher' : 'vouchers'}`
-  const quantitativeLabel = formatQuantitativeCount(quantitative)
-  return quantitativeLabel ? `${vouchers} · ${quantitativeLabel}` : vouchers
-}
-
-/**
- * Um recorte só de quantitativos não tem valor a mostrar: o total vira "—",
- * como a célula de valor do brinde, e nunca "R$ 0,00" (PP-95).
- */
-function onlyQuantitative(totals: NonNullable<ListVouchersResult['totals']>): boolean {
-  return totals.count > 0 && totals.count === (totals.quantitativeCount ?? 0)
-}
-
-/**
- * Agrupa as linhas DA PÁGINA por dia de uso, na ordem em que chegaram (o
- * servidor já ordena por `consumedAt`, então dias consecutivos não se
- * intercalam). Um voucher sem `consumedAt` — o filtro aceita qualquer
- * status, não só CONSUMED — fica fora de qualquer grupo; `undated` os
- * devolve à parte, na ordem original.
- *
- * O subtotal do dia soma só as linhas financeiras: uma referência
- * quantitativa aparece no dia dela, mas não move o subtotal — do mesmo jeito
- * que não move o total do rodapé (`sumCents` vem sem ela do servidor). Um dia
- * só de quantitativos mostra "—" no subtotal, nunca "R$ 0,00".
- *
- * `page` identifica se o primeiro/último grupo pode ser só um PEDAÇO do dia
- * (a outra parte ficou numa página vizinha): o primeiro grupo é parcial
- * quando `offset > 0` (há página anterior, e o dia pode ter começado nela);
- * o último é parcial quando a página não chega ao fim do recorte
- * (`offset + items.length < total`, e o dia pode continuar na próxima).
- */
-function groupByDay(
-  items: Voucher[],
-  page: { offset: number; total: number },
-): { groups: DayGroup[]; undated: Voucher[] } {
-  const groups: DayGroup[] = []
-  const undated: Voucher[] = []
-  const indexByKey = new Map<string, number>()
-
-  for (const voucher of items) {
-    if (!voucher.consumedAt) {
-      undated.push(voucher)
-      continue
-    }
-    const key = dayKey(voucher.consumedAt)
-    const cents = isQuantitativeVoucher(voucher) ? 0 : voucher.valueSnapshotCents
-    const existingIndex = indexByKey.get(key)
-    if (existingIndex === undefined) {
-      indexByKey.set(key, groups.length)
-      groups.push({
-        key,
-        label: dayLabel(voucher.consumedAt),
-        rows: [voucher],
-        subtotalCents: cents,
-        partial: false,
-      })
-    } else {
-      groups[existingIndex].rows.push(voucher)
-      groups[existingIndex].subtotalCents += cents
-    }
-  }
-
-  if (groups.length > 0) {
-    if (page.offset > 0) groups[0].partial = true
-    if (page.offset + items.length < page.total) groups[groups.length - 1].partial = true
-  }
-
-  return { groups, undated }
-}
-
-function VoucherRow({ voucher, dimmed }: { voucher: Voucher; dimmed?: boolean }) {
-  const quantitative = isQuantitativeVoucher(voucher)
-  return (
-    <tr
-      data-slot={quantitative ? 'quantitative-row' : 'voucher-row'}
-      className={`hover:bg-primary/5 transition-colors ${
-        quantitative ? 'bg-quantitative/5 shadow-[inset_4px_0_0_var(--color-quantitative)]' : ''
-      } ${dimmed ? 'opacity-70' : ''}`}
-    >
-      <td className={`${TD_CLASS} font-mono font-black`}>{voucher.code}</td>
-      <td className={`${TD_CLASS} text-text-muted`}>{formatDate(voucher.issuedAt)}</td>
-      <td className={`${TD_CLASS} text-text-muted`}>
-        {voucher.consumedAt ? formatDate(voucher.consumedAt) : '—'}
-      </td>
-      <td className={`${TD_CLASS} font-bold`}>
-        {voucher.beneficiary?.name ?? voucher.beneficiaryName ?? '—'}
-      </td>
-      <td className={`${TD_CLASS} font-bold`}>
-        {voucher.establishment?.name ?? voucher.establishmentName ?? '—'}
-      </td>
-      <td className={`${TD_CLASS} font-bold text-right`}>
-        <VoucherValue voucher={voucher} />
-      </td>
-    </tr>
-  )
-}
+const COLUMNS: ConsumedVoucherColumn[] = [
+  { id: 'code', label: 'Código' },
+  { id: 'issuedAt', label: 'Emissão' },
+  { id: 'consumedAt', label: 'Uso' },
+  { id: 'beneficiary', label: 'Cliente' },
+  { id: 'establishment', label: 'Parceiro' },
+]
 
 export function DetailedStatement() {
   const location = useLocation()
@@ -227,15 +81,6 @@ export function DetailedStatement() {
 
   const items = useMemo(() => query.data?.items ?? [], [query.data])
   const totals = query.data?.totals
-  const { groups, undated } = useMemo(
-    () =>
-      groupByDay(items, {
-        offset: query.data?.offset ?? 0,
-        total: query.data?.total ?? items.length,
-      }),
-    [items, query.data?.offset, query.data?.total],
-  )
-
   const [exporting, setExporting] = useState<'pdf' | 'xlsx' | null>(null)
 
   const handleExport = async (format: 'pdf' | 'xlsx') => {
@@ -295,8 +140,6 @@ export function DetailedStatement() {
         fallback: 'Não foi possível carregar o extrato detalhado.',
       })
     : null
-
-  const showFooter = !query.isPending && !query.isError && items.length > 0
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
@@ -407,84 +250,16 @@ export function DetailedStatement() {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-left">
-                <thead className="bg-page/60 border-b border-border">
-                  <tr>
-                    <th className={TH_CLASS}>Código</th>
-                    <th className={TH_CLASS}>Emissão</th>
-                    <th className={TH_CLASS}>Uso</th>
-                    <th className={TH_CLASS}>Cliente</th>
-                    <th className={TH_CLASS}>Parceiro</th>
-                    <th className={`${TH_CLASS} text-right`}>Valor</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {query.isPending ? (
-                    Array.from({ length: 6 }, (_, i) => (
-                      <tr key={i} data-slot="skeleton-row">
-                        {Array.from({ length: 6 }, (_col, j) => (
-                          <td key={j} className="px-6 py-5">
-                            <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
-                          </td>
-                        ))}
-                      </tr>
-                    ))
-                  ) : (
-                    <>
-                      {groups.map((group) => (
-                        <Fragment key={group.key}>
-                          {group.rows.map((voucher) => (
-                            <VoucherRow key={voucher.id} voucher={voucher} />
-                          ))}
-                          <tr data-slot="day-subtotal" className="bg-page/40">
-                            <td
-                              colSpan={5}
-                              className="px-6 py-2 text-xs font-black text-text-muted uppercase tracking-wide"
-                            >
-                              Subtotal do dia {group.label}
-                              {group.partial && (
-                                <span className="ml-2 font-bold text-text-muted/80 normal-case tracking-normal">
-                                  (parcial — continua em outra página)
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-6 py-2 text-xs font-black text-text-base text-right">
-                              {group.rows.every(isQuantitativeVoucher)
-                                ? '—'
-                                : formatCentsBRL(group.subtotalCents)}
-                            </td>
-                          </tr>
-                        </Fragment>
-                      ))}
-                      {undated.map((voucher) => (
-                        <VoucherRow key={voucher.id} voucher={voucher} dimmed />
-                      ))}
-                    </>
-                  )}
-                </tbody>
-              </table>
-              {!query.isPending && items.length === 0 && (
-                <p className="p-10 text-center text-sm font-bold text-text-muted">
-                  Nenhum voucher com esses filtros.
-                </p>
-              )}
-            </div>
-
-            {showFooter && (
-              <div className="flex flex-col sm:flex-row items-center sm:justify-end gap-4 border-t border-border/60 px-6 py-5 bg-page/40">
-                <div className="text-right">
-                  <p className="text-xs font-black uppercase tracking-widest text-text-muted">
-                    Total do recorte ({footerCountLabel(totals)})
-                  </p>
-                  <p className="text-2xl font-black text-text-base">
-                    {totals?.sumCents !== undefined && !onlyQuantitative(totals)
-                      ? formatCentsBRL(totals.sumCents)
-                      : '—'}
-                  </p>
-                </div>
-              </div>
-            )}
+            <ConsumedVouchersTable
+              items={items}
+              totals={totals}
+              offset={query.data?.offset ?? 0}
+              total={query.data?.total ?? items.length}
+              isPending={query.isPending}
+              columns={COLUMNS}
+              emptyMessage="Nenhum voucher com esses filtros."
+              totalLabel="Total do recorte"
+            />
 
             <PaginationControl
               total={query.data?.total ?? 0}

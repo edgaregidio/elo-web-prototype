@@ -32,6 +32,7 @@ import type {
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 import { describeExportRateLimit } from '../lib/errors/exportRateLimit'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
+import { TruncatedText } from '../components/list/TruncatedText'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
 
@@ -184,7 +185,13 @@ function EntryRow({ entry, showValues }: { entry: AccountEntry; showValues: bool
       <td className={`${TD_CLASS} whitespace-nowrap text-text-muted`}>
         {formatDateTime(entry.occurredAt)}
       </td>
-      <td className={`${TD_CLASS} font-bold`}>{describeEntry(entry)}</td>
+      <td className={TD_CLASS}>
+        <TruncatedText
+          value={describeEntry(entry)}
+          className="font-bold"
+          maxWidthClass="max-w-[320px]"
+        />
+      </td>
       <td className={TD_CLASS}>
         <span
           className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${

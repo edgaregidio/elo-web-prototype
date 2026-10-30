@@ -17,6 +17,7 @@ export const API_OPERATIONS = [
   // access
   'auth.login',
   'auth.refresh',
+  'auth.logout',
   'auth.me',
   'auth.changePassword',
   'auth.passwordResetRequest',
@@ -41,6 +42,7 @@ export const API_OPERATIONS = [
   'voucher.get',
   'voucher.timeline',
   'voucher.notifications',
+  'voucher.validations',
   'voucher.tse',
   'voucher.issue',
   'voucher.sendEmail',
@@ -53,6 +55,7 @@ export const API_OPERATIONS = [
   'statement.attach',
   'statement.removeAttachment',
   'statement.batchTransition',
+  'statement.export',
   // account (conta do parceiro)
   'account.summary',
   'account.entries',
@@ -86,14 +89,34 @@ export const API_OPERATIONS = [
   'syncPolicy.status',
   'syncPolicy.writeCompany',
   'syncPolicy.writeUnit',
+  // PP-107 — fila de pendências da árvore de estrutura
+  'structure.pending',
   // observabilidade
   'dashboard.summary',
+  // relatórios (PP-106 sobre PP-401/PP-402)
+  'dashboard.series',
+  'reports.usage',
+  'reports.payouts',
+  'reports.ranking',
+  'reports.byBenefit',
+  'reports.aging',
   'health.get',
+  // auditoria e segurança (PP-108)
+  'audit.list',
+  'securityEvent.list',
+  // exceções manuais (PP-108)
+  'exception.list',
+  'exception.get',
+  'exception.adjudicate',
   // reenvio do TSE por chave (PP-344) — só superadmin Pagana; a Web é a única
   // cliente destas rotas.
   'syncOps.replayContext',
   'syncOps.replay',
   'syncOps.replayJob',
+  // preferências de colunas por lista (PP-468)
+  'listPreferences.getAll',
+  'listPreferences.put',
+  'listPreferences.delete',
 ] as const
 
 export type ApiOperation = (typeof API_OPERATIONS)[number]

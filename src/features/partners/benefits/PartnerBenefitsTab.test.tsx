@@ -6,8 +6,22 @@ import { PartnerBenefitsTab } from './PartnerBenefitsTab'
 import { ApiError } from '../../../lib/api/api-error'
 import { listBenefits } from '../../benefits/api/benefits-api'
 import type { Benefit } from '../../benefits/types/benefit.types'
+import { useListPreferences } from '../../../hooks/use-list-preferences'
 
 vi.mock('../../benefits/api/benefits-api', () => ({ listBenefits: vi.fn() }))
+
+// Mesma razão dos `pages/*.test.tsx` (PP-469, Task 8): mocka o hook inteiro
+// (default 'table') pra ter um ponto único de onde forçar 'cards'.
+vi.mock('../../../hooks/use-list-preferences', () => ({
+  useListPreferences: vi.fn(() => ({
+    columnOrder: undefined,
+    hiddenColumns: [],
+    viewMode: 'table',
+    setPreference: vi.fn(),
+    resetToDefault: vi.fn(),
+    isLoading: false,
+  })),
+}))
 
 let monetary = true
 vi.mock('../../auth/hooks/use-permissions-catalog', () => {
@@ -170,5 +184,57 @@ describe('PartnerBenefitsTab', () => {
     vi.mocked(listBenefits).mockResolvedValue(page([]))
     render()
     expect(await screen.findByText('Nenhum benefício encontrado.')).toBeTruthy()
+  })
+
+  // PP-469 (Task 9): `name` é `cardRole: 'title'`; `value`/`validity` ficam
+  // sem tag (secundárias) — lista de 3 colunas sem coluna de ações própria.
+  describe('modo cards (PP-469)', () => {
+    afterEach(() => {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    })
+
+    it('cartão mostra o nome do benefício como título', async () => {
+      // `mockReturnValue` persistente (não `Once`): o `DataTable` re-renderiza
+      // conforme a consulta sai de pending, e uma 2ª chamada a
+      // `useListPreferences` cairia no mock padrão 'table' do topo do arquivo.
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'cards',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+      vi.mocked(listBenefits).mockResolvedValue(
+        page([benefit({ name: 'Corte', valueTierCents: 5000, defaultValidityDays: 30 })]),
+      )
+      render()
+      expect(await screen.findByText('Corte')).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText(/50,00/)).toBeInTheDocument()
+      expect(screen.getByText('30 dias')).toBeInTheDocument()
+    })
+  })
+
+  // PP-470 (Task 6): "Validade padrão" é a secundária desta lista de 3
+  // colunas (nome/valor já bastam pra triagem) e some primeiro em telas
+  // estreitas.
+  describe('priority responsiva (PP-470)', () => {
+    it('coluna "Validade padrão" tem priority low (some até md, só aparece em lg+)', async () => {
+      vi.mocked(listBenefits).mockResolvedValue(page([benefit({ name: 'Corte' })]))
+      render()
+      await screen.findByText('Corte')
+      expect(screen.getByRole('columnheader', { name: 'Validade padrão' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+    })
   })
 })

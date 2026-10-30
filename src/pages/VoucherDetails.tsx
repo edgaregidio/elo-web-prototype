@@ -16,23 +16,27 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { notify } from '../components/@core/CustomToast'
+import { PARTNERS_READ } from '../components/@core/nav-items'
 import { InfoRow } from '../components/detail/InfoRow'
 import { MiniMetric } from '../components/detail/MiniMetric'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import { valueOptionsOf } from '../features/benefits/value-options'
+import { partnerBasePath } from '../features/partners/partner-paths'
 import {
   getVoucher,
   getVoucherNotifications,
   getVoucherTimeline,
   getVoucherTse,
+  getVoucherValidations,
 } from '../features/vouchers/api/vouchers-api'
 import {
   useOptionalSection,
   type OptionalSection,
 } from '../features/vouchers/hooks/use-optional-section'
 import { VoucherNotificationsTable } from '../features/vouchers/components/VoucherNotificationsTable'
+import { VoucherValidationsTable } from '../features/vouchers/components/VoucherValidationsTable'
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
@@ -136,8 +140,13 @@ function currentConsumption(events: TimelineItem[]): TimelineItem | undefined {
 
 export function VoucherDetails() {
   const { idOrCode = '' } = useParams<{ idOrCode: string }>()
-  const { hasPermission } = usePermission()
+  const { hasPermission, can } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
+  // `/parceiros/:partnerId` exige PARTNERS_READ (routes.tsx); sem essa
+  // permissão o link levaria a um redirect silencioso para "/"
+  // (RequirePermission → <Navigate to="/" replace/>), mesmo padrão que
+  // GlobalSearch.tsx já segue para não oferecer um link morto.
+  const canViewPartner = can(PARTNERS_READ)
   // O modal é de UMA abertura: `{ id, nonce }`, com nonce novo a cada
   // abertura — o nonce é a `key`, então cada abertura é uma instância nova
   // (formulário vazio, mutation própria). Uma instância fechada antes do 202
@@ -155,8 +164,11 @@ export function VoucherDetails() {
   }
   const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [copiedTseId, setCopiedTseId] = useState(false)
+  const copiedTseIdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const unrecordedNoteId = useId()
   useEffect(() => () => clearTimeout(copiedTimer.current), [])
+  useEffect(() => () => clearTimeout(copiedTseIdTimer.current), [])
 
   const voucherQuery = useQuery({
     queryKey: queryKeys.vouchers.detail(idOrCode),
@@ -177,6 +189,11 @@ export function VoucherDetails() {
   const notifications = useOptionalSection(
     queryKeys.vouchers.notifications(voucherId),
     () => getVoucherNotifications(voucherId),
+    hasVoucher,
+  )
+  const validations = useOptionalSection(
+    queryKeys.vouchers.validations(voucherId),
+    () => getVoucherValidations(voucherId),
     hasVoucher,
   )
   const tse = useOptionalSection(
@@ -288,6 +305,18 @@ export function VoucherDetails() {
     }
   }
 
+  const handleCopyTseId = async (tseId: string) => {
+    try {
+      await navigator.clipboard.writeText(tseId)
+      setCopiedTseId(true)
+      notify.success('ID copiado!', `O ID do casal no TSE (${tseId}) foi copiado.`)
+      clearTimeout(copiedTseIdTimer.current)
+      copiedTseIdTimer.current = setTimeout(() => setCopiedTseId(false), 2000)
+    } catch {
+      notify.error('Erro ao copiar', 'Não foi possível copiar o ID do casal no TSE.')
+    }
+  }
+
   const actionClass = (enabled: boolean) =>
     `inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
       enabled
@@ -313,8 +342,10 @@ export function VoucherDetails() {
                 <Ticket className="w-8 h-8 md:w-10 md:h-10" />
               </div>
               <div className="min-w-0">
-                <div className="mb-2">
+                <div className="mb-2 flex flex-wrap gap-1.5">
                   <StatusBadge tone={badge.tone} label={badge.label} />
+                  {/* PP-25: o selo de referência quantitativa mora no valor
+                      (`VoucherValue`, "—" + selo), não repetido aqui. */}
                 </div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">
@@ -396,6 +427,14 @@ export function VoucherDetails() {
               label="Estabelecimento"
               value={v.establishment?.name ?? v.establishmentName ?? '—'}
             />
+            {v.establishment?.id && canViewPartner && (
+              <Link
+                to={partnerBasePath(v.establishment.id)}
+                className="inline-block text-xs font-black text-primary hover:underline"
+              >
+                Ver parceiro
+              </Link>
+            )}
             {options.length > 0 && (
               <div>
                 <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-text-muted">
@@ -433,6 +472,30 @@ export function VoucherDetails() {
             />
             {v.beneficiary?.email && (
               <InfoRow icon={<Mail size={16} />} label="E-mail" value={v.beneficiary.email} />
+            )}
+            {v.beneficiaryKind === 'COUPLE' && v.beneficiaryTseId && (
+              <div className="flex items-center gap-3 rounded-2xl bg-page/50 border border-border/50 p-4 min-w-0">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                    ID do casal no TSE
+                  </p>
+                  <p className="text-sm font-bold text-text-base truncate mt-1">
+                    {v.beneficiaryTseId}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyTseId(v.beneficiaryTseId!)}
+                  className={actionClass(true)}
+                >
+                  {copiedTseId ? (
+                    <Check size={16} className="text-green-500" />
+                  ) : (
+                    <Copy size={16} />
+                  )}
+                  Copiar
+                </button>
+              </div>
             )}
           </DetailCard>
         </div>
@@ -565,6 +628,9 @@ export function VoucherDetails() {
           </OptionalCard>
           <OptionalCard title="Envios" section={notifications}>
             {(data) => <VoucherNotificationsTable items={data} />}
+          </OptionalCard>
+          <OptionalCard title="Validações" section={validations}>
+            {(data) => <VoucherValidationsTable items={data} />}
           </OptionalCard>
           <OptionalCard title="TSE" section={tse}>
             {(data) => <VoucherTseCard info={data} />}

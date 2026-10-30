@@ -57,6 +57,22 @@ describe('Verification', () => {
     expect(await screen.findByText('Código não encontrado no sistema GAV.')).toBeInTheDocument()
   })
 
+  it('cortesia (quantitativeReference): mostra o selo "Referência quantitativa" (PP-25), nunca "R$ 0,00"', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      valueSnapshotCents: 0,
+      quantitativeReference: true,
+      benefitName: 'Jantar cortesia',
+    } as unknown as Voucher)
+    renderVerification()
+
+    consult('8583G2')
+
+    expect((await screen.findAllByText('Jantar cortesia')).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'Referência quantitativa' })).toBeInTheDocument()
+    expect(screen.queryByText(/R\$\s*0,00/)).toBeNull()
+  })
+
   it('campo vazio: não consulta', () => {
     renderVerification()
 

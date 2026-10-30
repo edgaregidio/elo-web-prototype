@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
+import { LIST_IDS } from '../../../components/list/list-ids'
 import { useListState } from '../../../hooks/use-list-state'
 import { ApiError } from '../../../lib/api/api-error'
 import { formatCentsBRL, formatDate } from '../../../lib/format'
@@ -15,10 +16,7 @@ import {
 import { attachmentAvailability } from '../../statements/statement-mappers'
 import { fetchAllStatements } from '../fetch-all-statements'
 import { InvoiceStatus } from '../statement-flow/InvoiceStatus'
-import { toMonthlyStatement } from '../statement-flow/monthly-statement'
 import { QuantitativeNote } from '../statement-flow/QuantitativeNote'
-import { StatementFlowModals } from '../statement-flow/StatementFlow'
-import { useStatementFlow } from '../statement-flow/use-statement-flow'
 
 const selectClass =
   'h-11 rounded-xl border border-border bg-input px-3 text-sm text-text-base outline-none focus:border-primary'
@@ -37,14 +35,11 @@ function formatPeriod(period: string): string {
 }
 
 export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
-  const { canViewMonetaryTotals } = usePermission()
-  const flow = useStatementFlow({ establishmentId: partnerId })
-  // `openStatement` muda a cada render; a ref mantém as colunas estáveis (senão
-  // o react-table remonta as células e o foco do teclado se perde).
-  const openRef = useRef(flow.openStatement)
-  useEffect(() => {
-    openRef.current = flow.openStatement
-  })
+  const { hasPermission } = usePermission()
+  // As ações do ciclo (iniciar análise, aprovar, rejeitar, confirmar
+  // pagamento) saíram desta aba (PP-428 parte D) para a página do extrato —
+  // a linha só leva para lá, e só para quem a rota aceita.
+  const canOpenStatement = hasPermission('canReviewStatements')
   // Lista embutida numa página de detalhe: sem restaurar filtros da sessão
   // (`persist: false`, como a página antiga do parceiro), senão uma visita
   // sem query reabriria o recorte de outra visita.
@@ -85,22 +80,21 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'period',
         header: 'Período',
+        // Identifica a linha: nunca pode ser ocultada, senão o seletor deixaria
+        // a tabela sem nenhuma coluna (PP-468).
+        meta: { essential: true, cardRole: 'title' },
         cell: ({ row }) => (
-          <button
-            type="button"
-            aria-label={`Abrir extrato ${formatPeriod(row.original.period)}`}
-            onClick={() => void openRef.current(toMonthlyStatement(row.original))}
-            className="text-sm font-bold text-text-base hover:text-primary cursor-pointer"
-          >
+          <span className="text-sm font-bold text-text-base">
             {formatPeriod(row.original.period)}
-          </button>
+          </span>
         ),
       },
       {
         id: 'status',
         header: 'Status',
-        // O mesmo componente do popover (aberto ao clicar nesta linha), para
-        // o status nunca aparecer com cor/rótulo diferente entre os dois.
+        meta: { cardRole: 'highlight' },
+        // O mesmo componente da página do extrato, para o status nunca
+        // aparecer com cor/rótulo diferente entre as duas telas.
         cell: ({ row }) => <InvoiceStatus status={row.original.status} />,
       },
       {
@@ -116,21 +110,19 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'exceptions',
         header: 'Exceções',
+        // Contagem secundária (normalmente zero), mesma coluna da fila de
+        // Financeiro: some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => <span className="text-sm">{row.original.exceptionsApprovedCount}</span>,
       },
-      ...(canViewMonetaryTotals
-        ? [
-            {
-              id: 'total',
-              header: 'Total',
-              cell: ({ row }) => (
-                <span className="text-sm font-bold">
-                  {formatCentsBRL(row.original.totalDueCents)}
-                </span>
-              ),
-            } satisfies ColumnDef<StatementListItem, unknown>,
-          ]
-        : []),
+      {
+        id: 'total',
+        header: 'Total',
+        meta: { requires: { exposesMonetaryTotals: true }, cardRole: 'highlight' },
+        cell: ({ row }) => (
+          <span className="text-sm font-bold">{formatCentsBRL(row.original.totalDueCents)}</span>
+        ),
+      },
       {
         id: 'invoice',
         header: 'NF',
@@ -143,6 +135,9 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       {
         id: 'statusChangedAt',
         header: 'Data do status',
+        // Timestamp secundário ao próprio status (já visível na coluna
+        // 'Status'): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => (
           <span className="text-sm text-text-muted">
             {formatDate(row.original.statusChangedAt)}
@@ -150,7 +145,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         ),
       },
     ],
-    [canViewMonetaryTotals],
+    [],
   )
 
   if (allQuery.error instanceof ApiError && allQuery.error.isForbidden) {
@@ -194,6 +189,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.partnerFinancial}
         data={rows.page}
         total={rows.sorted.length}
         list={list}
@@ -201,7 +197,9 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         isError={allQuery.isError}
         onRetry={() => void allQuery.refetch()}
         emptyMessage="Nenhum extrato encontrado."
-        onRowClick={(row) => void flow.openStatement(toMonthlyStatement(row))}
+        getRowHref={
+          canOpenStatement ? (row) => `/financeiro/extratos/${partnerId}/${row.period}` : undefined
+        }
       />
 
       {allQuery.data && allQuery.data.items.length < allQuery.data.total && (
@@ -209,8 +207,6 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
           Mostrando os {allQuery.data.items.length} de {allQuery.data.total} extratos.
         </p>
       )}
-
-      <StatementFlowModals flow={flow} />
     </div>
   )
 }

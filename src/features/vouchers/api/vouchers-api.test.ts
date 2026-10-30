@@ -27,6 +27,18 @@ describe('vouchersApi', () => {
     vi.mocked(downloadFile).mockReset()
   })
 
+  it('deve mandar empresa e salas (repetidas) do recorte (PP-106)', () => {
+    vi.mocked(apiRequest).mockResolvedValue({ items: [], total: 0, limit: 1, offset: 0 })
+    void listVouchers({ company: 'c1', salesUnit: ['u1', 'u2'], limit: 1 })
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/vouchers?company=c1&salesUnit=u1&salesUnit=u2&limit=1',
+      {
+        op: 'voucher.list',
+      },
+    )
+  })
+
   it('leva o filtro de tipo de beneficiário para a query da listagem', () => {
     void listVouchers({ beneficiaryKind: 'COMPANY' })
 

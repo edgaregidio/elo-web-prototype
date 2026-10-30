@@ -17,6 +17,13 @@
 
   /* Referência quantitativa (PP-95): brinde sem valor. Azul, que nenhum status usa. */
   --color-quantitative: #0369a1;
+  /* Gráficos (PP-106): ordem categórica fixa, validada contra o card claro
+     (#f9fafb) — CVD ΔE 9,2, visão normal 27,6. O 3º fica abaixo de 3:1, por
+     isso todo gráfico leva a tabela equivalente logo abaixo. */
+  --color-chart-1: #2a78d6;
+  --color-chart-2: #eb6834;
+  --color-chart-3: #1baf7a;
+  --color-chart-grid: #e5e7eb;
 }
 
 /* Configuração do Modo Dark */
@@ -32,6 +39,12 @@
   --color-border: #262626;
   --color-input: #1a1a1a;
   --color-quantitative: #38bdf8;
+
+  /* Os mesmos três matizes, com o passo do escuro (validado contra #1a1a1a). */
+  --color-chart-1: #3987e5;
+  --color-chart-2: #d95926;
+  --color-chart-3: #199e70;
+  --color-chart-grid: #333333;
 }
 
 /*

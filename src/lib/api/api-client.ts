@@ -14,7 +14,7 @@ import {
   type SessionSnapshot,
 } from '../../features/auth/storage/token-store'
 import { readFreshTokens } from '../../features/auth/storage/token-storage'
-import { downloadBlob } from '../download'
+import { downloadBlob, parseContentDispositionFilename } from '../download'
 
 export const DEFAULT_TIMEOUT_MS = Number(env.apiTimeoutMs ?? 15_000)
 export const AUTH_SESSION_EXPIRED_EVENT = 'pagana:auth-session-expired'
@@ -126,6 +126,12 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   authRetries?: number
   /** Resposta de sucesso como `Blob` (ex.: PDF), em vez de JSON/texto. */
   blob?: boolean
+  /**
+   * Chamado com os headers de uma resposta `ok`, antes de devolver o corpo.
+   * Existe porque `blob: true` devolve só o `Blob` e os headers se perdiam
+   * (ex.: `Content-Disposition` do download, PP-283).
+   */
+  onResponseHeaders?: (headers: Headers) => void
   /**
    * A trava de credencial que o chamador já segura (ex.: a troca de senha):
    * um 401 renova inline, dentro dela, em vez de esperar por si mesmo.
@@ -406,6 +412,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     skipRefresh = false,
     authRetries = 0,
     blob = false,
+    onResponseHeaders,
     lock,
     signal: externalSignal,
     headers: customHeaders,
@@ -525,6 +532,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       throw error
     }
 
+    onResponseHeaders?.(response.headers)
+
     return responseBody as T
   } catch (error) {
     if (error instanceof ApiError || error instanceof SessionGoneError) throw error
@@ -545,6 +554,12 @@ export interface DownloadFileOptions {
   /** Padrão `DOWNLOAD_TIMEOUT_MS`, não o `DEFAULT_TIMEOUT_MS` das leituras JSON. */
   timeoutMs?: number
   skipHealthNotification?: boolean
+  /**
+   * Usa o nome do `Content-Disposition` da resposta no lugar de `filename`,
+   * quando o navegador entrega o header (cross-origin só com
+   * `Access-Control-Expose-Headers`). Sem o header, vale o `filename` passado.
+   */
+  filenameFromResponse?: boolean
 }
 
 /**
@@ -568,16 +583,23 @@ export async function downloadFile(
   filename: string,
   options: DownloadFileOptions = {},
 ): Promise<void> {
+  const { filenameFromResponse = false, ...requestOptions } = options
+  let serverFilename: string | undefined
   const blob = await apiRequest<unknown>(path, {
-    ...options,
-    timeoutMs: options.timeoutMs ?? DOWNLOAD_TIMEOUT_MS,
+    ...requestOptions,
+    timeoutMs: requestOptions.timeoutMs ?? DOWNLOAD_TIMEOUT_MS,
     blob: true,
     headers: { Accept: accept },
+    ...(filenameFromResponse && {
+      onResponseHeaders: (headers: Headers) => {
+        serverFilename = parseContentDispositionFilename(headers.get('content-disposition'))
+      },
+    }),
   })
   // 204 (ou corpo que não é arquivo) não tem o que baixar.
   if (!(blob instanceof Blob)) {
     throw new ApiError({ message: 'A API não devolveu um arquivo', status: 204 })
   }
 
-  downloadBlob(blob, filename)
+  downloadBlob(blob, serverFilename ?? filename)
 }

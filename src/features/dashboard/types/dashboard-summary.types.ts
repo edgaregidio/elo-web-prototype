@@ -7,7 +7,8 @@ export interface EstablishmentSummaryDto {
 export interface DashboardStatementSummary {
   period: string
   status: string
-  totalDueCents: number
+  /** `null` com recorte de empresa/sala (`structureFiltered`): o repasse não se divide. */
+  totalDueCents: number | null
 }
 
 export interface EstablishmentDashboardSummary {
@@ -50,9 +51,17 @@ export interface DashboardSummaryResponse {
     to: string
   }
   establishments: EstablishmentDashboardSummary[]
+  /**
+   * `true` com recorte de empresa/sala: contagens lidas dos vouchers visíveis
+   * no recorte e todo `statements[].totalDueCents` vem `null`. Opcional: API anterior.
+   */
+  structureFiltered?: boolean
 }
 
 export interface DashboardSummaryParams {
   from?: string
   to?: string
+  establishment?: string
+  company?: string
+  salesUnit?: string[]
 }

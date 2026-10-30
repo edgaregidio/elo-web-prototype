@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../auth/context/use-auth'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { listNotifications } from '../api/notifications-api'
+import { markRequestsInFlight } from './use-mark-read'
 
 export const UNREAD_POLL_MS = 60_000
 
@@ -17,15 +18,24 @@ export const UNREAD_POLL_MS = 60_000
  */
 export function useUnreadCount() {
   const { user } = useAuth()
+  const queryClient = useQueryClient()
   const seed = user?.notifications?.unreadCount
 
   return useQuery({
     queryKey: queryKeys.notifications.unread(),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const result = await listNotifications(
         { unread: true, limit: 1 },
-        { skipHealthNotification: true },
+        { skipHealthNotification: true, signal },
       )
+      // Uma marcação em voo (otimista) é mais nova que esta resposta, que o
+      // servidor contou antes do PATCH: fica o valor em cache, e o
+      // `onSettled` da marcação relê o contador.
+      if (markRequestsInFlight()) {
+        return (
+          queryClient.getQueryData<number>(queryKeys.notifications.unread()) ?? result.unreadCount
+        )
+      }
       return result.unreadCount
     },
     enabled: user != null,

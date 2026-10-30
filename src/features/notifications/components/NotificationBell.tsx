@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { formatRelative } from '../../../lib/format'
 import { listNotifications } from '../api/notifications-api'
-import { MARK_READ_KEY, useMarkAllRead, useMarkRead } from '../hooks/use-mark-read'
+import { markRequestsInFlight, useMarkAllRead, useMarkRead } from '../hooks/use-mark-read'
 import { useUnreadCount } from '../hooks/use-unread-count'
 import { useAuth } from '../../auth/context/use-auth'
 import { linkFor } from '../link-for'
@@ -51,7 +51,7 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
       // página — deixa esta resposta velha; o `onSettled` dela relê o selo.
       // Cancelada (uma marcação chama `cancelQueries`): a resposta, se ainda
       // chegar, é de antes da marcação e não escreve nada.
-      if (!signal.aborted && queryClient.isMutating({ mutationKey: MARK_READ_KEY }) === 0) {
+      if (!signal.aborted && !markRequestsInFlight()) {
         queryClient.setQueryData(queryKeys.notifications.unread(), result.unreadCount)
       }
       return result
@@ -87,7 +87,9 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
         <button
           type="button"
           onClick={() => markAllRead.mutate(newestCreatedAt(query.data?.items ?? []))}
-          disabled={unread === 0 || markAllRead.isPending}
+          // Sem a lista carregada não há `before`, e sem ele o servidor
+          // marcaria tudo, inclusive o que a pessoa nunca viu.
+          disabled={unread === 0 || !query.data || markAllRead.isPending}
           className="text-xs font-bold text-primary hover:underline disabled:cursor-default disabled:opacity-50 cursor-pointer"
         >
           Marcar todas como lidas

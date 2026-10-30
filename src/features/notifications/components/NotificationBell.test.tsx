@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NotificationBell } from './NotificationBell'
@@ -82,7 +82,7 @@ describe('NotificationBell', () => {
     ).toBeInTheDocument()
     expect(listNotifications).toHaveBeenCalledWith(
       { unread: true, limit: 1 },
-      { skipHealthNotification: true },
+      expect.objectContaining({ skipHealthNotification: true }),
     )
 
     const query = queryClient.getQueryCache().find({ queryKey: queryKeys.notifications.unread() })
@@ -338,6 +338,45 @@ describe('NotificationBell', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
 
     expect(within(dialog).getByRole('button', { name: 'Marcar todas como lidas' })).toBeEnabled()
+  })
+
+  it('"Marcar todas" fica desligado sem a lista carregada: sem `before`, o servidor marcaria tudo', async () => {
+    vi.mocked(listNotifications).mockImplementation(async (params = {}) => {
+      if (params.limit === 10) throw new Error('falhou')
+      return { items: [], total: 3, limit: 1, offset: 0, unreadCount: 3 }
+    })
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(3) })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: /Notificações, 3 não lidas/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    await within(dialog).findByRole('button', { name: 'Tentar de novo' })
+
+    expect(within(dialog).getByRole('button', { name: 'Marcar todas como lidas' })).toBeDisabled()
+  })
+
+  it('um poll que chega com a marcação no ar não desfaz o otimista do selo', async () => {
+    mockList([item({})], 1)
+    let finishPatch: (value: NotificationItem) => void = () => {}
+    vi.mocked(markRead).mockReturnValue(
+      new Promise<NotificationItem>((resolve) => {
+        finishPatch = resolve
+      }),
+    )
+    const queryClient = createTestQueryClient()
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(1), queryClient })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Notificações, 1 não lida' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    await user.click(await within(dialog).findByRole('button', { name: /NF recusada/ }))
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.notifications.unread())).toBe(0))
+
+    // O servidor ainda conta 1 (o PATCH não voltou): o poll não pode trazer o 1 de volta.
+    await queryClient.refetchQueries({ queryKey: queryKeys.notifications.unread() })
+
+    expect(queryClient.getQueryData(queryKeys.notifications.unread())).toBe(0)
+    // Fecha o PATCH: o contador de marcações no ar é do módulo.
+    await act(async () => finishPatch(item({ readAt: '2026-10-14T12:01:00.000Z' })))
   })
 
   it('reabrir o painel com a lista em cache (ainda fresca) não baixa o selo que o poll subiu', async () => {

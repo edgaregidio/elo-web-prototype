@@ -110,6 +110,30 @@ describe('useMarkRead / useMarkManyRead', () => {
     expect(unreadCount()).toBe(1)
   })
 
+  it('marcar várias duas vezes com o MESMO array: a falha da primeira ainda desfaz o que ela mudou', async () => {
+    const { wrapper, readAts, unreadCount } = setup([item('a')], 1)
+    let failFirst: (reason: Error) => void = () => {}
+    vi.mocked(markRead)
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            failFirst = reject
+          }),
+      )
+      .mockImplementation(() => new Promise(() => {}))
+    const { result } = renderHook(() => useMarkManyRead(), { wrapper })
+    const ids = ['a']
+
+    act(() => result.current.mutate(ids))
+    await waitFor(() => expect(readAts().a).toBe(true))
+    act(() => result.current.mutate(ids))
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2))
+    await act(async () => failFirst(new Error('rede')))
+
+    await waitFor(() => expect(readAts().a).toBe(false))
+    expect(unreadCount()).toBe(1)
+  })
+
   it('ao assentar relê só as listas e o contador: a matriz de preferências não depende do lido', async () => {
     const { queryClient, wrapper } = setup([item('a')], 1)
     queryClient.setQueryData(queryKeys.notifications.preferences(), { items: [] })

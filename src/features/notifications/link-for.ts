@@ -29,10 +29,11 @@ export type CanReach = (requirement: PermissionRequirement) => boolean
  * emite voucher (`/vouchers/:id` exige `canReadQrCodeAndCode`).
  */
 const PARTNER_PAGE: PermissionRequirement = PARTNERS_READ
-const CLOSING: PermissionRequirement = requirementForPath('/financeiro/fechamento') ?? {
-  allOf: [],
-}
-const VOUCHERS: PermissionRequirement = requirementForPath('/vouchers') ?? { allOf: [] }
+// Sem a entrada na tabela (rota renomeada), ninguém alcança: `any: []` é
+// sempre falso, então o link some em vez de levar a um redirect.
+const NOBODY: PermissionRequirement = { any: [] }
+const CLOSING: PermissionRequirement = requirementForPath('/financeiro/fechamento') ?? NOBODY
+const VOUCHERS: PermissionRequirement = requirementForPath('/vouchers') ?? NOBODY
 
 /**
  * Para onde o clique numa notificação leva (spec PP-24, §3). `null` quando

@@ -1,4 +1,5 @@
 import type { Voucher } from './types/voucher.types'
+import { isQuantitativeVoucher } from './voucher-value'
 
 /**
  * O fuso do NEGÓCIO, fixo — nunca o fuso do navegador, para dois operadores
@@ -40,7 +41,9 @@ export function dayLabel(iso: string): string {
  * Ver `Voucher.quantitativeReference` (o campo da API, PP-94).
  */
 export function isQuantitativeReference(voucher: Voucher): boolean {
-  return voucher.quantitativeReference === true
+  // Uma regra só (PP-25): a mesma de `VoucherValue`, para a linha, o subtotal
+  // e a célula de valor nunca discordarem.
+  return isQuantitativeVoucher(voucher)
 }
 
 export interface DayGroup {

@@ -11,7 +11,7 @@ import { formatCell } from '../../features/reports/report-columns'
 import { FINANCE_QUEUE_TABS, financeQueueHref } from '../../features/statements/finance-queue-tabs'
 import { STATEMENT_STATUS_LABELS } from '../../features/statements/types/statement.types'
 import type { Voucher } from '../../features/vouchers/types/voucher.types'
-import { formatQuantitativeCount } from '../../features/vouchers/voucher-value'
+import { QuantitativeNote } from '../../features/partners/statement-flow/QuantitativeNote'
 import { VOUCHER_STATUS_BADGE } from '../../features/vouchers/voucher-status'
 import { useNow } from '../../hooks/use-now'
 import { formatCentsBRL, formatDate, formatDateTime } from '../../lib/format'
@@ -70,7 +70,7 @@ function Metric({
 }: {
   label: string
   value: string
-  note?: string | null
+  note?: ReactNode
   href?: string
   pending?: boolean
 }) {
@@ -139,12 +139,6 @@ function Section({
 
 const int = (n: number) => n.toLocaleString('pt-BR')
 
-/** "+ Q quantitativos" (PP-95), singular/plural e pt-BR; `null` com Q = 0. */
-const quantitativeNote = (count: number): string | null => {
-  const label = formatQuantitativeCount(count)
-  return label ? `+ ${label}` : null
-}
-
 // ——— Indicadores do resumo do mês (GET /dashboard/summary) ———
 
 function SummaryMetric({ id }: { id: HomeWidgetId }) {
@@ -159,7 +153,11 @@ function SummaryMetric({ id }: { id: HomeWidgetId }) {
         <Metric
           label="Vouchers emitidos"
           value={t ? int(t.financialIssuedCount) : DASH}
-          note={t ? quantitativeNote(t.quantitativeIssuedCount) : null}
+          note={
+            t && t.quantitativeIssuedCount > 0 ? (
+              <QuantitativeNote count={t.quantitativeIssuedCount} />
+            ) : null
+          }
           pending={pending}
         />
       )
@@ -168,7 +166,11 @@ function SummaryMetric({ id }: { id: HomeWidgetId }) {
         <Metric
           label="Vouchers consumidos"
           value={t ? int(t.consumedCount) : DASH}
-          note={t ? quantitativeNote(t.quantitativeConsumedCount) : null}
+          note={
+            t && t.quantitativeConsumedCount > 0 ? (
+              <QuantitativeNote count={t.quantitativeConsumedCount} />
+            ) : null
+          }
           pending={pending}
         />
       )

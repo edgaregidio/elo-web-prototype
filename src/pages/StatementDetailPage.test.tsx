@@ -315,6 +315,29 @@ describe('StatementDetailPage', () => {
 // aprovação unitária sem "demais" e resposta sem item). Os parâmetros novos
 // dos helpers são opcionais, então sem estes testes o port não ter acontecido
 // passaria calado.
+describe('StatementDetailPage — referência quantitativa (PP-25)', () => {
+  it('"Brindes consumidos" leva "+ Q quantitativos" à parte, como o Fechamento e o Financeiro', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([st({ status: 'SUBMITTED' })]))
+    vi.mocked(getStatementDetail).mockResolvedValue(
+      detail({ status: 'SUBMITTED', quantitativeCount: 3 }),
+    )
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/financeiro/extratos/:establishmentId/:period"
+          element={<StatementDetailPage />}
+        />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canReviewStatements'] }),
+        initialEntries: ['/financeiro/extratos/est-1/2026-09'],
+      },
+    )
+    const card = (await screen.findByText('Brindes consumidos')).parentElement!
+    expect(card).toHaveTextContent('+ 3 quantitativos')
+  })
+})
+
 describe('StatementDetailPage — correções da main portadas (PP-471, PP-22)', () => {
   async function openRejectModal() {
     render('IN_REVIEW')

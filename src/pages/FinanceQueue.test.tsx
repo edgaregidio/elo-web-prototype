@@ -108,6 +108,14 @@ describe('FinanceQueue', () => {
     )
   })
 
+  it('a coluna Vouchers leva "+ Q quantitativos" à parte (PP-25)', async () => {
+    mockByStatus({ SUBMITTED: [item({ id: 's1', consumedCount: 12, quantitativeCount: 4 })] })
+    render()
+
+    const row = (await screen.findByText('LUGANO')).closest('tr')!
+    expect(row).toHaveTextContent('+ 4 quantitativos')
+  })
+
   it('mostra o contador de cada aba', async () => {
     mockByStatus({
       SUBMITTED: [item({ id: 's1' })],

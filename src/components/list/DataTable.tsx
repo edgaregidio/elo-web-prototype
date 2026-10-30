@@ -34,6 +34,10 @@ const INTERACTIVE_SELECTOR =
 function isInteractiveTarget(row: Element, event: { target: EventTarget | null }): boolean {
   const target = event.target as Element | null
   const hit = target?.closest(INTERACTIVE_SELECTOR)
+  // `data-row-passthrough`: focável por acessibilidade (o gatilho de tooltip
+  // do `StatusBadge`), mas sem ação própria — o clique continua sendo da
+  // linha (review da PR #140).
+  if (hit?.hasAttribute('data-row-passthrough')) return false
   return hit != null && hit !== row && row.contains(hit)
 }
 

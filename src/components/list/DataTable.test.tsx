@@ -183,6 +183,27 @@ describe('DataTable', () => {
       expect(onRowClick).not.toHaveBeenCalled()
     })
 
+    it('clique num controle marcado data-row-passthrough (selo com dica) abre a linha', () => {
+      const onRowClick = vi.fn()
+      const columns: ColumnDef<Row, unknown>[] = [
+        ...COLUMNS,
+        {
+          id: 'badge',
+          header: 'Selo',
+          cell: () => (
+            <button type="button" data-row-passthrough>
+              Selo
+            </button>
+          ),
+        },
+      ]
+      mount(
+        <Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} columns={columns} />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Selo' }))
+      expect(onRowClick).toHaveBeenCalledWith({ id: '1', name: 'Maria' })
+    })
+
     it.each([
       ['Ctrl', { ctrlKey: true }],
       ['Cmd', { metaKey: true }],

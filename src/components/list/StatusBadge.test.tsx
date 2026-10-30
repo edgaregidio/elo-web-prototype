@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { StatusBadge } from './StatusBadge'
 
 describe('StatusBadge', () => {
@@ -61,6 +61,44 @@ describe('StatusBadge', () => {
 
     fireEvent.mouseLeave(wrapper)
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+
+  it('Escape que fecha o balão não chega aos atalhos globais da página (review da PR #140)', () => {
+    const onWindowEscape = vi.fn()
+    window.addEventListener('keydown', onWindowEscape)
+    render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
+    const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
+
+    fireEvent.focus(badge)
+    fireEvent.keyDown(badge, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(onWindowEscape).not.toHaveBeenCalled()
+
+    // Com o balão já fechado, o Escape segue o caminho normal da página.
+    fireEvent.keyDown(badge, { key: 'Escape' })
+    expect(onWindowEscape).toHaveBeenCalledTimes(1)
+    window.removeEventListener('keydown', onWindowEscape)
+  })
+
+  it('o balão vai para o body (portal), fora do contêiner de scroll da tabela', () => {
+    const { container } = render(
+      <div style={{ overflow: 'auto' }}>
+        <StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />
+      </div>,
+    )
+    const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
+    fireEvent.focus(badge)
+    const tooltip = screen.getByRole('tooltip')
+    expect(container.contains(tooltip)).toBe(false)
+    expect(tooltip.className).toContain('fixed')
+    expect(badge).toHaveAccessibleDescription('Sem valor')
+  })
+
+  it('o botão do selo deixa o clique passar para a linha da tabela', () => {
+    render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
+    expect(screen.getByRole('button', { name: 'Referência quantitativa' })).toHaveAttribute(
+      'data-row-passthrough',
+    )
   })
 
   it('sem dica, o selo é texto simples: sem botão, sem foco, sem descrição', () => {

@@ -94,7 +94,6 @@ function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRo
   )
 }
 
-/** `2026-03` → `03/2026`, como o mês aparece no resto da tela. */
 /**
  * Os únicos valores de `?valueType=` (filtro "Tipo de valor", PP-95). Um valor
  * fora da lista (link velho, URL editada à mão) é descartado pelo próprio
@@ -111,6 +110,7 @@ const VOUCHER_FILTER_OPTIONS = {
   valueType: VALUE_TYPE_OPTIONS.map((option) => option.value),
 }
 
+/** `2026-03` → `03/2026`, como o mês aparece no resto da tela. */
 function formatPeriodLabel(period: string): string {
   const [year, month] = period.split('-')
   return `${month}/${year}`

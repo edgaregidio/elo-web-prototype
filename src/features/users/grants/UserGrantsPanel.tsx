@@ -284,7 +284,10 @@ export function UserGrantsPanel({
                     </span>
                   </div>
                   {(channel || origin) && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <div
+                      data-testid="grant-chips"
+                      className="mt-2.5 flex flex-wrap items-center gap-2"
+                    >
                       {channel && (
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
                           {channel === 'web' ? (

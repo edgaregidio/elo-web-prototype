@@ -354,6 +354,8 @@ describe('UserGrantsPanel', () => {
     expect(screen.getByText('canManageUsers')).toBeInTheDocument()
     expect(screen.queryByText('Perfil: Gerente')).not.toBeInTheDocument()
     expect(screen.queryByText(/request:/)).not.toBeInTheDocument()
+    // Com canal (catálogo de teste: `web`), a linha de selos existe.
+    expect(screen.getAllByTestId('grant-chips')).toHaveLength(4)
   })
 
   it('sem canal nem origem, a concessão não ganha linha de selos vazia', async () => {
@@ -368,8 +370,9 @@ describe('UserGrantsPanel', () => {
         },
       ]),
     )
-    const { container } = renderPanel({ variant: 'history' })
+    // Catálogo vazio: nenhuma permissão tem canal, e a concessão não traz um.
+    renderPanel({ variant: 'history' }, { permissionsCatalog: [] })
     await screen.findAllByText('canForaDoCatalogo')
-    expect(container.querySelector('.mt-2\\.5')).toBeNull()
+    expect(screen.queryByTestId('grant-chips')).toBeNull()
   })
 })

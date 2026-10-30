@@ -152,9 +152,10 @@ export function useMarkManyRead() {
 /**
  * `POST /notifications/read-all` com `before` (o `createdAt` mais novo da
  * lista que o painel mostra, um instante do servidor): só o que já estava
- * na tela fica lido; um item que chegou depois continua não lido. Otimista como `useMarkRead`: o contador cai só pelos
- * itens que `before` alcança e que estão em cache — nunca vai a zero por
- * decreto — e o refetch ao assentar acerta o resto.
+ * na tela fica lido; um item que chegou depois continua não lido. Otimista
+ * como `useMarkRead`: o contador cai só pelos itens que `before` alcança e
+ * que estão em cache — nunca vai a zero por decreto — e o refetch ao assentar
+ * acerta o resto.
  */
 export function useMarkAllRead() {
   const queryClient = useQueryClient()

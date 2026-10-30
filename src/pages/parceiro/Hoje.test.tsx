@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -185,5 +185,53 @@ describe('Hoje', () => {
       await client.invalidateQueries({ queryKey: PARTNER_TODAY_QUERY_KEY })
       expect(await screen.findByText(/Total do dia R\$\s*30,00/)).toBeInTheDocument()
     })
+  })
+
+  it('página além da última (a lista encolheu): volta à última que existe, sem dizer que não há check-ins', async () => {
+    vi.mocked(listVouchers)
+      .mockResolvedValueOnce({ items: [row(1)], total: 45, limit: 20, offset: 0 } as never)
+      .mockResolvedValueOnce({ items: [], total: 15, limit: 20, offset: 20 } as never)
+      .mockResolvedValue({ items: [row(1)], total: 15, limit: 20, offset: 0 } as never)
+    renderPage()
+    await screen.findByText('Brinde 1')
+    fireEvent.click(screen.getByRole('button', { name: 'Próxima página' }))
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).toMatchObject({ offset: 0 }),
+    )
+    expect(await screen.findByText('Brinde 1')).toBeInTheDocument()
+    expect(screen.queryByText('Nenhum check-in hoje')).not.toBeInTheDocument()
+  })
+
+  it('aba aberta na virada do dia: passa a pedir os limites do dia novo', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.setSystemTime(new Date('2026-10-30T02:59:00.000Z')) // 23:59 de 29/10 em São Paulo
+      vi.mocked(listVouchers).mockResolvedValue({
+        items: [row(1)],
+        total: 1,
+        limit: 20,
+        offset: 0,
+      } as never)
+      renderPage()
+      await screen.findByText('Brinde 1')
+      const before = todayBounds(new Date('2026-10-30T02:59:00.000Z'))
+      const after = todayBounds(new Date('2026-10-30T03:01:00.000Z'))
+      expect(after.from).not.toBe(before.from)
+      expect(vi.mocked(listVouchers).mock.calls[0]?.[0]).toMatchObject({
+        consumedFrom: before.from,
+        consumedTo: before.to,
+      })
+      await act(async () => {
+        vi.advanceTimersByTime(120_000)
+      })
+      await waitFor(() =>
+        expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).toMatchObject({
+          consumedFrom: after.from,
+          consumedTo: after.to,
+        }),
+      )
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

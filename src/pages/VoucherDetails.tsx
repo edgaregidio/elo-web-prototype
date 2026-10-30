@@ -52,6 +52,7 @@ import type { TimelineItem } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 import { formatVoucherValue, isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
+import { formatDateTimeSaoPaulo } from '../features/partner/today/day-bounds'
 import { queryKeys } from '../lib/query/query-keys'
 
 export function DetailCard({ title, children }: { title: string; children: ReactNode }) {
@@ -638,7 +639,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
             </div>
             <div>
               <dt className="font-bold">Consumido em</dt>
-              <dd>{v.consumedAt ? formatDateTime(v.consumedAt) : 'Não registrado'}</dd>
+              <dd>{v.consumedAt ? formatDateTimeSaoPaulo(v.consumedAt) : 'Não registrado'}</dd>
             </div>
             <div>
               <dt className="font-bold">Estabelecimento</dt>

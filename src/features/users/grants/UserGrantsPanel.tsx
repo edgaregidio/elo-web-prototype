@@ -59,15 +59,15 @@ export interface UserGrantsPanelProps {
 }
 
 /**
- * De onde veio a concessão. Desde o PP-362 `grantedVia` guarda `manual` ou
- * `request:<id>` (nunca um nome de perfil): quem diz a origem é `origin`, como
- * em UserGrantsHistory, e o id do pedido não aparece. Sem `origin` (API
- * antiga), vale o `grantedVia` de antes, que era o nome do perfil.
+ * De onde veio a concessão. Desde o PP-362/PP-503 `grantedVia` guarda `manual`
+ * ou `request:<id>` (nunca um nome de perfil): para essas, quem diz a origem é
+ * `origin`, como em UserGrantsHistory, e o id do pedido não aparece. Linha
+ * `legacy` (anterior ao PP-503) ou API antiga sem `origin`: vale o `grantedVia`
+ * de antes, que era o nome do perfil ou nada.
  */
 function originLabel(grant: PermissionGrant): string {
   if (grant.origin?.kind === 'manual') return 'Concessão manual'
   if (grant.origin?.kind === 'request') return 'Por pedido aprovado'
-  if (grant.origin) return 'Individual'
   return grant.grantedVia ? `Perfil: ${grant.grantedVia}` : 'Individual'
 }
 

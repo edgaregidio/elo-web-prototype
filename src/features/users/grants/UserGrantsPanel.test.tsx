@@ -309,9 +309,9 @@ describe('UserGrantsPanel', () => {
         {
           permission: 'canViewAudit',
           expiresAt: null,
-          grantedVia: 'request:3f2a',
+          grantedVia: 'request:8c1e6f0a-2b7d-4c55-9a43-1f0e2d3c4b5a',
           grantedBy: null,
-          origin: { kind: 'request', requestId: '3f2a' },
+          origin: { kind: 'request', requestId: '8c1e6f0a-2b7d-4c55-9a43-1f0e2d3c4b5a' },
         },
       ]),
     )
@@ -319,6 +319,32 @@ describe('UserGrantsPanel', () => {
     expect(await screen.findByText('Concessão manual')).toBeInTheDocument()
     expect(screen.getByText('Por pedido aprovado')).toBeInTheDocument()
     expect(screen.queryByText(/Perfil: /)).not.toBeInTheDocument()
-    expect(screen.queryByText(/3f2a/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/8c1e6f0a/)).not.toBeInTheDocument()
+  })
+
+  it('origem legacy (antes do PP-503) e API sem `origin`: o nome do perfil de antes', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        {
+          permission: 'canIssueVouchers',
+          expiresAt: null,
+          grantedVia: 'Gerente',
+          grantedBy: null,
+          origin: { kind: 'legacy' },
+        },
+        { permission: 'canViewAudit', expiresAt: null, grantedVia: 'Auditor', grantedBy: null },
+        {
+          permission: 'canManageUsers',
+          expiresAt: null,
+          grantedVia: null,
+          grantedBy: null,
+          origin: { kind: 'legacy' },
+        },
+      ]),
+    )
+    renderPanel({ variant: 'history' })
+    expect(await screen.findByText('Perfil: Gerente')).toBeInTheDocument()
+    expect(screen.getByText('Perfil: Auditor')).toBeInTheDocument()
+    expect(screen.getByText('Individual')).toBeInTheDocument()
   })
 })

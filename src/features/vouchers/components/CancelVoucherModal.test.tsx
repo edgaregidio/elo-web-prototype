@@ -186,13 +186,14 @@ describe('CancelVoucherModal', () => {
     await user.type(motivo(), 'Cliente desistiu da viagem')
     await user.click(confirmar())
 
-    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(4))
-    expect(invalidate.mock.calls[1][0]).toEqual({
-      queryKey: expect.arrayContaining(['b-1']),
-    })
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: queryKeys.beneficiaries.activeVouchers('b-1'),
+      }),
+    )
   })
 
-  it('refaz também os números do Início (dashboard e relatórios), que contam por status', async () => {
+  it('refaz também os números do Início (dashboard), que contam por status', async () => {
     const user = userEvent.setup()
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
@@ -207,7 +208,6 @@ describe('CancelVoucherModal', () => {
     await waitFor(() =>
       expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.dashboard.all }),
     )
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.reports.all })
   })
 
   it('trata o próprio erro e o default global do MutationCache fica mudo (sem isso o toast dobra)', async () => {

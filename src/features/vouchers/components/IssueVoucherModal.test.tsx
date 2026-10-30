@@ -15,6 +15,7 @@ import { getBeneficiaryActiveVouchers, issueVoucher } from '../api/vouchers-api'
 import type { ActiveVoucherItem, Voucher } from '../types/voucher.types'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
+import { queryKeys } from '../../../lib/query/query-keys'
 
 const PJ: Beneficiary = {
   id: 'ben-pj',
@@ -138,6 +139,28 @@ describe('IssueVoucherModal', () => {
       expect(screen.getByText('Padaria Bela Vista')).toBeInTheDocument()
       expect(screen.queryByLabelText('Beneficiário')).not.toBeInTheDocument()
       expect(screen.getByLabelText('Selecione o Benefício')).toBeInTheDocument()
+    })
+
+    it('ao emitir, refaz os números do Início (dashboard): uma troca cancela o antigo', async () => {
+      const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValueOnce(VOUCHER)
+      const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+
+      renderWithProviders(
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        {
+          user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }),
+          queryClient,
+        },
+      )
+
+      await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
+      await user.click(botaoEmitir())
+
+      await waitFor(() =>
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.dashboard.all }),
+      )
     })
 
     it('ao emitir, entrega voucher e beneficiário em onIssued e SÓ DEPOIS fecha', async () => {

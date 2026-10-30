@@ -18,6 +18,7 @@ import type { Benefit } from '../../benefits/types/benefit.types'
 import { getBeneficiaryActiveVouchers, issueVoucher } from '../api/vouchers-api'
 import { useIssueScope } from '../hooks/use-issue-scope'
 import { describeIssueVoucherError } from '../issue-voucher-error'
+import { invalidateVoucherCounts } from '../voucher-counts'
 import type { ActiveVoucherItem, Voucher } from '../types/voucher.types'
 import { ActiveVoucherWarningDialog } from './ActiveVoucherWarningDialog'
 
@@ -149,7 +150,11 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
     // default global do MutationCache também dispara e o toast dobra (CLAUDE.md).
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (voucher) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.vouchers.all }),
+        // Uma troca cancela o voucher antigo; a emissão soma um disponível.
+        invalidateVoucherCounts(queryClient),
+      ])
       // O aviso de "já tem voucher ativo" lê esta consulta: marca como velha
       // para a próxima abertura, mas sem refazer agora — o modal ainda está
       // montado e o refetch traria o voucher recém-emitido, reabrindo o aviso.

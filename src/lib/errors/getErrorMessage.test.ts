@@ -88,6 +88,18 @@ describe('getErrorMessage — perfil e conta de parceiro (PP-358)', () => {
       'PARTNER_PERMISSIONS_FIXED',
       'Contas de parceiro têm permissões fixas pelo perfil e não recebem concessões adicionais.',
     ],
+    [
+      'user.create',
+      403,
+      'GAV_ONLY_FLAG_ON_PARTNER',
+      'Contas de parceiro não podem ter permissões exclusivas da GAV, nem pelo perfil nem por concessão. Nada foi gravado.',
+    ],
+    [
+      'user.update',
+      403,
+      'GAV_ONLY_FLAG_ON_PARTNER',
+      'Contas de parceiro não podem ter permissões exclusivas da GAV, nem pelo perfil nem por concessão. Nada foi gravado.',
+    ],
   ] as const)('%s %i %s: o código vence o texto do status, sem vazar o texto do servidor', (op, status, code, expected) => {
     const message = getErrorMessage(
       normalizeError(httpError(op, status, { technicalMessage: 'raw backend text', code })),

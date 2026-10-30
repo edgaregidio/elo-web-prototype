@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -147,6 +147,16 @@ function NotificationInbox() {
   })
 
   const items = useMemo(() => query.data?.items ?? [], [query.data])
+
+  // Uma página além do fim — marcar como lida a última página de "Não lidas"
+  // a esvazia — volta à última página que tem itens, em vez de mostrar a
+  // caixa vazia com itens nas páginas de antes.
+  const total = query.data?.total ?? 0
+  const { page, limit: pageSize, setPage } = list
+  useEffect(() => {
+    if (query.isFetching || items.length > 0 || total === 0 || page <= 1) return
+    setPage(Math.max(1, Math.ceil(total / pageSize)))
+  }, [query.isFetching, items.length, total, page, pageSize, setPage])
   const unreadOnPage = useMemo(() => items.filter((item) => !item.readAt), [items])
   // Só o que ainda está na página e não lido conta como selecionado: uma
   // releitura que marcou algo lido (ou trocou de página) tira da seleção.
@@ -370,7 +380,11 @@ function NotificationInbox() {
         isError={query.isError}
         onRetry={() => void query.refetch()}
         onRowClick={open}
-        emptyMessage="Você ainda não tem notificações. Avisos de extratos e exceções aparecem aqui."
+        emptyMessage={
+          list.queryParams.status || list.queryParams.type
+            ? 'Nenhuma notificação com esses filtros.'
+            : 'Você ainda não tem notificações. Avisos de extratos e exceções aparecem aqui.'
+        }
       />
     </div>
   )

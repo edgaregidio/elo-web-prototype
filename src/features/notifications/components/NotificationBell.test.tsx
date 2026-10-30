@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NotificationBell } from './NotificationBell'
 import { listNotifications, markAllRead, markRead } from '../api/notifications-api'
-import type { NotificationItem } from '../types/notification.types'
+import type { NotificationItem, NotificationListResult } from '../types/notification.types'
 import {
   createTestQueryClient,
   paganaUser,
@@ -138,7 +138,7 @@ describe('NotificationBell', () => {
     expect(within(dialog).queryByText('Aviso 10')).not.toBeInTheDocument()
     expect(within(dialog).getAllByText('há 5 min').length).toBeGreaterThan(0)
     expect(within(dialog).getAllByText('Não lida')).toHaveLength(5)
-    expect(listNotifications).toHaveBeenCalledWith({ limit: 10 })
+    expect(listNotifications).toHaveBeenCalledWith({ limit: 10 }, expect.anything())
   })
 
   it('painel aberto sem nada mostra o estado vazio, não erro', async () => {
@@ -167,7 +167,7 @@ describe('NotificationBell', () => {
 
     expect(markRead).toHaveBeenCalledWith('n-1')
     expect(location().pathname).toBe('/parceiros/est-1/financeiro')
-    expect(location().search).toBe('?periodo=2026-09')
+    expect(location().search).toBe('?ano=2026')
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Notificações' })).not.toBeInTheDocument(),
     )
@@ -295,6 +295,49 @@ describe('NotificationBell', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
 
     expect(await within(dialog).findByText('NF recusada — 09/2026')).toBeInTheDocument()
+  })
+
+  it('uma leitura do painel cancelada (por uma marcação) não escreve o selo quando a resposta velha chega', async () => {
+    let resolveStale: (value: NotificationListResult) => void = () => {}
+    vi.mocked(listNotifications).mockReturnValueOnce(
+      new Promise<NotificationListResult>((resolve) => {
+        resolveStale = resolve
+      }),
+    )
+    mockList([], 0)
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.notifications.unread(), 2)
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(2), queryClient })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Notificações, 2 não lidas' }))
+    await screen.findByRole('dialog', { name: 'Notificações' })
+
+    await queryClient.cancelQueries({ queryKey: queryKeys.notifications.list({ limit: 10 }) })
+    queryClient.setQueryData(queryKeys.notifications.unread(), 1)
+    resolveStale({ items: [], total: 0, limit: 10, offset: 0, unreadCount: 9 })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(queryClient.getQueryData(queryKeys.notifications.unread())).toBe(1)
+  })
+
+  it('"Marcar todas" segue o selo, não a lista em cache: com a releitura em voo, o botão já vale', async () => {
+    vi.mocked(listNotifications).mockReturnValue(new Promise(() => {}))
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.notifications.list({ limit: 10 }), {
+      items: [],
+      total: 0,
+      limit: 10,
+      offset: 0,
+      unreadCount: 0,
+    })
+    queryClient.setQueryData(queryKeys.notifications.unread(), 3)
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(3), queryClient })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: 'Notificações, 3 não lidas' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+
+    expect(within(dialog).getByRole('button', { name: 'Marcar todas como lidas' })).toBeEnabled()
   })
 
   it('reabrir o painel com a lista em cache (ainda fresca) não baixa o selo que o poll subiu', async () => {

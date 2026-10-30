@@ -196,7 +196,7 @@ describe('Notifications (página)', () => {
 
     expect(markRead).toHaveBeenCalledWith('n-1')
     expect(location().pathname).toBe('/parceiros/est-1/financeiro')
-    expect(location().search).toBe('?periodo=2026-09')
+    expect(location().search).toBe('?ano=2026')
   })
 
   it('conta de parceiro (sem PARTNERS_READ): o extrato não ganha "Abrir" e o clique não navega', async () => {
@@ -235,6 +235,31 @@ describe('Notifications (página)', () => {
       limit: 1,
       offset: 0,
     })
+  })
+
+  it('uma página além do fim (ex.: depois de marcar a página toda como lida) volta à última página com itens', async () => {
+    const all = [item({ id: 'a', title: 'Uma' }), item({ id: 'b', title: 'Outra' })]
+    vi.mocked(listNotifications).mockImplementation(async (params = {}) => {
+      const offset = params.offset ?? 0
+      const limit = params.limit ?? 10
+      return {
+        items: all.slice(offset, offset + limit),
+        total: all.length,
+        limit,
+        offset,
+        unreadCount: 2,
+      }
+    })
+    const { location } = renderPage('/notificacoes?status=nao-lidas&page=3&limit=10')
+
+    expect(await screen.findByText('Uma')).toBeInTheDocument()
+    expect(['1', null]).toContain(new URLSearchParams(location().search).get('page'))
+  })
+
+  it('o estado vazio com filtro não diz que a caixa está vazia', async () => {
+    mockList([])
+    renderPage('/notificacoes?status=lidas')
+    expect(await screen.findByText('Nenhuma notificação com esses filtros.')).toBeInTheDocument()
   })
 
   it('estado vazio tem a frase combinada; erro tem "Tentar novamente"', async () => {

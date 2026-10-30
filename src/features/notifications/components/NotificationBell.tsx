@@ -36,20 +36,22 @@ function newestCreatedAt(items: readonly NotificationItem[]): string | undefined
   return newest
 }
 
-function NotificationPanel({ close }: { close: () => void }) {
+function NotificationPanel({ close, unread }: { close: () => void; unread: number }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const params = { limit: PANEL_LIMIT }
   const query = useQuery({
     queryKey: queryKeys.notifications.list(params),
-    queryFn: async () => {
-      const result = await listNotifications(params)
+    queryFn: async ({ signal }) => {
+      const result = await listNotifications(params, { signal })
       // A lista traz o `unreadCount` do chamador inteiro, e o instante em que
       // ela CHEGA é o único em que ele vale: o selo acompanha aqui, sem
       // esperar o próximo poll. Um valor em cache nunca é copiado (ele pode
       // ser mais velho que o poll), e uma marcação em voo — do sino ou da
       // página — deixa esta resposta velha; o `onSettled` dela relê o selo.
-      if (queryClient.isMutating({ mutationKey: MARK_READ_KEY }) === 0) {
+      // Cancelada (uma marcação chama `cancelQueries`): a resposta, se ainda
+      // chegar, é de antes da marcação e não escreve nada.
+      if (!signal.aborted && queryClient.isMutating({ mutationKey: MARK_READ_KEY }) === 0) {
         queryClient.setQueryData(queryKeys.notifications.unread(), result.unreadCount)
       }
       return result
@@ -72,7 +74,9 @@ function NotificationPanel({ close }: { close: () => void }) {
     navigate(href)
   }
 
-  const unread = query.data?.unreadCount ?? 0
+  // `unread` é o do SELO (o poll ou a última resposta que chegou), não o da
+  // lista em cache: com a releitura em voo, o botão já reflete o que o selo
+  // diz.
 
   return (
     <div className="flex flex-col">
@@ -194,7 +198,7 @@ export function NotificationBell() {
         aria-label="Notificações"
         className="z-50 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-card shadow-xl text-left"
       >
-        {({ close }) => <NotificationPanel close={() => close()} />}
+        {({ close }) => <NotificationPanel close={() => close()} unread={unread} />}
       </PopoverPanel>
     </Popover>
   )

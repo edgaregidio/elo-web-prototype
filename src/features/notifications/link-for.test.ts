@@ -33,9 +33,9 @@ describe('linkFor (spec PP-24 §3)', () => {
     'STATEMENT_PAID',
     'STATEMENT_ATTACHMENT_REMOVED',
     'PAYABLE_PAID',
-  ])('%s com establishmentId vai ao financeiro do parceiro, no período', (type) => {
+  ])('%s com establishmentId vai ao financeiro do parceiro, no ANO do período (o filtro que a aba entende; `periodo` mudaria o contexto de trabalho)', (type) => {
     expect(linkFor(item({ type, data: { establishmentId: 'est-1', period: '2026-09' } }))).toBe(
-      '/parceiros/est-1/financeiro?periodo=2026-09',
+      '/parceiros/est-1/financeiro?ano=2026',
     )
   })
 
@@ -85,9 +85,13 @@ describe('linkFor (spec PP-24 §3)', () => {
   it('escapa o que entra na URL', () => {
     expect(
       linkFor(
-        item({ type: 'STATEMENT_PAID', data: { establishmentId: 'a b', period: '2026 09' } }),
+        item({ type: 'STATEMENT_PAID', data: { establishmentId: 'a b', period: '2026-09' } }),
       ),
-    ).toBe('/parceiros/a%20b/financeiro?periodo=2026+09')
+    ).toBe('/parceiros/a%20b/financeiro?ano=2026')
+    // Um período fora de `YYYY-MM` não vira filtro nenhum.
+    expect(
+      linkFor(item({ type: 'STATEMENT_PAID', data: { establishmentId: 'e', period: 'x' } })),
+    ).toBe('/parceiros/e/financeiro')
   })
 
   describe('só leva a um destino que a pessoa abre (a mesma tabela do router)', () => {

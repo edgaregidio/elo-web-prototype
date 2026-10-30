@@ -1,4 +1,3 @@
-import { PERIOD_PARAM } from '../context/context-params'
 import type { NotificationItem } from './types/notification.types'
 import { PARTNERS_READ } from '../../components/@core/nav-items'
 import type { PermissionRequirement } from '../auth/permissions/permission-requirement'
@@ -47,7 +46,7 @@ const VOUCHERS: PermissionRequirement = requirementForPath('/vouchers') ?? { all
  * (testes, usos antigos).
  *
  * Suposições documentadas na PR: o extrato cai em
- * `/parceiros/:establishmentId/financeiro` até PP-104, e uma exceção vai ao
+ * `/parceiros/:establishmentId/financeiro?ano=` até PP-104, e uma exceção vai ao
  * fechamento até PP-108.
  */
 export function linkFor(
@@ -60,11 +59,13 @@ export function linkFor(
   if (STATEMENT_TYPES.has(item.type)) {
     const establishmentId = stringOf(data, 'establishmentId')
     if (!establishmentId || !canReach(PARTNER_PAGE)) return closing
-    const period = stringOf(data, 'period')
     const base = `/parceiros/${encodeURIComponent(establishmentId)}/financeiro`
-    if (!period) return base
-    const search = new URLSearchParams({ [PERIOD_PARAM]: period })
-    return `${base}?${search.toString()}`
+    // O filtro que a aba Financeiro entende é `ano` (como faz a Visão geral do
+    // parceiro). `?periodo=` ela ignora — e ele é o parâmetro do CONTEXTO de
+    // trabalho: o clique trocaria em silêncio o período da ContextBar.
+    const year = /^(\d{4})-\d{2}$/.exec(stringOf(data, 'period') ?? '')?.[1]
+    if (!year) return base
+    return `${base}?${new URLSearchParams({ ano: year }).toString()}`
   }
 
   switch (item.type) {

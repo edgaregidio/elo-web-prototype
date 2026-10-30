@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { getErrorMessage } from './getErrorMessage'
 import { normalizeError } from './normalizeError'
 import { httpError } from './factory'
-import { API_CODE_MESSAGES, CLIENT_CODE_MESSAGES, GENERIC_MESSAGE, STATUS_MESSAGES } from './sharedMessages'
+import {
+  API_CODE_MESSAGES,
+  CLIENT_CODE_MESSAGES,
+  GENERIC_MESSAGE,
+  STATUS_MESSAGES,
+} from './sharedMessages'
 
 describe('getErrorMessage — cadeia de resolução', () => {
   it('código de negócio conhecido tem precedência sobre tudo', () => {
@@ -25,7 +30,9 @@ describe('getErrorMessage — cadeia de resolução', () => {
     })
     const message = getErrorMessage(normalizeError(source))
 
-    expect(message).toBe('Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.')
+    expect(message).toBe(
+      'Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.',
+    )
     expect(message).not.toContain('raw backend text')
   })
 
@@ -81,23 +88,31 @@ describe('getErrorMessage — cadeia de resolução', () => {
 describe('getErrorMessage — perfil e conta de parceiro (PP-358)', () => {
   it.each([
     ['user.update', 409, 'PROFILE_ARCHIVED', 'Este perfil foi arquivado e não pode ser atribuído.'],
-    ['user.create', 400, 'PROFILE_KIND_MISMATCH', 'Este perfil não é compatível com o tipo desta conta.'],
+    [
+      'user.create',
+      400,
+      'PROFILE_KIND_MISMATCH',
+      'Este perfil não é compatível com o tipo desta conta.',
+    ],
     [
       'user.update',
       403,
       'PARTNER_PERMISSIONS_FIXED',
       'Contas de parceiro têm permissões fixas pelo perfil e não recebem concessões adicionais.',
     ],
-  ] as const)('%s %i %s: o código vence o texto do status, sem vazar o texto do servidor', (op, status, code, expected) => {
-    const message = getErrorMessage(
-      normalizeError(httpError(op, status, { technicalMessage: 'raw backend text', code })),
-    )
+  ] as const)(
+    '%s %i %s: o código vence o texto do status, sem vazar o texto do servidor',
+    (op, status, code, expected) => {
+      const message = getErrorMessage(
+        normalizeError(httpError(op, status, { technicalMessage: 'raw backend text', code })),
+      )
 
-    expect(message).toBe(expected)
-    expect(message).not.toBe(STATUS_MESSAGES[status])
-    expect(message).not.toContain('raw backend text')
-    expect(message).not.toContain(code)
-  })
+      expect(message).toBe(expected)
+      expect(message).not.toBe(STATUS_MESSAGES[status])
+      expect(message).not.toContain('raw backend text')
+      expect(message).not.toContain(code)
+    },
+  )
 })
 
 describe('getErrorMessage — códigos alcançados pelo Partner Web (PP-545)', () => {
@@ -113,14 +128,17 @@ describe('getErrorMessage — códigos alcançados pelo Partner Web (PP-545)', (
     ['statement.attach', 422, 'STATEMENT_ATTACHMENT_KEY_OUT_OF_SCOPE'],
     ['voucher.export', 422, 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED'],
     ['account.export', 422, 'ACCOUNT_EXPORT_ROW_LIMIT_EXCEEDED'],
-  ] as const)('%s %i %s: o código vence o status, sem vazar o texto técnico nem o próprio código', (op, status, code) => {
-    const message = getErrorMessage(
-      normalizeError(httpError(op, status, { technicalMessage: 'raw backend text', code })),
-    )
+  ] as const)(
+    '%s %i %s: o código vence o status, sem vazar o texto técnico nem o próprio código',
+    (op, status, code) => {
+      const message = getErrorMessage(
+        normalizeError(httpError(op, status, { technicalMessage: 'raw backend text', code })),
+      )
 
-    expect(message).toBe(API_CODE_MESSAGES[code])
-    expect(message).not.toBe(STATUS_MESSAGES[status])
-    expect(message).not.toContain('raw backend text')
-    expect(message).not.toContain(code)
-  })
+      expect(message).toBe(API_CODE_MESSAGES[code])
+      expect(message).not.toBe(STATUS_MESSAGES[status])
+      expect(message).not.toContain('raw backend text')
+      expect(message).not.toContain(code)
+    },
+  )
 })

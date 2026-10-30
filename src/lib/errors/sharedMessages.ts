@@ -34,10 +34,8 @@ export const API_CODE_MESSAGES = {
   FORBIDDEN_ESTABLISHMENT: 'Você não tem acesso a esse estabelecimento.',
   APP_ACCESS_DISABLED:
     'Seu acesso ao aplicativo está desativado. Fale com o administrador do seu estabelecimento.',
-  TARGET_NOT_OPERATOR:
-    'Esta conta de usuário não é um operador do estabelecimento.',
-  ESTABLISHMENT_DEACTIVATED:
-    'Este estabelecimento está desativado e não aceita novas emissões.',
+  TARGET_NOT_OPERATOR: 'Esta conta de usuário não é um operador do estabelecimento.',
+  ESTABLISHMENT_DEACTIVATED: 'Este estabelecimento está desativado e não aceita novas emissões.',
   ESTABLISHMENT_SCOPE_REQUIRED:
     'Seu usuário não está vinculado a nenhum estabelecimento. Peça ao GAV para fazer o vínculo.',
   /**
@@ -56,8 +54,7 @@ export const API_CODE_MESSAGES = {
    * protocolo repetido em `POST /exceptions`, que chave nova não resolve, tem
    * código próprio desde a PP-185 (`PROTOCOL_CODE_ALREADY_USED`, abaixo).
    */
-  IDEMPOTENCY_KEY_CONFLICT:
-    'Não foi possível concluir agora e nada foi registrado. Tente de novo.',
+  IDEMPOTENCY_KEY_CONFLICT: 'Não foi possível concluir agora e nada foi registrado. Tente de novo.',
   /**
    * A API responde este 409 em `POST /exceptions` quando o código de
    * protocolo enviado já pertence a outra ocorrência deste estabelecimento,
@@ -103,8 +100,7 @@ export const API_CODE_MESSAGES = {
   CURRENT_PASSWORD_INVALID: 'Senha atual incorreta.',
   PASSWORD_UNCHANGED: 'A nova senha precisa ser diferente da atual.',
   PASSWORD_CONFIRMATION_MISMATCH: 'As senhas não conferem.',
-  CANNOT_RESET_OWN_PASSWORD:
-    'Para trocar a sua própria senha, use a troca de senha da sua conta.',
+  CANNOT_RESET_OWN_PASSWORD: 'Para trocar a sua própria senha, use a troca de senha da sua conta.',
   /**
    * 403 só para o token restrito (`scope: 'password-change'`, PP-41) fora de
    * `POST /auth/change-password` (`PasswordChangeScopeGuard`): a conta precisa
@@ -114,7 +110,7 @@ export const API_CODE_MESSAGES = {
   PASSWORD_CHANGE_REQUIRED: 'É preciso definir uma nova senha para continuar.',
   /**
    * A API responde este 409 em `PATCH /users/{id}` quando o corpo manda
-   * `updatedAt` (lido de um `GET` anterior) e ele não bate mais com a linha —
+   * `version` (lido de um `GET` anterior) e ele não bate mais com a linha —
    * outro administrador salvou uma alteração nesse meio-tempo (PP-240). Nada
    * foi gravado; o chamador precisa recarregar a conta antes de tentar de
    * novo.
@@ -163,7 +159,8 @@ export const API_CODE_MESSAGES = {
    *   recusada.
    */
   EMAIL_TAKEN: 'Este e-mail já está em uso por outra conta.',
-  LOGIN_EMAIL_MISMATCH: 'O login da conta é o próprio e-mail: os dois precisam ser o mesmo endereço.',
+  LOGIN_EMAIL_MISMATCH:
+    'O login da conta é o próprio e-mail: os dois precisam ser o mesmo endereço.',
   EMAIL_CHANGE_NOT_SELF_SERVICE:
     'Você não pode trocar o seu próprio e-mail. Peça a um administrador para fazer a troca.',
   EMAIL_CHANGE_UNAVAILABLE:
@@ -225,7 +222,10 @@ export const API_CODE_MESSAGES = {
    *   e `PERMISSION_PREREQUISITE_MISSING` (App, PP-443: no `team.create` 409 o
    *   texto neutro é de propósito); `SUPERADMIN_REQUIRED`, `TSE_REPLAY_*` (4) e
    *   `UNIT_NOT_ACTIVATABLE` (Web, PP-344/PP-345: o texto diz a ação certa da
-   *   tela). Esses 10 são a única lacuna em relação à API.
+   *   tela). Também ficam sem texto aqui `SHARED_ESTABLISHMENT_REQUIRES_SUPERADMIN`
+   *   e `UNCLASSIFIED_ESTABLISHMENT_REQUIRES_SUPERADMIN` (a Web os trata por tela,
+   *   em `features/users/user-errors.ts`) e `SESSION_REVOKED` (sintético, em
+   *   `CLIENT_CODE_MESSAGES`). Fora esses 13, todo código da API tem texto.
    * - Os textos que dependem de dado da resposta (tempo restante de bloqueio,
    *   tamanho e limite, mínimo e máximo da justificativa) ficam genéricos aqui:
    *   o dicionário não interpola, e o detalhe vem em `message` da API.
@@ -247,7 +247,8 @@ export const API_CODE_MESSAGES = {
   EMAIL_CHANGE_CONFLICTING_INTENT:
     'Não dá para cancelar a troca de e-mail e pedir outra no mesmo envio. Faça uma de cada vez.',
   SESSION_INACTIVE: 'Sua conta foi desativada ou não existe mais. Fale com o administrador.',
-  PASSWORD_RESET_TOKEN_INVALID: 'Este link de redefinição de senha não é mais válido. Peça um novo link.',
+  PASSWORD_RESET_TOKEN_INVALID:
+    'Este link de redefinição de senha não é mais válido. Peça um novo link.',
   STATEMENT_ATTACHMENT_EXISTS:
     'Este extrato já tem uma nota fiscal anexada. Aguarde a GAV removê-la ou recusar o extrato para enviar outra.',
   STATEMENT_ATTACHMENT_FORBIDDEN:
@@ -266,8 +267,7 @@ export const API_CODE_MESSAGES = {
     'A senha de confirmação não confere. Digite a senha da sua conta e tente de novo.',
   APPROVAL_PASSWORD_LOCKED:
     'Houve confirmações demais com senha errada. Aguarde um pouco antes de tentar de novo.',
-  APPROVAL_PASSWORD_REQUIRED:
-    'Digite a senha da sua conta para confirmar a aprovação.',
+  APPROVAL_PASSWORD_REQUIRED: 'Digite a senha da sua conta para confirmar a aprovação.',
   BILLING_COMPANY_WITHOUT_DOCUMENT:
     'A empresa de faturamento escolhida não tem CNPJ cadastrado. Cadastre o documento ou escolha outra empresa.',
   CANNOT_CONVERT_OWN_ACCOUNT:
@@ -276,36 +276,29 @@ export const API_CODE_MESSAGES = {
     'Contas de superadmin não podem ser convertidas. Retire primeiro o acesso de superadmin da conta.',
   CENTRAL_MOVE_REQUIRES_SUPERADMIN:
     'Só o superadmin pode mover uma conta de parceiro para a central.',
-  COMPANY_NOT_APPLICABLE:
-    'Esta conta não usa empresa. Envie o cadastro sem o campo de empresa.',
-  COMPANY_REQUIRED:
-    'Escolha a empresa da nova conta central.',
+  COMPANY_NOT_APPLICABLE: 'Esta conta não usa empresa. Envie o cadastro sem o campo de empresa.',
+  COMPANY_REQUIRED: 'Escolha a empresa da nova conta central.',
   COUPLE_NAME_IS_DERIVED:
     'O nome do casal é formado pelos nomes dos dois noivos e não é editado direto. Altere o nome de cada um.',
-  COUPLE_PHONE_NOT_BRAZILIAN:
-    'O telefone precisa ser um número brasileiro, com DDD.',
+  COUPLE_PHONE_NOT_BRAZILIAN: 'O telefone precisa ser um número brasileiro, com DDD.',
   FORBIDDEN_STRUCTURE:
     'Você escolheu uma empresa ou unidade fora do seu vínculo. Escolha uma das suas.',
   GRANT_SELF_APPROVAL:
     'Você não pode aprovar nem recusar um pedido em que é o solicitante ou o beneficiário. Peça a outra pessoa.',
-  ISSUER_COMPANY_REQUIRED:
-    'Escolha a empresa emissora do voucher.',
+  ISSUER_COMPANY_REQUIRED: 'Escolha a empresa emissora do voucher.',
   LAST_MEMBERSHIP:
     'Este é o último vínculo da conta. Vincule a conta a outra empresa antes de remover este, ou desative a conta.',
-  LOGIN_IMMUTABLE:
-    'O login da conta não pode ser alterado.',
+  LOGIN_IMMUTABLE: 'O login da conta não pode ser alterado.',
   NO_ACTIVE_MEMBERSHIP:
     'Sua conta ainda não está vinculada a nenhuma empresa. Procure o superadmin.',
   PERMISSION_COVERED_BY_PROFILE:
     'O perfil desta conta já inclui essa permissão. Não é preciso concedê-la à parte.',
   PERMISSION_REQUIRED_BY_GRANTED:
     'Outra permissão concedida depende desta. Revogue primeiro a que depende dela.',
-  PROFILE_IMMUTABLE:
-    'Este perfil é contratual e não pode ser alterado nem arquivado.',
+  PROFILE_IMMUTABLE: 'Este perfil é contratual e não pode ser alterado nem arquivado.',
   PROFILE_IN_USE:
     'Este perfil ainda está em uso por contas ou concessões. Troque o perfil delas antes de arquivá-lo.',
-  SALES_UNIT_REQUIRED:
-    'Escolha a sala de vendas do casal.',
+  SALES_UNIT_REQUIRED: 'Escolha a sala de vendas do casal.',
   STATEMENT_BILLED_TO_UNDEFINED:
     'Este extrato não tem empresa de faturamento definida. Defina uma antes de aprovar.',
   STRUCTURE_MISMATCH:
@@ -314,25 +307,21 @@ export const API_CODE_MESSAGES = {
     'A configuração gerada é grande demais para ser publicada. Estreite o filtro.',
   SYNC_CONFIG_DRAFT_STALE:
     'O rascunho foi alterado por outra pessoa. Recarregue, revise e tente de novo.',
-  SYNC_CONFIG_NO_DRAFT:
-    'Não há rascunho para publicar. Salve as alterações antes de processar.',
+  SYNC_CONFIG_NO_DRAFT: 'Não há rascunho para publicar. Salve as alterações antes de processar.',
   SYNC_CONFIG_SCHEMA_REJECTED:
     'O filtro tem combinações que o TSE não aceita. Revise os campos indicados.',
   SYNC_CONFIG_UNFILTERED_UNCONFIRMED:
     'Este filtro não limita nada e vai sincronizar tudo. Confirme de forma explícita para publicar.',
-  TSE_OWNED_RESOURCE_READ_ONLY:
-    'Este dado vem do TSE e não pode ser editado aqui.',
+  TSE_OWNED_RESOURCE_READ_ONLY: 'Este dado vem do TSE e não pode ser editado aqui.',
   TSE_WRITE_REJECTED:
     'O TSE recusou a alteração e nada foi salvo. Confira os dados antes de tentar de novo.',
-  TSE_WRITE_UNAVAILABLE:
-    'O TSE está indisponível e nada foi salvo. Tente de novo em instantes.',
+  TSE_WRITE_UNAVAILABLE: 'O TSE está indisponível e nada foi salvo. Tente de novo em instantes.',
   USER_CONVERSION_SAME_KIND:
     'A conta já é desse tipo, não há o que converter. Para mudar perfil ou estabelecimento, edite a conta.',
   VOUCHER_VALUE_NOT_ALLOWED:
     'Esse valor não está entre os oferecidos por este benefício. Escolha um da lista.',
-  VOUCHER_VALUE_REQUIRED:
-    'Este benefício tem vários valores. Escolha um para emitir.',
-} as const;
+  VOUCHER_VALUE_REQUIRED: 'Este benefício tem vários valores. Escolha um para emitir.',
+} as const
 
 /**
  * Camada 1b — códigos sintéticos, produzidos pelo próprio cliente para falhas
@@ -344,13 +333,10 @@ export const API_CODE_MESSAGES = {
  * a única coisa acionável — que o problema pode ser a conexão dele.
  */
 export const CLIENT_CODE_MESSAGES = {
-  NETWORK_UNAVAILABLE:
-    'Sem conexão com a internet. Verifique sua rede e tente de novo.',
+  NETWORK_UNAVAILABLE: 'Sem conexão com a internet. Verifique sua rede e tente de novo.',
   REQUEST_TIMEOUT: 'O servidor demorou demais para responder. Tente de novo.',
-  UNREADABLE_RESPONSE:
-    'Recebemos uma resposta inesperada do servidor. Tente de novo em instantes.',
-  UPLOAD_FAILED:
-    'Não foi possível enviar o arquivo. Verifique sua conexão e tente de novo.',
+  UNREADABLE_RESPONSE: 'Recebemos uma resposta inesperada do servidor. Tente de novo em instantes.',
+  UPLOAD_FAILED: 'Não foi possível enviar o arquivo. Verifique sua conexão e tente de novo.',
   /**
    * Fim de sessão decidido pelo cliente (PP-202): o refresh foi recusado ou a
    * sessão sumiu no meio de uma operação.
@@ -360,7 +346,8 @@ export const CLIENT_CODE_MESSAGES = {
    * O backend respondeu 401 `SESSION_REVOKED` (PP-295/PP-296): permissões ou
    * dados da conta mudaram e a sessão foi encerrada no servidor.
    */
-  SESSION_REVOKED: 'Suas permissões ou os dados da sua conta mudaram. Entre novamente para continuar.',
+  SESSION_REVOKED:
+    'Suas permissões ou os dados da sua conta mudaram. Entre novamente para continuar.',
   /** A troca de senha foi aceita, mas a sessão não pôde continuar. */
   PASSWORD_CHANGED_SESSION_GONE: 'Senha alterada. Entre com a nova senha.',
   /**
@@ -388,7 +375,7 @@ export const CLIENT_CODE_MESSAGES = {
    * só um login novo resolve.
    */
   LOGIN_PASSWORD_STALE: 'A senha usada no login não confere mais. Entre de novo.',
-} as const;
+} as const
 
 /**
  * Camada 3 — fallback por status HTTP, quando nem o código nem o par
@@ -413,7 +400,7 @@ export const STATUS_MESSAGES = {
   502: 'O sistema está com instabilidade. Tente de novo em alguns instantes.',
   503: 'O sistema está com instabilidade. Tente de novo em alguns instantes.',
   504: 'O sistema está com instabilidade. Tente de novo em alguns instantes.',
-} as const;
+} as const
 
 /**
  * Camada 4 — o último degrau da cadeia.
@@ -422,8 +409,8 @@ export const STATUS_MESSAGES = {
  * Nenhum caminho de resolução pode terminar em outro lugar que não aqui.
  */
 export const GENERIC_MESSAGE =
-  'Não foi possível concluir a ação. Tente de novo — se o problema continuar, fale com o suporte.';
+  'Não foi possível concluir a ação. Tente de novo — se o problema continuar, fale com o suporte.'
 
-export type ApiErrorCode = keyof typeof API_CODE_MESSAGES;
-export type ClientErrorCode = keyof typeof CLIENT_CODE_MESSAGES;
-export type KnownErrorCode = ApiErrorCode | ClientErrorCode;
+export type ApiErrorCode = keyof typeof API_CODE_MESSAGES
+export type ClientErrorCode = keyof typeof CLIENT_CODE_MESSAGES
+export type KnownErrorCode = ApiErrorCode | ClientErrorCode

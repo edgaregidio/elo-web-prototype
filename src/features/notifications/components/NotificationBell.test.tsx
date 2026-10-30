@@ -230,33 +230,61 @@ describe('NotificationBell', () => {
     expect(within(dialog).getByText('Não lida')).toBeInTheDocument()
   })
 
-  it('"Marcar todas como lidas" manda `before` = instante de abertura do painel', async () => {
+  it('"Marcar todas como lidas" manda `before` = o createdAt mais novo da lista (relógio do servidor, não do navegador)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
-      vi.setSystemTime(new Date('2026-10-14T12:00:00.000Z'))
-      mockList([item({})], 1)
-      // O servidor, depois de marcar: o item lido e nada pendente — a
-      // releitura que assenta a mutation precisa ver isso.
+      // O navegador está 10 min ATRASADO: o item mais novo foi criado (pelo
+      // relógio do servidor) depois do "agora" local.
+      vi.setSystemTime(new Date('2026-10-14T11:50:00.000Z'))
+      mockList(
+        [
+          item({ id: 'n-2', createdAt: '2026-10-14T11:58:00.000Z' }),
+          item({ id: 'n-1', createdAt: '2026-10-14T11:40:00.000Z' }),
+        ],
+        2,
+      )
       vi.mocked(markAllRead).mockImplementation(async () => {
         mockList([item({ readAt: '2026-10-14T12:05:00.000Z' })], 0)
-        return { updated: 1 }
+        return { updated: 2 }
       })
-      renderWithProviders(<NotificationBell />, { user: userWithUnread(1) })
+      renderWithProviders(<NotificationBell />, { user: userWithUnread(2) })
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 
-      await user.click(screen.getByRole('button', { name: 'Notificações, 1 não lida' }))
+      await user.click(screen.getByRole('button', { name: 'Notificações, 2 não lidas' }))
       const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
-      await within(dialog).findByText('NF recusada — 09/2026')
-      vi.setSystemTime(new Date('2026-10-14T12:05:00.000Z'))
+      await within(dialog).findAllByText('NF recusada — 09/2026')
       await user.click(within(dialog).getByRole('button', { name: 'Marcar todas como lidas' }))
 
-      expect(markAllRead).toHaveBeenCalledWith('2026-10-14T12:00:00.000Z')
+      expect(markAllRead).toHaveBeenCalledWith('2026-10-14T11:58:00.000Z')
       expect(
         await screen.findByRole('button', { name: 'Notificações, nenhuma não lida' }),
       ).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('reabrir o painel com a lista em cache (ainda fresca) não baixa o selo que o poll subiu', async () => {
+    mockList([item({})], 4)
+    const queryClient = createTestQueryClient()
+    // A lista do painel ficou em cache com 4 não lidas; o poll, DEPOIS,
+    // viu uma nova e pôs o selo em 5.
+    queryClient.setQueryData(queryKeys.notifications.list({ limit: 10 }), {
+      items: [item({})],
+      total: 1,
+      limit: 10,
+      offset: 0,
+      unreadCount: 4,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    queryClient.setQueryData(queryKeys.notifications.unread(), 5)
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(5), queryClient })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: 'Notificações, 5 não lidas' }))
+    await screen.findByRole('dialog', { name: 'Notificações' })
+
+    expect(screen.getByRole('button', { name: 'Notificações, 5 não lidas' })).toBeInTheDocument()
   })
 
   it('"Marcar todas" não zera o selo por decreto: o que chegou depois da abertura segue contado', async () => {

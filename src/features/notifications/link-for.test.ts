@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { linkFor } from './link-for'
+import {
+  canUseRequirement,
+  type PermissionRequirement,
+  type RemotePermissionDefinition,
+} from '../auth/permissions/permission-requirement'
+import { requirementForPath } from '../auth/permissions/route-permissions'
+import type { PermissionFlag } from '../auth/permissions/permissions.catalog'
 import type { NotificationItem } from './types/notification.types'
 
 function item(overrides: Partial<NotificationItem>): NotificationItem {
@@ -83,26 +90,58 @@ describe('linkFor (spec PP-24 §3)', () => {
     ).toBe('/parceiros/a%20b/financeiro?periodo=2026+09')
   })
 
-  describe('sem canReviewStatements (o fechamento mensal é gated por essa flag)', () => {
-    const noReview = { canReviewStatements: false }
+  describe('só leva a um destino que a pessoa abre (a mesma tabela do router)', () => {
+    const only =
+      (...flags: PermissionFlag[]) =>
+      (requirement: PermissionRequirement): boolean =>
+        canUseRequirement(
+          requirement,
+          { permissions: flags },
+          new Map(flags.map((name) => [name, { name } as RemotePermissionDefinition])),
+        )
 
-    it('extrato sem establishmentId e exceção julgada não levam ao fechamento: null', () => {
-      expect(linkFor(item({ type: 'STATEMENT_REJECTED', data: {} }), noReview)).toBeNull()
-      expect(linkFor(item({ type: 'EXCEPTION_ADJUDICATED' }), noReview)).toBeNull()
+    it('parceiro (canViewPartnerStatementPage, sem PARTNERS_READ): extrato não navega', () => {
+      const canReach = only('canViewPartnerStatementPage')
+      expect(
+        linkFor(item({ type: 'STATEMENT_REJECTED', data: { establishmentId: 'est-1' } }), {
+          canReach,
+        }),
+      ).toBeNull()
     })
 
-    it('com a flag (e por padrão) continuam indo ao fechamento', () => {
+    it('central sem a página do parceiro mas com canReviewStatements: o extrato cai no fechamento', () => {
+      // `canReviewStatements` abre `/parceiros` também; aqui só o fechamento.
+      const canReach = (requirement: PermissionRequirement) =>
+        requirement === requirementForPath('/financeiro/fechamento')
       expect(
-        linkFor(item({ type: 'STATEMENT_REJECTED', data: {} }), { canReviewStatements: true }),
+        linkFor(item({ type: 'STATEMENT_SUBMITTED', data: { establishmentId: 'est-1' } }), {
+          canReach,
+        }),
       ).toBe('/financeiro/fechamento')
-      expect(linkFor(item({ type: 'EXCEPTION_ADJUDICATED' }))).toBe('/financeiro/fechamento')
     })
 
-    it('o resto não depende da flag: extrato com establishmentId, voucher e conta', () => {
+    it('extrato sem establishmentId e exceção julgada: sem canReviewStatements, null', () => {
+      const canReach = only('canManageMasterData')
+      expect(linkFor(item({ type: 'STATEMENT_REJECTED', data: {} }), { canReach })).toBeNull()
+      expect(linkFor(item({ type: 'EXCEPTION_ADJUDICATED' }), { canReach })).toBeNull()
+    })
+
+    it('voucher cancelado: só emitir (canIssueVouchers) não abre /vouchers/:id', () => {
+      const data = { voucherId: 'v-9' }
       expect(
-        linkFor(item({ type: 'STATEMENT_PAID', data: { establishmentId: 'est-1' } }), noReview),
-      ).toBe('/parceiros/est-1/financeiro')
-      expect(linkFor(item({ type: 'PASSWORD_RESET_BY_ADMIN' }), noReview)).toBe('/conta')
+        linkFor(item({ type: 'VOUCHER_CANCELLED', data }), { canReach: only('canIssueVouchers') }),
+      ).toBeNull()
+      expect(
+        linkFor(item({ type: 'VOUCHER_CANCELLED', data }), {
+          canReach: only('canReadQrCodeAndCode'),
+        }),
+      ).toBe('/vouchers/v-9')
+    })
+
+    it('a conta não depende de permissão nenhuma', () => {
+      expect(linkFor(item({ type: 'PASSWORD_RESET_BY_ADMIN' }), { canReach: () => false })).toBe(
+        '/conta',
+      )
     })
   })
 })

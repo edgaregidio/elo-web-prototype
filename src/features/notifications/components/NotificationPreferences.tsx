@@ -6,7 +6,7 @@ import { getPreferences, putPreferences } from '../api/notifications-api'
 import { changedPreferences, preferenceKey } from '../preferences-diff'
 import {
   NOTIFICATION_TYPES,
-  NOTIFICATION_TYPE_LABEL,
+  notificationTypeLabel,
   type NotificationChannel,
   type NotificationPreference,
   type NotificationPreferenceInput,
@@ -18,10 +18,6 @@ const CHANNELS: { channel: NotificationChannel; header: string; suffix: string }
   { channel: 'EMAIL', header: 'E-mail', suffix: 'por e-mail' },
   { channel: 'PUSH', header: 'Push (aplicativo)', suffix: 'por push' },
 ]
-
-function typeLabel(type: string): string {
-  return NOTIFICATION_TYPE_LABEL[type as NotificationType] ?? type
-}
 
 /** Os tipos na ordem do catálogo; um tipo que o web não conhece vai ao fim. */
 function orderedTypes(items: NotificationPreference[]): string[] {
@@ -119,7 +115,7 @@ export function NotificationPreferences() {
             <tbody className="divide-y divide-border/60">
               {types.map((type) => (
                 <tr key={type}>
-                  <td className="px-6 py-4 text-sm font-bold text-text-base">{typeLabel(type)}</td>
+                  <td className="px-6 py-4 text-sm font-bold text-text-base">{notificationTypeLabel(type)}</td>
                   {CHANNELS.map(({ channel, suffix }) => {
                     const key = preferenceKey(type, channel)
                     const preference = byKey.get(key)
@@ -147,7 +143,7 @@ export function NotificationPreferences() {
                         <input
                           type="checkbox"
                           role="switch"
-                          aria-label={`${typeLabel(type)} ${suffix}`}
+                          aria-label={`${notificationTypeLabel(type)} ${suffix}`}
                           aria-checked={checked}
                           checked={checked}
                           disabled={disabled}

@@ -1,30 +1,44 @@
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { formatRelative } from '../../../lib/format'
 import { listNotifications } from '../api/notifications-api'
-import { usePermission } from '../../auth/hooks/use-permission'
 import { useMarkAllRead, useMarkRead } from '../hooks/use-mark-read'
 import { useUnreadCount } from '../hooks/use-unread-count'
 import { linkFor } from '../link-for'
 import type { NotificationItem } from '../types/notification.types'
 import { badgeText, unreadLabel } from '../unread-label'
 import { NotificationTypeIcon } from './NotificationTypeIcon'
+import { useCanReach } from '../hooks/use-can-reach'
 
 const PANEL_LIMIT = 10
 
 /**
- * O painel só existe com o sino aberto (o `PopoverPanel` desmonta ao
- * fechar), então o instante de abertura é o do mount — é o `before` de
- * "Marcar todas como lidas": o que chegar depois continua não lido.
+ * O `before` de "Marcar todas como lidas": o `createdAt` mais novo da lista
+ * carregada. É um instante do SERVIDOR — o mesmo relógio com que ele compara —
+ * e cobre exatamente o que a pessoa viu: o que chegar depois continua não
+ * lido. O relógio do navegador, adiantado ou atrasado, erraria nos dois
+ * sentidos.
  */
+function newestCreatedAt(items: readonly NotificationItem[]): string | undefined {
+  let newest: string | undefined
+  let newestMs = -Infinity
+  for (const item of items) {
+    const ms = Date.parse(item.createdAt)
+    if (ms > newestMs) {
+      newestMs = ms
+      newest = item.createdAt
+    }
+  }
+  return newest
+}
+
 function NotificationPanel({ close }: { close: () => void }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const [openedAt] = useState(() => new Date().toISOString())
   const params = { limit: PANEL_LIMIT }
   const query = useQuery({
     queryKey: queryKeys.notifications.list(params),
@@ -32,27 +46,29 @@ function NotificationPanel({ close }: { close: () => void }) {
   })
   const markRead = useMarkRead()
   const markAllRead = useMarkAllRead()
-  const { can } = usePermission()
-  const canReviewStatements = can('canReviewStatements')
+  const canReach = useCanReach()
 
   // A lista traz o `unreadCount` do chamador inteiro: o selo acompanha sem
-  // esperar o próximo poll.
-  // Só quando a lista é a resposta mais nova: com um refetch em voo (ou uma
-  // marcação otimista pendente) o `unreadCount` em cache é velho e andaria o
-  // selo para trás por cima do valor mais fresco do poll ou do otimista.
+  // esperar o próximo poll — só quando a lista é a resposta mais nova. Com um
+  // refetch em voo (ou uma marcação otimista pendente) o valor em cache é
+  // velho; e uma lista em cache ainda fresca, lida ANTES do último poll,
+  // também é: copiá-la andaria o selo para trás.
   const listedUnread = query.data?.unreadCount
+  const listUpdatedAt = query.dataUpdatedAt
   const settled = !query.isFetching && !markRead.isPending && !markAllRead.isPending
   useEffect(() => {
-    if (settled && listedUnread !== undefined) {
-      queryClient.setQueryData(queryKeys.notifications.unread(), listedUnread)
-    }
-  }, [listedUnread, settled, queryClient])
+    if (!settled || listedUnread === undefined) return
+    const unreadUpdatedAt =
+      queryClient.getQueryState(queryKeys.notifications.unread())?.dataUpdatedAt ?? 0
+    if (listUpdatedAt < unreadUpdatedAt) return
+    queryClient.setQueryData(queryKeys.notifications.unread(), listedUnread)
+  }, [listedUnread, listUpdatedAt, settled, queryClient])
 
   // Sem destino (`linkFor` null — tipo que este web não conhece), o clique só
   // marca lida e o painel fica aberto: a pessoa vê o item virar lido.
   const handleItemClick = (item: NotificationItem) => {
     if (!item.readAt) markRead.mutate(item.id)
-    const href = linkFor(item, { canReviewStatements })
+    const href = linkFor(item, { canReach })
     if (!href) return
     close()
     navigate(href)
@@ -68,7 +84,7 @@ function NotificationPanel({ close }: { close: () => void }) {
         </p>
         <button
           type="button"
-          onClick={() => markAllRead.mutate(openedAt)}
+          onClick={() => markAllRead.mutate(newestCreatedAt(query.data?.items ?? []))}
           disabled={unread === 0 || markAllRead.isPending}
           className="text-xs font-bold text-primary hover:underline disabled:cursor-default disabled:opacity-50 cursor-pointer"
         >

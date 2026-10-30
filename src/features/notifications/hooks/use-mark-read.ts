@@ -5,6 +5,9 @@ import type { NotificationListResult } from '../types/notification.types'
 
 type Item = NotificationListResult['items'][number]
 
+/** Prefixo de toda lista da caixa em cache (o sino e cada página/filtro). */
+const LISTS = [...queryKeys.notifications.all, 'list'] as const
+
 function isListResult(data: unknown): data is NotificationListResult {
   return (
     typeof data === 'object' &&
@@ -28,7 +31,7 @@ function applyOptimistic(
 ): Set<string> {
   const changed = new Set<string>()
   queryClient.setQueriesData<NotificationListResult>(
-    { queryKey: queryKeys.notifications.all },
+    { queryKey: LISTS },
     (data) => {
       if (!isListResult(data)) return data
       let inList = 0
@@ -53,7 +56,7 @@ function applyOptimistic(
 function revert(queryClient: QueryClient, ids: ReadonlySet<string>) {
   if (ids.size === 0) return
   queryClient.setQueriesData<NotificationListResult>(
-    { queryKey: queryKeys.notifications.all },
+    { queryKey: LISTS },
     (data) => {
       if (!isListResult(data)) return data
       let inList = 0
@@ -68,6 +71,25 @@ function revert(queryClient: QueryClient, ids: ReadonlySet<string>) {
   queryClient.setQueryData<number>(queryKeys.notifications.unread(), (unread) =>
     unread === undefined ? unread : unread + ids.size,
   )
+}
+
+/**
+ * O que uma marcação muda: as listas e o contador. A matriz de preferências
+ * fica de fora — não depende do lido, e relê-la a cada clique era um GET a
+ * mais por marcação.
+ */
+function invalidateInbox(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: LISTS }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.notifications.unread() }),
+  ])
+}
+
+async function cancelInbox(queryClient: QueryClient) {
+  await Promise.all([
+    queryClient.cancelQueries({ queryKey: LISTS }),
+    queryClient.cancelQueries({ queryKey: queryKeys.notifications.unread() }),
+  ])
 }
 
 /** O instante `before` como número; `NaN` se a API mandar um formato que `Date` não lê. */
@@ -86,13 +108,13 @@ export function useMarkRead() {
   return useMutation({
     mutationFn: (id: string) => markRead(id),
     onMutate: async (id) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.notifications.all })
+      await cancelInbox(queryClient)
       return applyOptimistic(queryClient, (item) => item.id === id, new Date().toISOString())
     },
     onError: (_error, _id, changed) => {
       if (changed) revert(queryClient, changed)
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all }),
+    onSettled: () => invalidateInbox(queryClient),
   })
 }
 
@@ -119,18 +141,18 @@ export function useMarkManyRead() {
       }
     },
     onMutate: async (ids) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.notifications.all })
+      await cancelInbox(queryClient)
       const wanted = new Set(ids)
       applyOptimistic(queryClient, (item) => wanted.has(item.id), new Date().toISOString())
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all }),
+    onSettled: () => invalidateInbox(queryClient),
   })
 }
 
 /**
- * `POST /notifications/read-all` com `before` (o instante em que o painel
- * abriu): só o que já estava na tela fica lido; um item que chegou depois
- * continua não lido. Otimista como `useMarkRead`: o contador cai só pelos
+ * `POST /notifications/read-all` com `before` (o `createdAt` mais novo da
+ * lista que o painel mostra, um instante do servidor): só o que já estava
+ * na tela fica lido; um item que chegou depois continua não lido. Otimista como `useMarkRead`: o contador cai só pelos
  * itens que `before` alcança e que estão em cache — nunca vai a zero por
  * decreto — e o refetch ao assentar acerta o resto.
  */
@@ -139,7 +161,7 @@ export function useMarkAllRead() {
   return useMutation({
     mutationFn: (before?: string) => markAllRead(before),
     onMutate: async (before) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.notifications.all })
+      await cancelInbox(queryClient)
       return applyOptimistic(
         queryClient,
         (item) => !before || atOrBefore(item.createdAt, before),
@@ -149,6 +171,6 @@ export function useMarkAllRead() {
     onError: (_error, _before, changed) => {
       if (changed) revert(queryClient, changed)
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all }),
+    onSettled: () => invalidateInbox(queryClient),
   })
 }

@@ -199,6 +199,43 @@ describe('Notifications (página)', () => {
     expect(location().search).toBe('?periodo=2026-09')
   })
 
+  it('conta de parceiro (sem PARTNERS_READ): o extrato não ganha "Abrir" e o clique não navega', async () => {
+    mockList([item({})])
+    renderWithLocation(<Notifications />, {
+      user: paganaUser({
+        id: 'partner-a',
+        pagana: false,
+        permissions: ['canViewPartnerStatementPage'],
+        establishmentId: 'est-1',
+      }),
+      initialEntries: ['/notificacoes'],
+    })
+    await screen.findByText('NF recusada — 09/2026')
+    expect(
+      screen.queryByRole('button', { name: 'Abrir NF recusada — 09/2026' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('um limit fora de [1, 100] na URL não vai à API (que responderia 400 para sempre): é limitado', async () => {
+    mockList([item({})])
+    renderPage('/notificacoes?limit=200&page=2')
+    await screen.findByText('NF recusada — 09/2026')
+    expect(vi.mocked(listNotifications).mock.calls.at(-1)?.[0]).toMatchObject({
+      limit: 100,
+      offset: 100,
+    })
+  })
+
+  it('um limit negativo na URL vira 1', async () => {
+    mockList([item({})])
+    renderPage('/notificacoes?limit=-5')
+    await screen.findByText('NF recusada — 09/2026')
+    expect(vi.mocked(listNotifications).mock.calls.at(-1)?.[0]).toMatchObject({
+      limit: 1,
+      offset: 0,
+    })
+  })
+
   it('estado vazio tem a frase combinada; erro tem "Tentar novamente"', async () => {
     mockList([])
     const { unmount } = renderPage()

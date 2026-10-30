@@ -9,18 +9,18 @@ import { listNotifications } from '../features/notifications/api/notifications-a
 import { NotificationPreferences } from '../features/notifications/components/NotificationPreferences'
 import { NotificationTypeIcon } from '../features/notifications/components/NotificationTypeIcon'
 import { useMarkManyRead, useMarkRead } from '../features/notifications/hooks/use-mark-read'
-import { usePermission } from '../features/auth/hooks/use-permission'
 import { linkFor } from '../features/notifications/link-for'
 import {
   NOTIFICATION_TYPES,
   NOTIFICATION_TYPE_LABEL,
   type ListNotificationsParams,
   type NotificationItem,
-  type NotificationType,
+  notificationTypeLabel,
 } from '../features/notifications/types/notification.types'
 import { useListState } from '../hooks/use-list-state'
 import { formatDateTime, formatRelative } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
+import { useCanReach } from '../features/notifications/hooks/use-can-reach'
 
 const STATUS_OPTIONS = [
   { id: 'todas', label: 'Todas' },
@@ -34,12 +34,11 @@ const STATUS_VALUES = STATUS_OPTIONS.map((option) => option.id)
 const TAB_PARAM = 'aba'
 const PREFERENCES_TAB = 'preferencias'
 
+/** O teto de `limit` de `GET /notifications`. */
+const MAX_LIMIT = 100
+
 const selectClass =
   'h-11 rounded-xl border border-border bg-input px-3 text-sm text-text-base outline-none focus:border-primary'
-
-function typeLabel(type: string): string {
-  return NOTIFICATION_TYPE_LABEL[type as NotificationType] ?? type
-}
 
 /**
  * A caixa de notificações (PP-91): `/notificacoes`, para todo perfil, com ou
@@ -107,18 +106,20 @@ function NotificationInbox() {
   })
   const markRead = useMarkRead()
   const markMany = useMarkManyRead()
-  const { can } = usePermission()
-  const canReviewStatements = can('canReviewStatements')
+  const canReach = useCanReach()
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
 
   const apiParams = useMemo<ListNotificationsParams>(() => {
-    const { status, type, limit, offset } = list.queryParams
-    const params: ListNotificationsParams = { limit: Number(limit), offset: Number(offset) }
+    const { status, type } = list.queryParams
+    // A API aceita `limit` em [1, 100] e responde 400 fora disso: um link
+    // editado à mão (`?limit=200`) não pode deixar a caixa em erro para sempre.
+    const limit = Math.min(MAX_LIMIT, Math.max(1, Math.trunc(list.limit)))
+    const params: ListNotificationsParams = { limit, offset: (list.page - 1) * limit }
     if (status === 'nao-lidas') params.unread = true
     if (status === 'lidas') params.unread = false
     if (typeof type === 'string' && type) params.type = type
     return params
-  }, [list.queryParams])
+  }, [list.queryParams, list.limit, list.page])
 
   const query = useQuery({
     queryKey: queryKeys.notifications.list({ ...apiParams }),
@@ -156,10 +157,10 @@ function NotificationInbox() {
   const open = useCallback(
     (item: NotificationItem) => {
       if (!item.readAt) markRead.mutate(item.id)
-      const href = linkFor(item, { canReviewStatements })
+      const href = linkFor(item, { canReach })
       if (href) navigate(href)
     },
-    [markRead, navigate, canReviewStatements],
+    [markRead, navigate, canReach],
   )
 
   const columns = useMemo<ColumnDef<NotificationItem, unknown>[]>(
@@ -209,7 +210,7 @@ function NotificationInbox() {
           <div className="flex items-center gap-2 min-w-0">
             <NotificationTypeIcon type={row.original.type} />
             <span className="text-sm font-semibold text-text-muted whitespace-nowrap">
-              {typeLabel(row.original.type)}
+              {notificationTypeLabel(row.original.type)}
             </span>
           </div>
         ),
@@ -239,7 +240,7 @@ function NotificationInbox() {
         header: 'Ação',
         meta: { align: 'right', interactive: true },
         cell: ({ row }) => {
-          const href = linkFor(row.original, { canReviewStatements })
+          const href = linkFor(row.original, { canReach })
           if (href) {
             return (
               <button
@@ -269,7 +270,7 @@ function NotificationInbox() {
     ],
     [
       allUnreadSelected,
-      canReviewStatements,
+      canReach,
       markRead,
       open,
       selected,

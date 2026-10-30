@@ -75,7 +75,9 @@ compartilhados** — cada repo importa a hierarquia de erro local (`../api/api-e
   `MutationCache` (`src/lib/query/query-client.ts`) TAMBÉM dispara, e o toast dobra (ou,
   se seu erro é tratado só localmente como no `Verification.tsx`, aparece um toast que não
   deveria existir). **Se você NÃO escrever `onError`**, tudo bem deixar sem a flag — é
-  exatamente o caso que o default global cobre. Isso já causou um bug real: uma auditoria
+  exatamente o caso que o default global cobre. Também sem a flag: um `onError` que só DESFAZ um
+  estado otimista (`use-mark-read.ts`) e não mostra nada — o toast continua sendo o
+  do default global, um só. Isso já causou um bug real: uma auditoria
   inicial, feita só a partir dos call sites de `notifyApiError`, contou 3 mutations — a
   real eram 17 (tinha mutation toastando via `notify.error` direto, e uma tratando erro só
   localmente, sem toast nenhum). Se adicionar uma mutation nova e não tiver certeza se

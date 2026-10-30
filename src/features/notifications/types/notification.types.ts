@@ -29,6 +29,11 @@ export const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
   PASSWORD_RESET_BY_ADMIN: 'Senha redefinida',
 }
 
+/** O rótulo pt-BR de um tipo; um tipo que este web não conhece aparece cru. */
+export function notificationTypeLabel(type: string): string {
+  return NOTIFICATION_TYPE_LABEL[type as NotificationType] ?? type
+}
+
 export type NotificationChannel = 'IN_APP' | 'EMAIL' | 'PUSH'
 
 export type NotificationRelatedEntityType = 'STATEMENT' | 'EXCEPTION' | 'VOUCHER' | 'USER'

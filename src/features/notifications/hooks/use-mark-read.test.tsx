@@ -109,4 +109,21 @@ describe('useMarkRead / useMarkManyRead', () => {
     expect(readAts()).toEqual({ a: true, b: false, c: true })
     expect(unreadCount()).toBe(1)
   })
+
+  it('ao assentar relê só as listas e o contador: a matriz de preferências não depende do lido', async () => {
+    const { queryClient, wrapper } = setup([item('a')], 1)
+    queryClient.setQueryData(queryKeys.notifications.preferences(), { items: [] })
+    vi.mocked(markRead).mockResolvedValue(item('a', '2026-10-14T13:00:00.000Z'))
+    const { result } = renderHook(() => useMarkRead(), { wrapper })
+
+    await act(async () => {
+      await result.current.mutateAsync('a')
+    })
+
+    expect(queryClient.getQueryState(queryKeys.notifications.preferences())?.isInvalidated).toBe(
+      false,
+    )
+    expect(queryClient.getQueryState(LIST_KEY)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(queryKeys.notifications.unread())?.isInvalidated).toBe(true)
+  })
 })

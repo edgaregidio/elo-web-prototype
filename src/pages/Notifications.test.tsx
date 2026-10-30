@@ -198,6 +198,19 @@ describe('Notifications (página)', () => {
     expect(vi.mocked(listNotifications).mock.calls.at(-1)?.[0]).not.toHaveProperty('unread')
   })
 
+  it('"Marcar como lidas (N)" desliga enquanto a marcação está no ar: um duplo clique não manda o lote duas vezes', async () => {
+    mockList([item({ id: 'n-1', title: 'Um' })])
+    vi.mocked(markRead).mockReturnValue(new Promise(() => {}))
+    renderPage()
+    const user = userEvent.setup()
+    await screen.findByText('Um')
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar Um' }))
+    const button = screen.getByRole('button', { name: 'Marcar como lidas (1)' })
+    await user.dblClick(button)
+
+    expect(markRead).toHaveBeenCalledTimes(1)
+  })
+
   it('"Selecionar todas" só pega as não lidas da página', async () => {
     mockList([
       item({ id: 'n-1', title: 'Um' }),

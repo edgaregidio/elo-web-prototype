@@ -147,7 +147,8 @@ export const queryKeys = {
       [...queryKeys.account.all(establishmentId), 'entries', params] as const,
   },
   // Caixa de notificações do usuário (PP-91). `all` cobre lista, contador e
-  // preferências: marcar lida invalida tudo numa chamada.
+  // preferências; marcar lida relê só `list` e `unread` (as preferências não
+  // dependem do lido).
   notifications: {
     all: ['notifications'] as const,
     list: (params?: Record<string, unknown>) =>

@@ -78,10 +78,6 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
   // tenha visto, e sem `before` o servidor marcaria tudo — o botão desliga.
   const newest = newestCreatedAt(query.data?.items ?? [])
 
-  // `unread` é o do SELO (o poll ou a última resposta que chegou), não o da
-  // lista em cache: com a releitura em voo, o botão já reflete o que o selo
-  // diz.
-
   return (
     <div className="flex flex-col">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">

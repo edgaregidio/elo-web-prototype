@@ -130,7 +130,9 @@ function NotificationInbox() {
     // levam a `/notificacoes` sem query, e esperam a caixa inteira.
     persist: false,
   })
-  const markRead = useMarkRead()
+  // Só o `mutate` (estável): o objeto da mutação muda de identidade a cada
+  // estado e refaria as colunas da tabela a cada clique.
+  const { mutate: markRead } = useMarkRead()
   const markMany = useMarkManyRead()
   const canReach = useCanReach()
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
@@ -191,7 +193,7 @@ function NotificationInbox() {
 
   const open = useCallback(
     (item: NotificationItem) => {
-      if (!item.readAt) markRead.mutate(item.id)
+      if (!item.readAt) markRead(item.id)
       const href = linkFor(item, { canReach })
       if (href) navigate(href)
     },
@@ -293,7 +295,7 @@ function NotificationInbox() {
           return (
             <button
               type="button"
-              onClick={() => markRead.mutate(row.original.id)}
+              onClick={() => markRead(row.original.id)}
               aria-label={`Marcar como lida ${row.original.title}`}
               className="rounded-xl border border-border px-3 py-2 text-xs font-bold text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
             >

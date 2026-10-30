@@ -43,8 +43,8 @@ export function markRead(id: string): Promise<NotificationItem> {
 
 /**
  * `POST /notifications/read-all`: marca só `readAt IS NULL AND createdAt <= before`.
- * O sino manda `before` = instante em que o painel abriu, para um item que
- * chegou depois continuar não lido.
+ * O sino manda `before` = o `createdAt` mais novo da lista que ele mostra (um
+ * instante do servidor), para um item que chegou depois continuar não lido.
  */
 export function markAllRead(before?: string): Promise<{ updated: number }> {
   return apiRequest<{ updated: number }>(`${BASE}/read-all`, {

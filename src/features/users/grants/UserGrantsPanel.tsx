@@ -59,15 +59,18 @@ export interface UserGrantsPanelProps {
 }
 
 /**
- * De onde veio a concessão. Desde o PP-362/PP-503 `grantedVia` guarda `manual`
- * ou `request:<id>` (nunca um nome de perfil): para essas, quem diz a origem é
- * `origin`, como em UserGrantsHistory, e o id do pedido não aparece. Linha
- * `legacy` (anterior ao PP-503) ou API antiga sem `origin`: vale o `grantedVia`
- * de antes, que era o nome do perfil ou nada.
+ * De onde veio a concessão, como em UserGrantsHistory e `grantOriginText`.
+ * Desde o PP-362/PP-503 `grantedVia` guarda `manual` ou `request:<id>`, nunca
+ * um nome de perfil, e quem diz a origem é `origin`. `legacy` não tem origem
+ * confiável (`user.types.ts`: pode ser um nome de perfil antigo ou um
+ * `request:` que a API não reconhece): sem selo, e o id do pedido nunca
+ * aparece. Só a API antiga, sem `origin`, cai no `grantedVia` de antes, que
+ * era o nome do perfil.
  */
-function originLabel(grant: PermissionGrant): string {
+function originLabel(grant: PermissionGrant): string | null {
   if (grant.origin?.kind === 'manual') return 'Concessão manual'
   if (grant.origin?.kind === 'request') return 'Por pedido aprovado'
+  if (grant.origin) return null
   return grant.grantedVia ? `Perfil: ${grant.grantedVia}` : 'Individual'
 }
 
@@ -246,6 +249,7 @@ export function UserGrantsPanel({
         {visible.map((grant, index) => {
           const { status, label: statusLabel, dateText } = getGrantStatus(grant)
           const label = labelOf(grant.permission)
+          const origin = originLabel(grant)
           // Catálogo primeiro, canal da concessão depois (a mesma regra de
           // `permissionChannel`); sem nenhum dos dois, sem selo — nunca um
           // "os dois" inventado (como em UserGrantsHistory).
@@ -292,9 +296,11 @@ export function UserGrantsPanel({
                         {PERMISSION_CHANNEL_LABEL[channel]}
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
-                      {originLabel(grant)}
-                    </span>
+                    {origin && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
+                        {origin}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

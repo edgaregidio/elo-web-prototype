@@ -322,7 +322,7 @@ describe('UserGrantsPanel', () => {
     expect(screen.queryByText(/8c1e6f0a/)).not.toBeInTheDocument()
   })
 
-  it('origem legacy (antes do PP-503) e API sem `origin`: o nome do perfil de antes', async () => {
+  it('origem legacy: sem selo (origem não confiável), nem o nome nem o id; sem `origin` (API antiga): o perfil de antes', async () => {
     vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
       grantsPage([
         {
@@ -332,19 +332,21 @@ describe('UserGrantsPanel', () => {
           grantedBy: null,
           origin: { kind: 'legacy' },
         },
-        { permission: 'canViewAudit', expiresAt: null, grantedVia: 'Auditor', grantedBy: null },
         {
           permission: 'canManageUsers',
           expiresAt: null,
-          grantedVia: null,
+          // `request:` com id que não é UUID: a API devolve `legacy`.
+          grantedVia: 'request:abc',
           grantedBy: null,
           origin: { kind: 'legacy' },
         },
+        { permission: 'canViewAudit', expiresAt: null, grantedVia: 'Auditor', grantedBy: null },
       ]),
     )
     renderPanel({ variant: 'history' })
-    expect(await screen.findByText('Perfil: Gerente')).toBeInTheDocument()
-    expect(screen.getByText('Perfil: Auditor')).toBeInTheDocument()
-    expect(screen.getByText('Individual')).toBeInTheDocument()
+    expect(await screen.findByText('Perfil: Auditor')).toBeInTheDocument()
+    expect(screen.queryByText('Perfil: Gerente')).not.toBeInTheDocument()
+    expect(screen.queryByText(/request:/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Individual')).not.toBeInTheDocument()
   })
 })

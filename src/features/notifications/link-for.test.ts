@@ -54,7 +54,7 @@ describe('linkFor (spec PP-24 §3)', () => {
     )
   })
 
-  it('exceção decidida vai ao fechamento (PP-108 ainda não mergeado)', () => {
+  it('exceção decidida sem id no payload cai no fechamento', () => {
     expect(linkFor(item({ type: 'EXCEPTION_ADJUDICATED', data: { protocolCode: 'X1' } }))).toBe(
       '/financeiro/fechamento',
     )
@@ -185,6 +185,46 @@ describe('linkFor (spec PP-24 §3)', () => {
           },
         ),
       ).toBe('/parceiros/est-1/financeiro?ano=2026')
+    })
+  })
+
+  describe('review 30/10: exceção julgada abre a própria exceção (PP-108)', () => {
+    it('com a permissão de /excecoes vai a /excecoes/:id (pelo exceptionId do payload ou pela entidade)', () => {
+      expect(
+        linkFor(
+          item({
+            type: 'EXCEPTION_ADJUDICATED',
+            data: { exceptionId: 'ex-1' },
+            relatedEntityType: 'EXCEPTION',
+            relatedEntityId: 'ex-1',
+          }),
+        ),
+      ).toBe('/excecoes/ex-1')
+      expect(
+        linkFor(
+          item({
+            type: 'EXCEPTION_ADJUDICATED',
+            data: {},
+            relatedEntityType: 'EXCEPTION',
+            relatedEntityId: 'ex-2',
+          }),
+        ),
+      ).toBe('/excecoes/ex-2')
+    })
+
+    it('sem a permissão de /excecoes cai no fechamento (se o alcança) ou em nada', () => {
+      const onlyClosing = (requirement: PermissionRequirement) =>
+        requirement === requirementForPath('/financeiro/fechamento')
+      expect(
+        linkFor(item({ type: 'EXCEPTION_ADJUDICATED', data: { exceptionId: 'ex-1' } }), {
+          canReach: onlyClosing,
+        }),
+      ).toBe('/financeiro/fechamento')
+      expect(
+        linkFor(item({ type: 'EXCEPTION_ADJUDICATED', data: { exceptionId: 'ex-1' } }), {
+          canReach: () => false,
+        }),
+      ).toBeNull()
     })
   })
 })

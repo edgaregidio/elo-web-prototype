@@ -180,6 +180,15 @@ function NotificationInbox() {
     })
   }, [])
 
+  // A seleção é da página: trocar de página (ou de tamanho) começa do zero, em
+  // vez de guardar marcas de outra página que voltariam depois.
+  const pageKey = `${list.page}:${list.limit}`
+  const [selectionPage, setSelectionPage] = useState(pageKey)
+  if (selectionPage !== pageKey) {
+    setSelectionPage(pageKey)
+    setSelected(new Set())
+  }
+
   const allUnreadSelected = unreadOnPage.length > 0 && selectedIds.length === unreadOnPage.length
   const toggleAll = useCallback(() => {
     setSelected(allUnreadSelected ? new Set() : new Set(unreadOnPage.map((item) => item.id)))

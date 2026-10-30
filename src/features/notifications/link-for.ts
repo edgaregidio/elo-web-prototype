@@ -35,6 +35,7 @@ const PARTNER_PAGE: PermissionRequirement = PARTNERS_READ
 const NOBODY: PermissionRequirement = { any: [] }
 const CLOSING: PermissionRequirement = requirementForPath('/financeiro/fechamento') ?? NOBODY
 const VOUCHERS: PermissionRequirement = requirementForPath('/vouchers') ?? NOBODY
+const EXCEPTIONS: PermissionRequirement = requirementForPath('/excecoes') ?? NOBODY
 
 /**
  * Para onde o clique numa notificação leva (spec PP-24, §3). `null` quando
@@ -48,8 +49,8 @@ const VOUCHERS: PermissionRequirement = requirementForPath('/vouchers') ?? NOBOD
  * (testes, usos antigos).
  *
  * Suposições documentadas na PR: o extrato cai em
- * `/parceiros/:establishmentId/financeiro?ano=` até PP-104, e uma exceção vai ao
- * fechamento até PP-108.
+ * `/parceiros/:establishmentId/financeiro?ano=` (ou a página do extrato, para
+ * quem revisa) até PP-104; a exceção julgada abre `/excecoes/:id` (PP-108).
  */
 export function linkFor(
   item: NotificationItem,
@@ -78,8 +79,17 @@ export function linkFor(
   }
 
   switch (item.type) {
-    case 'EXCEPTION_ADJUDICATED':
+    case 'EXCEPTION_ADJUDICATED': {
+      // A página da própria exceção (PP-108), para quem a rota deixa; senão
+      // o fechamento, como antes.
+      const exceptionId =
+        stringOf(data, 'exceptionId') ??
+        (item.relatedEntityType === 'EXCEPTION' ? item.relatedEntityId : null)
+      if (exceptionId && canReach(EXCEPTIONS)) {
+        return `/excecoes/${encodeURIComponent(exceptionId)}`
+      }
       return closing
+    }
     case 'VOUCHER_CANCELLED': {
       const voucherId =
         stringOf(data, 'voucherId') ??

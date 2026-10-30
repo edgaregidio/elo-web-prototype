@@ -1,9 +1,12 @@
 import {
+  AlertTriangle,
   BadgeCheck,
   BarChart3,
+  Boxes,
   Building2,
   CalendarCheck,
   ClipboardCheck,
+  FileSearch,
   Gift,
   Heart,
   Home,
@@ -158,6 +161,13 @@ export const NAV_ITEMS: readonly NavEntry[] = [
     children: [
       {
         kind: 'leaf',
+        label: 'Fila de Extratos',
+        to: '/financeiro',
+        icon: ClipboardCheck,
+        requirement: 'canReviewStatements',
+      },
+      {
+        kind: 'leaf',
         label: 'Extrato Detalhado',
         to: '/financeiro/detalhado',
         icon: ScrollText,
@@ -171,6 +181,15 @@ export const NAV_ITEMS: readonly NavEntry[] = [
         requirement: 'canReviewStatements',
       },
     ],
+  },
+  {
+    kind: 'leaf',
+    label: 'Estrutura',
+    to: '/estrutura',
+    icon: Boxes,
+    // A mesma flag que `GET /companies` e `GET /companies/{id}/units`
+    // exigem (PP-107).
+    requirement: 'canViewCompanyStructure',
   },
   {
     kind: 'group',
@@ -218,6 +237,21 @@ export const NAV_ITEMS: readonly NavEntry[] = [
         to: '/sincronizacao/reenviar-tse',
         icon: RefreshCw,
         requirement: { allOf: [{ pagana: true }, 'canReplayTseRecords'] },
+      },
+      // PP-108: a mesma guarda da rota — uma fonte só.
+      {
+        kind: 'leaf',
+        label: 'Auditoria',
+        to: '/auditoria',
+        icon: FileSearch,
+        requirement: requirementForPath('/auditoria') ?? { allOf: [] },
+      },
+      {
+        kind: 'leaf',
+        label: 'Exceções',
+        to: '/excecoes',
+        icon: AlertTriangle,
+        requirement: requirementForPath('/excecoes') ?? { allOf: [] },
       },
     ],
   },

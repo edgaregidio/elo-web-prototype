@@ -5,9 +5,11 @@ import { Check, Copy, FileText, Mail, Plus, Ticket } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { LIST_IDS } from '../components/list/list-ids'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useWorkContext } from '../features/context/use-work-context'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
@@ -23,15 +25,23 @@ import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/ca
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
-import { VOUCHER_STATUS_BADGE } from '../features/vouchers/voucher-status-badge'
 import {
+  VOUCHER_STATUS_BADGE,
   isConsumedStatus,
   isRenderableStatus,
   VOUCHER_CANCEL_REASON_LABELS,
 } from '../features/vouchers/voucher-status'
-import { formatDate } from '../lib/format'
+import { formatCentsBRL, formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
+
+/**
+ * PP-415: a aba "Disponíveis" precisa pedir os DOIS status com esse rótulo
+ * na lista (`VOUCHER_STATUS_BADGE`) — ISSUED e AVAILABLE —, não só o
+ * segundo. A aba/URL continua um valor só; a tradução pra vários `status=`
+ * na API fica isolada aqui.
+ */
+const STATUS_TAB_TO_API: Record<string, string[]> = { AVAILABLE: ['ISSUED', 'AVAILABLE'] }
 
 interface VoucherRowActionsProps {
   voucher: Voucher
@@ -137,6 +147,14 @@ export function Vouchers() {
     defaults: { status: 'AVAILABLE' },
     quickFilters: ['status'],
     defaultSort: '-issuedAt',
+    // PP-415: BLOCKED nunca é gravado no sistema (não existe chamador de
+    // `block()`) — um valor fora desta lista (sessão antiga com o filtro
+    // persistido do PP-207, link antigo, URL editada à mão) é tratado como
+    // ausente e cai no default, em vez de prender a tela numa aba que
+    // sempre volta vazia.
+    filterOptions: {
+      status: ['ALL', 'AVAILABLE', 'VALIDATED', 'CONSUMED', 'EXPIRED', 'CANCELLED'],
+    },
   })
 
   // O sentinela 'ALL' existe só para a UI (tab "Todos" precisa de um valor
@@ -145,13 +163,19 @@ export function Vouchers() {
   // é filtro próprio desta tela: `?periodo=` do contexto de trabalho (PP-98,
   // cabeçalho) é a única fonte — sem um segundo `?period=` local.
   const apiParams = useMemo(() => {
-    const params: ListVouchersParams = { ...list.queryParams }
-    if (params.status === 'ALL') delete params.status
+    const { status, ...rest } = list.queryParams
+    const params: ListVouchersParams = { ...rest }
+    if (status !== undefined && status !== 'ALL') {
+      params.status =
+        typeof status === 'string' && status in STATUS_TAB_TO_API
+          ? STATUS_TAB_TO_API[status]
+          : String(status)
+    }
     // Um limite explícito de EMISSÃO substitui o `period` na API (que, para
     // CANCELLED, lê a emissão): aí o mês não vira intervalo de cancelamento.
     // Limite de consumo não substitui nada — soma-se ao intervalo.
     const hasExplicitBound = Boolean(params.issuedFrom || params.issuedTo)
-    if (period && params.status === 'CANCELLED' && !hasExplicitBound) {
+    if (period && status === 'CANCELLED' && !hasExplicitBound) {
       // A API lê `period` pela data de EMISSÃO para CANCELLED (só CONSUMED
       // ganha a coluna própria): um voucher emitido em setembro e cancelado
       // em outubro sumiria de outubro. O mês vira o intervalo de cancelamento,
@@ -205,7 +229,7 @@ export function Vouchers() {
       {
         id: 'voucher',
         header: 'Voucher',
-        meta: { sortKey: 'code' },
+        meta: { sortKey: 'code', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => {
           const v = row.original
           const code = v.code || v.id.slice(0, 8)
@@ -263,13 +287,20 @@ export function Vouchers() {
       {
         id: 'beneficiary',
         header: 'Beneficiário',
+        // PP-425: a API ordena por esse campo desde PP-414. O PP-320 (Done)
+        // entrou sem coluna nova: valor, parceiro, emissão, uso e validade
+        // seguem dentro das células `voucher`/`benefit`, então só Beneficiário
+        // e Benefício recebem sortKey. Ordenar pelas demais exige colunas
+        // próprias (tarefa de redesenho à parte).
+        meta: { sortKey: 'beneficiary.name' },
         cell: ({ row }) => {
           const v = row.original
           return (
-            <div>
-              <p className="text-sm font-bold text-text-base">
-                {v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
-              </p>
+            <div className="min-w-0">
+              <TruncatedText
+                value={v.beneficiary?.name ?? v.beneficiaryName ?? '—'}
+                className="text-sm font-bold text-text-base"
+              />
               {v.beneficiaryKind && (
                 <p className="text-xs font-semibold text-text-muted">
                   {BENEFICIARY_KIND_LABELS[v.beneficiaryKind]}
@@ -282,22 +313,39 @@ export function Vouchers() {
       {
         id: 'benefit',
         header: 'Benefício',
+        // Secundário à identificação da linha (código/beneficiário/status já
+        // bastam pra triagem): some primeiro em telas estreitas (PP-470).
+        // PP-425: ordenável pelo cabeçalho (chave da API desde PP-414).
+        meta: { priority: 'low', sortKey: 'benefit.name' },
         cell: ({ row }) => {
           const v = row.original
           const benefitName = v.benefit?.name ?? v.benefitName ?? 'Benefício'
           const partnerName = v.establishment?.name ?? v.establishmentName
+          const label = partnerName ? `${benefitName} [${partnerName}]` : benefitName
           return (
-            <span className="text-sm font-bold text-text-base">
-              {benefitName}
-              {partnerName && <span className="text-text-muted"> [{partnerName}]</span>}
-            </span>
+            <div>
+              <TruncatedText value={label} className="text-sm font-bold text-text-base" />
+              {/* PP-320: valor agrupado aqui (não em coluna própria) — a
+                  tabela já ocupa a largura disponível, e isto só cresce a
+                  altura da célula, nunca a largura. Sem valor (cortesia)
+                  mostra um badge, nunca "R$ 0,00". */}
+              <div className="mt-1">
+                {v.quantitativeReference === true ? (
+                  <StatusBadge tone="slate" label="Cortesia" />
+                ) : (
+                  <span className="text-sm font-black text-primary">
+                    {formatCentsBRL(v.valueSnapshotCents)}
+                  </span>
+                )}
+              </div>
+            </div>
           )
         },
       },
       {
         id: 'status',
         header: 'Status',
-        meta: { sortKey: 'status' },
+        meta: { sortKey: 'status', cardRole: 'highlight' },
         cell: ({ row }) => {
           const badge = VOUCHER_STATUS_BADGE[row.original.status] ?? {
             tone: 'slate' as const,
@@ -319,7 +367,7 @@ export function Vouchers() {
       {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        meta: { align: 'right', essential: true, cardRole: 'actions' },
         cell: ({ row }) => (
           <VoucherRowActions
             voucher={row.original}
@@ -375,10 +423,10 @@ export function Vouchers() {
             {[
               { id: 'ALL', label: 'Todos' },
               { id: 'AVAILABLE', label: 'Disponíveis' },
+              { id: 'VALIDATED', label: 'Reservados' },
               { id: 'CONSUMED', label: 'Consumidos' },
               { id: 'EXPIRED', label: 'Expirados' },
               { id: 'CANCELLED', label: 'Cancelados' },
-              { id: 'BLOCKED', label: 'Bloqueados' },
             ].map((tab) => {
               const isActive = (list.filters.status ?? 'AVAILABLE') === tab.id
               return (
@@ -432,6 +480,7 @@ export function Vouchers() {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.vouchers}
         data={vouchersQuery.data?.items ?? []}
         total={vouchersQuery.data?.total ?? 0}
         list={list}

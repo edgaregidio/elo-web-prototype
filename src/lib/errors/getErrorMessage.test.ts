@@ -25,7 +25,9 @@ describe('getErrorMessage — cadeia de resolução', () => {
     })
     const message = getErrorMessage(normalizeError(source))
 
-    expect(message).toBe('Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.')
+    expect(message).toBe(
+      'Este usuário foi alterado por outra pessoa. Atualize a tela e tente de novo.',
+    )
     expect(message).not.toContain('raw backend text')
   })
 
@@ -69,6 +71,17 @@ describe('getErrorMessage — cadeia de resolução', () => {
     expect(message).toBe(STATUS_MESSAGES[404])
   })
 
+  it('listPreferences.put (PP-468) sem código: cai no genérico do status, sem texto técnico', () => {
+    const source = httpError('listPreferences.put', 400, {
+      technicalMessage: 'Bad Request Exception: columnOrder must be an array',
+    })
+    const message = getErrorMessage(normalizeError(source))
+
+    expect(message).toBe(STATUS_MESSAGES[400])
+    expect(message).not.toContain('Exception')
+    expect(message).not.toContain('columnOrder')
+  })
+
   it('erro totalmente desconhecido produz a mensagem genérica, nunca vazia', () => {
     const message = getErrorMessage(normalizeError(new Error('SyntaxError: Unexpected token <')))
 
@@ -87,6 +100,18 @@ describe('getErrorMessage — perfil e conta de parceiro (PP-358)', () => {
       403,
       'PARTNER_PERMISSIONS_FIXED',
       'Contas de parceiro têm permissões fixas pelo perfil e não recebem concessões adicionais.',
+    ],
+    [
+      'user.create',
+      403,
+      'GAV_ONLY_FLAG_ON_PARTNER',
+      'Contas de parceiro não podem ter permissões exclusivas da GAV, nem pelo perfil nem por concessão. Nada foi gravado.',
+    ],
+    [
+      'user.update',
+      403,
+      'GAV_ONLY_FLAG_ON_PARTNER',
+      'Contas de parceiro não podem ter permissões exclusivas da GAV, nem pelo perfil nem por concessão. Nada foi gravado.',
     ],
   ] as const)('%s %i %s: o código vence o texto do status, sem vazar o texto do servidor', (op, status, code, expected) => {
     const message = getErrorMessage(

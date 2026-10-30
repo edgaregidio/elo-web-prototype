@@ -30,6 +30,9 @@ export const PERMISSION_FLAGS = [
   // cancelar voucher avulso (PP-131/PP-448): sem reemissão — trocar é
   // `POST /vouchers` com `replaceVoucherId`.
   'canCancelVouchers',
+  // central que lê o extrato do tenant inteiro em payouts/aging (PP-759):
+  // reservada ao superadmin Pagana, concedida conta a conta.
+  'canViewTenantWideStatements',
 ] as const
 
 export type PermissionFlag = (typeof PERMISSION_FLAGS)[number]

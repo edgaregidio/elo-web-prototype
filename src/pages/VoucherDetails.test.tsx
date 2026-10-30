@@ -10,6 +10,7 @@ import {
   getVoucherNotifications,
   getVoucherTimeline,
   getVoucherTse,
+  getVoucherValidations,
   sendVoucherEmail,
 } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
@@ -21,10 +22,15 @@ vi.mock('../features/vouchers/api/vouchers-api', () => ({
   getVoucher: vi.fn(),
   getVoucherTimeline: vi.fn(),
   getVoucherNotifications: vi.fn(),
+  getVoucherValidations: vi.fn(),
   getVoucherTse: vi.fn(),
   downloadVoucherPdf: vi.fn(),
   sendVoucherEmail: vi.fn(),
   cancelVoucher: vi.fn(),
+}))
+
+vi.mock('../components/@core/CustomToast', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 
 const plain = (s: string) => s.replaceAll(String.fromCharCode(160), ' ')
@@ -67,6 +73,7 @@ describe('VoucherDetails', () => {
   beforeEach(() => {
     vi.mocked(getVoucherTimeline).mockImplementation(forbidden)
     vi.mocked(getVoucherNotifications).mockImplementation(forbidden)
+    vi.mocked(getVoucherValidations).mockImplementation(forbidden)
     vi.mocked(getVoucherTse).mockImplementation(forbidden)
   })
   afterEach(() => vi.resetAllMocks())
@@ -153,6 +160,72 @@ describe('VoucherDetails', () => {
     expect(screen.queryByText('Voucher não encontrado.')).toBeNull()
   })
 
+  describe('ID do casal no TSE (PP-382)', () => {
+    const clipboardSpy = vi.fn().mockResolvedValue(undefined)
+
+    beforeEach(() => {
+      Object.assign(navigator, { clipboard: { writeText: clipboardSpy } })
+    })
+    afterEach(() => clipboardSpy.mockClear())
+
+    it('casal com ID do TSE mostra a linha, e Copiar funciona', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        beneficiaryKind: 'COUPLE',
+        beneficiaryTseId: '900123',
+      })
+      renderPage()
+
+      expect(await screen.findByText('ID do casal no TSE')).toBeInTheDocument()
+      expect(screen.getByText('900123')).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+
+      expect(clipboardSpy).toHaveBeenCalledWith('900123')
+      expect(notify.success).toHaveBeenCalledWith(
+        'ID copiado!',
+        'O ID do casal no TSE (900123) foi copiado.',
+      )
+    })
+
+    it('casal SEM ID do TSE: a linha não aparece (nem "—")', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        beneficiaryKind: 'COUPLE',
+        beneficiaryTseId: null,
+      })
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      expect(screen.queryByText('ID do casal no TSE')).not.toBeInTheDocument()
+    })
+
+    it('voucher de PJ: a linha não aparece mesmo com o campo preenchido', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        beneficiaryKind: 'COMPANY',
+        beneficiaryTseId: '900123',
+      })
+      renderPage()
+
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      expect(screen.queryByText('ID do casal no TSE')).not.toBeInTheDocument()
+    })
+
+    it('o uuid interno do beneficiário (beneficiary.id) nunca aparece na tela', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        beneficiaryKind: 'COUPLE',
+        beneficiary: { id: 'ben-uuid-interno', name: 'Ana e Beto' },
+        beneficiaryTseId: '900123',
+      })
+      renderPage()
+
+      await screen.findByText('900123')
+      expect(screen.queryByText('ben-uuid-interno')).not.toBeInTheDocument()
+    })
+  })
+
   it('403 no voucher diz que falta permissão, sem "Tentar novamente" inútil', async () => {
     vi.mocked(getVoucher).mockRejectedValue(new ApiError({ message: 'x', status: 403 }))
     renderPage()
@@ -204,6 +277,17 @@ describe('VoucherDetails', () => {
         requestedBy: null,
       },
     ])
+    vi.mocked(getVoucherValidations).mockResolvedValue([
+      {
+        id: 'val1',
+        action: 'CONSUME',
+        method: 'QR',
+        outcome: 'SUCCESS',
+        occurredAt: '2026-09-01T10:02:00.000Z',
+        establishment: { id: 'e-1', name: 'LAGOA DO PARAISO' },
+        offline: false,
+      },
+    ])
     vi.mocked(getVoucherTse).mockResolvedValue({
       state: 'WRITTEN',
       source: null,
@@ -214,10 +298,13 @@ describe('VoucherDetails', () => {
 
     expect(await screen.findByRole('heading', { name: 'Linha do tempo' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Envios' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Validações' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'TSE' })).toBeInTheDocument()
     expect(await screen.findByText('Emitido')).toBeInTheDocument()
     expect(await screen.findByText('voucher-issued')).toBeInTheDocument()
     expect(await screen.findByText('Gravado no TSE')).toBeInTheDocument()
+    expect(await screen.findByText('Sucesso')).toBeInTheDocument()
+    expect(screen.getByText('QR Code')).toBeInTheDocument()
   })
 
   it('esconde a seção cujo endpoint responde 403, sem erro na tela', async () => {
@@ -228,8 +315,57 @@ describe('VoucherDetails', () => {
     expect(await screen.findByRole('heading', { name: 'Linha do tempo' })).toBeInTheDocument()
     await screen.findByText('Emitido')
     expect(screen.queryByRole('heading', { name: 'Envios' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Validações' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'TSE' })).toBeNull()
     expect(screen.queryByText(/Não foi possível carregar esta seção/)).toBeNull()
+  })
+
+  it('mostra o badge "Referência quantitativa" e omite o valor em R$', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, quantitativeReference: true })
+    renderPage()
+
+    expect(await screen.findByText('Referência quantitativa')).toBeInTheDocument()
+    expect(screen.getByText(/Sem valor em R\$/)).toBeInTheDocument()
+    expect(screen.queryByText(/Valor oficial/)).toBeNull()
+  })
+
+  it('não mostra o badge quantitativo nem esconde o valor para um voucher comum', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderPage()
+
+    expect(await screen.findByText(/Valor oficial/)).toBeInTheDocument()
+    expect(screen.queryByText('Referência quantitativa')).toBeNull()
+  })
+
+  it('"Ver parceiro" leva ao estabelecimento do voucher, para quem tem PARTNERS_READ', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderPage(paganaUser({ permissions: ['canIssueVouchers', 'canManageMasterData'] }))
+
+    const link = await screen.findByRole('link', { name: 'Ver parceiro' })
+    expect(link).toHaveAttribute('href', '/parceiros/e-1')
+  })
+
+  it('sem estabelecimento (ou sem id), não mostra "Ver parceiro"', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      establishment: null,
+      establishmentName: 'LAGOA DO PARAISO',
+    })
+    renderPage(paganaUser({ permissions: ['canIssueVouchers', 'canManageMasterData'] }))
+
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    expect(screen.queryByRole('link', { name: 'Ver parceiro' })).toBeNull()
+  })
+
+  // `/parceiros/:partnerId` exige PARTNERS_READ (routes.tsx: canManageMasterData
+  // OU canReviewStatements) — sem nenhuma das duas, o link levaria a um
+  // redirect silencioso para "/" (RequirePermission), então não deve renderizar.
+  it('sem canManageMasterData/canReviewStatements, não mostra "Ver parceiro"', async () => {
+    vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+    renderPage(paganaUser({ permissions: ['canIssueVouchers'] }))
+
+    await screen.findByRole('heading', { name: 'K7M2QX' })
+    expect(screen.queryByRole('link', { name: 'Ver parceiro' })).toBeNull()
   })
 
   it('avisa quando a linha do tempo está truncada', async () => {
@@ -1131,6 +1267,17 @@ describe('VoucherDetails', () => {
     expect(screen.queryByText('Deste voucher')).toBeNull()
     const nota = screen.getByText(/Valor do voucher \(fora da lista atual\)/)
     expect(plain(nota.textContent ?? '')).toBe('Valor do voucher (fora da lista atual): R$ 120,00')
+  })
+
+  it('cortesia (quantitativeReference) não mostra "fora da lista atual: R$ 0,00"', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      valueSnapshotCents: 0,
+      quantitativeReference: true,
+    })
+    renderPage()
+    expect(await screen.findByText('Referência quantitativa')).toBeInTheDocument()
+    expect(screen.queryByText(/fora da lista atual/)).toBeNull()
   })
 
   it('valor dentro da lista não mostra a nota de fora da lista', async () => {

@@ -690,9 +690,23 @@ export function MonthlyClosing() {
                             inteiro no `title`.
                           */}
                           <div className={PARTNER_CELL_CLASS}>
-                            <span className="truncate" title={item.establishment?.name}>
-                              {item.establishment?.name ?? '—'}
-                            </span>
+                            {/* O nome abre a página do extrato do mês (PP-59). A tela
+                                já é atrás de `canReviewStatements`, o mesmo requisito
+                                da rota de destino. Sem o parceiro na linha não há
+                                endereço a montar. */}
+                            {item.establishment?.id && item.establishment.name ? (
+                              <Link
+                                to={`/financeiro/extratos/${item.establishment.id}/${item.period}`}
+                                className="truncate hover:text-primary hover:underline"
+                                title={item.establishment.name}
+                              >
+                                {item.establishment.name}
+                              </Link>
+                            ) : (
+                              <span className="truncate" title={item.establishment?.name}>
+                                {item.establishment?.name ?? '—'}
+                              </span>
+                            )}
                             {blockers.length > 0 && (
                               <span
                                 data-slot="row-blocker"

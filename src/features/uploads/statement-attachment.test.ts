@@ -29,6 +29,17 @@ describe('validateStatementAttachment', () => {
     })
   })
 
+  it('infere pela extensão também quando o navegador manda application/octet-stream', () => {
+    expect(validateStatementAttachment(file('NF.pdf', 'application/octet-stream'))).toEqual({
+      ok: true,
+      contentType: 'application/pdf',
+    })
+    expect(validateStatementAttachment(file('NF.exe', 'application/octet-stream'))).toEqual({
+      ok: false,
+      message: ATTACHMENT_TYPE_MESSAGE,
+    })
+  })
+
   it('recusa arquivo vazio', () => {
     expect(validateStatementAttachment(file('nf.pdf', 'application/pdf', 0))).toEqual({
       ok: false,

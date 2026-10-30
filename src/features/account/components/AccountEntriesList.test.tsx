@@ -28,13 +28,15 @@ const entry = (over: Partial<AccountEntry> = {}): AccountEntry => ({
 const page = (items: AccountEntry[], total = items.length, offset = 0) =>
   ({ items, total, limit: 30, offset }) as never
 
-function renderList(showValues = true) {
+function renderList(showValues = true, period = '2026-10') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const ui = (p: string) => (
     <QueryClientProvider client={client}>
-      <AccountEntriesList establishmentId="e1" period="2026-10" showValues={showValues} />
-    </QueryClientProvider>,
+      <AccountEntriesList establishmentId="e1" period={p} showValues={showValues} />
+    </QueryClientProvider>
   )
+  const view = render(ui(period))
+  return { ...view, rerenderPeriod: (p: string) => view.rerender(ui(p)) }
 }
 
 beforeEach(() => vi.mocked(listAccountEntries).mockReset())
@@ -141,6 +143,28 @@ describe('AccountEntriesList', () => {
     renderList()
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Você não tem acesso a esse estabelecimento.',
+    )
+  })
+
+  it('trocar o período volta à primeira página (não pede offset além do novo total)', async () => {
+    vi.mocked(listAccountEntries).mockResolvedValue(page([entry()], 65))
+    const { rerenderPeriod } = renderList()
+    await screen.findByText(/ABC123/)
+    fireEvent.click(screen.getByRole('button', { name: /próxima|next/i }))
+    await waitFor(() =>
+      expect(vi.mocked(listAccountEntries)).toHaveBeenLastCalledWith('e1', {
+        period: '2026-10',
+        limit: 30,
+        offset: 30,
+      }),
+    )
+    rerenderPeriod('2026-09')
+    await waitFor(() =>
+      expect(vi.mocked(listAccountEntries)).toHaveBeenLastCalledWith('e1', {
+        period: '2026-09',
+        limit: 30,
+        offset: 0,
+      }),
     )
   })
 })

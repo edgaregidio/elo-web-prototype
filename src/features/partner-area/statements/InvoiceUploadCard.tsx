@@ -64,6 +64,7 @@ export function InvoiceUploadCard({
   const handleChange = (selected: File | null) => {
     setFile(null)
     setFileError(null)
+    upload.clearError()
     setConfirming(false)
     if (!selected) return
     const validation = validateStatementAttachment(selected)

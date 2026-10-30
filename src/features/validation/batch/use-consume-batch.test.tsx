@@ -182,7 +182,7 @@ describe('useConsumeBatch', () => {
       expect(store.getSnapshot().map((i) => i.status)).toEqual(['queued', 'queued'])
     })
 
-    it('409 IDEMPOTENCY_KEY_CONFLICT não marca incerteza e cada item mantém a sua chave', async () => {
+    it('409 IDEMPOTENCY_KEY_CONFLICT não marca incerteza e cada item volta com chave nova', async () => {
       const store = fill(2)
       const keys = store.getSnapshot().map((i) => i.idempotencyKey)
       vi.mocked(consumeBatch).mockRejectedValue(
@@ -198,7 +198,10 @@ describe('useConsumeBatch', () => {
         await result.current.mutateAsync([...store.getSnapshot()]).catch(() => {})
       })
       expect(store.getSnapshot().map((i) => i.status)).toEqual(['queued', 'queued'])
-      expect(store.getSnapshot().map((i) => i.idempotencyKey)).toEqual(keys)
+      const renewed = store.getSnapshot().map((i) => i.idempotencyKey)
+      renewed.forEach((key, index) => expect(key).not.toBe(keys[index]))
+      expect(new Set(renewed).size).toBe(2)
+      expect(store.getSnapshot().every((i) => i.occurredAt === undefined)).toBe(true)
     })
 
     it('reenvio após a queda usa as mesmas chaves e o occurred_at original; replayed parcial', async () => {

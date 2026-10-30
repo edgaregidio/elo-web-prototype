@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from 'vite'
 import { configDefaults } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -21,7 +22,48 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      // PP-685: service worker SEM offline. Só a casca do app (index, JS, CSS,
+      // fontes, imagens) entra no pré-cache; `/api` passa sempre pela rede e
+      // nada mais é guardado em runtime.
+      VitePWA({
+        // `prompt`, não `autoUpdate`: no `autoUpdate` o plugin recarrega a aba
+        // sozinho ao ativar o SW novo e `onNeedRefresh` nunca dispara, o que
+        // quebra o aviso "Nova versão disponível" e recarregaria no meio de uma
+        // baixa. Em `prompt` o SW novo espera até o operador clicar "Recarregar".
+        registerType: 'prompt',
+        // O registro é do hook `useServiceWorkerUpdate` (só com VITE_PARTNER_WEB).
+        injectRegister: false,
+        // Usa o public/manifest.webmanifest (PP-683).
+        manifest: false,
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api\//],
+          // Únicas regras de runtime, ambas NetworkOnly: /api nunca vem de
+          // cache. O Workbox casa RegExp contra a URL COMPLETA (https://host/...),
+          // então `/^\/api\//` nunca casaria: o caminho vai numa função. A segunda
+          // cobre a API em outra origem (VITE_API_URL absoluta, caso de staging e
+          // prod). Sem página offline.
+          runtimeCaching: [
+            {
+              urlPattern: ({ url }: { url: URL }) => url.pathname.startsWith('/api/'),
+              handler: 'NetworkOnly',
+            },
+            ...(/^https?:\/\//.test(apiUrl)
+              ? [
+                  {
+                    urlPattern: new RegExp(`^${apiUrl.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`),
+                    handler: 'NetworkOnly' as const,
+                  },
+                ]
+              : []),
+          ],
+        },
+      }),
+    ],
     server: {
       proxy: {
         '/api': {

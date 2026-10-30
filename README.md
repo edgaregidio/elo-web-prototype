@@ -72,6 +72,25 @@ export default defineConfig([
 ])
 ```
 
+## PWA
+
+O Partner Web é instalável (PP-522). O service worker (`sw.js`, gerado por `vite-plugin-pwa` no `npm run build`; config em `vite.config.ts`) **não dá suporte offline**.
+
+- **Pré-cache (só a casca):** `index.html`, JS, CSS, fontes `woff2`, PNG e SVG do bundle. Nada mais é guardado.
+- **`/api` nunca vem de cache:** `NetworkOnly` para `/api/*` e para a origem de `VITE_API_URL`. Com a rede fora a chamada falha, em vez de devolver dado velho. Resposta de API e dado de sessão (`localStorage`) não entram no cache do service worker. Não há página offline.
+- **Só com `VITE_PARTNER_WEB` ligada:** o registro é do hook `useServiceWorkerUpdate` (`src/pwa/`). A flag é embutida no bundle; desligada, nenhum service worker é registrado.
+- **Atualização:** `registerType: 'prompt'`. Ao publicar versão nova, o SW novo espera e a tela mostra "Nova versão disponível" com o botão "Recarregar". A página nunca recarrega sozinha (não perde uma baixa em andamento). Não usamos `autoUpdate` porque ele recarrega sozinho e nunca avisa.
+- **Ícones:** `npm run pwa:icons` regenera `public/icons/*` e `public/apple-touch-icon.png` a partir de `public/icon-voucher-purple.png`.
+
+### Testar a atualização em `vite preview`
+
+O service worker só existe no build (não em `npm run dev`).
+
+1. `VITE_PARTNER_WEB=true npm run build && npm run preview` e abra `http://localhost:4173` (o DevTools, aba Application, mostra o SW ativo e o Cache Storage).
+2. Sem fechar a aba, mude algo visível (um texto), rode o build de novo e deixe o `preview` servindo o `dist` novo.
+3. Na aba aberta, Application → Service Workers → "Update" (ou recarregue uma vez): aparece o aviso "Nova versão disponível". A página só recarrega ao clicar em "Recarregar".
+4. Conferir o cache: o Cache Storage tem só arquivos da casca, nenhuma URL de `/api`. Automatizado em `e2e/pwa-cache.spec.ts` (`E2E_BASE_URL=http://localhost:4173 npx playwright test pwa-cache`).
+
 ## Documentação do fluxo
 
 - [Validação em lote do parceiro](docs/validacao-em-lote.md): fila, chaves de idempotência,

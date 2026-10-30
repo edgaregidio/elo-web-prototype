@@ -1,0 +1,61 @@
+import { renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { registerSW, updateSW, actionable } = vi.hoisted(() => {
+  const updateSW = vi.fn().mockResolvedValue(undefined)
+  return { registerSW: vi.fn(() => updateSW), updateSW, actionable: vi.fn() }
+})
+
+vi.mock('virtual:pwa-register', () => ({ registerSW }))
+vi.mock('../components/@core/CustomToast', () => ({ notify: { actionable } }))
+
+import { UPDATE_TOAST_ID, useServiceWorkerUpdate } from './useServiceWorkerUpdate'
+
+function lastOptions() {
+  const calls = registerSW.mock.calls as unknown as [{ onNeedRefresh: () => void }][]
+  return calls[calls.length - 1][0]
+}
+
+describe('useServiceWorkerUpdate (PP-685)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('não registra o service worker com a flag do parceiro desligada', () => {
+    renderHook(() => useServiceWorkerUpdate(false))
+    expect(registerSW).not.toHaveBeenCalled()
+  })
+
+  it('registra uma vez com a flag ligada e não avisa antes de haver versão nova', () => {
+    const { rerender } = renderHook(() => useServiceWorkerUpdate(true))
+    rerender()
+    expect(registerSW).toHaveBeenCalledTimes(1)
+    expect(actionable).not.toHaveBeenCalled()
+  })
+
+  it('mostra o aviso persistente quando há versão nova, sem recarregar sozinho', () => {
+    renderHook(() => useServiceWorkerUpdate(true))
+    lastOptions().onNeedRefresh()
+
+    expect(actionable).toHaveBeenCalledTimes(1)
+    const [id, message, action] = actionable.mock.calls[0] as [
+      string,
+      string,
+      { label: string; onClick: () => void },
+    ]
+    expect(id).toBe(UPDATE_TOAST_ID)
+    expect(message).toBe('Nova versão disponível')
+    expect(action.label).toBe('Recarregar')
+    expect(updateSW).not.toHaveBeenCalled()
+  })
+
+  it('só aplica a atualização ao clicar em "Recarregar"', () => {
+    renderHook(() => useServiceWorkerUpdate(true))
+    lastOptions().onNeedRefresh()
+    const action = (actionable.mock.calls[0] as [string, string, { onClick: () => void }])[2]
+
+    action.onClick()
+
+    expect(updateSW).toHaveBeenCalledWith(true)
+  })
+})

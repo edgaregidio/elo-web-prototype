@@ -119,9 +119,11 @@ describe('AdminBlock — quantitativos no resumo (PP-95)', () => {
     renderBlock()
 
     const issued = (await screen.findByText('Vouchers Emitidos')).parentElement!
-    expect(issued.querySelector('dd')?.textContent).toBe('4 (+ 1 quantitativo)')
+    expect(issued.querySelector('dd .sr-only')?.textContent).toBe(' (+ 1 quantitativo)')
+    expect(issued.querySelectorAll('dd .sr-only')).toHaveLength(1)
     const consumed = screen.getByText('Vouchers Consumidos').parentElement!
-    expect(consumed.querySelector('dd')?.textContent).toBe('3 (+ 2 quantitativos)')
+    expect(consumed.querySelector('dd .sr-only')?.textContent).toBe(' (+ 2 quantitativos)')
+    expect(consumed.querySelectorAll('dd .sr-only')).toHaveLength(1)
   })
 
   it('Q = 0 ou campo ausente: nenhuma menção a quantitativo', async () => {

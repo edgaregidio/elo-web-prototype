@@ -10,7 +10,14 @@ describe('QuantitativeNote', () => {
         <QuantitativeNote count={1} />
       </span>,
     )
-    expect(container.textContent).toBe('12 (+ 1 quantitativo)')
+    // Uma frase só para o leitor de tela; o texto visível fica fora dele.
+    const srOnly = container.querySelector('.sr-only')
+    expect(srOnly?.textContent).toBe(' (+ 1 quantitativo)')
+    expect(container.querySelectorAll('.sr-only')).toHaveLength(1)
+    const visible = Array.from(container.querySelectorAll('span')).find(
+      (el) => el.getAttribute('aria-hidden') === 'true',
+    )
+    expect(visible?.textContent).toBe('+ 1 quantitativo')
   })
 
   it('Q = 0: nada', () => {

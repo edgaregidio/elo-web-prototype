@@ -156,12 +156,14 @@ function MonthlySummary() {
               {totals.financialIssuedCount.toLocaleString('pt-BR')}
               {quantitativeIssued && (
                 <>
-                  {/* Lida como parêntese, não colada ao número. */}
-                  <span className="sr-only"> (</span>
-                  <span className="block text-[11px] font-black text-quantitative">
+                  {/* Uma frase só para o leitor de tela; o visível fica fora dele. */}
+                  <span className="sr-only"> ({quantitativeIssued})</span>
+                  <span
+                    aria-hidden="true"
+                    className="block text-[11px] font-black text-quantitative"
+                  >
                     {quantitativeIssued}
                   </span>
-                  <span className="sr-only">)</span>
                 </>
               )}
             </dd>
@@ -174,12 +176,14 @@ function MonthlySummary() {
               {totals.consumedCount.toLocaleString('pt-BR')}
               {quantitativeNote && (
                 <>
-                  {/* Lida como parêntese, não colada ao número. */}
-                  <span className="sr-only"> (</span>
-                  <span className="block text-[11px] font-black text-quantitative">
+                  {/* Uma frase só para o leitor de tela; o visível fica fora dele. */}
+                  <span className="sr-only"> ({quantitativeNote})</span>
+                  <span
+                    aria-hidden="true"
+                    className="block text-[11px] font-black text-quantitative"
+                  >
                     {quantitativeNote}
                   </span>
-                  <span className="sr-only">)</span>
                 </>
               )}
             </dd>

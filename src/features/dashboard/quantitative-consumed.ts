@@ -1,4 +1,5 @@
 import { formatQuantitativeCount } from '../vouchers/voucher-value'
+import { quantitativeIssuedOf } from './summarize-dashboard'
 import type { EstablishmentDashboardSummary } from './types/dashboard-summary.types'
 
 /**
@@ -27,7 +28,7 @@ export function quantitativeConsumedNote(
 export function quantitativeIssuedNote(
   establishments: EstablishmentDashboardSummary[],
 ): string | null {
-  const total = establishments.reduce((sum, entry) => sum + (entry.quantitativeIssuedCount ?? 0), 0)
+  const total = establishments.reduce((sum, entry) => sum + quantitativeIssuedOf(entry), 0)
   const label = formatQuantitativeCount(total)
   return label ? `+ ${label}` : null
 }

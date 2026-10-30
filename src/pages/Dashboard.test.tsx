@@ -143,7 +143,9 @@ describe('Dashboard — números da API', () => {
     await screen.findByText('Vouchers Emitidos')
     await waitFor(() => expect(cardValue('Vouchers Emitidos')).toHaveTextContent('25'))
     const card = screen.getByText('Vouchers Emitidos').closest('div.bg-card') as HTMLElement
-    expect(within(card).getAllByText(/\+ 5 quantitativos/).length).toBeGreaterThan(0)
+    // A nota VISÍVEL (linha do ícone), não só a cópia do leitor de tela.
+    const visible = card.querySelector('p[aria-hidden="true"]')
+    expect(visible).toHaveTextContent('+ 5 quantitativos')
   })
 
   it('Faturamentos Recentes mostra o parceiro mais recente e seu repasse formatado', async () => {

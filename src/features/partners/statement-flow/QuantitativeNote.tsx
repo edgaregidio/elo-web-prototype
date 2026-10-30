@@ -7,15 +7,17 @@ import { formatQuantitativeCount } from '../../vouchers/voucher-value'
 export function QuantitativeNote({ count, className = '' }: { count: number; className?: string }) {
   const label = formatQuantitativeCount(count)
   if (!label) return null
-  // Os parênteses `sr-only` fazem o leitor de tela ler "12 (+ 1 quantitativo)",
-  // não "12+ 1 quantitativo" colado ao número (review da PR #140).
+  // Uma frase só para o leitor de tela, " (+ 1 quantitativo)", lida junto do
+  // número; o texto visível fica fora dele (review da PR #140).
   return (
     <>
-      <span className="sr-only"> (</span>
-      <span className={`block text-[11px] font-black text-quantitative ${className}`}>
+      <span className="sr-only"> (+ {label})</span>
+      <span
+        aria-hidden="true"
+        className={`block text-[11px] font-black text-quantitative ${className}`}
+      >
         + {label}
       </span>
-      <span className="sr-only">)</span>
     </>
   )
 }

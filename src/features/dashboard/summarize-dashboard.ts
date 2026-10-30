@@ -10,6 +10,8 @@ export interface DashboardTotals {
    * do card "Vouchers Emitidos" (decisão do dono, 30/10) e a base da taxa.
    */
   financialIssuedCount: number
+  /** As emissões quantitativas, limitadas por estabelecimento ao `issuedCount`. */
+  quantitativeIssuedCount: number
   consumedCount: number
   expiredCount: number
   /**
@@ -32,12 +34,15 @@ export function summarizeDashboard(
 ): DashboardTotals {
   let issuedCount = 0
   let financialIssuedCount = 0
+  let quantitativeIssuedCount = 0
   let consumedCount = 0
   let expiredCount = 0
   let totalDueCents = 0
   for (const item of establishments) {
     issuedCount += item.issuedCount
-    financialIssuedCount += item.issuedCount - (item.quantitativeIssuedCount ?? 0)
+    const quantitative = quantitativeIssuedOf(item)
+    quantitativeIssuedCount += quantitative
+    financialIssuedCount += item.issuedCount - quantitative
     consumedCount += item.consumedCount
     expiredCount += item.expiredCount
     for (const statement of item.statements) totalDueCents += statement.totalDueCents ?? 0
@@ -45,14 +50,23 @@ export function summarizeDashboard(
   return {
     establishmentCount: countEstablishments(establishments),
     issuedCount,
-    // Piso em zero só no TOTAL: os contadores não são reconciliados no
-    // fechamento, e um Q maior que o total não pode virar número negativo no
-    // card. Por estabelecimento, o piso fazia card + nota passarem do
-    // issuedCount e tirava a taxa da base da API (review da PR #140).
-    financialIssuedCount: Math.max(0, financialIssuedCount),
+    financialIssuedCount,
+    quantitativeIssuedCount,
     consumedCount,
     expiredCount,
     usageRate: financialIssuedCount > 0 ? (consumedCount / financialIssuedCount) * 100 : null,
     totalDueCents,
   }
+}
+
+/**
+ * As emissões quantitativas de um estabelecimento, limitadas ao seu
+ * `issuedCount`. Os dois contadores não são reconciliados no fechamento: um Q
+ * maior que o total viraria número financeiro negativo, que (somado) comeria
+ * as emissões reais dos outros estabelecimentos e faria a taxa estourar 100%.
+ * Limitado aqui, financeiro + quantitativo = `issuedCount` sempre, e com dado
+ * coerente a base é exatamente a da API (review da PR #140).
+ */
+export function quantitativeIssuedOf(item: EstablishmentDashboardSummary): number {
+  return Math.min(Math.max(0, item.quantitativeIssuedCount ?? 0), item.issuedCount)
 }

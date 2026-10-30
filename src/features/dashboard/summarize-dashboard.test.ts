@@ -25,6 +25,7 @@ describe('summarizeDashboard', () => {
       establishmentCount: { listed: 0, inactive: 0 },
       issuedCount: 0,
       financialIssuedCount: 0,
+      quantitativeIssuedCount: 0,
       consumedCount: 0,
       expiredCount: 0,
       usageRate: null,
@@ -56,6 +57,7 @@ describe('summarizeDashboard', () => {
       establishmentCount: { listed: 2, inactive: 1 },
       issuedCount: 8,
       financialIssuedCount: 8,
+      quantitativeIssuedCount: 0,
       consumedCount: 4,
       expiredCount: 1,
       usageRate: 50,
@@ -98,13 +100,22 @@ describe('summarizeDashboard', () => {
     expect(totals.usageRate).toBeNull()
   })
 
-  it('o piso vale para o total, não por estabelecimento: card + nota somam o issuedCount, e a taxa usa a base da API', () => {
+  it('Q acima do issuedCount de um estabelecimento é limitado a ele: card + nota = issuedCount e a taxa não estoura', () => {
     const totals = summarizeDashboard([
-      row({ issuedCount: 3, quantitativeIssuedCount: 5, consumedCount: 2 }),
+      row({ issuedCount: 0, quantitativeIssuedCount: 9, consumedCount: 0 }),
+      row({ issuedCount: 10, consumedCount: 10 }),
+    ])
+    expect(totals.financialIssuedCount).toBe(10)
+    expect(totals.quantitativeIssuedCount).toBe(0)
+    expect(totals.usageRate).toBe(100)
+  })
+
+  it('com dado coerente, financeiro + quantitativo = issuedCount', () => {
+    const totals = summarizeDashboard([
+      row({ issuedCount: 3, quantitativeIssuedCount: 2, consumedCount: 1 }),
       row({ issuedCount: 10, consumedCount: 5 }),
     ])
-    // 13 emitidos, 5 quantitativos: 8 financeiros + "+ 5" = 13.
-    expect(totals.financialIssuedCount).toBe(8)
-    expect(totals.usageRate).toBeCloseTo(87.5)
+    expect(totals.financialIssuedCount + totals.quantitativeIssuedCount).toBe(13)
+    expect(totals.financialIssuedCount).toBe(11)
   })
 })

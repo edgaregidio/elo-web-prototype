@@ -147,7 +147,10 @@ describe('PartnerFinancialTab', () => {
       .slice(1)
       .map((r) => r.textContent ?? '')
     expect(body[0]).toContain('+ 2 quantitativos')
-    expect(screen.getAllByText(/quantitativo/i)).toHaveLength(1)
+    // Uma nota visível (a cópia `sr-only` do leitor de tela não conta).
+    expect(
+      screen.getAllByText(/quantitativo/i).filter((el) => !el.classList.contains('sr-only')),
+    ).toHaveLength(1)
   })
 
   it('oculta a coluna total sem permissão monetária', async () => {

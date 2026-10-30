@@ -43,8 +43,8 @@ describe('quantitativeIssuedNote (decisão do dono, 30/10)', () => {
   it('soma quantitativeIssuedCount: "+ 3 quantitativos"', () => {
     expect(
       quantitativeIssuedNote([
-        { ...entry(0), quantitativeIssuedCount: 2 },
-        { ...entry(0), quantitativeIssuedCount: 1 },
+        { ...entry(0), issuedCount: 5, quantitativeIssuedCount: 2 },
+        { ...entry(0), issuedCount: 5, quantitativeIssuedCount: 1 },
       ]),
     ).toBe('+ 3 quantitativos')
   })
@@ -53,5 +53,13 @@ describe('quantitativeIssuedNote (decisão do dono, 30/10)', () => {
     expect(
       quantitativeIssuedNote([entry(0), { ...entry(0), quantitativeIssuedCount: 0 }]),
     ).toBeNull()
+  })
+})
+
+describe('quantitativeIssuedNote: limite por estabelecimento (review da PR #140)', () => {
+  it('Q maior que o issuedCount conta só até o issuedCount', () => {
+    expect(
+      quantitativeIssuedNote([{ ...entry(0), issuedCount: 3, quantitativeIssuedCount: 5 }]),
+    ).toBe('+ 3 quantitativos')
   })
 })

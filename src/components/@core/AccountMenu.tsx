@@ -115,11 +115,13 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
   }
 
   const handleInstall = () => {
-    setIsOpen(false)
     if (canPrompt) {
+      // O item some do DOM ao fechar o menu: o foco volta ao botão da conta, como no Esc.
+      closeMenuToTrigger()
       void prompt()
       return
     }
+    setIsOpen(false)
     setShowIosInstructions(true)
   }
 

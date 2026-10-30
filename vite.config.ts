@@ -55,7 +55,10 @@ export default defineConfig(({ mode }) => {
             ...(/^https?:\/\//.test(apiUrl)
               ? [
                   {
-                    urlPattern: new RegExp(`^${apiUrl.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`),
+                    // Fim de segmento: `.../v1` não pega `.../v10`.
+                    urlPattern: new RegExp(
+                      `^${apiUrl.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?:[/?#]|$)`,
+                    ),
                     handler: 'NetworkOnly' as const,
                   },
                 ]

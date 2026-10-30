@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BeforeInstallPromptEvent } from './types'
+vi.mock('../../config/env', () => ({ env: { partnerWeb: true } }))
+
 import { resetInstallPromptStore, useInstallPrompt } from './useInstallPrompt'
 
 const IOS_SAFARI_UA =
@@ -90,6 +92,21 @@ describe('useInstallPrompt (PP-687)', () => {
 
     expect(result.current.canPrompt).toBe(false)
     expect(result.current.isInstalled).toBe(false)
+  })
+
+  it('prompt() que rejeita (evento já usado) descarta o evento em vez de deixar o item preso', async () => {
+    const { result } = renderHook(() => useInstallPrompt())
+    const event = installEvent('accepted')
+    event.prompt = vi.fn().mockRejectedValue(new DOMException('já usado', 'InvalidStateError'))
+    act(() => {
+      window.dispatchEvent(event)
+    })
+    let accepted = true
+    await act(async () => {
+      accepted = await result.current.prompt()
+    })
+    expect(accepted).toBe(false)
+    expect(result.current.canPrompt).toBe(false)
   })
 
   it('prompt() sem evento guardado não faz nada', async () => {

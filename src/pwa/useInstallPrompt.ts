@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { env } from '../../config/env'
 import type { BeforeInstallPromptEvent } from './types'
 
 /**
@@ -37,7 +38,9 @@ function onAppInstalled() {
   setState({ deferred: null, installed: true })
 }
 
-if (typeof window !== 'undefined') {
+// Só com a área do parceiro ligada: sem a flag o painel da GAV não pode ter o
+// prompt do navegador interceptado por um botão que ele nem mostra.
+if (typeof window !== 'undefined' && env.partnerWeb) {
   window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
   window.addEventListener('appinstalled', onAppInstalled)
 }
@@ -90,11 +93,18 @@ export function useInstallPrompt(): InstallPrompt {
   const prompt = useCallback(async () => {
     const event = state.deferred
     if (!event) return false
-    await event.prompt()
-    const { outcome } = await event.userChoice
-    // O evento só serve uma vez; se recusou, o navegador dispara outro depois.
-    setState({ deferred: null, installed: state.installed || outcome === 'accepted' })
-    return outcome === 'accepted'
+    let accepted = false
+    try {
+      await event.prompt()
+      const { outcome } = await event.userChoice
+      accepted = outcome === 'accepted'
+    } catch {
+      // Evento já usado ou sem gesto do usuário: tratado como recusa.
+    } finally {
+      // O evento só serve uma vez; se recusou, o navegador dispara outro depois.
+      setState({ deferred: null, installed: state.installed || accepted })
+    }
+    return accepted
   }, [])
 
   return {

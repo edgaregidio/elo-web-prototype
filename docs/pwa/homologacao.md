@@ -29,7 +29,7 @@ Para cada ambiente, percorra os passos na ordem, anote **OK / Falhou / N/A**, o 
 | 7 | Consultar **"Hoje"**. | As duas baixas aparecem, com horário e valor corretos. |
 | 8 | **Fechar e reabrir o app** (fechar de verdade pelo seletor de apps; no desktop, fechar a janela). | Abre **ainda logado**, sem pedir login (a sessão em `localStorage` persiste). |
 | 9 | Perder a rede (modo avião) e tentar uma consulta. | A chamada **falha** com a mensagem de erro de rede; nenhum dado velho aparece (a API nunca vem de cache). Voltar a rede e repetir: funciona. |
-| 10 | **Nova versão:** com o app instalado e aberto, publicar uma nova versão em staging com uma mudança visível e esperar até 1 minuto. | Aparece o aviso **"Nova versão disponível"** com "Recarregar". A tela **não** recarrega sozinha. Ao clicar em "Recarregar", a mudança visível aparece. Sem limpar cache em nenhum momento. |
+| 10 | **Nova versão:** com o app instalado e aberto, publicar uma nova versão em staging com uma mudança visível e esperar até 5 minutos (ou levar o app para outra janela e voltar: a checagem também roda ao ficar visível). | Aparece o aviso **"Nova versão disponível"** com "Recarregar". A tela **não** recarrega sozinha. Ao clicar em "Recarregar", a mudança visível aparece. Sem limpar cache em nenhum momento. |
 
 Notas de leitura:
 - Passo 2 no iPhone: só o **Safari** mostra o item; Chrome, Firefox e Edge do iOS não (decisão do PP-687). Se o piloto usar outro navegador no iPhone, registrar.

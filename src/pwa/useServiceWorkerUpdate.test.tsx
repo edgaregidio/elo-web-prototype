@@ -9,10 +9,16 @@ const { registerSW, updateSW, actionable } = vi.hoisted(() => {
 vi.mock('virtual:pwa-register', () => ({ registerSW }))
 vi.mock('../components/@core/CustomToast', () => ({ notify: { actionable } }))
 
-import { UPDATE_TOAST_ID, useServiceWorkerUpdate } from './useServiceWorkerUpdate'
+import {
+  UPDATE_CHECK_INTERVAL_MS,
+  UPDATE_TOAST_ID,
+  useServiceWorkerUpdate,
+} from './useServiceWorkerUpdate'
 
 function lastOptions() {
-  const calls = registerSW.mock.calls as unknown as [{ onNeedRefresh: () => void }][]
+  const calls = registerSW.mock.calls as unknown as [
+    { onNeedRefresh: () => void; onRegisteredSW: (url: string, r?: unknown) => void },
+  ][]
   return calls[calls.length - 1][0]
 }
 
@@ -57,5 +63,32 @@ describe('useServiceWorkerUpdate (PP-685)', () => {
     action.onClick()
 
     expect(updateSW).toHaveBeenCalledWith(true)
+  })
+
+  it('app aberto o turno inteiro: pergunta por versão nova a cada 5 min e ao voltar a ficar visível', () => {
+    vi.useFakeTimers()
+    try {
+      const update = vi.fn().mockResolvedValue(undefined)
+      renderHook(() => useServiceWorkerUpdate(true))
+      lastOptions().onRegisteredSW('/sw.js', { update })
+      expect(update).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(UPDATE_CHECK_INTERVAL_MS)
+      expect(update).toHaveBeenCalledTimes(1)
+
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(update).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('offline: a checagem falha em silêncio', async () => {
+    const update = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    renderHook(() => useServiceWorkerUpdate(true))
+    lastOptions().onRegisteredSW('/sw.js', { update })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await Promise.resolve()
+    expect(update).toHaveBeenCalled()
   })
 })

@@ -6,6 +6,13 @@ import { notify } from '../components/@core/CustomToast'
 export const UPDATE_TOAST_ID = 'pwa-update-available'
 
 /**
+ * O navegador só busca o `sw.js` ao navegar/recarregar (e no máximo a cada ~24 h).
+ * Um app instalado que fica aberto o turno inteiro precisa perguntar por conta
+ * própria: a cada 5 min e sempre que volta a ficar visível.
+ */
+export const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000
+
+/**
  * Registra o service worker (PP-685) e avisa quando há versão nova. O SW novo
  * fica em espera até o operador clicar em "Recarregar": a página NUNCA recarrega
  * sozinha, para não perder uma baixa em andamento.
@@ -23,6 +30,15 @@ export function useServiceWorkerUpdate(enabled: boolean = env.partnerWeb): void 
     registered.current = true
 
     const updateSW = registerSW({
+      onRegisteredSW(_url, registration) {
+        if (!registration) return
+        // Vale o app todo, uma vez: não há o que desfazer ao desmontar.
+        const check = () => void registration.update().catch(() => {})
+        setInterval(check, UPDATE_CHECK_INTERVAL_MS)
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') check()
+        })
+      },
       onNeedRefresh() {
         notify.actionable(
           UPDATE_TOAST_ID,

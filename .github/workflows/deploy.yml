@@ -124,6 +124,8 @@ jobs:
             --exclude "sw.js" \
             --exclude "registerSW.js" \
             --exclude "manifest.webmanifest" \
+            --exclude "icons/*" \
+            --exclude "apple-touch-icon.png" \
             --cache-control "public,max-age=31536000,immutable"
 
           # PP-689: sw.js, registerSW.js e manifest.webmanifest não têm hash no
@@ -141,6 +143,12 @@ jobs:
           aws s3 cp ../dist/manifest.webmanifest "s3://$BUCKET/manifest.webmanifest" \
             --cache-control "no-cache,must-revalidate" \
             --content-type "application/manifest+json"
+          # Ícones do PWA também têm nome fixo (trocar o logo = rodar `pwa:icons`):
+          # imutáveis ficariam um ano no navegador e na borda.
+          aws s3 cp ../dist/icons "s3://$BUCKET/icons" --recursive \
+            --cache-control "no-cache,must-revalidate"
+          aws s3 cp ../dist/apple-touch-icon.png "s3://$BUCKET/apple-touch-icon.png" \
+            --cache-control "no-cache,must-revalidate"
 
           # O index.html é a única entrada mutável, e é o que aponta para os
           # assets novos. Cache longo AQUI faria o deploy ficar invisível até
@@ -153,7 +161,7 @@ jobs:
           # `/*` pagaria por caminhos que ninguém pediu.
           aws cloudfront create-invalidation \
             --distribution-id "$DIST" \
-            --paths "/index.html" "/" "/sw.js" "/registerSW.js" "/manifest.webmanifest" \
+            --paths "/index.html" "/" "/sw.js" "/registerSW.js" "/manifest.webmanifest" "/icons/*" "/apple-touch-icon.png" \
             --query 'Invalidation.Id' --output text
 
       - name: onde ficou
@@ -246,6 +254,8 @@ jobs:
             --exclude "sw.js" \
             --exclude "registerSW.js" \
             --exclude "manifest.webmanifest" \
+            --exclude "icons/*" \
+            --exclude "apple-touch-icon.png" \
             --cache-control "public,max-age=31536000,immutable"
 
           # PP-689: sw.js, registerSW.js e manifest.webmanifest não têm hash no
@@ -263,6 +273,12 @@ jobs:
           aws s3 cp ../dist/manifest.webmanifest "s3://$BUCKET/manifest.webmanifest" \
             --cache-control "no-cache,must-revalidate" \
             --content-type "application/manifest+json"
+          # Ícones do PWA também têm nome fixo (trocar o logo = rodar `pwa:icons`):
+          # imutáveis ficariam um ano no navegador e na borda.
+          aws s3 cp ../dist/icons "s3://$BUCKET/icons" --recursive \
+            --cache-control "no-cache,must-revalidate"
+          aws s3 cp ../dist/apple-touch-icon.png "s3://$BUCKET/apple-touch-icon.png" \
+            --cache-control "no-cache,must-revalidate"
 
           # O index.html e a unica entrada mutavel. Cache longo AQUI faria o
           # deploy ficar invisivel ate o TTL expirar — o bug classico de SPA
@@ -272,7 +288,7 @@ jobs:
 
           aws cloudfront create-invalidation \
             --distribution-id "$DIST" \
-            --paths "/index.html" "/" "/sw.js" "/registerSW.js" "/manifest.webmanifest" \
+            --paths "/index.html" "/" "/sw.js" "/registerSW.js" "/manifest.webmanifest" "/icons/*" "/apple-touch-icon.png" \
             --query 'Invalidation.Id' --output text
 
       - name: onde ficou, e para onde apontar o DNS

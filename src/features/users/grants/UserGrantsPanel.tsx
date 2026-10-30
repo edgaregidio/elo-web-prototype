@@ -17,6 +17,7 @@ import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
 import type { PermissionName } from '../../auth/permissions/permission-catalog'
 import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
 import { PERMISSION_CHANNEL_LABEL } from '../../profiles/permission-channel'
+import { additionalGrantErrorMessages, revokeGrantErrorMessages } from '../grant-errors'
 import { normalizeError } from '../../../lib/errors'
 import { getGrantStatus } from './grant-status'
 import { listAllUserGrants } from '../live-grants'
@@ -79,7 +80,7 @@ export function UserGrantsPanel({
   const queryClient = useQueryClient()
   // Rótulo e canal vêm do catálogo da API (PP-473), como no resto da tela de
   // usuário: o mapa local `permission-presentation.ts` saiu com o catálogo v2.
-  const { labelOf, channelOf } = usePermissionPresentation()
+  const { labelOf, namedLabelOf, channelOf } = usePermissionPresentation()
   const [permissionGrantFlag, setPermissionGrantFlag] = useState<PermissionFlag | ''>('')
   const [permissionGrantExpiresAt, setPermissionGrantExpiresAt] = useState('')
 
@@ -120,8 +121,8 @@ export function UserGrantsPanel({
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            PERMISSION_PREREQUISITE_MISSING:
-              'Esta permissão depende de outra concessão que ainda não está ativa.',
+            // O 409 traz `permissions`: a mensagem nomeia quais (PP-473).
+            ...additionalGrantErrorMessages(error, namedLabelOf),
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise a permissão e tente novamente.',
@@ -143,8 +144,7 @@ export function UserGrantsPanel({
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            PERMISSION_REQUIRED_BY_GRANTED:
-              'Esta permissão é pré-requisito de outra concessão ativa.',
+            ...revokeGrantErrorMessages(error, namedLabelOf),
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise a concessão e tente novamente.',
@@ -232,7 +232,10 @@ export function UserGrantsPanel({
         {visible.map((grant, index) => {
           const { status, label: statusLabel, dateText } = getGrantStatus(grant)
           const presentation = { label: labelOf(grant.permission) }
-          const channel = channelOf(grant.permission, grant.channel) ?? 'both'
+          // Catálogo primeiro, canal da concessão depois (a mesma regra de
+          // `permissionChannel`); sem nenhum dos dois, sem selo — nunca um
+          // "os dois" inventado (como em UserGrantsHistory).
+          const channel = channelOf(grant.permission, grant.channel)
 
           return (
             <div
@@ -263,16 +266,18 @@ export function UserGrantsPanel({
                     </span>
                   </div>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
-                      {channel === 'web' ? (
-                        <Monitor size={12} />
-                      ) : channel === 'app' ? (
-                        <Smartphone size={12} />
-                      ) : (
-                        <Layers size={12} />
-                      )}
-                      {PERMISSION_CHANNEL_LABEL[channel]}
-                    </span>
+                    {channel && (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
+                        {channel === 'web' ? (
+                          <Monitor size={12} />
+                        ) : channel === 'app' ? (
+                          <Smartphone size={12} />
+                        ) : (
+                          <Layers size={12} />
+                        )}
+                        {PERMISSION_CHANNEL_LABEL[channel]}
+                      </span>
+                    )}
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
                       {grant.grantedVia ? `Perfil: ${grant.grantedVia}` : 'Individual'}
                     </span>

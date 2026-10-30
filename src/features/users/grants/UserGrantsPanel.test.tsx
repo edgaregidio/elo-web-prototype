@@ -8,8 +8,14 @@ import type { PermissionGrant } from '../types/user.types'
 import type { PageResult } from '../../../types/pagination.types'
 import { userGrantsKey } from '../user-grants'
 import { renderWithProviders } from '../../../test/renderWithProviders'
+import { API_PERMISSION_CATALOG } from '../../../test/permission-catalog.fixture'
+import { httpError } from '../../../lib/errors/factory'
+import { notify } from '../../../components/@core/CustomToast'
 
 vi.mock('../api/user-access-api')
+vi.mock('../../../components/@core/CustomToast', () => ({
+  notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
+}))
 
 function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
   return { items, total: items.length, limit: 50, offset: 0 }
@@ -17,7 +23,10 @@ function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
 
 let lastQueryClient: QueryClient
 
-function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> = {}) {
+function renderPanel(
+  overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> = {},
+  options: { permissionsCatalog?: typeof API_PERMISSION_CATALOG } = {},
+) {
   // Sem retry: o teste de falha veria o erro só depois dos 3 retries padrão.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   lastQueryClient = queryClient
@@ -36,7 +45,7 @@ function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> =
       allowIndividualGrant={false}
       {...overrides}
     />,
-    { queryClient },
+    { queryClient, ...options },
   )
 }
 
@@ -227,5 +236,56 @@ describe('UserGrantsPanel', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
     expect(screen.queryByText(/Nenhuma concessão/)).not.toBeInTheDocument()
+  })
+
+  it('canal: o do catálogo; sem catálogo nem canal na concessão, nenhum selo inventado', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+        { permission: 'canSumiu', expiresAt: null, grantedVia: null, grantedBy: null },
+        {
+          permission: 'canOutraSumida',
+          expiresAt: null,
+          grantedVia: null,
+          grantedBy: null,
+          channel: 'app',
+        },
+      ]),
+    )
+    renderPanel(
+      { isPagana: true, variant: 'history' },
+      { permissionsCatalog: API_PERMISSION_CATALOG },
+    )
+    await screen.findAllByText('canSumiu')
+    // canIssueVouchers é `web` no catálogo da API.
+    expect(screen.getAllByText('Portal web')).toHaveLength(1)
+    // Fora do catálogo, com canal na concessão: o da concessão.
+    expect(screen.getAllByText('Aplicativo')).toHaveLength(1)
+    // Fora do catálogo e sem canal: sem selo, nunca "os dois".
+    expect(screen.queryByText('Aplicativo e portal web')).not.toBeInTheDocument()
+  })
+
+  it('409 PERMISSION_REQUIRED_BY_GRANTED na revogação nomeia as dependentes', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        { permission: 'canReadQrCodeAndCode', expiresAt: null, grantedVia: null, grantedBy: null },
+      ]),
+    )
+    vi.mocked(userAccessApi.revokeUserPermission).mockRejectedValue(
+      httpError('user.revokeGrant', 409, {
+        technicalMessage: 'required',
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+        responseBody: { code: 'PERMISSION_REQUIRED_BY_GRANTED', permissions: ['canIssueVouchers'] },
+      }),
+    )
+    const user = userEvent.setup()
+    renderPanel({ isPagana: true }, { permissionsCatalog: API_PERMISSION_CATALOG })
+    await user.click(await screen.findByRole('button', { name: /remover ler qr code/i }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível remover a permissão',
+        expect.stringContaining('Emitir vouchers'),
+      ),
+    )
   })
 })

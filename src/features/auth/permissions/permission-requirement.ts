@@ -32,9 +32,7 @@ export function canUseRequirement(
   }
   if (typeof requirement !== 'string' && 'exposesMonetaryTotals' in requirement) {
     if (!user) return false
-    return user.permissions.some(
-      (flag) => catalog.get(flag as PermissionFlag)?.exposesMonetaryTotals,
-    )
+    return user.permissions.some((flag) => catalog.get(flag)?.exposesMonetaryTotals)
   }
   if (typeof requirement !== 'string' && 'anyOf' in requirement) {
     return requirement.anyOf.some((inner) => canUseRequirement(inner, user, catalog))

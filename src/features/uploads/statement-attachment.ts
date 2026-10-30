@@ -29,9 +29,9 @@ export const ATTACHMENT_EMPTY_MESSAGE = 'O arquivo está vazio. Escolha outro ar
 export const ATTACHMENT_TYPE_MESSAGE = 'Formato não aceito. Envie um PDF, JPG, PNG ou WEBP.'
 export const ATTACHMENT_SIZE_MESSAGE = 'O arquivo passa de 10 MB. Envie um arquivo menor.'
 
-/** O tipo do arquivo: `file.type`, ou a extensão quando o navegador o deixa vazio. */
+/** O tipo do arquivo: `file.type`, ou a extensão quando o navegador o deixa vazio ou genérico. */
 export function resolveAttachmentContentType(file: File): string {
-  if (file.type) return file.type
+  if (file.type && file.type !== 'application/octet-stream') return file.type
   const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
   return TYPE_BY_EXTENSION[extension] ?? ''
 }

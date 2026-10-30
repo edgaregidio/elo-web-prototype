@@ -240,4 +240,26 @@ describe('useStatementUpload', () => {
       expect(result.current.error).toBe('Anexe a nota fiscal antes de enviar o extrato.'),
     )
   })
+
+  it('SUBMIT falho (5xx) após o attach também refaz o detalhe, para o anexo aparecer', async () => {
+    vi.mocked(transitionStatement).mockRejectedValue(
+      httpError('statement.transition', 500, { technicalMessage: 'x' }),
+    )
+    const { client, result } = setup()
+    const spy = vi.spyOn(client, 'invalidateQueries')
+    act(() => result.current.upload(pdf()))
+    await waitFor(() => expect(result.current.error).not.toBeNull())
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.statements.detail('s1') })
+  })
+
+  it('clearError limpa a mensagem do envio anterior', async () => {
+    vi.mocked(presignUpload).mockRejectedValue(
+      httpError('upload.presign', 413, { technicalMessage: 'x' }),
+    )
+    const { result } = setup()
+    act(() => result.current.upload(pdf()))
+    await waitFor(() => expect(result.current.error).not.toBeNull())
+    act(() => result.current.clearError())
+    expect(result.current.error).toBeNull()
+  })
 })

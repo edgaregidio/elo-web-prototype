@@ -87,6 +87,13 @@ export interface BatchQueueStore {
   add: (entry: { voucher: ReadVoucherDetails; scan: BatchItem['scan'] }) => AddResult
   remove: (id: string) => void
   clear: () => void
+  /**
+   * Chave nova e `occurredAt` zerado: o 409 de idempotência condena a chave
+   * (repetir com ela falha igual), então o item volta a `queued` com outra.
+   */
+  renewKeys: (ids: readonly string[]) => void
+  /** Encerra a gravação no `sessionStorage` (fim de sessão): a cópia em memória não escreve mais. */
+  dispose: () => void
   /** Tira da fila os itens já respondidos (`done`): validados e recusas definitivas. */
   clearResolved: () => void
   /** Marca como `sending` e fixa o `occurredAt` (só se ainda não houver um). */
@@ -94,6 +101,8 @@ export interface BatchQueueStore {
   markUncertain: (ids: readonly string[]) => void
   setStatus: (ids: readonly string[], status: BatchItemStatus) => void
   setResult: (id: string, result: ReadVoucherResult) => void
+  /** Várias respostas de uma vez: uma única gravação e um único aviso aos assinantes. */
+  setResults: (entries: ReadonlyArray<{ id: string; result: ReadVoucherResult }>) => void
 }
 
 interface Loaded {
@@ -156,10 +165,13 @@ export function createBatchQueueStore(
   const loaded = load(storageKey, owner, now())
   let items: readonly BatchItem[] = loaded.items
   let notice: BatchQueueNotice | null = loaded.notice
+  let disposed = false
 
   const commit = (next: readonly BatchItem[]) => {
     items = next
-    if (next.length === 0) {
+    if (disposed) {
+      // Fim de sessão: uma resposta tardia não pode regravar a fila da conta anterior.
+    } else if (next.length === 0) {
       removeStoredListState(storageKey)
     } else {
       const payload: Persisted = {
@@ -208,13 +220,27 @@ export function createBatchQueueStore(
       return 'added'
     },
     remove(id) {
-      if (items.some((item) => item.id === id)) commit(items.filter((item) => item.id !== id))
+      // Item em voo não sai: a resposta dele ainda precisa de onde pousar.
+      if (items.some((item) => item.id === id && item.status !== 'sending')) {
+        commit(items.filter((item) => item.id !== id))
+      }
     },
     clear() {
       notice = null
-      if (items.length > 0) commit([])
+      const inFlight = items.filter((item) => item.status === 'sending')
+      if (items.length > inFlight.length) commit(inFlight)
       else listeners.forEach((listener) => listener())
     },
+    dispose() {
+      disposed = true
+    },
+    renewKeys: (ids) =>
+      patch(ids, (item) => ({
+        ...item,
+        idempotencyKey: crypto.randomUUID(),
+        occurredAt: undefined,
+        status: 'queued',
+      })),
     clearResolved() {
       if (items.some((item) => item.status === 'done')) {
         commit(items.filter((item) => item.status !== 'done'))
@@ -229,6 +255,14 @@ export function createBatchQueueStore(
     markUncertain: (ids) => patch(ids, (item) => ({ ...item, status: 'uncertain' })),
     setStatus: (ids, status) => patch(ids, (item) => ({ ...item, status })),
     setResult: (id, result) => patch([id], (item) => ({ ...item, status: 'done', result })),
+    setResults(entries) {
+      const byId = new Map(entries.map((entry) => [entry.id, entry.result]))
+      patch([...byId.keys()], (item) => ({
+        ...item,
+        status: 'done',
+        result: byId.get(item.id),
+      }))
+    },
   }
 }
 
@@ -271,6 +305,7 @@ export function resetBatchQueueStores(): void {
 // sobreviver para a próxima conta. O `sessionStorage` é limpo por
 // `clearStoredListStates`, que dispara este mesmo gancho.
 onSessionEndCleanup(() => {
+  stores.forEach((store) => store.dispose())
   stores.clear()
   clearPersistedQueues()
 })

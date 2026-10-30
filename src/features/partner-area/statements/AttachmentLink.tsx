@@ -56,9 +56,21 @@ export function AttachmentLink({
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!expired()) return
     event.preventDefault()
-    void onRefresh().then((fresh) => {
-      if (fresh?.url) window.open(fresh.url, '_blank', 'noopener')
-    })
+    // A aba abre agora, dentro do gesto do clique (depois do refetch o Safari/iOS e os
+    // bloqueadores tratariam como pop-up); o endereço entra quando o detalhe voltar.
+    const tab = window.open('', '_blank')
+    if (tab) tab.opener = null
+    void onRefresh()
+      .then((fresh) => {
+        if (fresh?.url) {
+          if (tab) tab.location.href = fresh.url
+          else window.open(fresh.url, '_blank', 'noopener')
+        } else {
+          // Sem URL nova o card já mostra o estado real (ausente/indisponível).
+          tab?.close()
+        }
+      })
+      .catch(() => tab?.close())
   }
 
   const byCentral = attachment.attachedBy?.origin === 'CENTRAL'

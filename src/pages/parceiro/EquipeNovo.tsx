@@ -68,6 +68,8 @@ export function EquipeNovo() {
     null,
   )
   const generatingNow = useRef(false)
+  // O modo vigente para a resposta do gerador, que chega depois de um await.
+  const modeRef = useRef<PasswordMode>('temporary')
 
   const minLength = serverMinLength ?? TEMPORARY_PASSWORD_MIN_LENGTH
   const nameError = name.trim() === '' ? 'Informe o nome.' : null
@@ -110,6 +112,8 @@ export function EquipeNovo() {
     setGenerating(true)
     try {
       const result = await generateCandidatePassword()
+      // Trocou para "Definir a senha" durante a geração: a resposta não escreve no campo do outro modo.
+      if (modeRef.current !== 'temporary') return
       const candidate: unknown = result?.password
       if (typeof candidate !== 'string' || candidate === '' || candidate.trim() !== candidate) {
         notify.error('Erro ao gerar senha', 'O gerador devolveu uma senha inválida.')
@@ -131,6 +135,7 @@ export function EquipeNovo() {
 
   const handleModeChange = (next: PasswordMode) => {
     if (next === mode) return
+    modeRef.current = next
     setMode(next)
     setPassword('')
     setPasswordVisible(false)

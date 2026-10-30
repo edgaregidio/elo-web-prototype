@@ -175,7 +175,11 @@ export function EquipeDetalhe() {
           </button>
           <button
             type="button"
-            disabled={!member.email}
+            // Conta inativa responde 409 USER_INACTIVE: como no painel da GAV, nem convida o clique.
+            disabled={!member.email || !member.active}
+            title={
+              !member.active ? 'Ative a conta antes de gerar uma senha temporária.' : undefined
+            }
             onClick={() => setPasswordDialog('temporary')}
             className="cursor-pointer rounded-xl border border-border px-4 py-2 text-sm font-bold text-text-base hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
           >

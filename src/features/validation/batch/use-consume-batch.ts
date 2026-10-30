@@ -39,11 +39,15 @@ export function useConsumeBatch(store: BatchQueueStore) {
       // Relê da fila: o `occurredAt` recém-fixado é o que vai no corpo.
       const sending = items.map((item) => store.getSnapshot().find((i) => i.id === item.id) ?? item)
       const results = await consumeBatch(buildBatchEvents(sending, new Date().toISOString()))
+      const answered: Array<{ id: string; result: (typeof results)[number] }> = []
+      const unanswered: string[] = []
       ids.forEach((id, index) => {
         const result = results[index]
-        if (result) store.setResult(id, result)
-        else store.markUncertain([id])
+        if (result) answered.push({ id, result })
+        else unanswered.push(id)
       })
+      store.setResults(answered)
+      if (unanswered.length > 0) store.markUncertain(unanswered)
       return results
     },
     meta: { skipGlobalErrorToast: true },
@@ -64,7 +68,10 @@ export function useConsumeBatch(store: BatchQueueStore) {
       // Rede, 5xx ou resposta ilegível: o lote pode ter sido gravado sem o cliente saber.
       // As chaves ficam como estão — o reenvio devolve `replayed: true` em vez de baixar de novo.
       // 429/403/400/413 e o 409 de idempotência provam que nada foi gravado com essas chaves.
-      if (!isIdempotencyKeyConflict(appError) && mayHaveBeenRecorded(appError)) {
+      if (isIdempotencyKeyConflict(appError)) {
+        // O 409 condena a chave: o reenvio só funciona com chave nova.
+        store.renewKeys(ids)
+      } else if (mayHaveBeenRecorded(appError)) {
         store.markUncertain(ids)
       } else {
         store.setStatus(ids, 'queued')

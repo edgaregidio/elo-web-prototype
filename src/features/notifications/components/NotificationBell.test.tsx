@@ -264,8 +264,28 @@ describe('NotificationBell', () => {
     }
   })
 
+  it('abrir o painel sempre relê a lista, mesmo com ela fresca em cache: o item que o poll contou aparece', async () => {
+    mockList([item({})], 1)
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.notifications.list({ limit: 10 }), {
+      items: [],
+      total: 0,
+      limit: 10,
+      offset: 0,
+      unreadCount: 0,
+    })
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(1), queryClient })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: 'Notificações, 1 não lida' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+
+    expect(await within(dialog).findByText('NF recusada — 09/2026')).toBeInTheDocument()
+  })
+
   it('reabrir o painel com a lista em cache (ainda fresca) não baixa o selo que o poll subiu', async () => {
-    mockList([item({})], 4)
+    // A releitura ao abrir ainda não voltou: só o cache velho (4) existe.
+    vi.mocked(listNotifications).mockReturnValue(new Promise(() => {}))
     const queryClient = createTestQueryClient()
     // A lista do painel ficou em cache com 4 não lidas; o poll, DEPOIS,
     // viu uma nova e pôs o selo em 5.

@@ -43,6 +43,9 @@ function NotificationPanel({ close }: { close: () => void }) {
   const query = useQuery({
     queryKey: queryKeys.notifications.list(params),
     queryFn: () => listNotifications(params),
+    // Abrir o sino sempre relê: com o `staleTime` global (30 s), uma lista
+    // ainda fresca em cache esconderia o item que o poll já contou no selo.
+    refetchOnMount: 'always',
   })
   const markRead = useMarkRead()
   const markAllRead = useMarkAllRead()

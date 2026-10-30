@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -37,6 +37,13 @@ const PREFERENCES_TAB = 'preferencias'
 /** O teto de `limit` de `GET /notifications`. */
 const MAX_LIMIT = 100
 
+function clampLimit(limit: number): number {
+  return Math.min(MAX_LIMIT, Math.max(1, Math.trunc(limit)))
+}
+
+const PANEL_ID = 'notificacoes-painel'
+const tabId = (id: 'inbox' | 'preferences') => `notificacoes-aba-${id}`
+
 const selectClass =
   'h-11 rounded-xl border border-border bg-input px-3 text-sm text-text-base outline-none focus:border-primary'
 
@@ -73,13 +80,29 @@ export function Notifications() {
         role="tablist"
         aria-label="Abas de notificações"
         className="flex gap-1 border-b border-border"
+        onKeyDown={(event) => {
+          // Padrão ARIA de abas: setas (e Home/End) trocam de aba e levam o foco.
+          const index = tabs.findIndex((item) => item.id === tab)
+          let next: number | null = null
+          if (event.key === 'ArrowRight') next = (index + 1) % tabs.length
+          if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length
+          if (event.key === 'Home') next = 0
+          if (event.key === 'End') next = tabs.length - 1
+          if (next === null) return
+          event.preventDefault()
+          setTab(tabs[next].id)
+          document.getElementById(tabId(tabs[next].id))?.focus()
+        }}
       >
         {tabs.map((item) => (
           <button
             key={item.id}
+            id={tabId(item.id)}
             type="button"
             role="tab"
             aria-selected={tab === item.id}
+            aria-controls={PANEL_ID}
+            tabIndex={tab === item.id ? 0 : -1}
             onClick={() => setTab(item.id)}
             className={`whitespace-nowrap border-b-2 px-4 py-3 text-xs font-black uppercase tracking-widest transition-colors cursor-pointer ${
               tab === item.id
@@ -92,7 +115,9 @@ export function Notifications() {
         ))}
       </div>
 
-      {tab === 'preferences' ? <NotificationPreferences /> : <NotificationInbox />}
+      <div role="tabpanel" id={PANEL_ID} aria-labelledby={tabId(tab)}>
+        {tab === 'preferences' ? <NotificationPreferences /> : <NotificationInbox />}
+      </div>
     </div>
   )
 }
@@ -113,13 +138,20 @@ function NotificationInbox() {
     const { status, type } = list.queryParams
     // A API aceita `limit` em [1, 100] e responde 400 fora disso: um link
     // editado à mão (`?limit=200`) não pode deixar a caixa em erro para sempre.
-    const limit = Math.min(MAX_LIMIT, Math.max(1, Math.trunc(list.limit)))
+    const limit = clampLimit(list.limit)
     const params: ListNotificationsParams = { limit, offset: (list.page - 1) * limit }
     if (status === 'nao-lidas') params.unread = true
     if (status === 'lidas') params.unread = false
     if (typeof type === 'string' && type) params.type = type
     return params
   }, [list.queryParams, list.limit, list.page])
+
+  // A URL acompanha o limite: a tabela pagina por `list.limit`, e com o valor
+  // cru ela contaria páginas que a API não devolve.
+  const { limit: urlLimit, setLimit } = list
+  useEffect(() => {
+    if (clampLimit(urlLimit) !== urlLimit) setLimit(clampLimit(urlLimit))
+  }, [urlLimit, setLimit])
 
   const query = useQuery({
     queryKey: queryKeys.notifications.list({ ...apiParams }),

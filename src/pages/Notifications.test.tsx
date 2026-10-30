@@ -218,11 +218,15 @@ describe('Notifications (página)', () => {
 
   it('um limit fora de [1, 100] na URL não vai à API (que responderia 400 para sempre): é limitado', async () => {
     mockList([item({})])
-    renderPage('/notificacoes?limit=200&page=2')
+    const { location } = renderPage('/notificacoes?limit=200&page=2')
     await screen.findByText('NF recusada — 09/2026')
+    // Nenhuma chamada sai com o valor cru, e a URL é corrigida (volta à 1ª
+    // página, como toda troca de limit): a tabela pagina pelo limit da API.
+    expect(vi.mocked(listNotifications).mock.calls.every(([p]) => p?.limit === 100)).toBe(true)
+    await waitFor(() => expect(new URLSearchParams(location().search).get('limit')).toBe('100'))
     expect(vi.mocked(listNotifications).mock.calls.at(-1)?.[0]).toMatchObject({
       limit: 100,
-      offset: 100,
+      offset: 0,
     })
   })
 
@@ -249,6 +253,23 @@ describe('Notifications (página)', () => {
     vi.mocked(listNotifications).mockRejectedValueOnce(new Error('falhou'))
     renderPage()
     expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+  })
+
+  it('as abas seguem o padrão ARIA: o painel é um tabpanel nomeado pela aba e as setas trocam de aba', async () => {
+    mockList([])
+    vi.mocked(getPreferences).mockResolvedValue({ items: PREFERENCES })
+    const { location } = renderPage()
+    const user = userEvent.setup()
+
+    const inbox = screen.getByRole('tab', { name: 'Caixa de entrada' })
+    expect(screen.getByRole('tabpanel', { name: 'Caixa de entrada' })).toBeInTheDocument()
+    expect(inbox).toHaveAttribute('aria-controls', screen.getByRole('tabpanel').id)
+
+    inbox.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(location().search).toBe('?aba=preferencias')
+    expect(screen.getByRole('tab', { name: 'Preferências' })).toHaveFocus()
+    expect(screen.getByRole('tabpanel', { name: 'Preferências' })).toBeInTheDocument()
   })
 
   describe('aba Preferências', () => {

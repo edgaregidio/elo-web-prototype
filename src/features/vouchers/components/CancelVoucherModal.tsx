@@ -42,6 +42,10 @@ export function CancelVoucherModal({
             queryKey: queryKeys.beneficiaries.activeVouchers(voucher.beneficiary.id),
           })
         : Promise.resolve(),
+      // Os números do Início (resumo, série, aging) contam vouchers por status:
+      // sem isso, voltar ao Início mostra o cancelado ainda como disponível.
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.reports.all }),
     ])
   }
   const mutation = useMutation({
@@ -57,8 +61,9 @@ export function CancelVoucherModal({
       // endpoint lento não pode deixar o modal travado em "Cancelando...".
       // O detalhe aberto (por id ou por código) ganha o voucher cancelado já,
       // sem esperar o refetch: senão a tela mostraria o voucher ativo com
-      // "Cancelar" clicável até o GET voltar. Mescla, não substitui: a
-      // resposta do POST pode não trazer tudo o que o GET do detalhe traz.
+      // "Cancelar" clicável até o GET voltar. A API responde o POST com o
+      // mesmo shape do GET do detalhe (beneficiaryTseId incluído); mescla em
+      // vez de substituir só por defesa contra uma API mais antiga.
       // Pela chave da tela, sem caixa: /vouchers/k7m2qx abre o mesmo voucher
       // que K7M2QX (a API normaliza o código).
       const ids = new Set(

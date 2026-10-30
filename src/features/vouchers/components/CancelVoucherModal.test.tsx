@@ -10,6 +10,7 @@ import { cancelVoucher } from '../api/vouchers-api'
 import type { Voucher } from '../types/voucher.types'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
+import { queryKeys } from '../../../lib/query/query-keys'
 
 vi.mock('../api/vouchers-api', () => ({ cancelVoucher: vi.fn() }))
 
@@ -185,10 +186,28 @@ describe('CancelVoucherModal', () => {
     await user.type(motivo(), 'Cliente desistiu da viagem')
     await user.click(confirmar())
 
-    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(4))
     expect(invalidate.mock.calls[1][0]).toEqual({
       queryKey: expect.arrayContaining(['b-1']),
     })
+  })
+
+  it('refaz também os números do Início (dashboard e relatórios), que contam por status', async () => {
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    vi.mocked(cancelVoucher).mockResolvedValueOnce({ ...VOUCHER, status: 'CANCELLED' } as Voucher)
+    renderWithProviders(<CancelVoucherModal voucher={VOUCHER} onClose={vi.fn()} />, {
+      queryClient,
+    })
+
+    await user.type(motivo(), 'Cliente desistiu da viagem')
+    await user.click(confirmar())
+
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.dashboard.all }),
+    )
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.reports.all })
   })
 
   it('trata o próprio erro e o default global do MutationCache fica mudo (sem isso o toast dobra)', async () => {

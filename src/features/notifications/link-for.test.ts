@@ -75,7 +75,7 @@ describe('linkFor (spec PP-24 §3)', () => {
   })
 
   it('senha redefinida vai à conta', () => {
-    expect(linkFor(item({ type: 'PASSWORD_RESET_BY_ADMIN' }))).toBe('/conta')
+    expect(linkFor(item({ type: 'PASSWORD_RESET_BY_ADMIN' }))).toBe('/meu-painel/seguranca')
   })
 
   it('tipo desconhecido é null: o clique só marca lida', () => {
@@ -144,7 +144,7 @@ describe('linkFor (spec PP-24 §3)', () => {
 
     it('a conta não depende de permissão nenhuma', () => {
       expect(linkFor(item({ type: 'PASSWORD_RESET_BY_ADMIN' }), { canReach: () => false })).toBe(
-        '/conta',
+        '/meu-painel/seguranca',
       )
     })
   })

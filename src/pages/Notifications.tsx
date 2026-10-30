@@ -21,6 +21,7 @@ import { useListState } from '../hooks/use-list-state'
 import { formatDateTime, formatRelative } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useCanReach } from '../features/notifications/hooks/use-can-reach'
+import { LIST_IDS } from '../components/list/list-ids'
 
 const STATUS_OPTIONS = [
   { id: 'todas', label: 'Todas' },
@@ -370,6 +371,7 @@ function NotificationInbox() {
       </div>
 
       <DataTable
+        listId={LIST_IDS.notifications}
         columns={columns}
         data={items}
         total={query.data?.total ?? 0}

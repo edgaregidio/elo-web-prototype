@@ -6,12 +6,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useListState } from '../../hooks/use-list-state'
 import { DataTable, type ColumnDef } from './DataTable'
 import { renderWithLocation, renderWithProviders, paganaUser } from '../../test/renderWithProviders'
+import { useListPreferences } from '../../hooks/use-list-preferences'
+import { useMediaQuery } from '../../hooks/use-media-query'
 
 const navigateMock = vi.fn()
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router-dom')>()
   return { ...actual, useNavigate: () => navigateMock }
 })
+
+vi.mock('../../hooks/use-list-preferences', () => ({
+  useListPreferences: vi.fn(() => ({
+    columnOrder: undefined,
+    hiddenColumns: [],
+    // Base factory mock: `viewMode` explicitamente 'table' (PP-470) — antes
+    // o hook defaultava 'table' internamente quando o campo vinha omitido;
+    // agora que `viewMode` pode ser `undefined` de verdade (fallback pra
+    // `effectiveViewMode`), este mock precisa dizer 'table' explicitamente
+    // pra manter o comportamento padrão (modo tabela) dos testes existentes.
+    viewMode: 'table',
+    setPreference: vi.fn(),
+    resetToDefault: vi.fn(),
+    isLoading: false,
+  })),
+}))
+
+vi.mock('../../hooks/use-media-query', () => ({ useMediaQuery: vi.fn(() => false) }))
 
 interface Row {
   id: string
@@ -38,6 +58,7 @@ function Harness(props: {
   return (
     <DataTable
       columns={props.columns ?? COLUMNS}
+      listId="vouchers"
       data={props.data}
       total={props.data.length}
       list={list}
@@ -113,6 +134,7 @@ describe('DataTable', () => {
       return (
         <DataTable
           columns={alignedColumns}
+          listId="vouchers"
           data={[{ id: '1', name: 'Maria' }]}
           total={1}
           list={list}
@@ -145,6 +167,7 @@ describe('DataTable', () => {
       return (
         <DataTable
           columns={restrictedColumns}
+          listId="vouchers"
           data={[{ id: '1', name: 'Maria' }]}
           total={1}
           list={list}
@@ -159,6 +182,181 @@ describe('DataTable', () => {
     mount(<RestrictedHarness />)
     expect(screen.queryByText('Auditoria')).not.toBeInTheDocument()
     expect(screen.queryByText('restrito')).not.toBeInTheDocument()
+  })
+
+  it('coluna essencial continua visível mesmo com preferência salva ocultando-a', () => {
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: ['name', 'actions'],
+      hiddenColumns: ['actions'],
+      viewMode: 'table',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'actions', header: 'Ações', cell: () => 'x', meta: { essential: true } },
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByText('x')).toBeInTheDocument()
+  })
+
+  it('renderiza o botão Colunas e reordenar/ocultar chama setPreference', () => {
+    const setPreference = vi.fn()
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'table',
+      setPreference,
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByRole('button', { name: /colunas/i })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /nome/i }))
+    expect(setPreference).toHaveBeenCalledWith({
+      columnOrder: ['name'],
+      hiddenColumns: ['name'],
+      viewMode: 'table',
+    })
+  })
+
+  it('editar colunas em modo cards mantém viewMode "cards" (não volta pra tabela)', () => {
+    // Regressão (revisão final PP-469): o ColumnsPopover só manda
+    // columnOrder/hiddenColumns; sem o DataTable repassar o viewMode atual,
+    // a preferência local perdia 'cards' e a tela voltava pra tabela.
+    // `mockReturnValue` persistente: abrir o popover re-renderiza o DataTable.
+    const setPreference = vi.fn()
+    vi.mocked(useListPreferences).mockReturnValue({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'cards',
+      setPreference,
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    try {
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+      fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+      fireEvent.click(screen.getByRole('checkbox', { name: /nome/i }))
+      expect(setPreference).toHaveBeenCalledWith({
+        columnOrder: ['name'],
+        hiddenColumns: ['name'],
+        viewMode: 'cards',
+      })
+    } finally {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    }
+  })
+
+  it('editar colunas sem viewMode explícito salva viewMode undefined (não trava em "table")', () => {
+    // Regressão (achado 2, revisão final PP-470): se o usuário nunca usou o
+    // toggle Tabela/Cards explicitamente, `rawViewMode` vem `undefined` e
+    // `effectiveViewMode` é só o valor CALCULADO pelo dispositivo (sempre
+    // 'table' em desktop). Gravar esse calculado como se fosse escolha
+    // explícita travaria o celular desse mesmo usuário em modo tabela pra
+    // sempre, perdendo o fallback automático de cards abaixo de 640px.
+    // `mockReturnValue` persistente: abrir o popover re-renderiza o DataTable.
+    const setPreference = vi.fn()
+    vi.mocked(useListPreferences).mockReturnValue({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: undefined,
+      setPreference,
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    try {
+      mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+      fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+      fireEvent.click(screen.getByRole('checkbox', { name: /nome/i }))
+      expect(setPreference).toHaveBeenCalledWith(expect.objectContaining({ viewMode: undefined }))
+    } finally {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    }
+  })
+
+  it('esqueleto de carregamento tem uma célula por coluna VISÍVEL, não por coluna permitida', () => {
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: ['name', 'status'],
+      hiddenColumns: ['status'],
+      viewMode: 'table',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'status', header: 'Status', cell: () => 'ok' },
+    ]
+    const { container } = mount(<Harness columns={columns} data={[]} isPending />)
+    const skeletonRow = container.querySelector('[data-slot="skeleton-row"]')!
+    expect(skeletonRow.querySelectorAll('td')).toHaveLength(1)
+    expect(screen.getAllByRole('columnheader')).toHaveLength(1)
+  })
+
+  it('meta.label dá o rótulo do seletor quando o header não é texto', () => {
+    const columns: ColumnDef<Row, unknown>[] = [
+      { id: 'select', header: () => <input type="checkbox" aria-label="todos" />, cell: () => null, meta: { label: 'Seleção' } },
+      ...COLUMNS,
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    expect(screen.getByRole('checkbox', { name: 'Seleção' })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'select' })).not.toBeInTheDocument()
+  })
+
+  it('coluna priority "low" ganha hidden lg:table-cell', () => {
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'extra', header: 'Extra', cell: () => 'x', meta: { priority: 'low' } },
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByRole('columnheader', { name: 'Extra' })).toHaveClass('hidden', 'lg:table-cell')
+  })
+
+  it('coluna priority "medium" (ou sem priority) ganha hidden md:table-cell', () => {
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'extra', header: 'Extra', cell: () => 'x' },
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByRole('columnheader', { name: 'Extra' })).toHaveClass('hidden', 'md:table-cell')
+  })
+
+  it('coluna essential nunca ganha classe de ocultação, mesmo com priority "low"', () => {
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'extra', header: 'Extra', cell: () => 'x', meta: { essential: true, priority: 'low' } },
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    const header = screen.getByRole('columnheader', { name: 'Extra' })
+    expect(header).not.toHaveClass('hidden')
+  })
+
+  it('esqueleto de carregamento aplica a mesma classe de prioridade que a linha real', () => {
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'extra', header: 'Extra', cell: () => 'x', meta: { priority: 'low' } },
+    ]
+    const { container } = mount(<Harness columns={columns} data={[]} isPending />)
+    const skeletonCell = container.querySelector('[data-slot="skeleton-row"] td:last-child')
+    expect(skeletonCell).toHaveClass('hidden', 'lg:table-cell')
   })
 
   describe('linha clicável', () => {
@@ -194,6 +392,197 @@ describe('DataTable', () => {
       fireEvent.click(row(), init)
       expect(onRowClick).not.toHaveBeenCalled()
     })
+  })
+
+  it('alterna pra modo cards e renderiza ListCard em vez da tabela', () => {
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'cards',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText('Maria')).toBeInTheDocument()
+  })
+
+  it('clicar em "Cards" carrega o columnOrder/hiddenColumns JÁ editados (otimistas), não um default parado no tempo', () => {
+    // Simula um usuário que acabou de ocultar "name" (uma edição ainda só
+    // local/otimista, PP-468) e então clica em "Cards" no mesmo render — o
+    // toggle não pode reverter essa edição nem mandar um columnOrder velho.
+    const setPreference = vi.fn()
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: ['name', 'actions'],
+      hiddenColumns: ['name'],
+      viewMode: 'table',
+      setPreference,
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    const columns: ColumnDef<Row, unknown>[] = [
+      ...COLUMNS,
+      { id: 'actions', header: 'Ações', cell: () => 'x', meta: { essential: true } },
+    ]
+    mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Cards' }))
+    expect(setPreference).toHaveBeenCalledWith({
+      columnOrder: ['name', 'actions'],
+      hiddenColumns: ['name'],
+      viewMode: 'cards',
+    })
+  })
+
+  it('em modo cards, o select "Ordenar por" chama list.toggleSort e reflete o novo sort', () => {
+    // `list.toggleSort` dispara uma navegação real (via `useListState`'s
+    // `useSearchParams`), re-renderizando `DataTable` e chamando
+    // `useListPreferences` de novo — `mockReturnValueOnce` só cobre a
+    // PRIMEIRA chamada, e essa segunda cairia no mock padrão do topo do
+    // arquivo (sem `viewMode`), fazendo o componente voltar pro modo tabela
+    // e desmontar o `<select>` no meio do teste. `mockReturnValue`
+    // (persistente) mantém 'cards' em toda chamada; desfeito no fim do
+    // teste pra não vazar pros testes seguintes do arquivo.
+    vi.mocked(useListPreferences).mockReturnValue({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'cards',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    try {
+      // `Harness` fixa `defaultSort: 'name'` (usado por outros testes da
+      // suíte), o que deixaria `list.sort` já em `'name'` neste teste e
+      // mascararia o round-trip abaixo. Harness dedicado, sem `defaultSort`,
+      // pra `list.sort` começar de fato indefinido.
+      function SortHarness() {
+        const list = useListState({ filters: [] })
+        return (
+          <DataTable
+            columns={COLUMNS}
+            listId="vouchers"
+            data={[{ id: '1', name: 'Maria' }]}
+            total={1}
+            list={list}
+            isPending={false}
+            isError={false}
+            onRetry={() => {}}
+            emptyMessage="Nenhum registro."
+          />
+        )
+      }
+      mount(<SortHarness />)
+      const select = screen.getByLabelText('Ordenar por') as HTMLSelectElement
+      expect(select.value).toBe('') // `list.sort` começa indefinido — nada selecionado
+      fireEvent.change(select, { target: { value: 'name' } })
+      // `list` vem do `useListState` real dentro do `SortHarness` (não
+      // mockado) — o `<select>`'s `value` é controlado por `list.sort`
+      // (`DataTable.tsx`'s `value={(list.sort ?? '').replace(/^-/, '')}`),
+      // então depois do `onChange` chamar `list.toggleSort('name')`, o
+      // PRÓPRIO select re-renderiza com `value="name"` — provando o
+      // round-trip onChange→toggleSort→sort→select de dentro do componente,
+      // sem precisar inspecionar a URL por fora.
+      expect(select.value).toBe('name')
+    } finally {
+      // Restaura o mock padrão (modo tabela) pros testes seguintes do
+      // arquivo, mesmo se uma asserção acima falhar.
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    }
+  })
+
+  it('tela pequena sem preferência salva: cai em cards automaticamente', () => {
+    vi.mocked(useMediaQuery).mockReturnValueOnce(true)
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: undefined,
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText('Maria')).toBeInTheDocument()
+  })
+
+  it('tela pequena com viewMode explicitamente salvo como "table": respeita a escolha', () => {
+    vi.mocked(useMediaQuery).mockReturnValueOnce(true)
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'table',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByRole('table')).toBeInTheDocument()
+  })
+
+  it('tela larga sem preferência salva: fica em tabela (não força cards)', () => {
+    vi.mocked(useMediaQuery).mockReturnValueOnce(false)
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: undefined,
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.getByRole('table')).toBeInTheDocument()
+  })
+
+  it('toolbar quebra linha (flex-wrap) em vez de espremer', () => {
+    const { container } = mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    const toolbar = container.querySelector('.flex.flex-wrap.items-center.justify-between')
+    expect(toolbar).not.toBeNull()
+  })
+
+  it('tela pequena com OUTRA preferência salva (columnOrder) mas viewMode nunca escolhido: cai em cards do mesmo jeito', () => {
+    // Diferente do "sem preferência salva" de cima: aqui JÁ existe uma linha
+    // salva pra esta lista (colunas editadas), mas especificamente o viewMode
+    // nunca foi tocado — `rawViewMode` continua `undefined`, e o fallback
+    // automático tem que valer do mesmo jeito (PP-470, Review Focus).
+    vi.mocked(useMediaQuery).mockReturnValueOnce(true)
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: ['name', 'actions'],
+      hiddenColumns: ['actions'],
+      viewMode: undefined,
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('clicar em "Tabela" numa tela pequena grava viewMode: "table" explícito (não some em undefined)', () => {
+    // A ESCRITA do toggle tem que carregar um valor concreto mesmo quando o
+    // modo atual (auto-decidido por tela pequena) é cards — clicar "Tabela"
+    // nunca pode gravar `undefined` de volta (isso reabriria o fallback
+    // automático na próxima vez, ao invés de fixar a escolha do usuário).
+    const setPreference = vi.fn()
+    vi.mocked(useMediaQuery).mockReturnValueOnce(true)
+    vi.mocked(useListPreferences).mockReturnValueOnce({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: undefined, // auto-decidido como cards pela tela pequena, nunca escolhido
+      setPreference,
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    mount(<Harness data={[{ id: '1', name: 'Maria' }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Tabela' }))
+    expect(setPreference).toHaveBeenCalledWith(expect.objectContaining({ viewMode: 'table' }))
   })
 })
 
@@ -247,6 +636,7 @@ function LinkHarness(props: {
   return (
     <DataTable
       columns={columnsWithExtras}
+      listId="vouchers"
       data={props.data}
       total={props.data.length}
       list={list}
@@ -281,6 +671,7 @@ function OnlyClickHarness(props: { withButton?: boolean } = {}) {
   return (
     <DataTable
       columns={props.withButton ? COLUMNS_WITH_BUTTON : COLUMNS}
+      listId="vouchers"
       data={[{ id: '1', name: 'Maria' }]}
       total={1}
       list={list}
@@ -557,6 +948,7 @@ describe('DataTable: navegação por linha (PP-101, revisão)', () => {
       return (
         <DataTable
           columns={props.columns}
+          listId="vouchers"
           data={[{ id: '1', name: 'Maria' }]}
           total={1}
           list={list}

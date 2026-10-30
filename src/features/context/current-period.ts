@@ -1,6 +1,6 @@
 /**
  * O mês corrente em `YYYY-MM`, o mesmo formato de `?periodo=` (PP-98).
- * Compartilhado entre o Dashboard (padrão do resumo sem `?periodo=`) e o
+ * Compartilhado entre o Início (padrão do resumo sem `?periodo=`), Relatórios e o
  * `ContextBar` (mostra esse mesmo padrão no campo, sem escrevê-lo na URL).
  */
 export function currentPeriod(): string {

@@ -34,7 +34,7 @@ describe('SyncFromPicker (PP-345, R3.10)', () => {
         inheritFrom="2026-05-29T03:00:00.000Z"
       />,
     )
-    const inherit = screen.getByRole('checkbox', { name: /Herdar da empresa \(29\/05\/2026\)/ })
+    const inherit = screen.getByRole('switch', { name: /Herdar da empresa \(29\/05\/2026\)/ })
     expect(inherit).toBeChecked()
     expect(screen.queryByLabelText('Data de início')).not.toBeInTheDocument()
     await userEvent.click(inherit)

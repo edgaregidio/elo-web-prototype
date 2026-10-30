@@ -231,6 +231,16 @@ describe('Navbar', () => {
       expect(trigger).toHaveFocus()
     })
 
+    it('clicar fora fecha o menu', async () => {
+      renderNavbar()
+      const { user } = await openAccountMenu()
+
+      expect(screen.getByRole('menu', { name: 'Menu da conta' })).toBeInTheDocument()
+      await user.click(document.body)
+
+      expect(screen.queryByRole('menu', { name: 'Menu da conta' })).not.toBeInTheDocument()
+    })
+
     it('"Sair" abre a confirmação e "Sim, encerrar sessão" chama logout e navega para /login', async () => {
       renderNavbar()
       const { user } = await openAccountMenu()

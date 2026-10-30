@@ -79,7 +79,9 @@ export function linkFor(
       return voucherId && canReach(VOUCHERS) ? `/vouchers/${encodeURIComponent(voucherId)}` : null
     }
     case 'PASSWORD_RESET_BY_ADMIN':
-      return '/conta'
+      // A troca de senha mora em Meu painel › Segurança desde a PP-258
+      // (`/conta` virou um redirect para lá).
+      return '/meu-painel/seguranca'
     default:
       return null
   }

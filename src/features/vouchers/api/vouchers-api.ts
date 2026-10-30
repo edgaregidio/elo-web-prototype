@@ -10,6 +10,7 @@ import type {
   VoucherNotification,
   VoucherTimeline,
   VoucherTseInfo,
+  VoucherValidation,
 } from '../types/voucher.types'
 
 export interface IssueVoucherInput {
@@ -38,9 +39,18 @@ export interface IssueVoucherInput {
 
 export interface ListVouchersParams {
   establishment?: string
+  /** Recorte de estrutura (PP-105): empresa e salas (repetidas na URL). Só a lista. */
+  company?: string
+  salesUnit?: string[]
   /** Filtra pelo CARIMBO do voucher, nunca pelo tipo atual do beneficiário. */
   beneficiaryKind?: BeneficiaryKind
-  status?: string
+  /**
+   * Um valor, ou mais de um para pedir vários (PP-415: "Disponíveis" pede
+   * `['ISSUED', 'AVAILABLE']` — os dois têm o mesmo rótulo na lista). O
+   * parâmetro é repetido na URL para cada valor; a API já aceita isso
+   * (`multi: true` no filtro de status).
+   */
+  status?: string | string[]
   period?: string
   issuedFrom?: string
   issuedTo?: string
@@ -102,7 +112,11 @@ function appendVoucherFilters(
   >,
 ): void {
   if (params.establishment) searchParams.set('establishment', params.establishment)
-  if (params.status) searchParams.set('status', params.status)
+  if (params.status) {
+    for (const status of Array.isArray(params.status) ? params.status : [params.status]) {
+      searchParams.append('status', status)
+    }
+  }
   if (params.beneficiaryKind) searchParams.set('beneficiaryKind', params.beneficiaryKind)
   if (params.period) searchParams.set('period', params.period)
   if (params.issuedFrom) searchParams.set('issuedFrom', params.issuedFrom)
@@ -115,6 +129,8 @@ function appendVoucherFilters(
 export async function listVouchers(params: ListVouchersParams = {}): Promise<ListVouchersResult> {
   const searchParams = new URLSearchParams()
   appendVoucherFilters(searchParams, params)
+  if (params.company) searchParams.set('company', params.company)
+  for (const unit of params.salesUnit ?? []) searchParams.append('salesUnit', unit)
   if (params.sort) searchParams.set('sort', params.sort)
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
@@ -186,6 +202,13 @@ export async function getVoucherNotifications(id: string): Promise<VoucherNotifi
   return apiRequest<VoucherNotification[]>(
     voucherPath('voucher.notifications', id, '/notifications'),
     { op: 'voucher.notifications' },
+  )
+}
+
+export async function getVoucherValidations(id: string): Promise<VoucherValidation[]> {
+  return apiRequest<VoucherValidation[]>(
+    voucherPath('voucher.validations', id, '/validations'),
+    { op: 'voucher.validations' },
   )
 }
 

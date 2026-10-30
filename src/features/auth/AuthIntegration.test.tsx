@@ -39,6 +39,10 @@ const server = setupServer(
     })
   }),
 
+  http.post('*/auth/logout', () => {
+    return new HttpResponse(null, { status: 204 })
+  }),
+
   http.get('*/protected-resource', ({ request }) => {
     const authHeader = request.headers.get('Authorization')
     if (!authHeader || authHeader === 'Bearer old-expired-token') {
@@ -267,5 +271,110 @@ describe('Auth Integration', () => {
       expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'),
     )
     expect(window.sessionStorage.getItem('list-state:/users')).toBeNull()
+  })
+
+  // PP-446: "Sair" revoga a sessão de refresh no servidor (PP-444), não só
+  // limpa o aparelho.
+  describe('PP-446 — "Sair" revoga a sessão no servidor', () => {
+    it('chama POST /auth/logout com o refresh token atual, uma única vez, e limpa a sessão local', async () => {
+      const logoutHandler = vi.fn(
+        (_info: { request: Request }) => new HttpResponse(null, { status: 204 }),
+      )
+      server.use(http.post('*/auth/logout', logoutHandler))
+      localStorage.setItem('pagana_access_token', MOCK_ACCESS_TOKEN)
+      localStorage.setItem('pagana_refresh_token', MOCK_REFRESH_TOKEN)
+
+      render(
+        <AuthProvider>
+          <TestAuthComponent />
+        </AuthProvider>,
+      )
+      await waitFor(() =>
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'),
+      )
+
+      await act(async () => {
+        screen.getByText('Logout').click()
+      })
+
+      // A limpeza local é síncrona — não espera a resposta do servidor.
+      expect(getTokens()).toBeNull()
+      await waitFor(() => expect(logoutHandler).toHaveBeenCalledTimes(1))
+      const request = logoutHandler.mock.calls[0][0].request
+      await expect(request.json()).resolves.toEqual({ refreshToken: MOCK_REFRESH_TOKEN })
+    })
+
+    it.each([
+      ['falha de rede', () => HttpResponse.error()],
+      ['401', () => new HttpResponse(null, { status: 401 })],
+      ['404 (API antiga, sem a rota)', () => new HttpResponse(null, { status: 404 })],
+    ])('com %s em /auth/logout, a sessão local é limpa do mesmo jeito', async (_label, respond) => {
+      server.use(http.post('*/auth/logout', respond))
+      localStorage.setItem('pagana_access_token', MOCK_ACCESS_TOKEN)
+      localStorage.setItem('pagana_refresh_token', MOCK_REFRESH_TOKEN)
+
+      render(
+        <AuthProvider>
+          <TestAuthComponent />
+        </AuthProvider>,
+      )
+      await waitFor(() =>
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'),
+      )
+
+      await act(async () => {
+        screen.getByText('Logout').click()
+      })
+
+      expect(getTokens()).toBeNull()
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('guest')
+    })
+
+    // Fim de sessão causado pelo SISTEMA (refresh recusado) nunca é "Sair" —
+    // não deve chamar a rota de revogação.
+    it('um fim de sessão pelo sistema (refresh recusado) não chama POST /auth/logout', async () => {
+      const logoutHandler = vi.fn(() => new HttpResponse(null, { status: 204 }))
+      server.use(
+        http.post('*/auth/logout', logoutHandler),
+        http.post('*/auth/refresh', () => new HttpResponse(null, { status: 401 })),
+      )
+      localStorage.setItem('pagana_access_token', 'old-expired-token')
+      localStorage.setItem('pagana_refresh_token', MOCK_REFRESH_TOKEN)
+
+      await expect(apiRequest('/protected-resource', { op: 'auth.me' })).rejects.toMatchObject({
+        status: 401,
+      })
+
+      expect(getTokens()).toBeNull()
+      expect(logoutHandler).not.toHaveBeenCalled()
+    })
+
+    // Multi-aba: só a aba que INICIA o "Sair" chama a rota. A que só reage
+    // ao evento `storage` (outra aba já limpou o par) não chama de novo.
+    it('aba que só reage a um "Sair" de outra aba não chama POST /auth/logout', async () => {
+      const logoutHandler = vi.fn(() => new HttpResponse(null, { status: 204 }))
+      server.use(http.post('*/auth/logout', logoutHandler))
+      localStorage.setItem('pagana_access_token', MOCK_ACCESS_TOKEN)
+      localStorage.setItem('pagana_refresh_token', MOCK_REFRESH_TOKEN)
+
+      render(
+        <AuthProvider>
+          <TestAuthComponent />
+        </AuthProvider>,
+      )
+      await waitFor(() =>
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated'),
+      )
+
+      // Simula a OUTRA aba: a escrita real de `clearTokens('logout')` já
+      // aconteceu lá (não aqui); esta aba só recebe o evento `storage`.
+      clearTokens('logout')
+      await act(async () => {
+        window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage }))
+      })
+
+      await waitFor(() => expect(screen.getByTestId('auth-status')).toHaveTextContent('guest'))
+      expect(logoutHandler).not.toHaveBeenCalled()
+    })
   })
 })

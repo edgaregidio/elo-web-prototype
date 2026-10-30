@@ -129,3 +129,13 @@ O `main` removeu `PartnerDetails.tsx` (PP-102, virou a `PartnerPage` com abas) e
   `filterOptions` para o filtro: um valor fora da lista (link velho, URL editada) não conta em
   "Filtros · N" nem chega a `apiParams` — antes, a toolbar dizia "1 filtro ativo" enquanto a
   lista ignorava o valor e mostrava todos os vouchers.
+
+## Ajuste 30/10 (review da release, PR #140, e decisão do dono)
+
+O que está em "Fora do escopo, anotado" ficou assim:
+
+- **Taxa de uso:** o denominador passou a ser `issuedCount - quantitativeIssuedCount`, a mesma base do `usageRate` da API.
+- **Card "Vouchers Emitidos"** (Dashboard e Início), por decisão do dono em 30/10: segue a regra de "Consumidos". O número é só o financeiro (`financialIssuedCount`), e as emissões quantitativas vão na nota "+ Q quantitativos".
+- **`MonthlyClosing.tsx`:** mostra "+ Q quantitativos" por linha.
+- **"Vouchers Expirados" continua contando os quantitativos.** A API não separa a expiração por tipo, então a web não tem como aplicar a regra. Fica como débito do lado da API.
+

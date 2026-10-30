@@ -111,6 +111,17 @@ describe('AdminBlock — quantitativos no resumo (PP-95)', () => {
     expect(card.querySelector('dd')?.firstChild?.textContent).toBe('4')
   })
 
+  it('a nota é lida como um parêntese, não colada ao número', async () => {
+    vi.mocked(getDashboardSummary).mockResolvedValueOnce({
+      range: { from: '2026-08', to: '2026-08' },
+      establishments: [{ ...row(2), quantitativeIssuedCount: 1 }],
+    })
+    renderBlock()
+
+    const issued = (await screen.findByText('Vouchers Emitidos')).parentElement!
+    expect(issued.querySelector('dd')?.textContent).toBe('4 (+ 1 quantitativo)')
+  })
+
   it('Q = 0 ou campo ausente: nenhuma menção a quantitativo', async () => {
     vi.mocked(getDashboardSummary).mockResolvedValueOnce({
       range: { from: '2026-08', to: '2026-08' },

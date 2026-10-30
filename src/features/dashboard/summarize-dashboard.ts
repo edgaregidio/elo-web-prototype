@@ -37,7 +37,9 @@ export function summarizeDashboard(
   let totalDueCents = 0
   for (const item of establishments) {
     issuedCount += item.issuedCount
-    financialIssuedCount += item.issuedCount - (item.quantitativeIssuedCount ?? 0)
+    // Piso em zero: os dois contadores não são reconciliados no fechamento, e
+    // um Q maior que o total não pode virar número negativo no card.
+    financialIssuedCount += Math.max(0, item.issuedCount - (item.quantitativeIssuedCount ?? 0))
     consumedCount += item.consumedCount
     expiredCount += item.expiredCount
     for (const statement of item.statements) totalDueCents += statement.totalDueCents ?? 0

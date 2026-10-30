@@ -91,4 +91,10 @@ describe('summarizeDashboard', () => {
     expect(totals.issuedCount).toBe(110)
     expect(totals.financialIssuedCount).toBe(70)
   })
+
+  it('contadores incoerentes (Q > emitidos) não viram número negativo no card', () => {
+    const totals = summarizeDashboard([row({ issuedCount: 3, quantitativeIssuedCount: 5 })])
+    expect(totals.financialIssuedCount).toBe(0)
+    expect(totals.usageRate).toBeNull()
+  })
 })

@@ -155,9 +155,14 @@ function MonthlySummary() {
               {/* Decisão do dono (30/10): a regra de Consumidos — só o financeiro. */}
               {totals.financialIssuedCount.toLocaleString('pt-BR')}
               {quantitativeIssued && (
-                <span className="block text-[11px] font-black text-quantitative">
-                  {quantitativeIssued}
-                </span>
+                <>
+                  {/* Lida como parêntese, não colada ao número. */}
+                  <span className="sr-only"> (</span>
+                  <span className="block text-[11px] font-black text-quantitative">
+                    {quantitativeIssued}
+                  </span>
+                  <span className="sr-only">)</span>
+                </>
               )}
             </dd>
           </div>
@@ -168,9 +173,14 @@ function MonthlySummary() {
             <dd className="text-xl font-black text-text-base">
               {totals.consumedCount.toLocaleString('pt-BR')}
               {quantitativeNote && (
-                <span className="block text-[11px] font-black text-quantitative">
-                  {quantitativeNote}
-                </span>
+                <>
+                  {/* Lida como parêntese, não colada ao número. */}
+                  <span className="sr-only"> (</span>
+                  <span className="block text-[11px] font-black text-quantitative">
+                    {quantitativeNote}
+                  </span>
+                  <span className="sr-only">)</span>
+                </>
               )}
             </dd>
           </div>

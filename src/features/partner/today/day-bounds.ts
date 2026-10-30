@@ -16,6 +16,13 @@ const TIME_FORMATTER = new Intl.DateTimeFormat('pt-BR', {
   timeZone: PARTNER_TIMEZONE,
 })
 
+const DATE_FORMATTER = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: PARTNER_TIMEZONE,
+})
+
 /** `+hh:mm` do fuso nesse instante ("GMT-03:00" -> "-03:00"). */
 function offsetAt(instant: Date): string {
   const raw = OFFSET_FORMATTER.formatToParts(instant).find((p) => p.type === 'timeZoneName')?.value
@@ -50,6 +57,14 @@ export function todayBounds(now: Date = new Date()): { from: string; to: string 
     from: startOfDay(day).toISOString(),
     to: startOfDay(nextDay(day)).toISOString(),
   }
+}
+
+/** `dd/mm/aaaa - HH:mm` de um instante, em São Paulo (o fuso do aparelho não conta). */
+export function formatDateTimeSaoPaulo(iso?: string | null): string {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return `${DATE_FORMATTER.format(date)} - ${TIME_FORMATTER.format(date)}`
 }
 
 /** `HH:mm` de um instante, em São Paulo. */

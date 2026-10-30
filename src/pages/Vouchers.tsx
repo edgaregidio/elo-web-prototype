@@ -11,6 +11,7 @@ import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useWorkContext } from '../features/context/use-work-context'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
+import { normalizeCouplePhoneToE164 } from '../features/beneficiaries/types/couple-phone'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import {
   getEstablishment,
@@ -99,6 +100,8 @@ function formatPeriodLabel(period: string): string {
   return `${month}/${year}`
 }
 
+const INVALID_PHONE_MESSAGE = 'Informe um celular brasileiro com DDD, ex.: (62) 99999-9999.'
+
 export function Vouchers() {
   const { user, hasPermission, isPagana } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
@@ -126,6 +129,8 @@ export function Vouchers() {
       'status',
       'establishment',
       'beneficiaryKind',
+      'email',
+      'telefone',
       'issuedFrom',
       'issuedTo',
       'consumedFrom',
@@ -141,16 +146,28 @@ export function Vouchers() {
   // valor — ausência do param já significa "todos os status". O período não
   // é filtro próprio desta tela: `?periodo=` do contexto de trabalho (PP-98,
   // cabeçalho) é a única fonte — sem um segundo `?period=` local.
+  // `email` e `telefone` são as chaves da URL; a API os chama de
+  // `beneficiaryEmail`/`beneficiaryPhone` (PP-598) e só entende o telefone em
+  // E.164. Um telefone que não normaliza (vindo de uma URL compartilhada, já
+  // que o painel não o deixa chegar lá) não vai à API: a consulta fica parada
+  // e o erro aparece acima da lista.
+  const rawPhone = list.filters.telefone
+  const phoneE164 = rawPhone ? normalizeCouplePhoneToE164(rawPhone) : null
+  const phoneInvalid = Boolean(rawPhone) && phoneE164 === null
+
   const apiParams = useMemo(() => {
-    const params = { ...list.queryParams }
+    const { email, telefone, ...params } = list.queryParams
     if (params.status === 'ALL') delete params.status
     if (period) params.period = period
+    if (typeof email === 'string' && email.trim()) params.beneficiaryEmail = email.trim()
+    if (telefone && phoneE164) params.beneficiaryPhone = phoneE164
     return params
-  }, [list.queryParams, period])
+  }, [list.queryParams, period, phoneE164])
 
   const vouchersQuery = useQuery({
     queryKey: queryKeys.vouchers.list(apiParams),
     queryFn: () => listVouchers(apiParams as ListVouchersParams),
+    enabled: !phoneInvalid,
   })
 
   const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {
@@ -359,6 +376,19 @@ export function Vouchers() {
               { value: 'COMPANY', label: 'PJ' },
             ],
           },
+          {
+            type: 'text',
+            name: 'email',
+            label: 'E-mail do casal',
+            placeholder: 'parte do e-mail',
+          },
+          {
+            type: 'text',
+            name: 'telefone',
+            label: 'Telefone do casal',
+            placeholder: '(62) 99999-9999',
+            validate: (value) => (normalizeCouplePhoneToE164(value) ? null : INVALID_PHONE_MESSAGE),
+          },
           { type: 'date', name: 'issuedFrom', label: 'Emitido de' },
           { type: 'date', name: 'issuedTo', label: 'Emitido até' },
           { type: 'date', name: 'consumedFrom', label: 'Consumido de' },
@@ -366,12 +396,18 @@ export function Vouchers() {
         ]}
       />
 
+      {phoneInvalid && (
+        <p role="alert" className="text-sm font-bold text-red-500">
+          Telefone do casal inválido: {INVALID_PHONE_MESSAGE}
+        </p>
+      )}
+
       <DataTable
         columns={columns}
         data={vouchersQuery.data?.items ?? []}
         total={vouchersQuery.data?.total ?? 0}
         list={list}
-        isPending={vouchersQuery.isPending}
+        isPending={vouchersQuery.isPending && !phoneInvalid}
         isError={vouchersQuery.isError}
         onRetry={() => void vouchersQuery.refetch()}
         onRowClick={(v) => navigate(`/vouchers/${v.id}`)}

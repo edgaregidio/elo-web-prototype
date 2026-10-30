@@ -1083,3 +1083,141 @@ describe('Vouchers — "Utilizado em"', () => {
     expect(await screen.findByText(/Utilizado em:/)).toHaveTextContent('Utilizado em: 15/01/2026')
   })
 })
+
+describe('Vouchers — filtros de e-mail e telefone do casal (PP-680)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  async function aplicarFiltros(
+    user: ReturnType<typeof userEvent.setup>,
+    valores: { email?: string; telefone?: string },
+  ) {
+    await user.click(await screen.findByRole('button', { name: /^Filtros/ }))
+    if (valores.email !== undefined) {
+      await user.type(screen.getByLabelText('E-mail do casal'), valores.email)
+    }
+    if (valores.telefone !== undefined) {
+      await user.type(screen.getByLabelText('Telefone do casal'), valores.telefone)
+    }
+    await user.click(screen.getByRole('button', { name: 'Aplicar' }))
+  }
+
+  it('os dois campos aparecem nos filtros avançados', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+
+    await user.click(await screen.findByRole('button', { name: /^Filtros/ }))
+
+    expect(screen.getByLabelText('E-mail do casal')).toBeInTheDocument()
+    expect(screen.getByLabelText('Telefone do casal')).toBeInTheDocument()
+  })
+
+  it('e-mail aplicado vai à API como beneficiaryEmail, conta nos filtros e vira chip', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+
+    await aplicarFiltros(user, { email: 'maria@' })
+
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toEqual(
+        expect.objectContaining({ beneficiaryEmail: 'maria@' }),
+      ),
+    )
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('email')
+    expect(screen.getByRole('button', { name: /Filtros · 1/ })).toBeInTheDocument()
+    expect(screen.getByText(/E-mail do casal: maria@/)).toBeInTheDocument()
+  })
+
+  it.each([['(62) 99999-9999'], ['62999999999'], ['+5562999999999'], ['5562999999999']])(
+    'telefone "%s" chega à API em E.164',
+    async (digitado) => {
+      const user = userEvent.setup()
+      renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+
+      await aplicarFiltros(user, { telefone: digitado })
+
+      await waitFor(() =>
+        expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toEqual(
+          expect.objectContaining({ beneficiaryPhone: '+5562999999999' }),
+        ),
+      )
+      expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('telefone')
+    },
+  )
+
+  it('telefone inválido mostra erro no campo e não consulta', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    const chamadasAntes = vi.mocked(listVouchers).mock.calls.length
+
+    await aplicarFiltros(user, { telefone: '123' })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/celular brasileiro/i)
+    expect(screen.getByLabelText('Telefone do casal')).toHaveAttribute('aria-invalid', 'true')
+    expect(vi.mocked(listVouchers).mock.calls).toHaveLength(chamadasAntes)
+    expect(screen.getByLabelText('Telefone do casal')).toBeInTheDocument()
+  })
+
+  it('?telefone inválido na URL não consulta e avisa acima da lista', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?telefone=123'],
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Telefone do casal inválido/)
+    expect(listVouchers).not.toHaveBeenCalled()
+  })
+
+  it('recarregar com ?email e ?telefone na URL mantém os filtros ativos', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?email=maria&telefone=(62)%2099999-9999'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          beneficiaryEmail: 'maria',
+          beneficiaryPhone: '+5562999999999',
+        }),
+      ),
+    )
+    expect(await screen.findByRole('button', { name: /Filtros · 2/ })).toBeInTheDocument()
+    expect(screen.getByText(/E-mail do casal: maria/)).toBeInTheDocument()
+    expect(screen.getByText(/Telefone do casal: \(62\) 99999-9999/)).toBeInTheDocument()
+  })
+
+  it('remover o chip tira o parâmetro da consulta', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?email=maria'],
+    })
+    await user.click(await screen.findByRole('button', { name: 'Remover filtro E-mail do casal' }))
+
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('beneficiaryEmail'),
+    )
+  })
+
+  it('sem code, a linha identifica o voucher por casal, benefício e datas', async () => {
+    const { code: _omitido, ...semCode } = VOUCHER_DISPONIVEL
+    void _omitido
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [semCode as typeof VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+
+    const linha = (await screen.findByRole('link', { name: 'Ver voucher' })).closest('tr')
+    if (!linha) throw new Error('linha da tabela não encontrada')
+    expect(within(linha).getByText('Maria e João')).toBeInTheDocument()
+    expect(within(linha).getByText(/CARAUBA BEACH/)).toBeInTheDocument()
+    expect(within(linha).getByText(/Emitido em:/)).toBeInTheDocument()
+    expect(within(linha).getByText(/Expira em:/)).toBeInTheDocument()
+  })
+})

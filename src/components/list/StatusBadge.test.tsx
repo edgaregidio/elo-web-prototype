@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { StatusBadge } from './StatusBadge'
 
@@ -69,7 +69,7 @@ describe('StatusBadge', () => {
     render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
     const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
 
-    fireEvent.focus(badge)
+    act(() => badge.focus())
     fireEvent.keyDown(badge, { key: 'Escape' })
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
     expect(onWindowEscape).not.toHaveBeenCalled()
@@ -144,7 +144,7 @@ describe('StatusBadge', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 
-  it('aberto pelo hover, Escape fecha o balão mesmo com o foco em outro lugar, sem chegar à página', () => {
+  it('aberto pelo hover, Escape fecha o balão com o foco em outro lugar e segue para a página', () => {
     const onWindowEscape = vi.fn()
     window.addEventListener('keydown', onWindowEscape)
     render(
@@ -162,8 +162,27 @@ describe('StatusBadge', () => {
 
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
-    expect(onWindowEscape).not.toHaveBeenCalled()
+    // O foco não está no selo: o Escape é de quem tem o foco (um listbox
+    // aberto, o atalho da página) e não é engolido aqui.
+    expect(onWindowEscape).toHaveBeenCalledTimes(1)
     window.removeEventListener('keydown', onWindowEscape)
+  })
+
+  it('o foco que vem de um clique do ponteiro não prende o balão aberto', () => {
+    render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
+    const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
+    const wrapper = badge.parentElement!
+    fireEvent.mouseEnter(wrapper)
+    fireEvent.mouseDown(badge)
+    fireEvent.focus(badge)
+    fireEvent.mouseUp(badge)
+    fireEvent.mouseLeave(wrapper)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+
+    // Um foco seguinte pelo teclado volta a abrir.
+    fireEvent.blur(badge)
+    fireEvent.focus(badge)
+    expect(screen.getByRole('tooltip')).toBeInTheDocument()
   })
 
   it('sem dica, o selo é texto simples: sem botão, sem foco, sem descrição', () => {

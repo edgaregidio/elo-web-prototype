@@ -28,17 +28,17 @@ const BADGE = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-blac
  * - o balão aberto vai para o `body` por portal, em `position: fixed` sob o
  *   selo: dentro do `overflow-x-auto` da tabela ele era cortado na última
  *   linha e criava a barra de rolagem enquanto aberto;
- * - o `Escape` fecha o balão aberto com o foco em qualquer lugar e para ali
- *   (`stopPropagation` na captura): sem isso ele chegava ao atalho global da
- *   página (na Validação, `Escape` limpa o cupom). Com o balão já fechado, o
- *   `Escape` segue normalmente;
+ * - o `Escape` fecha o balão aberto com o foco em qualquer lugar; com o foco
+ *   NO selo ele para ali (`stopPropagation` na captura), senão chegava ao
+ *   atalho global da página (na Validação, `Escape` limpa o cupom). Com o
+ *   foco em outro lugar, ou com o balão já fechado, segue normalmente;
  * - o botão leva `data-row-passthrough`: é gatilho de tooltip, não ação, então
  *   o clique do ponteiro nele abre a linha da tabela como em qualquer outra
  *   célula; Enter/Espaço não (não navega quem só quer ouvir a descrição);
  * - a posição é fixa, então rolar ou redimensionar a reposiciona sob o selo
  *   (fechar ali fechava o balão aberto pelo Tab, que rola a tela até o foco);
- * - hover e foco abrem cada um por si: aberto pelo foco, o ponteiro que passa
- *   e sai não fecha o balão.
+ * - hover e foco abrem cada um por si: aberto pelo foco do teclado, o
+ *   ponteiro que passa e sai não fecha o balão; o foco de um clique não abre.
  * Selo sem dica é um `<span>` sem estado nenhum: os hooks ficam em
  * `HintedBadge`, só nos selos que precisam deles.
  */
@@ -62,21 +62,33 @@ function HintedBadge({ tone, label, hint }: { tone: BadgeTone; label: string; hi
   const [dismissed, setDismissed] = useState(false)
   const [anchor, setAnchor] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
   const buttonRef = useRef<HTMLButtonElement>(null)
+  // Foco que nasce de um clique do ponteiro não abre "pelo foco": senão o
+  // balão ficava preso aberto depois que o ponteiro saía.
+  const pointerDown = useRef(false)
   const visible = (hovered || focused) && !dismissed
 
   const place = () => {
     const rect = buttonRef.current?.getBoundingClientRect()
-    if (rect) setAnchor({ top: rect.bottom + 4, left: rect.left + rect.width / 2 })
+    if (!rect) return
+    const top = rect.bottom + 4
+    const left = rect.left + rect.width / 2
+    // Rolagem dispara muitas vezes: sem mudança, sem novo render.
+    setAnchor((prev) => (prev.top === top && prev.left === left ? prev : { top, left }))
   }
 
   useEffect(() => {
     if (!visible) return
     // Escape fecha o balão aberto, esteja o foco onde estiver (aberto pelo
-    // hover, o foco pode estar na busca): na captura da `window`, antes dos
-    // atalhos globais da página, que não recebem este Escape.
+    // hover, o foco pode estar na busca), na captura da `window`, antes dos
+    // atalhos globais da página.
+    // Só engole o Escape quando o foco está no próprio selo; com o foco em
+    // outro lugar (um listbox aberto, a busca), o Escape também é de quem tem
+    // o foco e segue adiante.
     const onEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      event.stopPropagation()
+      if (buttonRef.current && buttonRef.current === document.activeElement) {
+        event.stopPropagation()
+      }
       setDismissed(true)
     }
     window.addEventListener('keydown', onEscape, true)
@@ -106,7 +118,15 @@ function HintedBadge({ tone, label, hint }: { tone: BadgeTone; label: string; hi
       className="relative inline-flex"
       onMouseEnter={open(setHovered)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={open(setFocused)}
+      onFocus={() => {
+        if (!pointerDown.current) open(setFocused)()
+      }}
+      onMouseDown={() => {
+        pointerDown.current = true
+      }}
+      onMouseUp={() => {
+        pointerDown.current = false
+      }}
       onBlur={() => setFocused(false)}
     >
       <button

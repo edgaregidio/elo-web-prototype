@@ -40,6 +40,10 @@ export interface ListVouchersParams {
   establishment?: string
   /** Filtra pelo CARIMBO do voucher, nunca pelo tipo atual do beneficiário. */
   beneficiaryKind?: BeneficiaryKind
+  /** Contém o texto, sem caixa (PP-598). */
+  beneficiaryEmail?: string
+  /** Telefone do casal em E.164 (`+5562999999999`); sem normalizar, a API responde 400 (PP-598). */
+  beneficiaryPhone?: string
   status?: string
   period?: string
   issuedFrom?: string
@@ -93,6 +97,8 @@ function appendVoucherFilters(
     | 'establishment'
     | 'status'
     | 'beneficiaryKind'
+    | 'beneficiaryEmail'
+    | 'beneficiaryPhone'
     | 'period'
     | 'issuedFrom'
     | 'issuedTo'
@@ -104,6 +110,8 @@ function appendVoucherFilters(
   if (params.establishment) searchParams.set('establishment', params.establishment)
   if (params.status) searchParams.set('status', params.status)
   if (params.beneficiaryKind) searchParams.set('beneficiaryKind', params.beneficiaryKind)
+  if (params.beneficiaryEmail) searchParams.set('beneficiaryEmail', params.beneficiaryEmail)
+  if (params.beneficiaryPhone) searchParams.set('beneficiaryPhone', params.beneficiaryPhone)
   if (params.period) searchParams.set('period', params.period)
   if (params.issuedFrom) searchParams.set('issuedFrom', params.issuedFrom)
   if (params.issuedTo) searchParams.set('issuedTo', params.issuedTo)

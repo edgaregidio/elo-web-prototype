@@ -26,7 +26,15 @@ export type AdvancedField =
     }
   | { type: 'month'; name: string; label: string; requires?: PermissionRequirement }
   | { type: 'date'; name: string; label: string; requires?: PermissionRequirement }
-  | { type: 'text'; name: string; label: string; requires?: PermissionRequirement }
+  | {
+      type: 'text'
+      name: string
+      label: string
+      placeholder?: string
+      /** Mensagem de erro para um valor que não pode ir à API; `null` quando vale. */
+      validate?: (value: string) => string | null
+      requires?: PermissionRequirement
+    }
 
 export interface ListToolbarProps {
   list: ListState
@@ -81,15 +89,29 @@ export function ListToolbar({
   }, [hiddenActiveFilters, setFilter])
   const [panelOpen, setPanelOpen] = useState(false)
   const [draft, setDraft] = useState<Record<string, string>>({})
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const openPanel = () => {
     setDraft(
       Object.fromEntries(visibleAdvancedFields.map((f) => [f.name, list.filters[f.name] ?? ''])),
     )
+    setFieldErrors({})
     setPanelOpen(true)
   }
 
   const apply = () => {
+    // Um valor inválido fica no painel com o erro no campo: nada é escrito na
+    // URL, então a lista não consulta com ele.
+    const errors: Record<string, string> = {}
+    for (const field of visibleAdvancedFields) {
+      const value = draft[field.name]?.trim()
+      if (field.type === 'text' && field.validate && value) {
+        const message = field.validate(value)
+        if (message) errors[field.name] = message
+      }
+    }
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) return
     for (const field of visibleAdvancedFields) list.setFilter(field.name, draft[field.name] || null)
     setPanelOpen(false)
   }
@@ -189,13 +211,29 @@ export function ListToolbar({
                   />
                 )
               ) : (
-                <input
-                  id={`filter-${field.name}`}
-                  type={field.type}
-                  value={draft[field.name] ?? ''}
-                  onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.value }))}
-                  className={inputClass}
-                />
+                <>
+                  <input
+                    id={`filter-${field.name}`}
+                    type={field.type}
+                    value={draft[field.name] ?? ''}
+                    placeholder={field.type === 'text' ? field.placeholder : undefined}
+                    aria-invalid={fieldErrors[field.name] ? true : undefined}
+                    aria-describedby={
+                      fieldErrors[field.name] ? `filter-${field.name}-error` : undefined
+                    }
+                    onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.value }))}
+                    className={inputClass}
+                  />
+                  {fieldErrors[field.name] && (
+                    <p
+                      id={`filter-${field.name}-error`}
+                      role="alert"
+                      className="mt-1 text-xs font-semibold text-red-600"
+                    >
+                      {fieldErrors[field.name]}
+                    </p>
+                  )}
+                </>
               )}
             </div>
           ))}

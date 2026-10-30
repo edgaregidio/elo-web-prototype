@@ -63,9 +63,10 @@ export function summarizeDashboard(
  * As emissões quantitativas de um estabelecimento, limitadas ao seu
  * `issuedCount`. Os dois contadores não são reconciliados no fechamento: um Q
  * maior que o total viraria número financeiro negativo, que (somado) comeria
- * as emissões reais dos outros estabelecimentos e faria a taxa estourar 100%.
- * Limitado aqui, financeiro + quantitativo = `issuedCount` sempre, e com dado
- * coerente a base é exatamente a da API (review da PR #140).
+ * as emissões reais dos outros estabelecimentos. Limitado aqui, financeiro +
+ * quantitativo = `issuedCount` sempre, e com dado coerente a base é a da API.
+ * Não é garantia contra taxa acima de 100%: um estabelecimento incoerente que
+ * tenha consumos ainda os soma ao numerador (review da PR #140).
  */
 export function quantitativeIssuedOf(item: EstablishmentDashboardSummary): number {
   return Math.min(Math.max(0, item.quantitativeIssuedCount ?? 0), item.issuedCount)

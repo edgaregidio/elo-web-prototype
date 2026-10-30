@@ -206,7 +206,7 @@ describe('CancelVoucherModal', () => {
     await user.click(confirmar())
 
     await waitFor(() =>
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.dashboard.all }),
+      expect(invalidate).toHaveBeenCalledWith({ predicate: expect.any(Function) }),
     )
   })
 

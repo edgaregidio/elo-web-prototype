@@ -15,7 +15,6 @@ import { getBeneficiaryActiveVouchers, issueVoucher } from '../api/vouchers-api'
 import type { ActiveVoucherItem, Voucher } from '../types/voucher.types'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
-import { queryKeys } from '../../../lib/query/query-keys'
 
 const PJ: Beneficiary = {
   id: 'ben-pj',
@@ -141,14 +140,22 @@ describe('IssueVoucherModal', () => {
       expect(screen.getByLabelText('Selecione o Benefício')).toBeInTheDocument()
     })
 
-    it('ao emitir, refaz os números do Início (dashboard): uma troca cancela o antigo', async () => {
+    it('ao emitir, refaz os números do Início sem esperar por eles para fechar', async () => {
       const user = userEvent.setup()
       vi.mocked(issueVoucher).mockResolvedValueOnce(VOUCHER)
       const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      // A invalidação por predicado (os números) nunca termina: o agregado lento.
+      const invalidate = vi
+        .spyOn(queryClient, 'invalidateQueries')
+        .mockImplementation((filters) =>
+          filters && 'predicate' in filters && filters.predicate
+            ? new Promise(() => {})
+            : Promise.resolve(),
+        )
+      const onClose = vi.fn()
 
       renderWithProviders(
-        <IssueVoucherModal fixedBeneficiary={PJ} onClose={vi.fn()} onIssued={vi.fn()} />,
+        <IssueVoucherModal fixedBeneficiary={PJ} onClose={onClose} onIssued={vi.fn()} />,
         {
           user: paganaUser({ memberships: UM_VINCULO, permissions: ISSUING_PERMISSIONS }),
           queryClient,
@@ -158,9 +165,8 @@ describe('IssueVoucherModal', () => {
       await escolherOpcao(user, 'Selecione o Benefício', /CARAUBA BEACH/)
       await user.click(botaoEmitir())
 
-      await waitFor(() =>
-        expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.dashboard.all }),
-      )
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+      expect(invalidate).toHaveBeenCalledWith({ predicate: expect.any(Function) })
     })
 
     it('ao emitir, entrega voucher e beneficiário em onIssued e SÓ DEPOIS fecha', async () => {

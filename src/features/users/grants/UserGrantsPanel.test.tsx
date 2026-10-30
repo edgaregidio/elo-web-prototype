@@ -1,0 +1,231 @@
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
+import { UserGrantsPanel } from './UserGrantsPanel'
+import * as userAccessApi from '../api/user-access-api'
+import type { PermissionGrant } from '../types/user.types'
+import type { PageResult } from '../../../types/pagination.types'
+import { userGrantsKey } from '../user-grants'
+import { renderWithProviders } from '../../../test/renderWithProviders'
+
+vi.mock('../api/user-access-api')
+
+function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
+  return { items, total: items.length, limit: 50, offset: 0 }
+}
+
+let lastQueryClient: QueryClient
+
+function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> = {}) {
+  // Sem retry: o teste de falha veria o erro só depois dos 3 retries padrão.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  lastQueryClient = queryClient
+  // `renderWithProviders`: o painel lê rótulo e canal do catálogo da API
+  // (`usePermissionPresentation`), que precisa do AuthProvider.
+  return renderWithProviders(
+    <UserGrantsPanel
+      userId="user-1"
+      isEditingSelf={false}
+      isPagana={false}
+      variant="manage"
+      permissionOptions={[{ name: 'canIssueVouchers', label: 'Emitir vouchers' }]}
+      // Sem default de verdade (o componente não tem um) — só para o TS
+      // aceitar o spread de um `Partial`; todo teste abaixo passa o seu
+      // próprio valor explicitamente em `overrides`, nunca depende deste.
+      allowIndividualGrant={false}
+      {...overrides}
+    />,
+    { queryClient },
+  )
+}
+
+describe('UserGrantsPanel', () => {
+  // Sync T27: desde o PP-367 (main) o perfil governa o usuário e
+  // `POST /users/:id/grants/profile` responde 410 — o cartão "Aplicar perfil"
+  // saiu do painel, com o seletor de perfil do modo picker.
+  it('modo manage não oferece mais aplicar perfil nem seletor de perfil (PP-367)', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(grantsPage([]))
+    renderPanel({ allowIndividualGrant: true })
+    expect(await screen.findByRole('button', { name: 'Conceder permissão' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /aplicar/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: /perfil/i })).not.toBeInTheDocument()
+  })
+
+  it('conceder permissão avulsa manda só a permissão escolhida', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(grantsPage([]))
+    vi.mocked(userAccessApi.grantUserPermissions).mockResolvedValue([])
+    const user = userEvent.setup()
+    renderPanel({ allowIndividualGrant: true })
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: /permissão para adicionar/i }),
+      'canIssueVouchers',
+    )
+    await user.click(screen.getByRole('button', { name: 'Conceder permissão' }))
+    await waitFor(() =>
+      expect(userAccessApi.grantUserPermissions).toHaveBeenCalledWith('user-1', {
+        permissions: ['canIssueVouchers'],
+        expiresAt: undefined,
+      }),
+    )
+  })
+
+  it('lista uma concessão ativa e permite revogar quando isPagana', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+      ]),
+    )
+    vi.mocked(userAccessApi.revokeUserPermission).mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderPanel({ isPagana: true, allowIndividualGrant: true })
+    await user.click(await screen.findByRole('button', { name: /remover emitir vouchers/i }))
+    await waitFor(() =>
+      expect(userAccessApi.revokeUserPermission).toHaveBeenCalledWith('user-1', 'canIssueVouchers'),
+    )
+  })
+
+  it('sem isPagana: não mostra botão de revogar, mesmo com concessão ativa', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+      ]),
+    )
+    renderPanel({ isPagana: false, allowIndividualGrant: true })
+    await screen.findByText('canIssueVouchers')
+    expect(screen.queryByRole('button', { name: /remover/i })).not.toBeInTheDocument()
+  })
+
+  it('isEditingSelf: mostra o aviso, sem formulários nem lista de ações', async () => {
+    renderPanel({ isEditingSelf: true, allowIndividualGrant: true })
+    expect(
+      await screen.findByText(/próprias concessões não podem ser alteradas/i),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /aplicar/i })).not.toBeInTheDocument()
+  })
+
+  it('isEditingSelf + variant history: mostra a lista mesmo assim, sem aviso de bloqueio', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+      ]),
+    )
+    renderPanel({ variant: 'history', isEditingSelf: true, allowIndividualGrant: false })
+    await screen.findByText('canIssueVouchers')
+    expect(
+      screen.queryByText(/próprias concessões não podem ser alteradas/i),
+    ).not.toBeInTheDocument()
+  })
+
+  it('variant history: só a lista completa, sem formulários nem revogar', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+      ]),
+    )
+    renderPanel({ variant: 'history', isPagana: true, allowIndividualGrant: false })
+    await screen.findByText('canIssueVouchers')
+    expect(screen.queryByRole('button', { name: /aplicar/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /conceder/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /remover/i })).not.toBeInTheDocument()
+  })
+
+  it('variant history lista também concessões expiradas/inativas', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        {
+          permission: 'canIssueVouchers',
+          expiresAt: new Date(Date.now() - 86_400_000).toISOString(),
+          grantedVia: null,
+          grantedBy: null,
+        },
+      ]),
+    )
+    renderPanel({ variant: 'history', allowIndividualGrant: false })
+    expect(await screen.findByText(/expirou em/i)).toBeInTheDocument()
+  })
+
+  // Sync T27: o que veio da main (ConvertUserButton, adicionais, troca de
+  // perfil) invalida a raiz `userGrantsKey`; o painel tem de morar sob ela.
+  it('reler as concessões da conta pela raiz userGrantsKey refaz a leitura do painel', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(grantsPage([]))
+    vi.mocked(userAccessApi.listUserGrants).mockClear()
+    renderPanel({ allowIndividualGrant: false })
+    await waitFor(() => expect(userAccessApi.listUserGrants).toHaveBeenCalledTimes(1))
+    await lastQueryClient.invalidateQueries({ queryKey: userGrantsKey('user-1') })
+    await waitFor(() => expect(userAccessApi.listUserGrants).toHaveBeenCalledTimes(2))
+  })
+
+  it('sem concessão ativa e sem cartão de avulsa, o vazio não manda aplicar perfil', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(grantsPage([]))
+    renderPanel({ allowIndividualGrant: false })
+    expect(await screen.findByText('Nenhuma concessão ativa.')).toBeInTheDocument()
+    expect(screen.queryByText(/Aplique um perfil/)).not.toBeInTheDocument()
+  })
+
+  it('allowIndividualGrant false: o modo manage fica só com a lista, sem cartão nenhum', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+      ]),
+    )
+    renderPanel({ allowIndividualGrant: false })
+    await screen.findByText('canIssueVouchers')
+    expect(screen.queryByRole('button', { name: /aplicar/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Conceder permissão' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('combobox', { name: /permissão para adicionar/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('manage pede só as vigentes (status=ACTIVE) e não mostra revogada como ativa', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        {
+          permission: 'canIssueVouchers',
+          expiresAt: null,
+          grantedVia: null,
+          grantedBy: null,
+          revokedAt: '2026-10-20T15:00:00.000Z',
+          status: 'REVOKED',
+        },
+      ]),
+    )
+    renderPanel({ isPagana: true, allowIndividualGrant: true })
+    await waitFor(() =>
+      expect(userAccessApi.listUserGrants).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ status: 'ACTIVE' }),
+      ),
+    )
+    expect(
+      screen.queryByRole('button', { name: /remover emitir vouchers/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('history lê todas as páginas, não só a primeira', async () => {
+    const row = (n: number): PermissionGrant => ({
+      id: `g${n}`,
+      permission: 'canIssueVouchers',
+      expiresAt: null,
+      grantedVia: null,
+      grantedBy: null,
+    })
+    vi.mocked(userAccessApi.listUserGrants).mockImplementation(async (_id, params = {}) => {
+      const offset = params.offset ?? 0
+      return offset === 0
+        ? { items: [row(1), row(2)], total: 3, limit: 2, offset: 0 }
+        : { items: [row(3)], total: 3, limit: 2, offset }
+    })
+    renderPanel({ variant: 'history', allowIndividualGrant: false })
+    await waitFor(() => expect(screen.getAllByText('canIssueVouchers')).toHaveLength(3))
+  })
+
+  it('falha na leitura: mostra o erro com "Tentar de novo", não uma lista vazia muda', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockRejectedValue(new Error('boom'))
+    renderPanel({ isPagana: true, allowIndividualGrant: true })
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
+    expect(screen.queryByText(/Nenhuma concessão/)).not.toBeInTheDocument()
+  })
+})

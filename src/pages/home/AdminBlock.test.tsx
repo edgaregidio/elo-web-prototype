@@ -42,7 +42,7 @@ describe('AdminBlock — período do cabeçalho (I3)', () => {
     renderWithProviders(
       <WorkContextProvider>
         <ContextBar />
-        <AdminBlock />
+        <AdminBlock widgets={['issued']} />
       </WorkContextProvider>,
       { user: admin, initialEntries: ['/?periodo=2026-08'] },
     )
@@ -81,7 +81,7 @@ describe('AdminBlock — atalhos por prefixo de rota, não por rótulo', () => {
 
     renderWithProviders(
       <WorkContextProvider>
-        <AdminBlock />
+        <AdminBlock widgets={[]} />
       </WorkContextProvider>,
       { user, initialEntries: ['/'] },
     )

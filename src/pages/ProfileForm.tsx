@@ -10,6 +10,7 @@ import {
 import { useAuth } from '../features/auth/context/use-auth'
 import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
 import { usePermissionPresentation } from '../features/auth/hooks/use-permission-presentation'
+import { isAccountOnly } from '../features/users/grant-rules'
 import {
   archiveProfile,
   createProfile,
@@ -261,8 +262,10 @@ export function ProfileForm() {
   // para voltar a ser marcada.
   const grantableNames = presentation.grantable
   const { grantableSet } = presentation
+  // Permissão só de conta (PP-759) não entra em perfil: a API recusa. Se já
+  // vier marcada, aparece (desmarcável) para o perfil voltar a salvar.
   const gridNames = [
-    ...grantableNames,
+    ...grantableNames.filter((flag) => !isAccountOnly(flag) || permissions.includes(flag)),
     ...[...new Set([...hydratedPermissions, ...permissions])].filter(
       (flag) => !grantableSet.has(flag),
     ),

@@ -21,6 +21,7 @@ export const SUPERADMIN_RESERVED_FLAGS: readonly PermissionFlag[] = [
   'canManageGlobalSyncConfig',
   'canApproveGrantRequests',
   'canReplayTseRecords',
+  'canViewTenantWideStatements',
 ]
 
 /**
@@ -46,4 +47,16 @@ export function isPasswordFlagBeyondCaller(
 
 export function isReservedForSuperadmin(flag: PermissionName): boolean {
   return (SUPERADMIN_RESERVED_FLAGS as readonly string[]).includes(flag)
+}
+
+/**
+ * Permissões concedidas só conta a conta, nunca por perfil: a API recusa com
+ * 400 o perfil que as acrescenta. Espelha `TENANT_WIDE_STATEMENT_FLAGS` em
+ * `apps/voucher-api/src/access/permissions.catalog.ts` (PP-759), à mão, pelo
+ * mesmo motivo do espelho acima: `GET /permissions` não diz isso.
+ */
+export const ACCOUNT_ONLY_FLAGS: readonly PermissionFlag[] = ['canViewTenantWideStatements']
+
+export function isAccountOnly(flag: PermissionName): boolean {
+  return (ACCOUNT_ONLY_FLAGS as readonly string[]).includes(flag)
 }

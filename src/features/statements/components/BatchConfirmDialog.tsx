@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { Switch } from '../../../components/common/Switch'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { useFocusTrap } from '../../../hooks/use-focus-trap'
 import { formatCentsBRL } from '../../../lib/format'
@@ -64,7 +65,7 @@ export function BatchConfirmDialog({
 }) {
   const [password, setPassword] = useState('')
   const [reason, setReason] = useState('')
-  // Dois checkboxes, e não um só: o ticket pede duas conferências distintas
+  // Dois switches, e não um só: o ticket pede duas conferências distintas
   // (CNPJ e valor), e um único "confirmo que conferi os dois" deixaria quem
   // assina a aprovação declarar ter feito a metade que não fez.
   const [checkedCnpj, setCheckedCnpj] = useState(false)
@@ -141,25 +142,21 @@ export function BatchConfirmDialog({
               </p>
             )}
 
-            <label className="mt-4 flex items-start gap-3 text-sm text-text-base">
-              <input
-                type="checkbox"
+            <div className="mt-4">
+              <Switch
                 checked={checkedCnpj}
-                onChange={(e) => setCheckedCnpj(e.target.checked)}
+                onChange={setCheckedCnpj}
+                label="Conferi que o CNPJ faturado de cada NF é o CNPJ da GAV configurado para o parceiro."
               />
-              <span>
-                Conferi que o CNPJ faturado de cada NF é o CNPJ da GAV configurado para o parceiro.
-              </span>
-            </label>
+            </div>
 
-            <label className="mt-3 flex items-start gap-3 text-sm text-text-base">
-              <input
-                type="checkbox"
+            <div className="mt-3">
+              <Switch
                 checked={checkedValue}
-                onChange={(e) => setCheckedValue(e.target.checked)}
+                onChange={setCheckedValue}
+                label="Conferi que o valor de cada NF é igual ao total do extrato."
               />
-              <span>Conferi que o valor de cada NF é igual ao total do extrato.</span>
-            </label>
+            </div>
 
             <label className="mt-4 flex flex-col gap-1">
               <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">

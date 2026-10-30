@@ -68,6 +68,25 @@ export async function changePasswordWithRestrictedTokenApi(
 // Sem `refreshTokenApi`: a renovação só acontece por `refreshAccessToken()` do
 // api-client, sob o lock compartilhado (single-flight).
 
+/**
+ * PP-446. Revoga a sessão de refresh no servidor (PP-444) — sem isso, "Sair"
+ * só limpava o aparelho e o refresh token continuava bom por ~30 dias.
+ * `skipAuth`: a rota autentica pelo refresh token no corpo, não por bearer.
+ * `skipHealthNotification`: o chamador (`AuthContext.logoutAndReset`) já
+ * engole qualquer erro — rede, 401 ou 404 de API antiga — e limpa a sessão
+ * local do mesmo jeito; um aviso global de "API fora do ar" aqui seria ruído
+ * para uma chamada cujo resultado o usuário nunca vê.
+ */
+export async function logoutApi(refreshToken: string): Promise<void> {
+  return apiRequest<void>('/auth/logout', {
+    op: 'auth.logout',
+    method: 'POST',
+    body: { refreshToken },
+    skipAuth: true,
+    skipHealthNotification: true,
+  })
+}
+
 export async function getMeApi(
   options: { timeoutMs?: number; skipRefresh?: boolean; skipHealthNotification?: boolean } = {},
 ): Promise<User> {

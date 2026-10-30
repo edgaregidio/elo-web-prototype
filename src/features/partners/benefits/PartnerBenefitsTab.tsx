@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
+import { LIST_IDS } from '../../../components/list/list-ids'
 import { ListToolbar } from '../../../components/list/ListToolbar'
+import { TruncatedText } from '../../../components/list/TruncatedText'
 import { useListState } from '../../../hooks/use-list-state'
 import { ApiError } from '../../../lib/api/api-error'
 import { formatCentsBRL } from '../../../lib/format'
@@ -25,9 +27,12 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
       {
         id: 'name',
         header: 'Nome',
-        meta: { sortKey: 'name' },
+        // Única coluna que identifica a linha nesta lista de 3 colunas (sem
+        // coluna de ações) — tratada como o "essencial" desta lista, no
+        // mesmo espírito do que a coluna de ações é nas demais.
+        meta: { sortKey: 'name', essential: true, cardRole: 'title' },
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">{row.original.name}</span>
+          <TruncatedText value={row.original.name} className="text-sm font-bold text-text-base" />
         ),
       },
       {
@@ -48,6 +53,9 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
       {
         id: 'validity',
         header: 'Validade padrão',
+        // Secundária ao valor do benefício (nome/valor já bastam pra
+        // triagem): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => {
           const days = row.original.defaultValidityDays
           return (
@@ -71,6 +79,7 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
       <ListToolbar list={list} searchPlaceholder="Buscar benefício por nome..." />
       <DataTable
         columns={columns}
+        listId={LIST_IDS.partnerBenefits}
         data={query.data?.items ?? []}
         total={query.data?.total ?? 0}
         list={list}

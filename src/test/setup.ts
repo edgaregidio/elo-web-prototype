@@ -92,3 +92,46 @@ function installResizeObserverStub(): void {
 }
 
 installResizeObserverStub()
+
+/**
+ * jsdom implements no `window.matchMedia` at all (PP-470:
+ * `src/hooks/use-media-query.ts`, used by `DataTable` for the responsive
+ * table/cards fallback, calls it unconditionally on every render). The
+ * hook itself stays unguarded — in a real browser `matchMedia` always
+ * exists — so any test that mounts a `DataTable`-backed component without
+ * itself mocking `useMediaQuery` crashes with `window.matchMedia is not a
+ * function` before this stub.
+ *
+ * A no-op/never-matches stub is the right shape here, same reasoning as
+ * `ResizeObserverStub` above: jsdom computes no real layout or viewport,
+ * so there is no genuine "does this media query match" answer to give —
+ * `matches: false` just means "assume the widest/default case" (e.g.
+ * `DataTable`'s `effectiveViewMode` falls back to `'table'`, not
+ * `'cards'`), which is what every test not specifically exercising the
+ * responsive behavior already expects. Tests that DO need to exercise it
+ * (`DataTable.test.tsx`) mock `useMediaQuery` directly instead of relying
+ * on this stub's `matches` value.
+ */
+function installMatchMediaStub(): void {
+  if (typeof globalThis.matchMedia === 'function') return
+
+  const stub = (query: string): MediaQueryList =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }) as MediaQueryList
+
+  Object.defineProperty(globalThis, 'matchMedia', {
+    value: stub,
+    configurable: true,
+    writable: true,
+  })
+}
+
+installMatchMediaStub()

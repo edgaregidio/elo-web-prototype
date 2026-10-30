@@ -459,7 +459,7 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
 
   /** As DUAS conferências do checklist — CNPJ e valor, separadas. */
   async function checkChecklist(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
-    for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+    for (const checkbox of within(dialog).getAllByRole('switch')) {
       await user.click(checkbox)
     }
   }
@@ -473,7 +473,7 @@ describe('MonthlyClosing — o modal de aprovação (3.7, 3.8, 3.9, 3.10)', () =
     const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
     expect(confirm).toBeDisabled()
 
-    const [cnpjCheck, valueCheck] = within(dialog).getAllByRole('checkbox')
+    const [cnpjCheck, valueCheck] = within(dialog).getAllByRole('switch')
     await user.click(cnpjCheck)
     expect(confirm).toBeDisabled()
 
@@ -645,7 +645,7 @@ describe('MonthlyClosing — a recusa da senha (3.12, 3.13)', () => {
     await select(user, 'Parceiro a')
     await user.click(screen.getByRole('button', { name: 'Aprovar' }))
     const dialog = await screen.findByRole('dialog')
-    for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+    for (const checkbox of within(dialog).getAllByRole('switch')) {
       await user.click(checkbox)
     }
     await user.type(within(dialog).getByLabelText(/sua senha/i), 'errada')
@@ -690,7 +690,7 @@ describe('MonthlyClosing — a recusa da senha (3.12, 3.13)', () => {
     await select(user, 'Parceiro a')
     await user.click(screen.getByRole('button', { name: 'Aprovar' }))
     const dialog = await screen.findByRole('dialog')
-    for (const checkbox of within(dialog).getAllByRole('checkbox')) {
+    for (const checkbox of within(dialog).getAllByRole('switch')) {
       await user.click(checkbox)
     }
     await user.type(within(dialog).getByLabelText(/sua senha/i), 'errada')
@@ -849,7 +849,7 @@ describe('MonthlyClosing — aprovar um só reusa a mesma conferência (3.15)', 
 
     expect(slot('irreversible-warning')).toBeInTheDocument()
     // As duas conferências, não uma — igual ao lote.
-    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
+    expect(within(dialog).getAllByRole('switch')).toHaveLength(2)
     expect(within(dialog).getByLabelText(/sua senha/i)).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Aprovar' })).toBeDisabled()
   })
@@ -976,8 +976,9 @@ describe('MonthlyClosing — menu de ações por linha (PP-324)', () => {
     expect(slot('irreversible-warning')).toBeInTheDocument()
     const confirm = within(dialog).getByRole('button', { name: 'Aprovar' })
     expect(confirm).toBeDisabled()
-    for (const checkbox of within(dialog).getAllByRole('checkbox')) await user.click(checkbox)
-    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2)
+    // O checklist do diálogo virou Switch na release (PP-286).
+    for (const item of within(dialog).getAllByRole('switch')) await user.click(item)
+    expect(within(dialog).getAllByRole('switch')).toHaveLength(2)
     expect(confirm).toBeDisabled()
     await user.type(within(dialog).getByLabelText(/sua senha/i), 's3nha')
     await user.click(confirm)
@@ -1376,6 +1377,31 @@ describe('MonthlyClosing — o atalho para a página do extrato (3.16)', () => {
       await screen.findByRole('checkbox', { name: 'Selecionar Parceiro a' }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /abrir/i })).toBeNull()
+  })
+})
+
+describe('MonthlyClosing — o nome do parceiro abre o extrato do mês (PP-59)', () => {
+  it('leva à página do extrato mensal daquele parceiro e mês', async () => {
+    mockList.mockResolvedValue(page([statement({ id: 'a', period: '2026-08' })]))
+    renderScreen()
+
+    const link = await screen.findByRole('link', { name: 'Parceiro a' })
+    expect(link).toHaveAttribute('href', '/financeiro/extratos/est-a/2026-08')
+  })
+
+  it('sem o id do parceiro, o nome continua na célula, sem link', async () => {
+    mockList.mockResolvedValue(
+      page([
+        statement({
+          id: 'a',
+          establishment: { name: 'Parceiro sem id', city: 'Goiânia' } as never,
+        }),
+      ]),
+    )
+    renderScreen()
+
+    expect(await screen.findByText('Parceiro sem id')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Parceiro sem id' })).not.toBeInTheDocument()
   })
 })
 

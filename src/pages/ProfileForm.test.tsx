@@ -13,6 +13,7 @@ import {
   API_PERMISSION_CATALOG,
   API_PERMISSION_CATEGORIES,
 } from '../test/permission-catalog.fixture'
+import { isAccountOnly } from '../features/users/grant-rules'
 
 vi.mock('../components/@core/CustomToast', () => ({
   notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -25,6 +26,40 @@ vi.mock('../features/profiles/api/profiles-api', () => ({
 }))
 
 describe('ProfileForm', () => {
+  it('permissão só de conta já marcada aparece e pode ser desmarcada (o perfil volta a salvar)', async () => {
+    vi.mocked(getProfile).mockResolvedValueOnce({
+      id: 'p-acc',
+      name: 'Central',
+      kind: 'gav',
+      immutable: false,
+      permissions: ['canManageUsers', 'canViewTenantWideStatements'],
+      userCount: 1,
+    } as PermissionProfile)
+    renderWithProviders(
+      <Routes>
+        <Route path="/perfis/:id" element={<ProfileForm />} />
+      </Routes>,
+      { user: paganaUser(), initialEntries: ['/perfis/p-acc'] },
+    )
+    const box = await screen.findByRole('checkbox', { name: /Ver o extrato do tenant inteiro/i })
+    expect(box).toBeChecked()
+    expect(box).toBeEnabled()
+    await userEvent.click(box)
+    expect(
+      screen.queryByRole('checkbox', { name: /Ver o extrato do tenant inteiro/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('não oferece permissão só de conta (canViewTenantWideStatements): a API recusa perfil com ela', async () => {
+    renderWithProviders(<ProfileForm />, { user: paganaUser() })
+    expect(
+      await screen.findByRole('checkbox', { name: /Gerenciar dados mestres/i }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('checkbox', { name: /Ver o extrato do tenant inteiro/i }),
+    ).not.toBeInTheDocument()
+  })
+
   it('blocks GAV permissions for a partner profile', async () => {
     renderWithProviders(<ProfileForm />, { user: paganaUser() })
     await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'partner')
@@ -409,8 +444,9 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
     await screen.findAllByTestId('permission-group')
     // `description` da v2 aparece só como "Inclui: …", nunca como opção.
     expect(screen.queryByRole('checkbox', { name: /^Ver vouchers e seu histórico/ })).toBeNull()
+    // Nem a só de conta (PP-759): perfil nenhum a leva.
     expect(screen.getAllByRole('checkbox')).toHaveLength(
-      API_PERMISSION_CATALOG.filter((item) => item.deprecated).length,
+      API_PERMISSION_CATALOG.filter((item) => item.deprecated && !isAccountOnly(item.name)).length,
     )
   })
 

@@ -5,8 +5,10 @@ import type {
 
 /**
  * O que a API responde em `GET /permissions` e `GET /permissions/categories`
- * no pagana-catalog-apps `release/pp-19-catalogo-v2` em 971e4393 (PRs #542 e
- * #547, ADR-0034): 54 chaves v2 em 17 categorias e as 23 legadas. Igual à
+ * no pagana-catalog-apps `release/pp-19-catalogo-v2` em f1a2665f (PRs #542 e
+ * #547, ADR-0034, mais o merge da main com a PP-26): 54 chaves v2 em 17
+ * categorias e as 24 legadas (`canViewTenantWideStatements` chegou com a PP-26;
+ * `canCancelVouchers` ainda falta, vem com a PP-139). Igual à
  * saída de `permissionCatalogueResponse()` / `permissionCategoriesResponse()`
  * nesse commit. Para regenerar: no catalog, no commit novo, crie um spec
  * descartável em `apps/voucher-api/tests/unit/` que grave
@@ -1026,5 +1028,18 @@ export const API_PERMISSION_CATALOG: RemotePermissionDefinition[] = [
     requires: [],
     deprecated: true,
     replacedBy: ['tseSync.manageGlobalFilter'],
+  },
+  {
+    name: 'canViewTenantWideStatements',
+    category: null,
+    scope: 'gav',
+    channel: 'web',
+    exposesMonetaryTotals: false,
+    exposesPersonalData: false,
+    description:
+      'Read the statement-based reports (payouts by establishment, aging) off the whole monthly statement, exceptions included, whatever the account’s company/sales-unit memberships. For the central account that sees the whole tenant. Pagana superadmin grants it, account by account.',
+    requires: ['canViewMonthlyHistory'],
+    deprecated: true,
+    replacedBy: ['statement.viewTenantWide'],
   },
 ]

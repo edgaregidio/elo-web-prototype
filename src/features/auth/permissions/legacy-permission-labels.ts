@@ -40,5 +40,5 @@ export const LEGACY_PERMISSION_LABELS: Readonly<Record<string, string>> = {
   canViewDetailedStatement: 'Ver extrato detalhado',
   canReplayTseRecords: 'Reenviar registros do TSE',
   canCancelVouchers: 'Cancelar vouchers',
-  canViewTenantWideStatements: 'Ver extratos do tenant inteiro',
+  canViewTenantWideStatements: 'Ver o extrato do tenant inteiro',
 }

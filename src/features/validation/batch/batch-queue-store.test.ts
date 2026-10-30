@@ -192,4 +192,50 @@ describe('batch-queue-store', () => {
       expect(getBatchQueueStore(OWNER).getSnapshot()).toEqual([])
     })
   })
+
+  it('item em voo não sai por remove nem por clear', () => {
+    const store = createBatchQueueStore(OWNER)
+    store.add({ voucher: voucher(1), scan: scan(1) })
+    store.add({ voucher: voucher(2), scan: scan(2) })
+    store.markSending(['v1'], '2026-10-30T10:00:00.000Z')
+    store.remove('v1')
+    expect(store.getSnapshot().map((i) => i.id)).toEqual(['v1', 'v2'])
+    store.clear()
+    expect(store.getSnapshot().map((i) => i.id)).toEqual(['v1'])
+  })
+
+  it('renewKeys troca a chave, zera o occurredAt e volta a queued', () => {
+    const store = createBatchQueueStore(OWNER)
+    store.add({ voucher: voucher(1), scan: scan(1) })
+    const before = store.getSnapshot()[0].idempotencyKey
+    store.markSending(['v1'], '2026-10-30T10:00:00.000Z')
+    store.renewKeys(['v1'])
+    const [item] = store.getSnapshot()
+    expect(item.idempotencyKey).not.toBe(before)
+    expect(item).toMatchObject({ status: 'queued', occurredAt: undefined })
+  })
+
+  it('setResults grava vários itens numa única gravação e notificação', () => {
+    const store = createBatchQueueStore(OWNER)
+    store.add({ voucher: voucher(1), scan: scan(1) })
+    store.add({ voucher: voucher(2), scan: scan(2) })
+    const listener = vi.fn()
+    store.subscribe(listener)
+    store.setResults([
+      { id: 'v1', result: { outcome: 'SUCCESS' } as never },
+      { id: 'v2', result: { outcome: 'SUCCESS' } as never },
+    ])
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(store.getSnapshot().every((i) => i.status === 'done')).toBe(true)
+  })
+
+  it('depois do fim de sessão, uma resposta tardia não regrava a fila', () => {
+    const store = createBatchQueueStore(OWNER)
+    store.add({ voucher: voucher(1), scan: scan(1) })
+    store.markSending(['v1'], '2026-10-30T10:00:00.000Z')
+    window.sessionStorage.clear()
+    store.dispose()
+    store.setResult('v1', { outcome: 'SUCCESS' } as never)
+    expect(window.sessionStorage.getItem(KEY)).toBeNull()
+  })
 })

@@ -19,6 +19,7 @@ export const API_OPERATIONS = [
   'auth.refresh',
   'auth.me',
   'auth.updateMe',
+  'auth.updateMeAvatar',
   'auth.changePassword',
   'auth.passwordResetRequest',
   'auth.passwordResetConfirm',

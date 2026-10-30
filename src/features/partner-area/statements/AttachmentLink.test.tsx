@@ -96,4 +96,35 @@ describe('AttachmentLink', () => {
       ),
     )
   })
+
+  it('URL vencida: a aba abre no clique (antes do refetch) e recebe o endereço novo depois', async () => {
+    const tab = { location: { href: '' }, close: vi.fn(), opener: {} }
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as never)
+    let resolve!: (value: ReturnType<typeof present>) => void
+    const onRefresh = vi.fn().mockReturnValue(new Promise((r) => (resolve = r)))
+    const expiresAt = new Date(Date.now() - 1000).toISOString()
+    render(<AttachmentLink attachment={present({ expiresAt })} onRefresh={onRefresh} />)
+
+    fireEvent.click(screen.getByRole('link', { name: 'Ver nota fiscal enviada' }))
+
+    // Ainda dentro do gesto: a aba já existe e o refetch não terminou.
+    expect(open).toHaveBeenCalledWith('', '_blank')
+    expect(tab.location.href).toBe('')
+    resolve(present({ url: 'https://storage.example/nf.pdf?sig=3' }))
+    await vi.waitFor(() => expect(tab.location.href).toBe('https://storage.example/nf.pdf?sig=3'))
+    expect(tab.opener).toBeNull()
+    expect(tab.close).not.toHaveBeenCalled()
+  })
+
+  it('URL vencida sem URL nova: fecha a aba em branco em vez de deixá-la aberta', async () => {
+    const tab = { location: { href: '' }, close: vi.fn(), opener: {} }
+    vi.spyOn(window, 'open').mockReturnValue(tab as never)
+    const onRefresh = vi.fn().mockResolvedValue(null)
+    const expiresAt = new Date(Date.now() - 1000).toISOString()
+    render(<AttachmentLink attachment={present({ expiresAt })} onRefresh={onRefresh} />)
+
+    fireEvent.click(screen.getByRole('link', { name: 'Ver nota fiscal enviada' }))
+
+    await vi.waitFor(() => expect(tab.close).toHaveBeenCalled())
+  })
 })

@@ -72,11 +72,12 @@ export function useStatementUpload(
     },
     meta: { skipGlobalErrorToast: true },
     onMutate: () => setError(null),
-    onSuccess: async (detail) => {
+    onSuccess: (detail) => {
       setAttached(false)
       queryClient.setQueryData(queryKeys.statements.detail(statementId), detail)
-      // Listas e demais consultas de extrato; o detalhe acabou de ser gravado.
-      await queryClient.invalidateQueries({
+      // Listas e demais consultas de extrato; o detalhe acabou de ser gravado. Sem `await`:
+      // o envio já terminou, e a tela não fica em "Enviando…" esperando os refetches.
+      void queryClient.invalidateQueries({
         queryKey: queryKeys.statements.all,
         predicate: (query) =>
           !(query.queryKey[1] === 'detail' && query.queryKey[2] === statementId),
@@ -86,9 +87,8 @@ export function useStatementUpload(
     onError: (err) => {
       const normalized = normalizeError(err)
       setError(normalized.message)
-      if (normalized.code === 'STATEMENT_ILLEGAL_TRANSITION') {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.statements.detail(statementId) })
-      }
+      // Anexo gravado e SUBMIT falho (ou 409 de transição): o detalhe em cache precisa refletir o servidor.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.statements.detail(statementId) })
     },
     onSettled: () => setStage('idle'),
   })
@@ -99,6 +99,8 @@ export function useStatementUpload(
     error,
     /** O arquivo está gravado no extrato, mas o `SUBMIT` ainda não passou. */
     attachedPending: attached || options.hasAttachment === true,
+    /** Some com a mensagem do envio anterior quando o operador escolhe outro arquivo. */
+    clearError: () => setError(null),
     isPending: mutation.isPending,
     upload: (file: File) => {
       const validation = validateStatementAttachment(file)

@@ -1,7 +1,6 @@
 import type { ScanInput } from './types/validation.types'
+import { isVoucherCode } from './voucher-code'
 
-/** Mesmo alfabeto e tamanho do código na API (`voucher/voucher-code.ts`). */
-const CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/
 /** `base64url(json).base64url(assinatura)`, até 2048 caracteres. */
 const QR_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
 const QR_MAX_LENGTH = 2048
@@ -22,6 +21,6 @@ export function normalizeScan(raw: string): NormalizedScan {
     return { ok: false }
   }
   const code = text.toUpperCase()
-  if (CODE_RE.test(code)) return { ok: true, scan: { method: 'CODE', code } }
+  if (isVoucherCode(code)) return { ok: true, scan: { method: 'CODE', code } }
   return { ok: false }
 }

@@ -53,30 +53,26 @@ export function CodeLookup<T>({
   const openTicket = () => {
     setIsPrinting(false)
     setShowTicket(true)
-    setTimeout(() => {
-      setIsZoomed(true)
-    }, 1500)
   }
+
+  // O zoom vem 1,5 s depois do ticket abrir; fechar o ticket (Esc, fechar) cancela.
+  useEffect(() => {
+    if (!showTicket) return
+    const timer = setTimeout(() => setIsZoomed(true), 1500)
+    return () => clearTimeout(timer)
+  }, [showTicket])
 
   const mutation = useMutation({
     mutationFn: (code: string) => search(code),
     // Erro tratado localmente (ticket de erro inline) — evita toast dobrado
     // com o default global do `MutationCache` (design.md, D6).
     meta: { skipGlobalErrorToast: true },
-    onSuccess: (result) => {
-      setData(result)
-      setError(null)
-      openTicket()
-    },
-    onError: (err) => {
-      setData(undefined)
-      setError(err ?? new Error('search failed'))
-      if (renderError) openTicket()
-      else setIsPrinting(false)
-    },
   })
 
   const handleReset = () => {
+    // `reset()` solta a busca em voo: a resposta tardia não reabre o ticket.
+    mutation.reset()
+    setIsPrinting(false)
     setIsZoomed(false)
     setShowTicket(false)
     setSearchCode('')
@@ -93,7 +89,19 @@ export function CodeLookup<T>({
     setShowTicket(false)
     setIsZoomed(false)
 
-    mutation.mutate(code)
+    mutation.mutate(code, {
+      onSuccess: (result) => {
+        setData(result)
+        setError(null)
+        openTicket()
+      },
+      onError: (err) => {
+        setData(undefined)
+        setError(err ?? new Error('search failed'))
+        if (renderError) openTicket()
+        else setIsPrinting(false)
+      },
+    })
   }
 
   useEffect(() => {

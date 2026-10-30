@@ -37,4 +37,15 @@ describe('useStepShortcuts', () => {
     fireEvent.keyDown(document.body, { key: 'Enter' })
     expect(onEnter).not.toHaveBeenCalled()
   })
+
+  it('re-render com closure novo não reinicia a janela e chama o handler mais recente', async () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    const { rerender } = render(<Step onEnter={first} />)
+    await settle()
+    rerender(<Step onEnter={second} />)
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledTimes(1)
+  })
 })

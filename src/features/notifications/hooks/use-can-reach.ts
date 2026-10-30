@@ -7,7 +7,7 @@ import type { CanReach } from '../link-for'
 /**
  * O `canReach` do `linkFor`: o requisito da rota de destino, e nada sem
  * vínculo ativo — a caixa abre sem vínculo, mas todo destino dela (menos
- * `/conta`) fica atrás do `RequireMembership`.
+ * `/meu-painel/seguranca`) fica atrás do `RequireMembership`.
  */
 export function useCanReach(): CanReach {
   const { can } = usePermission()

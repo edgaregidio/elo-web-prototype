@@ -33,11 +33,14 @@ describe('linkFor (spec PP-24 §3)', () => {
     'STATEMENT_PAID',
     'STATEMENT_ATTACHMENT_REMOVED',
     'PAYABLE_PAID',
-  ])('%s com establishmentId vai ao financeiro do parceiro, no ANO do período (o filtro que a aba entende; `periodo` mudaria o contexto de trabalho)', (type) => {
-    expect(linkFor(item({ type, data: { establishmentId: 'est-1', period: '2026-09' } }))).toBe(
-      '/parceiros/est-1/financeiro?ano=2026',
-    )
-  })
+  ])(
+    '%s com establishmentId e período vai à página do extrato (sem restrição de permissão)',
+    (type) => {
+      expect(linkFor(item({ type, data: { establishmentId: 'est-1', period: '2026-09' } }))).toBe(
+        '/financeiro/extratos/est-1/2026-09',
+      )
+    },
+  )
 
   it('extrato sem período no payload vai ao financeiro do parceiro sem query', () => {
     expect(linkFor(item({ type: 'STATEMENT_PAID', data: { establishmentId: 'est-1' } }))).toBe(
@@ -87,7 +90,7 @@ describe('linkFor (spec PP-24 §3)', () => {
       linkFor(
         item({ type: 'STATEMENT_PAID', data: { establishmentId: 'a b', period: '2026-09' } }),
       ),
-    ).toBe('/parceiros/a%20b/financeiro?ano=2026')
+    ).toBe('/financeiro/extratos/a%20b/2026-09')
     // Um período fora de `YYYY-MM` não vira filtro nenhum.
     expect(
       linkFor(item({ type: 'STATEMENT_PAID', data: { establishmentId: 'e', period: 'x' } })),
@@ -146,6 +149,42 @@ describe('linkFor (spec PP-24 §3)', () => {
       expect(linkFor(item({ type: 'PASSWORD_RESET_BY_ADMIN' }), { canReach: () => false })).toBe(
         '/meu-painel/seguranca',
       )
+    })
+  })
+
+  describe('review 30/10: extrato com estabelecimento e período abre a página do extrato (PP-428)', () => {
+    const reviewer = (requirement: PermissionRequirement) =>
+      requirement === 'canReviewStatements' ||
+      JSON.stringify(requirement).includes('canReviewStatements')
+
+    it('quem revisa (canReviewStatements) vai a /financeiro/extratos/:id/:period', () => {
+      expect(
+        linkFor(
+          item({
+            type: 'STATEMENT_SUBMITTED',
+            data: { establishmentId: 'est-1', period: '2026-09' },
+          }),
+          {
+            canReach: reviewer,
+          },
+        ),
+      ).toBe('/financeiro/extratos/est-1/2026-09')
+    })
+
+    it('sem a página do extrato, segue o financeiro do parceiro no ano', () => {
+      const masterData = (requirement: PermissionRequirement) =>
+        JSON.stringify(requirement).includes('canManageMasterData')
+      expect(
+        linkFor(
+          item({
+            type: 'STATEMENT_SUBMITTED',
+            data: { establishmentId: 'est-1', period: '2026-09' },
+          }),
+          {
+            canReach: masterData,
+          },
+        ),
+      ).toBe('/parceiros/est-1/financeiro?ano=2026')
     })
   })
 })

@@ -1,5 +1,6 @@
 import type { NotificationItem } from './types/notification.types'
 import { PARTNERS_READ } from '../../components/@core/nav-items'
+import { partnerBasePath } from '../partners/partner-paths'
 import type { PermissionRequirement } from '../auth/permissions/permission-requirement'
 import { requirementForPath } from '../auth/permissions/route-permissions'
 
@@ -59,12 +60,19 @@ export function linkFor(
 
   if (STATEMENT_TYPES.has(item.type)) {
     const establishmentId = stringOf(data, 'establishmentId')
+    const period = stringOf(data, 'period')
+    const validPeriod = period && /^\d{4}-\d{2}$/.test(period) ? period : null
+    // A página do extrato (PP-428), quando há estabelecimento e período: o
+    // mesmo gate do fechamento (`canReviewStatements`).
+    if (establishmentId && validPeriod && canReach(CLOSING)) {
+      return `/financeiro/extratos/${encodeURIComponent(establishmentId)}/${validPeriod}`
+    }
     if (!establishmentId || !canReach(PARTNER_PAGE)) return closing
-    const base = `/parceiros/${encodeURIComponent(establishmentId)}/financeiro`
+    const base = `${partnerBasePath(establishmentId)}/financeiro`
     // O filtro que a aba Financeiro entende é `ano` (como faz a Visão geral do
     // parceiro). `?periodo=` ela ignora — e ele é o parâmetro do CONTEXTO de
     // trabalho: o clique trocaria em silêncio o período da ContextBar.
-    const year = /^(\d{4})-\d{2}$/.exec(stringOf(data, 'period') ?? '')?.[1]
+    const year = validPeriod?.slice(0, 4)
     if (!year) return base
     return `${base}?${new URLSearchParams({ ano: year }).toString()}`
   }

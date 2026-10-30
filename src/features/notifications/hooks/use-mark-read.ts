@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useState } from 'react'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { markAllRead, markRead } from '../api/notifications-api'
 import type { NotificationListResult } from '../types/notification.types'
@@ -109,7 +109,10 @@ async function cancelInbox(queryClient: QueryClient) {
   ])
 }
 
-/** O instante `before` como número; `NaN` se a API mandar um formato que `Date` não lê. */
+/**
+ * `createdAt <= before`. Um formato que `Date` não lê dá `NaN`, e a comparação
+ * dá falso: o otimista não marca o item, e o refetch ao assentar acerta.
+ */
 function atOrBefore(createdAt: string, before: string): boolean {
   return Date.parse(createdAt) <= Date.parse(before)
 }
@@ -144,7 +147,7 @@ export function useMarkManyRead() {
   const queryClient = useQueryClient()
   // Quais ids falharam, pelo objeto de erro relançado: cada chamada lança o
   // seu, então duas chamadas (até com o mesmo array) nunca se confundem.
-  const failedBy = useRef(new WeakMap<object, Set<string>>()).current
+  const failedBy = useState(() => new WeakMap<object, Set<string>>())[0]
   return useMutation({
     mutationFn: async (ids: string[]) => {
       const results = await tracked(queryClient, () =>

@@ -87,7 +87,9 @@ export async function updateMeApi(body: {
   avatarKey?: string | null
   phone?: string | null
 }): Promise<User> {
-  return apiRequest<User>('/auth/me', { op: 'auth.updateMe', method: 'PATCH', body })
+  // O 400 da foto (chave inválida) não é o do telefone: cada um tem o próprio texto.
+  const op = 'avatarKey' in body && !('phone' in body) ? 'auth.updateMeAvatar' : 'auth.updateMe'
+  return apiRequest<User>('/auth/me', { op, method: 'PATCH', body })
 }
 
 /**

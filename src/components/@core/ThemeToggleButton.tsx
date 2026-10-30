@@ -14,6 +14,7 @@ export function ThemeToggleButton({ theme, toggleTheme }: ThemeToggleButtonProps
       type="button"
       onClick={toggleTheme}
       aria-label="Alternar tema"
+      aria-pressed={isDark}
       title={isDark ? 'Tema claro' : 'Tema escuro'}
       className="p-2.5 hover:bg-card rounded-xl border border-border text-text-muted hover:text-primary transition-all cursor-pointer active:scale-95"
     >

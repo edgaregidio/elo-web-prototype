@@ -5,7 +5,8 @@
 
 /** Só dígitos, sem o `55` do país quando ele está claramente presente. */
 export function digitsWithoutBrazilCountryCode(value: string): string {
-  const digits = value.replace(/\D/g, '')
+  // Zero de operadora/tronco ("0 11 …", "055 11 …"): DDD nunca começa com 0.
+  const digits = value.replace(/\D/g, '').replace(/^0+/, '')
   if (
     digits.startsWith('55') &&
     (digits.length === 13 || (value.trim().startsWith('+') && digits.length === 12))

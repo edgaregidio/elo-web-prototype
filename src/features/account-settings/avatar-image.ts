@@ -48,6 +48,9 @@ export async function resizeAvatar(file: File): Promise<File> {
     canvas.height = Math.max(1, Math.round(bitmap.height * scale))
     const context = canvas.getContext('2d')
     if (!context) throw new AvatarImageError(AVATAR_MESSAGES.unreadable)
+    // JPEG não tem alfa: sem fundo, a transparência de PNG/WEBP sairia preta.
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
 
     const blob = await new Promise<Blob | null>((resolve) =>

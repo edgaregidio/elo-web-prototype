@@ -32,6 +32,10 @@ export const OPERATION_MESSAGES = {
   'auth.updateMe': {
     400: 'A API não aceitou esse telefone. Confira o DDD e o número do celular.',
   },
+  // O mesmo `PATCH /auth/me`, só com `avatarKey`: o 400 é da foto, não do telefone.
+  'auth.updateMeAvatar': {
+    400: 'Não foi possível salvar a foto. Escolha outra imagem e tente de novo.',
+  },
 
   // PP-248. O 429 do pedido de link de validação não traz `code` (é o limite
   // por hora da conta): o texto genérico de "muitas tentativas" não diz que o

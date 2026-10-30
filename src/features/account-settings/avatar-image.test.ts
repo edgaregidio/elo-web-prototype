@@ -9,10 +9,16 @@ import {
 
 function stubCanvas(blobSize: number) {
   const drawImage = vi.fn()
+  const fillRect = vi.fn()
   const toBlob = vi.fn((cb: BlobCallback) => cb(new Blob([new Uint8Array(blobSize)])))
-  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage }), toBlob }
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ({ drawImage, fillRect, fillStyle: '' }),
+    toBlob,
+  }
   vi.spyOn(document, 'createElement').mockReturnValue(canvas as unknown as HTMLElement)
-  return { canvas, drawImage, toBlob }
+  return { canvas, drawImage, fillRect, toBlob }
 }
 
 function stubBitmap(width: number, height: number) {
@@ -52,6 +58,14 @@ describe('resizeAvatar (PP-736)', () => {
     expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.82)
     expect(out.type).toBe('image/jpeg')
     expect(close).toHaveBeenCalled()
+  })
+
+  it('pinta fundo branco antes do desenho: a transparência de PNG/WEBP não sai preta no JPEG', async () => {
+    stubBitmap(200, 100)
+    const { fillRect, drawImage } = stubCanvas(100)
+    await resizeAvatar(png)
+    expect(fillRect).toHaveBeenCalledWith(0, 0, 200, 100)
+    expect(fillRect.mock.invocationCallOrder[0]).toBeLessThan(drawImage.mock.invocationCallOrder[0])
   })
 
   it('não amplia imagem menor que 512 px', async () => {

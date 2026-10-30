@@ -26,6 +26,9 @@ describe('phone (PP-747)', () => {
     expect(digitsWithoutBrazilCountryCode('+5511987654321')).toBe('11987654321')
     expect(digitsWithoutBrazilCountryCode('5511987654321')).toBe('11987654321')
     expect(digitsWithoutBrazilCountryCode('+55 (11) 98765-4321')).toBe('11987654321')
+    // Zero de operadora/tronco antes do DDD.
+    expect(digitsWithoutBrazilCountryCode('0 (11) 98765-4321')).toBe('11987654321')
+    expect(digitsWithoutBrazilCountryCode('055 11 98765-4321')).toBe('11987654321')
     // DDD 55 com 11 dígitos não é prefixo de país.
     expect(digitsWithoutBrazilCountryCode('55987654321')).toBe('55987654321')
   })

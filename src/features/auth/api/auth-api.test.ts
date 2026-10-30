@@ -101,13 +101,13 @@ describe('auth-api (PP-45)', () => {
   it('updateMeApi (PP-736) faz PATCH /auth/me só com os campos informados', () => {
     void updateMeApi({ avatarKey: 'avatars/u1/a.jpg' })
     expect(apiRequest).toHaveBeenCalledWith('/auth/me', {
-      op: 'auth.updateMe',
+      op: 'auth.updateMeAvatar',
       method: 'PATCH',
       body: { avatarKey: 'avatars/u1/a.jpg' },
     })
     void updateMeApi({ avatarKey: null })
     expect(apiRequest).toHaveBeenLastCalledWith('/auth/me', {
-      op: 'auth.updateMe',
+      op: 'auth.updateMeAvatar',
       method: 'PATCH',
       body: { avatarKey: null },
     })

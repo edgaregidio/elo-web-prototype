@@ -322,7 +322,7 @@ describe('UserGrantsPanel', () => {
     expect(screen.queryByText(/8c1e6f0a/)).not.toBeInTheDocument()
   })
 
-  it('origem legacy: sem selo (origem não confiável), nem o nome nem o id; sem `origin` (API antiga): o perfil de antes', async () => {
+  it('origem legacy: sem selo (origem não confiável), nem o nome nem o id; sem `origin` (API antiga): o texto de antes', async () => {
     vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
       grantsPage([
         {
@@ -341,12 +341,18 @@ describe('UserGrantsPanel', () => {
           origin: { kind: 'legacy' },
         },
         { permission: 'canViewAudit', expiresAt: null, grantedVia: 'Auditor', grantedBy: null },
+        { permission: 'canValidateVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
       ]),
     )
     renderPanel({ variant: 'history' })
     expect(await screen.findByText('Perfil: Auditor')).toBeInTheDocument()
+    // API antiga, sem `origin` e sem `grantedVia`: "Individual", como antes.
+    expect(screen.getByText('Individual')).toBeInTheDocument()
+    // As duas legacy aparecem, só sem selo de origem.
+    expect(screen.getByText('canIssueVouchers')).toBeInTheDocument()
+    expect(screen.getByText('canManageUsers')).toBeInTheDocument()
     expect(screen.queryByText('Perfil: Gerente')).not.toBeInTheDocument()
     expect(screen.queryByText(/request:/)).not.toBeInTheDocument()
-    expect(screen.queryByText('Individual')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Individual')).toHaveLength(1)
   })
 })

@@ -283,25 +283,27 @@ export function UserGrantsPanel({
                       {grant.permission}
                     </span>
                   </div>
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                    {channel && (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
-                        {channel === 'web' ? (
-                          <Monitor size={12} />
-                        ) : channel === 'app' ? (
-                          <Smartphone size={12} />
-                        ) : (
-                          <Layers size={12} />
-                        )}
-                        {PERMISSION_CHANNEL_LABEL[channel]}
-                      </span>
-                    )}
-                    {origin && (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
-                        {origin}
-                      </span>
-                    )}
-                  </div>
+                  {(channel || origin) && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      {channel && (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
+                          {channel === 'web' ? (
+                            <Monitor size={12} />
+                          ) : channel === 'app' ? (
+                            <Smartphone size={12} />
+                          ) : (
+                            <Layers size={12} />
+                          )}
+                          {PERMISSION_CHANNEL_LABEL[channel]}
+                        </span>
+                      )}
+                      {origin && (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
+                          {origin}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="flex items-center justify-between gap-4 shrink-0">

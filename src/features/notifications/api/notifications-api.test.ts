@@ -63,19 +63,13 @@ describe('notificationsApi', () => {
     })
   })
 
-  it('marca todas como lidas por POST, com `before` quando informado', () => {
+  it('marca todas como lidas por POST, sempre com `before` (sem ele o servidor marcaria a caixa inteira)', () => {
     void markAllRead('2026-10-14T12:00:00.000Z')
-    void markAllRead()
 
-    expect(apiRequest).toHaveBeenNthCalledWith(1, '/notifications/read-all', {
+    expect(apiRequest).toHaveBeenCalledWith('/notifications/read-all', {
       op: 'notification.markAllRead',
       method: 'POST',
       body: { before: '2026-10-14T12:00:00.000Z' },
-    })
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/notifications/read-all', {
-      op: 'notification.markAllRead',
-      method: 'POST',
-      body: {},
     })
   })
 

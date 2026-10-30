@@ -198,12 +198,12 @@ export function useMarkManyRead() {
 export function useMarkAllRead() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (before?: string) => tracked(queryClient, () => markAllRead(before)),
+    mutationFn: (before: string) => tracked(queryClient, () => markAllRead(before)),
     onMutate: async (before) => {
       await cancelInbox(queryClient)
       return applyOptimistic(
         queryClient,
-        (item) => !before || atOrBefore(item.createdAt, before),
+        (item) => atOrBefore(item.createdAt, before),
         new Date().toISOString(),
       )
     },

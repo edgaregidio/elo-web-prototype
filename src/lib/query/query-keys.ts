@@ -5,16 +5,28 @@ export const queryKeys = {
   },
   dashboard: {
     all: ['dashboard'] as const,
-    // Um mês só: o backend (`DashboardQueryDto`) não aceita intervalo, `from`
-    // e `to` são sempre o mesmo valor (ver Dashboard.tsx). `selection` saiu
-    // — existia só para o intervalo que o cabeçalho de contexto (PP-98)
-    // substituiu por um único período.
-    summary: (period?: string) => [...queryKeys.dashboard.all, 'summary', { period }] as const,
+    // O resumo do mês do Início: `from` e `to` são o mesmo período, e
+    // `scope` leva empresa/salas do contexto (PP-106).
+    summary: (period?: string, scope?: Record<string, unknown>) =>
+      [...queryKeys.dashboard.all, 'summary', { period, ...scope }] as const,
+    /** Intervalo de resumo (Relatórios: mapa id→nome dos parceiros). */
+    summaryRange: (params: Record<string, unknown>) =>
+      [...queryKeys.dashboard.all, 'summary-range', params] as const,
+    series: (params: Record<string, unknown>) =>
+      [...queryKeys.dashboard.all, 'series', params] as const,
+  },
+  reports: {
+    all: ['reports'] as const,
+    /** `report` é a rota (`usage`, `payouts`...); `params`, todo filtro mandado. */
+    detail: (report: string, params: Record<string, unknown>) =>
+      [...queryKeys.reports.all, report, params] as const,
   },
   establishments: {
     all: ['establishments'] as const,
+    /** Prefixo de TODAS as listas de parceiros (qualquer filtro) — invalide por aqui, nunca por `list()` sem params (PP-245: `undefined` não casa com o objeto real em cache). */
+    lists: () => [...queryKeys.establishments.all, 'list'] as const,
     list: (params?: Record<string, unknown>) =>
-      [...queryKeys.establishments.all, 'list', params] as const,
+      [...queryKeys.establishments.lists(), params] as const,
     detail: (id: string) => [...queryKeys.establishments.all, 'detail', id] as const,
   },
   users: {
@@ -23,6 +35,8 @@ export const queryKeys = {
     lists: () => [...queryKeys.users.all, 'list'] as const,
     list: (params?: Record<string, unknown>) => [...queryKeys.users.lists(), params] as const,
     detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
+    /** Concessões de permissão de UM usuário — painel compartilhado (PP-287). */
+    grants: (id: string) => [...queryKeys.users.all, 'grants', id] as const,
     /**
      * Só o rótulo (nome, e-mail ou login) de um usuário, para exibir autores (PP-46).
      * Chave própria: o `User` completo de `detail` é a base do PATCH da
@@ -46,8 +60,9 @@ export const queryKeys = {
   },
   vouchers: {
     all: ['vouchers'] as const,
-    list: (params?: Record<string, unknown>) =>
-      [...queryKeys.vouchers.all, 'list', params] as const,
+    /** Prefixo de TODAS as listas de vouchers (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.vouchers.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.vouchers.lists(), params] as const,
     // Consumidos do parceiro (com `totals` opcional, PP-58): chave própria
     // para não colidir com a lista comum de vouchers.
     totals: (params?: Record<string, unknown>) =>
@@ -55,29 +70,41 @@ export const queryKeys = {
     detail: (idOrCode: string) => [...queryKeys.vouchers.all, 'detail', idOrCode] as const,
     timeline: (id: string) => [...queryKeys.vouchers.all, 'timeline', id] as const,
     notifications: (id: string) => [...queryKeys.vouchers.all, 'notifications', id] as const,
+    validations: (id: string) => [...queryKeys.vouchers.all, 'validations', id] as const,
     tse: (id: string) => [...queryKeys.vouchers.all, 'tse', id] as const,
   },
   beneficiaries: {
     all: ['beneficiaries'] as const,
+    /** Prefixo de TODAS as listas de beneficiários (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.beneficiaries.all, 'list'] as const,
     list: (params?: Record<string, unknown>) =>
-      [...queryKeys.beneficiaries.all, 'list', params] as const,
+      [...queryKeys.beneficiaries.lists(), params] as const,
     detail: (id: string) => [...queryKeys.beneficiaries.all, 'detail', id] as const,
   },
   benefits: {
     all: ['benefits'] as const,
-    list: (params?: Record<string, unknown>) =>
-      [...queryKeys.benefits.all, 'list', params] as const,
+    /** Prefixo de TODAS as listas de benefícios (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.benefits.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.benefits.lists(), params] as const,
     detail: (id: string) => [...queryKeys.benefits.all, 'detail', id] as const,
   },
   companies: {
     all: ['companies'] as const,
-    list: (params?: Record<string, unknown>) =>
-      [...queryKeys.companies.all, 'list', params] as const,
+    /** Prefixo de TODAS as listas de empresas (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.companies.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.companies.lists(), params] as const,
     units: (companyId: string, params?: Record<string, unknown>) =>
       [...queryKeys.companies.all, 'units', companyId, params] as const,
   },
+  structure: {
+    all: ['structure'] as const,
+    pending: (params?: Record<string, unknown>) =>
+      [...queryKeys.structure.all, 'pending', params] as const,
+  },
   statements: {
     all: ['statements'] as const,
+    /** Prefixo de TODAS as listas de extratos (qualquer filtro) — ver PP-245. */
+    lists: () => [...queryKeys.statements.all, 'list'] as const,
     // Todo filtro entra na chave (intervalo, status como lista, offset...):
     // consultas com filtros diferentes nunca compartilham cache.
     list: (params?: {
@@ -89,7 +116,7 @@ export const queryKeys = {
       limit?: number
       offset?: number
       [extra: string]: unknown
-    }) => [...queryKeys.statements.all, 'list', params] as const,
+    }) => [...queryKeys.statements.lists(), params] as const,
     detail: (id: string) => [...queryKeys.statements.all, 'detail', id] as const,
     /**
      * TODOS os extratos de um estabelecimento sob um filtro (`scope`),
@@ -136,6 +163,20 @@ export const queryKeys = {
     /** Só as entradas de senha de um usuário (PP-46) — invalidada pelo prefixo `forEntity`. */
     passwordTrail: (userId: string) =>
       [...queryKeys.audit.forEntity('User', userId), 'password-trail'] as const,
+    /** A aba Trilha de `/auditoria` (PP-108): filtros livres, não por objeto. */
+    list: (params?: Record<string, unknown>) =>
+      [...queryKeys.audit.all, 'list', params] as const,
+  },
+  securityEvents: {
+    all: ['security-events'] as const,
+    list: (params?: Record<string, unknown>) =>
+      [...queryKeys.securityEvents.all, 'list', params] as const,
+  },
+  exceptions: {
+    all: ['exceptions'] as const,
+    list: (params?: Record<string, unknown>) =>
+      [...queryKeys.exceptions.all, 'list', params] as const,
+    detail: (id: string) => [...queryKeys.exceptions.all, 'detail', id] as const,
   },
   // A conta do parceiro (PP-141). `all` é por parceiro: lançar um ajuste invalida o
   // resumo E a listagem dele numa chamada só, e nenhuma outra conta.
@@ -151,5 +192,11 @@ export const queryKeys = {
     all: ['syncOps'] as const,
     replayContext: () => [...queryKeys.syncOps.all, 'replay', 'context'] as const,
     replayJob: (jobId: string) => [...queryKeys.syncOps.all, 'replay', 'job', jobId] as const,
+  },
+  // Preferências de coluna por lista (PP-468) — um único registro com todas
+  // as listas, chaveado por `ListId` dentro do valor (ver
+  // `useListPreferences`), não uma query por lista.
+  listPreferences: {
+    all: ['list-preferences'] as const,
   },
 } as const

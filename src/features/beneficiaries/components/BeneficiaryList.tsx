@@ -8,8 +8,10 @@ import { notify } from '../../../components/@core/CustomToast'
 import { PageHeader } from '../../../components/@core/PageHeader'
 import { Dialog } from '../../../components/common/Dialog'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
+import { LIST_IDS, type ListId } from '../../../components/list/list-ids'
 import { ListToolbar } from '../../../components/list/ListToolbar'
 import { StatusBadge } from '../../../components/list/StatusBadge'
+import { TruncatedText } from '../../../components/list/TruncatedText'
 import { listBeneficiaries, updateBeneficiary } from '../api/beneficiaries-api'
 import type { ListBeneficiariesParams } from '../api/beneficiaries-api'
 import { Combobox } from '../../../components/common/Combobox'
@@ -48,6 +50,13 @@ const BRINDES_BREADCRUMB_LABELS: Record<BeneficiaryListPresetId, string> = {
   pj: 'PJ',
   casais: 'Casais',
   funcionarios: 'Funcionários',
+}
+
+/** Preferência de colunas por preset — cada página tem seu próprio conjunto de colunas (PP-468). */
+const LIST_ID_BY_PRESET: Record<BeneficiaryListPresetId, ListId> = {
+  pj: LIST_IDS.beneficiariesPj,
+  casais: LIST_IDS.beneficiariesCasais,
+  funcionarios: LIST_IDS.beneficiariesFuncionarios,
 }
 
 // 30s: rápido o bastante para o operador ver o "Sincronizando com o TSE"
@@ -387,23 +396,23 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
   const columns = useMemo<ColumnDef<Beneficiary, unknown>[]>(() => {
     const nomeEEmail = (b: Beneficiary) => (
-      <div>
-        <p className="text-sm font-bold text-text-base">{b.name}</p>
-        <p className="text-xs font-semibold text-text-muted">{b.email ?? '—'}</p>
+      <div className="min-w-0">
+        <TruncatedText value={b.name} className="text-sm font-bold text-text-base" />
+        <TruncatedText value={b.email ?? '—'} className="text-xs font-semibold text-text-muted" />
       </div>
     )
     const all: Record<BeneficiaryColumnId, ColumnDef<Beneficiary, unknown>> = {
       beneficiary: {
         id: 'beneficiary',
         header: 'Nome',
-        meta: { sortKey: 'name' },
+        meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => nomeEEmail(row.original),
       },
       // `name` do casal já é o derivado "nome1 e nome2".
       couple: {
         id: 'couple',
         header: 'Casal',
-        meta: { sortKey: 'name' },
+        meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => nomeEEmail(row.original),
       },
       document: {
@@ -411,13 +420,14 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         header: preset.documentHeader,
         cell: ({ row }) => (
           <span className="text-sm font-semibold text-text-muted">
-            {companyProfileOf(row.original)?.document ?? '—'}
+            <TruncatedText value={companyProfileOf(row.original)?.document ?? '—'} />
           </span>
         ),
       },
       classification: {
         id: 'classification',
         header: 'Classificação',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => {
           const classification = companyProfileOf(row.original)?.classification
           if (!classification) return <span className="text-sm text-text-muted">—</span>
@@ -428,13 +438,20 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       phone: {
         id: 'phone',
         header: 'Telefone',
+        // Contato secundário (nome/documento já identificam a linha, e fica
+        // vazio com frequência em casal recém-sincronizado): some primeiro em
+        // telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => (
-          <span className="text-sm font-semibold text-text-muted">{row.original.phone ?? '—'}</span>
+          <span className="text-sm font-semibold text-text-muted">
+            <TruncatedText value={row.original.phone ?? '—'} />
+          </span>
         ),
       },
       sync: {
         id: 'sync',
         header: 'Sincronização',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => {
           const beneficiary = row.original
           const badge = syncBadgeOf(beneficiary)
@@ -472,7 +489,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       actions: {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        meta: { align: 'right', essential: true, cardRole: 'actions' },
         cell: ({ row }) => {
           const beneficiary = row.original
           const { editavel, gate } = editPolicyOf(beneficiary)
@@ -598,6 +615,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
       <DataTable
         columns={columns}
+        listId={LIST_ID_BY_PRESET[preset.id]}
         data={beneficiariesList}
         total={total ?? 0}
         list={list}

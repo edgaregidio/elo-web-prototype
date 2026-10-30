@@ -5,25 +5,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../../../test/renderWithProviders'
 import { PartnerFinancialTab } from './PartnerFinancialTab'
 import { ApiError } from '../../../lib/api/api-error'
-import {
-  getStatementDetail,
-  listStatements,
-  transitionStatement,
-} from '../../statements/api/statements-api'
-import type { StatementDetail, StatementListItem } from '../../statements/types/statement.types'
+import { listStatements } from '../../statements/api/statements-api'
+import type { StatementListItem } from '../../statements/types/statement.types'
+import { useListPreferences } from '../../../hooks/use-list-preferences'
 
-vi.mock('../../statements/api/statements-api', () => ({
-  listStatements: vi.fn(),
-  getStatementDetail: vi.fn(),
-  transitionStatement: vi.fn(),
-  transitionStatementsBatch: vi.fn(),
-  attachStatementDocument: vi.fn(),
-  removeStatementAttachment: vi.fn(),
-}))
-vi.mock('../../establishments/api/establishments-api', () => ({
-  getEstablishment: vi.fn(() =>
-    Promise.resolve({ id: 'p1', name: 'LUGANO', invoicePaymentTermDays: 30 }),
-  ),
+vi.mock('../../statements/api/statements-api', () => ({ listStatements: vi.fn() }))
+
+// Mesma razão dos `pages/*.test.tsx` (PP-469, Task 8): mocka o hook inteiro
+// (default 'table') pra ter um ponto único de onde forçar 'cards'.
+vi.mock('../../../hooks/use-list-preferences', () => ({
+  useListPreferences: vi.fn(() => ({
+    columnOrder: undefined,
+    hiddenColumns: [],
+    viewMode: 'table',
+    setPreference: vi.fn(),
+    resetToDefault: vi.fn(),
+    isLoading: false,
+  })),
 }))
 
 let monetary = true
@@ -89,32 +87,21 @@ function Probe() {
   return <div data-testid="search">{search}</div>
 }
 
-function render(route = '/parceiros/p1/financeiro') {
+function render(route = '/parceiros/p1/financeiro', permissions = ['canManageMasterData']) {
   return renderWithProviders(
     <>
       <PartnerFinancialTab partnerId="p1" />
       <Probe />
     </>,
     {
-      user: paganaUser({ permissions: ['canManageMasterData'] }),
+      user: paganaUser({ permissions }),
       initialEntries: [route],
     },
   )
 }
 
-function detailMock() {
-  vi.mocked(getStatementDetail).mockResolvedValue({
-    ...ALL[1],
-    consumedTotalCents: 1,
-    exceptionsTotalCents: 0,
-    attachment: null,
-  } as StatementDetail)
-}
-
 afterEach(() => {
   vi.mocked(listStatements).mockReset()
-  vi.mocked(getStatementDetail).mockReset()
-  vi.mocked(transitionStatement).mockReset()
   monetary = true
 })
 
@@ -130,9 +117,14 @@ describe('PartnerFinancialTab', () => {
     expect(body[2]).toContain('11/2025')
     expect(body[0]).toContain('Em Análise')
     expect(screen.getAllByText(/1\.234,56/).length).toBeGreaterThan(0)
+    // A coluna 'total' não tem mais um check dedicado — ela é uma entrada
+    // incondicional do array de colunas, gated por
+    // `meta: { requires: { exposesMonetaryTotals: true } }` e filtrada pelo
+    // `DataTable` via `can()` (mesmo catálogo mockado acima).
+    expect(screen.getByRole('columnheader', { name: 'Total' })).toBeInTheDocument()
   })
 
-  it('oculta a coluna total sem permissão monetária', async () => {
+  it('oculta a coluna total sem permissão monetária (via `meta.requires: { exposesMonetaryTotals: true }`)', async () => {
     monetary = false
     vi.mocked(listStatements).mockResolvedValue(page(ALL))
     render()
@@ -219,19 +211,19 @@ describe('PartnerFinancialTab', () => {
     expect(screen.getByTestId('search').textContent).toBe('')
   })
 
-  it('clicar na linha abre o popover, buscando o detalhe uma vez', async () => {
+  it('com canReviewStatements, a linha leva para a página do extrato (PP-428 parte D)', async () => {
     vi.mocked(listStatements).mockResolvedValue(page([ALL[1]]))
-    vi.mocked(getStatementDetail).mockResolvedValue({
-      ...ALL[1],
-      consumedTotalCents: 1,
-      exceptionsTotalCents: 0,
-      attachment: null,
-    } as StatementDetail)
+    render('/parceiros/p1/financeiro', ['canManageMasterData', 'canReviewStatements'])
+    await screen.findByText('09/2026')
+    const link = screen.getByRole('link', { name: /09\/2026/ })
+    expect(link).toHaveAttribute('href', '/financeiro/extratos/p1/2026-09')
+  })
+
+  it('sem canReviewStatements, a linha não é clicável', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([ALL[1]]))
     render()
-    fireEvent.click(await screen.findByText('09/2026'))
-    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledTimes(1))
-    expect(getStatementDetail).toHaveBeenCalledWith('b')
-    await screen.findByText(/FAT-2026-09/)
+    await screen.findByText('09/2026')
+    expect(screen.queryByRole('link', { name: /09\/2026/ })).toBeNull()
   })
 
   it('403 mostra a mensagem de bloco sem permissão', async () => {
@@ -253,49 +245,6 @@ describe('PartnerFinancialTab', () => {
     vi.mocked(listStatements).mockResolvedValue(page([]))
     render()
     expect(await screen.findByText('Nenhum extrato encontrado.')).toBeTruthy()
-  })
-
-  it('botão do período abre o popover uma única vez (sem disparo duplo com a linha)', async () => {
-    vi.mocked(listStatements).mockResolvedValue(page([ALL[1]]))
-    detailMock()
-    render()
-    fireEvent.click(await screen.findByRole('button', { name: 'Abrir extrato 09/2026' }))
-    await screen.findByText(/FAT-2026-09/)
-    expect(getStatementDetail).toHaveBeenCalledTimes(1)
-  })
-
-  it('clicar em outra célula da linha também abre o popover', async () => {
-    vi.mocked(listStatements).mockResolvedValue(page([ALL[1]]))
-    detailMock()
-    render()
-    await screen.findByText('09/2026')
-    fireEvent.click(within(screen.getAllByRole('row')[1]).getByText('Em Análise'))
-    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledTimes(1))
-  })
-
-  it('teclado: foco no botão e Enter abre o popover', async () => {
-    vi.mocked(listStatements).mockResolvedValue(page([ALL[1]]))
-    detailMock()
-    render()
-    const button = await screen.findByRole('button', { name: 'Abrir extrato 09/2026' })
-    button.focus()
-    await userEvent.keyboard('{Enter}')
-    await screen.findByText(/FAT-2026-09/)
-    expect(getStatementDetail).toHaveBeenCalledTimes(1)
-  })
-
-  it('o foco continua no botão do período depois de abrir e fechar o popover', async () => {
-    vi.mocked(listStatements).mockResolvedValue(page([ALL[1]]))
-    detailMock()
-    render()
-    const button = await screen.findByRole('button', { name: 'Abrir extrato 09/2026' })
-    button.focus()
-    await userEvent.keyboard('{Enter}')
-    await screen.findByText(/FAT-2026-09/)
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByText(/FAT-2026-09/)).toBeNull())
-    expect(document.activeElement).toBe(button)
-    expect(button.isConnected).toBe(true)
   })
 
   it('ano inválido na URL é ignorado', async () => {
@@ -354,43 +303,69 @@ describe('PartnerFinancialTab', () => {
     ])
   })
 
-  it('linha → popover → Confirmar Pagamento → modal: PATCH MARK_PAID e recarrega a lista', async () => {
-    const approved = st({ id: 'b', period: '2026-09', status: 'APPROVED' })
-    vi.mocked(listStatements).mockResolvedValue(page([approved]))
-    vi.mocked(getStatementDetail).mockResolvedValue({
-      ...approved,
-      consumedTotalCents: 1,
-      exceptionsTotalCents: 0,
-      attachment: null,
-    } as StatementDetail)
-    vi.mocked(transitionStatement).mockResolvedValue({
-      ...approved,
-      status: 'PAID',
-    } as unknown as StatementDetail)
-    renderWithProviders(<PartnerFinancialTab partnerId="p1" />, {
-      user: paganaUser({ permissions: ['canManageMasterData', 'canReviewStatements'] }),
-      initialEntries: ['/parceiros/p1/financeiro'],
+  it('seletor de colunas: "Período" é essencial (PP-468)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page(ALL))
+    render()
+    await screen.findByText('09/2026')
+    fireEvent.click(screen.getByRole('button', { name: /colunas/i }))
+    const periodo = await screen.findByRole('checkbox', { name: 'Período' })
+    expect(periodo).toBeChecked()
+    expect(periodo).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Status' })).not.toBeDisabled()
+  })
+
+  // PP-469 (Task 9): `period` é `cardRole: 'title'`, `status` e `total` são
+  // `'highlight'` — esta lista não tem coluna de ações distinta da linha (o
+  // clique no próprio período já leva ao extrato, quando `canReviewStatements`).
+  describe('modo cards (PP-469)', () => {
+    afterEach(() => {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
     })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Abrir extrato 09/2026' }))
-    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledWith('b'))
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar Pagamento' }))
-    const heading = await screen.findByRole('heading', { name: 'Confirmar pagamento?' })
-    const modal = heading.closest('div') as HTMLElement
-    const callsBefore = vi.mocked(listStatements).mock.calls.length
-    fireEvent.click(within(modal).getByRole('button', { name: 'Confirmar pagamento' }))
+    it('cartão mostra o período como título e status/total em destaque', async () => {
+      // `mockReturnValue` persistente (não `Once`): o `DataTable` re-renderiza
+      // conforme a consulta sai de pending, e uma 2ª chamada a
+      // `useListPreferences` cairia no mock padrão 'table' do topo do arquivo.
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'cards',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+      vi.mocked(listStatements).mockResolvedValue(page(ALL))
+      render()
+      expect(await screen.findByText('09/2026')).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('Em Análise')).toBeInTheDocument()
+      expect(screen.getAllByText(/1\.234,56/).length).toBeGreaterThan(0)
+    })
+  })
 
-    await waitFor(() =>
-      expect(transitionStatement).toHaveBeenCalledWith('b', {
-        action: 'MARK_PAID',
-        reason: undefined,
-      }),
-    )
-    await waitFor(() =>
-      expect(vi.mocked(listStatements).mock.calls.length).toBeGreaterThan(callsBefore),
-    )
-    await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Confirmar pagamento?' })).toBeNull(),
-    )
+  // PP-470 (Task 6): "Exceções" (contagem secundária, normalmente zero) e
+  // "Data do status" (timestamp secundário ao próprio status) somem primeiro
+  // em telas estreitas — mesma coluna/reasoning da fila de Financeiro.
+  describe('priority responsiva (PP-470)', () => {
+    it('colunas "Exceções" e "Data do status" têm priority low (somem até md, só aparecem em lg+)', async () => {
+      vi.mocked(listStatements).mockResolvedValue(page(ALL))
+      render()
+      await screen.findByText('09/2026')
+      expect(screen.getByRole('columnheader', { name: 'Exceções' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+      expect(screen.getByRole('columnheader', { name: 'Data do status' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+    })
   })
 })

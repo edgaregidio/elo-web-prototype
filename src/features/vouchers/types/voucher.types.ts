@@ -52,15 +52,20 @@ export interface Voucher {
    */
   beneficiaryKind?: BeneficiaryKind
   /**
-   * Voucher de REFERÊNCIA QUANTITATIVA: entra no extrato para ser contado,
-   * nunca para ser somado — o valor dele não é devido ao parceiro. O campo é
-   * o carimbo que o PP-94 vai gravar na emissão; até lá o backend não o
-   * envia e `quantitativeCount` do bloco `totals` vale zero (ver design.md,
-   * "`quantitativeCount` entra no contrato agora, valendo zero"). A tela já
-   * lê o campo para que o dia em que ele começar a chegar não exija
-   * mudança nenhuma aqui.
+   * Voucher de REFERÊNCIA QUANTITATIVA (PP-94): entra no extrato para ser
+   * contado, nunca para ser somado — o valor dele não é devido ao parceiro.
+   * O nome é o do contrato da API (`VoucherResponseDto.quantitativeReference`).
+   * A web lia `quantitativeReferenceSnapshot` (a coluna da entidade), que a
+   * API nunca mandou: toda cortesia aparecia como paga (review high PP-26).
    */
-  quantitativeReferenceSnapshot?: boolean
+  quantitativeReference?: boolean
+  /**
+   * O `idcasal` do casal no TSE (PP-381/PP-382) — não o uuid interno de
+   * `beneficiary.id`, nem o `tseId` do PRÓPRIO voucher (`GET
+   * /vouchers/:id/tse`). Só em `GET /vouchers/:idOrCode` (detalhe); a lista
+   * não traz. Nulo pra PJ ou pra casal sem origem no TSE.
+   */
+  beneficiaryTseId?: string | null
   // Propriedades retrocompatíveis caso backend envie em flat
   benefitName?: string | null
   beneficiaryName?: string | null
@@ -120,6 +125,26 @@ export interface VoucherNotification {
   providerRef: string | null
   attemptedAt: string
   requestedBy: { id: string; name: string | null } | null
+}
+
+export type ValidationAction = 'VALIDATE' | 'CONSUME' | 'READ'
+export type ValidationMethod = 'QR' | 'CODE' | 'MANUAL'
+export type ValidationOutcome =
+  | 'SUCCESS'
+  | 'ALREADY_CONSUMED'
+  | 'EXPIRED'
+  | 'WRONG_ESTABLISHMENT'
+  | 'UNKNOWN_CODE'
+  | 'BLOCKED'
+
+export interface VoucherValidation {
+  id: string
+  action: ValidationAction
+  method: ValidationMethod
+  outcome: ValidationOutcome
+  occurredAt: string
+  establishment: { id: string; name: string } | null
+  offline: boolean
 }
 
 export type TseState = 'MIRRORED' | 'WRITTEN' | 'PENDING' | 'SKIPPED' | 'FAILED' | 'NOT_APPLICABLE'

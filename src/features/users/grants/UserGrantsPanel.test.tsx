@@ -346,13 +346,30 @@ describe('UserGrantsPanel', () => {
     )
     renderPanel({ variant: 'history' })
     expect(await screen.findByText('Perfil: Auditor')).toBeInTheDocument()
-    // API antiga, sem `origin` e sem `grantedVia`: "Individual", como antes.
-    expect(screen.getByText('Individual')).toBeInTheDocument()
+    // API antiga, sem `origin` e sem `grantedVia`: "Individual", como antes
+    // (e só ela: as legacy não caem nesse texto).
+    expect(screen.getAllByText('Individual')).toHaveLength(1)
     // As duas legacy aparecem, só sem selo de origem.
     expect(screen.getByText('canIssueVouchers')).toBeInTheDocument()
     expect(screen.getByText('canManageUsers')).toBeInTheDocument()
     expect(screen.queryByText('Perfil: Gerente')).not.toBeInTheDocument()
     expect(screen.queryByText(/request:/)).not.toBeInTheDocument()
-    expect(screen.getAllByText('Individual')).toHaveLength(1)
+  })
+
+  it('sem canal nem origem, a concessão não ganha linha de selos vazia', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        {
+          permission: 'canForaDoCatalogo',
+          expiresAt: null,
+          grantedVia: null,
+          grantedBy: null,
+          origin: { kind: 'legacy' },
+        },
+      ]),
+    )
+    const { container } = renderPanel({ variant: 'history' })
+    await screen.findAllByText('canForaDoCatalogo')
+    expect(container.querySelector('.mt-2\\.5')).toBeNull()
   })
 })

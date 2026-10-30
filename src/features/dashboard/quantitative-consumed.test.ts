@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { quantitativeConsumedNote } from './quantitative-consumed'
+import { quantitativeConsumedNote, quantitativeIssuedNote } from './quantitative-consumed'
 import type { EstablishmentDashboardSummary } from './types/dashboard-summary.types'
 
 function entry(
@@ -36,5 +36,22 @@ describe('quantitativeConsumedNote', () => {
   it('campo ausente (API anterior ao PP-94) vale zero: sem nota', () => {
     expect(quantitativeConsumedNote([entry(40)])).toBeNull()
     expect(quantitativeConsumedNote([])).toBeNull()
+  })
+})
+
+describe('quantitativeIssuedNote (decisão do dono, 30/10)', () => {
+  it('soma quantitativeIssuedCount: "+ 3 quantitativos"', () => {
+    expect(
+      quantitativeIssuedNote([
+        { ...entry(0), quantitativeIssuedCount: 2 },
+        { ...entry(0), quantitativeIssuedCount: 1 },
+      ]),
+    ).toBe('+ 3 quantitativos')
+  })
+
+  it('zero ou campo ausente: null', () => {
+    expect(
+      quantitativeIssuedNote([entry(0), { ...entry(0), quantitativeIssuedCount: 0 }]),
+    ).toBeNull()
   })
 })

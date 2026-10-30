@@ -5,6 +5,11 @@ import type { EstablishmentDashboardSummary } from './types/dashboard-summary.ty
 export interface DashboardTotals {
   establishmentCount: EstablishmentCount
   issuedCount: number
+  /**
+   * Só as emissões com valor (`issuedCount` menos as quantitativas): o número
+   * do card "Vouchers Emitidos" (decisão do dono, 30/10) e a base da taxa.
+   */
+  financialIssuedCount: number
   consumedCount: number
   expiredCount: number
   /**
@@ -40,6 +45,7 @@ export function summarizeDashboard(
   return {
     establishmentCount: countEstablishments(establishments),
     issuedCount,
+    financialIssuedCount,
     consumedCount,
     expiredCount,
     usageRate: financialIssuedCount > 0 ? (consumedCount / financialIssuedCount) * 100 : null,

@@ -7,7 +7,10 @@ import { contextHref } from '../../features/context/context-href'
 import { HOME_MONTHLY_SUMMARY_REQUIREMENT } from '../../features/context/context-support'
 import { useWorkContext } from '../../features/context/use-work-context'
 import { useMonthlySummary } from '../../features/dashboard/hooks/use-monthly-summary'
-import { quantitativeConsumedNote } from '../../features/dashboard/quantitative-consumed'
+import {
+  quantitativeConsumedNote,
+  quantitativeIssuedNote,
+} from '../../features/dashboard/quantitative-consumed'
 import { summarizeDashboard } from '../../features/dashboard/summarize-dashboard'
 import { formatCentsBRL } from '../../lib/format'
 
@@ -94,6 +97,10 @@ function MonthlySummary() {
     () => quantitativeConsumedNote(summaryQuery.data?.establishments ?? []),
     [summaryQuery.data],
   )
+  const quantitativeIssued = useMemo(
+    () => quantitativeIssuedNote(summaryQuery.data?.establishments ?? []),
+    [summaryQuery.data],
+  )
 
   const isEmpty = summaryQuery.isSuccess && (summaryQuery.data?.establishments.length ?? 0) === 0
 
@@ -145,7 +152,13 @@ function MonthlySummary() {
               Vouchers Emitidos
             </dt>
             <dd className="text-xl font-black text-text-base">
-              {totals.issuedCount.toLocaleString('pt-BR')}
+              {/* Decisão do dono (30/10): a regra de Consumidos — só o financeiro. */}
+              {totals.financialIssuedCount.toLocaleString('pt-BR')}
+              {quantitativeIssued && (
+                <span className="block text-[11px] font-black text-quantitative">
+                  {quantitativeIssued}
+                </span>
+              )}
             </dd>
           </div>
           <div>

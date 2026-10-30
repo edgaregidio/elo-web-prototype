@@ -24,6 +24,7 @@ describe('summarizeDashboard', () => {
     expect(summarizeDashboard([])).toEqual({
       establishmentCount: { listed: 0, inactive: 0 },
       issuedCount: 0,
+      financialIssuedCount: 0,
       consumedCount: 0,
       expiredCount: 0,
       usageRate: null,
@@ -54,6 +55,7 @@ describe('summarizeDashboard', () => {
     expect(totals).toEqual({
       establishmentCount: { listed: 2, inactive: 1 },
       issuedCount: 8,
+      financialIssuedCount: 8,
       consumedCount: 4,
       expiredCount: 1,
       usageRate: 50,
@@ -79,5 +81,14 @@ describe('summarizeDashboard', () => {
   it('API anterior ao PP-94 (sem quantitativeIssuedCount): a base é o total, como antes', () => {
     const totals = summarizeDashboard([row({ issuedCount: 10, consumedCount: 5 })])
     expect(totals.usageRate).toBe(50)
+  })
+
+  it('financialIssuedCount = issuedCount menos as emissões quantitativas (card Emitidos, 30/10)', () => {
+    const totals = summarizeDashboard([
+      row({ issuedCount: 100, quantitativeIssuedCount: 40 }),
+      row({ issuedCount: 10 }),
+    ])
+    expect(totals.issuedCount).toBe(110)
+    expect(totals.financialIssuedCount).toBe(70)
   })
 })

@@ -130,6 +130,22 @@ describe('Dashboard — números da API', () => {
     expect(cardValue('Taxa de Uso')).toHaveTextContent('43.3%')
   })
 
+  it('Emitidos segue a regra de Consumidos: só o financeiro, com "+ Q quantitativos" (decisão do dono, 30/10)', async () => {
+    vi.mocked(getDashboardSummary).mockResolvedValueOnce({
+      ...SUMMARY,
+      establishments: [
+        { ...SUMMARY.establishments[0], quantitativeIssuedCount: 4 },
+        { ...SUMMARY.establishments[1], quantitativeIssuedCount: 1 },
+      ],
+    })
+    renderDashboard('/relatorios?periodo=2026-09')
+
+    await screen.findByText('Vouchers Emitidos')
+    await waitFor(() => expect(cardValue('Vouchers Emitidos')).toHaveTextContent('25'))
+    const card = screen.getByText('Vouchers Emitidos').closest('div.bg-card') as HTMLElement
+    expect(within(card).getAllByText(/\+ 5 quantitativos/).length).toBeGreaterThan(0)
+  })
+
   it('Faturamentos Recentes mostra o parceiro mais recente e seu repasse formatado', async () => {
     vi.mocked(getDashboardSummary).mockResolvedValueOnce(SUMMARY)
     renderDashboard('/relatorios?periodo=2026-09')

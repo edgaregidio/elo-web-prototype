@@ -98,6 +98,19 @@ describe('AdminBlock — quantitativos no resumo (PP-95)', () => {
     expect(card.querySelector('dd')?.firstChild?.textContent).toBe('3')
   })
 
+  it('Emitidos: só o financeiro, com "+ Q quantitativos" (decisão do dono, 30/10)', async () => {
+    vi.mocked(getDashboardSummary).mockResolvedValueOnce({
+      range: { from: '2026-08', to: '2026-08' },
+      establishments: [{ ...row(), quantitativeIssuedCount: 1 }],
+    })
+    renderBlock()
+
+    const note = await screen.findByText('+ 1 quantitativo')
+    const card = note.closest('div')!
+    expect(within(card).getByText('Vouchers Emitidos')).toBeInTheDocument()
+    expect(card.querySelector('dd')?.firstChild?.textContent).toBe('4')
+  })
+
   it('Q = 0 ou campo ausente: nenhuma menção a quantitativo', async () => {
     vi.mocked(getDashboardSummary).mockResolvedValueOnce({
       range: { from: '2026-08', to: '2026-08' },

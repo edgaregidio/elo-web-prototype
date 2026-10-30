@@ -4,7 +4,10 @@ import { useMonthlySummary } from '../features/dashboard/hooks/use-monthly-summa
 import { recentBillings } from '../features/dashboard/recent-billings'
 import { inactiveNote } from '../features/dashboard/establishment-count'
 import { summarizeDashboard } from '../features/dashboard/summarize-dashboard'
-import { quantitativeConsumedNote } from '../features/dashboard/quantitative-consumed'
+import {
+  quantitativeConsumedNote,
+  quantitativeIssuedNote,
+} from '../features/dashboard/quantitative-consumed'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { formatCentsBRL, formatDateTime } from '../lib/format'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -33,6 +36,10 @@ export function Dashboard() {
   // card, que continua sendo só os consumos com valor.
   const quantitativeNote = useMemo(
     () => quantitativeConsumedNote(summaryQuery.data?.establishments ?? []),
+    [summaryQuery.data],
+  )
+  const quantitativeIssued = useMemo(
+    () => quantitativeIssuedNote(summaryQuery.data?.establishments ?? []),
     [summaryQuery.data],
   )
 
@@ -68,7 +75,10 @@ export function Dashboard() {
     },
     {
       label: 'Vouchers Emitidos',
-      value: summaryValue(summaryTotals.issuedCount.toLocaleString('pt-BR')),
+      // Decisão do dono (30/10): a mesma regra de Consumidos — só o
+      // financeiro, com as emissões quantitativas à parte na nota.
+      value: summaryValue(summaryTotals.financialIssuedCount.toLocaleString('pt-BR')),
+      note: summaryQuery.isPending ? null : quantitativeIssued,
       icon: <Ticket />,
       color: 'bg-primary',
     },

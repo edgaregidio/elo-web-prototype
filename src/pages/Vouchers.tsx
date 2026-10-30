@@ -151,7 +151,7 @@ export function Vouchers() {
   // E.164. Um telefone que não normaliza (vindo de uma URL compartilhada, já
   // que o painel não o deixa chegar lá) não vai à API: a consulta fica parada
   // e o erro aparece acima da lista.
-  const rawPhone = list.filters.telefone
+  const rawPhone = list.filters.telefone?.trim()
   const phoneE164 = rawPhone ? normalizeCouplePhoneToE164(rawPhone) : null
   const phoneInvalid = Boolean(rawPhone) && phoneE164 === null
 
@@ -160,7 +160,12 @@ export function Vouchers() {
     if (params.status === 'ALL') delete params.status
     if (period) params.period = period
     if (typeof email === 'string' && email.trim()) params.beneficiaryEmail = email.trim()
-    if (telefone && phoneE164) params.beneficiaryPhone = phoneE164
+    // Telefone inválido não vai à API (a consulta fica parada), mas o valor entra na
+    // chave: sem ele a chave seria a da lista sem filtro e o cache mostraria as
+    // linhas sem filtro sob o aviso de telefone inválido.
+    if (typeof telefone === 'string' && telefone.trim()) {
+      params.beneficiaryPhone = phoneE164 ?? telefone.trim()
+    }
     return params
   }, [list.queryParams, period, phoneE164])
 

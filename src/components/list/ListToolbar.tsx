@@ -112,7 +112,11 @@ export function ListToolbar({
     }
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) return
-    for (const field of visibleAdvancedFields) list.setFilter(field.name, draft[field.name] || null)
+    for (const field of visibleAdvancedFields) {
+      // Texto vai aparado: espaços sozinhos não viram filtro ativo (chip, contagem e URL).
+      const value = field.type === 'text' ? draft[field.name]?.trim() : draft[field.name]
+      list.setFilter(field.name, value || null)
+    }
     setPanelOpen(false)
   }
 
@@ -221,7 +225,13 @@ export function ListToolbar({
                     aria-describedby={
                       fieldErrors[field.name] ? `filter-${field.name}-error` : undefined
                     }
-                    onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.value }))}
+                    onChange={(e) => {
+                      setDraft((d) => ({ ...d, [field.name]: e.target.value }))
+                      // Editar o campo tira o erro dele; o próximo Aplicar revalida.
+                      if (fieldErrors[field.name]) {
+                        setFieldErrors(({ [field.name]: _removed, ...rest }) => rest)
+                      }
+                    }}
                     className={inputClass}
                   />
                   {fieldErrors[field.name] && (

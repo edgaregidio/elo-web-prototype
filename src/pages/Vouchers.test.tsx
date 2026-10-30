@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { renderWithProviders } from '../test/renderWithProviders'
+import { createTestQueryClient, renderWithProviders } from '../test/renderWithProviders'
 import { ContextBar } from '../features/context/ContextBar'
 import { WorkContextProvider } from '../features/context/WorkContextProvider'
 import { Vouchers } from './Vouchers'
@@ -1168,6 +1168,65 @@ describe('Vouchers — filtros de e-mail e telefone do casal (PP-680)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Telefone do casal inválido/)
     expect(listVouchers).not.toHaveBeenCalled()
+  })
+
+  it('telefone só com espaços não vira filtro ativo nem bloqueia a consulta', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+
+    await aplicarFiltros(user, { telefone: '   ' })
+
+    expect(await screen.findByRole('button', { name: /^Filtros$/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Telefone do casal inválido/)).not.toBeInTheDocument()
+  })
+
+  it('?telefone em branco na URL não bloqueia a consulta', async () => {
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers?telefone=%20'] })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(screen.queryByText(/Telefone do casal inválido/)).not.toBeInTheDocument()
+  })
+
+  it('?telefone inválido na URL não mostra a lista sem filtro que já estava no cache', async () => {
+    const queryClient = createTestQueryClient()
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    const first = renderVouchers(<Vouchers />, {
+      user: pagana(UMA_SALA),
+      initialEntries: ['/vouchers'],
+      queryClient,
+    })
+    await screen.findByText('K7M2QX')
+    first.unmount()
+    vi.mocked(listVouchers).mockClear()
+
+    renderVouchers(<Vouchers />, {
+      user: pagana(UMA_SALA),
+      initialEntries: ['/vouchers?telefone=123'],
+      queryClient,
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Telefone do casal inválido/)
+    expect(screen.queryByText('K7M2QX')).not.toBeInTheDocument()
+    expect(listVouchers).not.toHaveBeenCalled()
+  })
+
+  it('editar o campo com erro tira o erro dele', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+    await aplicarFiltros(user, { telefone: '123' })
+    const campo = await screen.findByLabelText('Telefone do casal')
+    expect(campo).toHaveAttribute('aria-invalid', 'true')
+
+    await user.type(campo, '4')
+
+    expect(campo).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByText(/celular brasileiro/i)).not.toBeInTheDocument()
   })
 
   it('recarregar com ?email e ?telefone na URL mantém os filtros ativos', async () => {

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useEscapeKey } from '../../hooks/use-escape-key'
 
 const NON_TEXT_INPUTS = new Set([
@@ -45,6 +45,13 @@ interface StepShortcuts {
  * baixa é irreversível e não pode sair de uma leitura.
  */
 export function useStepShortcuts({ onEnter, onEscape, enabled }: StepShortcuts) {
+  // O chamador passa um closure novo a cada render; ele não pode reiniciar a
+  // janela da rajada (`lastKeyAt`) nem religar o listener.
+  const onEnterRef = useRef(onEnter)
+  useEffect(() => {
+    onEnterRef.current = onEnter
+  }, [onEnter])
+
   useEscapeKey((event) => {
     if (event.defaultPrevented || isTextEntry(event.target)) return
     event.preventDefault()
@@ -71,9 +78,9 @@ export function useStepShortcuts({ onEnter, onEscape, enabled }: StepShortcuts) 
       if (isTextEntry(target)) return
       if (target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement) return
       event.preventDefault()
-      onEnter()
+      onEnterRef.current()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [enabled, onEnter])
+  }, [enabled])
 }

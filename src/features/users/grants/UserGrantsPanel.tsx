@@ -20,6 +20,7 @@ import { PERMISSION_CHANNEL_LABEL } from '../../profiles/permission-channel'
 import { additionalGrantErrorMessages, revokeGrantErrorMessages } from '../grant-errors'
 import { normalizeError } from '../../../lib/errors'
 import { getGrantStatus } from './grant-status'
+import type { PermissionGrant } from '../types/user.types'
 import { listAllUserGrants } from '../live-grants'
 import { userGrantsKey } from '../user-grants'
 import { queryKeys } from '../../../lib/query/query-keys'
@@ -55,6 +56,19 @@ export interface UserGrantsPanelProps {
    * responde 410. A lista e a revogação continuam (PP-362/PP-384).
    */
   allowIndividualGrant: boolean
+}
+
+/**
+ * De onde veio a concessão. Desde o PP-362 `grantedVia` guarda `manual` ou
+ * `request:<id>` (nunca um nome de perfil): quem diz a origem é `origin`, como
+ * em UserGrantsHistory, e o id do pedido não aparece. Sem `origin` (API
+ * antiga), vale o `grantedVia` de antes, que era o nome do perfil.
+ */
+function originLabel(grant: PermissionGrant): string {
+  if (grant.origin?.kind === 'manual') return 'Concessão manual'
+  if (grant.origin?.kind === 'request') return 'Por pedido aprovado'
+  if (grant.origin) return 'Individual'
+  return grant.grantedVia ? `Perfil: ${grant.grantedVia}` : 'Individual'
 }
 
 function toIsoExpiresAt(value: string): string | undefined {
@@ -231,7 +245,7 @@ export function UserGrantsPanel({
       <div className="mt-8 space-y-3">
         {visible.map((grant, index) => {
           const { status, label: statusLabel, dateText } = getGrantStatus(grant)
-          const presentation = { label: labelOf(grant.permission) }
+          const label = labelOf(grant.permission)
           // Catálogo primeiro, canal da concessão depois (a mesma regra de
           // `permissionChannel`); sem nenhum dos dois, sem selo — nunca um
           // "os dois" inventado (como em UserGrantsHistory).
@@ -259,7 +273,7 @@ export function UserGrantsPanel({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h4 className="font-bold text-text-base text-sm sm:text-base truncate">
-                      {presentation.label}
+                      {label}
                     </h4>
                     <span className="font-mono text-[11px] text-text-muted/80">
                       {grant.permission}
@@ -279,7 +293,7 @@ export function UserGrantsPanel({
                       </span>
                     )}
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
-                      {grant.grantedVia ? `Perfil: ${grant.grantedVia}` : 'Individual'}
+                      {originLabel(grant)}
                     </span>
                   </div>
                 </div>
@@ -294,11 +308,11 @@ export function UserGrantsPanel({
                 {variant === 'manage' && isPagana && status === 'active' && (
                   <button
                     type="button"
-                    aria-label={`Remover ${presentation.label}`}
+                    aria-label={`Remover ${label}`}
                     disabled={revokePermissionMutation.isPending}
                     onClick={() => revokePermissionMutation.mutate(grant.permission)}
                     className="flex size-9 items-center justify-center rounded-xl border border-border"
-                    title={`Remover ${presentation.label}`}
+                    title={`Remover ${label}`}
                   >
                     <Trash2 size={16} />
                   </button>

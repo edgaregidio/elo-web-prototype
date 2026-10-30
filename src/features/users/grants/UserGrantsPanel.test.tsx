@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { UserGrantsPanel } from './UserGrantsPanel'
 import * as userAccessApi from '../api/user-access-api'
@@ -50,6 +50,13 @@ function renderPanel(
 }
 
 describe('UserGrantsPanel', () => {
+  beforeEach(() => {
+    // `notify` é mock do módulo inteiro: sem limpar, um teste veria as
+    // chamadas dos anteriores.
+    vi.mocked(notify.error).mockClear()
+    vi.mocked(notify.success).mockClear()
+  })
+
   // Sync T27: desde o PP-367 (main) o perfil governa o usuário e
   // `POST /users/:id/grants/profile` responde 410 — o cartão "Aplicar perfil"
   // saiu do painel, com o seletor de perfil do modo picker.
@@ -287,5 +294,31 @@ describe('UserGrantsPanel', () => {
         expect.stringContaining('Emitir vouchers'),
       ),
     )
+  })
+
+  it('origem: manual e pedido aprovado vêm de `origin`, nunca "Perfil: manual" nem o id do pedido', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        {
+          permission: 'canIssueVouchers',
+          expiresAt: null,
+          grantedVia: 'manual',
+          grantedBy: null,
+          origin: { kind: 'manual' },
+        },
+        {
+          permission: 'canViewAudit',
+          expiresAt: null,
+          grantedVia: 'request:3f2a',
+          grantedBy: null,
+          origin: { kind: 'request', requestId: '3f2a' },
+        },
+      ]),
+    )
+    renderPanel({ variant: 'history' })
+    expect(await screen.findByText('Concessão manual')).toBeInTheDocument()
+    expect(screen.getByText('Por pedido aprovado')).toBeInTheDocument()
+    expect(screen.queryByText(/Perfil: /)).not.toBeInTheDocument()
+    expect(screen.queryByText(/3f2a/)).not.toBeInTheDocument()
   })
 })

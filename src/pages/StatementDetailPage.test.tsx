@@ -309,12 +309,6 @@ describe('StatementDetailPage', () => {
   })
 })
 
-// Sync T27: a release (PP-428 parte D, decisão D1) tirou as ações de extrato
-// da página do parceiro (`use-statement-flow`) e as pôs aqui; a main corrigiu
-// justamente aquelas ações (PP-471: limite e normalização do motivo; PP-22:
-// aprovação unitária sem "demais" e resposta sem item). Os parâmetros novos
-// dos helpers são opcionais, então sem estes testes o port não ter acontecido
-// passaria calado.
 describe('StatementDetailPage — referência quantitativa (PP-25)', () => {
   it('"Brindes consumidos" leva "+ Q quantitativos" à parte, como o Fechamento e o Financeiro', async () => {
     vi.mocked(listStatements).mockResolvedValue(page([st({ status: 'SUBMITTED' })]))
@@ -338,6 +332,12 @@ describe('StatementDetailPage — referência quantitativa (PP-25)', () => {
   })
 })
 
+// Sync T27: a release (PP-428 parte D, decisão D1) tirou as ações de extrato
+// da página do parceiro (`use-statement-flow`) e as pôs aqui; a main corrigiu
+// justamente aquelas ações (PP-471: limite e normalização do motivo; PP-22:
+// aprovação unitária sem "demais" e resposta sem item). Os parâmetros novos
+// dos helpers são opcionais, então sem estes testes o port não ter acontecido
+// passaria calado.
 describe('StatementDetailPage — correções da main portadas (PP-471, PP-22)', () => {
   async function openRejectModal() {
     render('IN_REVIEW')

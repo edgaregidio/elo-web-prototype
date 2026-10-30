@@ -34,7 +34,12 @@ const BADGE = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-blac
  * - o botão leva `data-row-passthrough`: é gatilho de tooltip, não ação, então
  *   o clique do ponteiro nele abre a linha da tabela como em qualquer outra
  *   célula; Enter/Espaço não (não navega quem só quer ouvir a descrição);
- * - o balão fecha ao rolar ou redimensionar, porque a posição é fixa.
+ * - a posição é fixa, então rolar ou redimensionar a reposiciona sob o selo
+ *   (fechar ali fechava o balão aberto pelo Tab, que rola a tela até o foco);
+ * - hover e foco abrem cada um por si: aberto pelo foco, o ponteiro que passa
+ *   e sai não fecha o balão.
+ * Selo sem dica é um `<span>` sem estado nenhum: os hooks ficam em
+ * `HintedBadge`, só nos selos que precisam deles.
  */
 export function StatusBadge({
   tone,
@@ -45,55 +50,58 @@ export function StatusBadge({
   label: string
   hint?: string
 }) {
+  if (!hint) return <span className={`${BADGE} ${TONES[tone]}`}>{label}</span>
+  return <HintedBadge tone={tone} label={label} hint={hint} />
+}
+
+function HintedBadge({ tone, label, hint }: { tone: BadgeTone; label: string; hint: string }) {
   const hintId = useId()
-  const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const [anchor, setAnchor] = useState<{ top: number; left: number }>({ top: 0, left: 0 })
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const visible = open && !dismissed
+  const visible = (hovered || focused) && !dismissed
 
-  // `fixed` é medido uma vez, no `show`: rolar a página ou um contêiner com o
-  // balão aberto o deixaria solto sobre outro conteúdo. Fecha em vez de
-  // seguir — volta no próximo hover/foco (review da PR #140).
+  const place = () => {
+    const rect = buttonRef.current?.getBoundingClientRect()
+    if (rect) setAnchor({ top: rect.bottom + 4, left: rect.left + rect.width / 2 })
+  }
+
   useEffect(() => {
     if (!visible) return
-    const close = () => setOpen(false)
-    window.addEventListener('scroll', close, true)
-    window.addEventListener('resize', close)
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
     return () => {
-      window.removeEventListener('scroll', close, true)
-      window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
     }
   }, [visible])
 
-  if (!hint) return <span className={`${BADGE} ${TONES[tone]}`}>{label}</span>
-
-  const show = () => {
-    const rect = buttonRef.current?.getBoundingClientRect()
-    if (rect) setAnchor({ top: rect.bottom + 4, left: rect.left + rect.width / 2 })
+  const open = (set: (v: boolean) => void) => () => {
+    place()
     setDismissed(false)
-    setOpen(true)
-  }
-  const hide = () => setOpen(false)
-  // Enter/Espaço disparam `click` com `detail === 0`: o selo não tem ação
-  // própria, então pelo teclado o clique não sobe para a linha da tabela
-  // (que navegaria). O clique do ponteiro segue para ela (`data-row-passthrough`).
-  const onClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (event.detail === 0) event.stopPropagation()
+    set(true)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
     if (event.key !== 'Escape' || !visible) return
     event.stopPropagation()
     setDismissed(true)
   }
+  // Enter/Espaço disparam `click` com `detail === 0`: o selo não tem ação
+  // própria, então pelo teclado o clique não sobe para a linha da tabela
+  // (que navegaria). O clique do ponteiro segue para ela (`data-row-passthrough`).
+  const onClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (event.detail === 0) event.stopPropagation()
+  }
 
   return (
     <span
       className="relative inline-flex"
-      onMouseEnter={show}
-      onMouseLeave={hide}
-      onFocus={show}
-      onBlur={hide}
+      onMouseEnter={open(setHovered)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={open(setFocused)}
+      onBlur={() => setFocused(false)}
       onKeyDown={onKeyDown}
     >
       <button

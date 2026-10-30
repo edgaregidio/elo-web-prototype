@@ -204,6 +204,29 @@ describe('DataTable', () => {
       expect(onRowClick).toHaveBeenCalledWith({ id: '1', name: 'Maria' })
     })
 
+    it('passthrough dentro de uma célula blindada (data-row-ignore) continua blindado', () => {
+      const onRowClick = vi.fn()
+      const columns: ColumnDef<Row, unknown>[] = [
+        ...COLUMNS,
+        {
+          id: 'badge',
+          header: 'Selo',
+          cell: () => (
+            <span data-row-ignore>
+              <button type="button" data-row-passthrough>
+                Selo
+              </button>
+            </span>
+          ),
+        },
+      ]
+      mount(
+        <Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} columns={columns} />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Selo' }))
+      expect(onRowClick).not.toHaveBeenCalled()
+    })
+
     it.each([
       ['Ctrl', { ctrlKey: true }],
       ['Cmd', { metaKey: true }],

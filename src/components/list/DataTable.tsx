@@ -32,12 +32,15 @@ const INTERACTIVE_SELECTOR =
  * every row click — and the row itself never counts as its own descendant.
  */
 function isInteractiveTarget(row: Element, event: { target: EventTarget | null }): boolean {
-  const target = event.target as Element | null
-  const hit = target?.closest(INTERACTIVE_SELECTOR)
+  let hit = (event.target as Element | null)?.closest(INTERACTIVE_SELECTOR)
   // `data-row-passthrough`: focável por acessibilidade (o gatilho de tooltip
-  // do `StatusBadge`), mas sem ação própria — o clique continua sendo da
-  // linha (review da PR #140).
-  if (hit?.hasAttribute('data-row-passthrough')) return false
+  // do `StatusBadge`), mas sem ação própria — não conta como interativo, e a
+  // busca continua acima dele: dentro de uma célula blindada
+  // (`data-row-ignore`) ou de outro controle, a blindagem vale (review da PR
+  // #140).
+  while (hit?.hasAttribute('data-row-passthrough')) {
+    hit = hit.parentElement?.closest(INTERACTIVE_SELECTOR)
+  }
   return hit != null && hit !== row && row.contains(hit)
 }
 

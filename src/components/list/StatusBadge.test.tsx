@@ -117,14 +117,31 @@ describe('StatusBadge', () => {
     expect(onRowClick).toHaveBeenCalledTimes(1)
   })
 
-  it('o balão fecha quando a página (ou um contêiner) rola, em vez de ficar solto', () => {
+  it('rolar a página com o balão aberto o reposiciona sob o selo, sem fechar (foco por Tab rola a tela)', () => {
     render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
     const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
+    const rect = vi.spyOn(badge, 'getBoundingClientRect')
+    rect.mockReturnValue({ top: 100, bottom: 120, left: 50, width: 40 } as DOMRect)
     fireEvent.focus(badge)
-    expect(screen.getByRole('tooltip')).toBeInTheDocument()
+    expect(screen.getByRole('tooltip').style.top).toBe('124px')
+
+    rect.mockReturnValue({ top: 10, bottom: 30, left: 50, width: 40 } as DOMRect)
     fireEvent.scroll(window)
+    const tooltip = screen.getByRole('tooltip')
+    expect(tooltip.style.top).toBe('34px')
+    expect(tooltip.style.left).toBe('70px')
+  })
+
+  it('aberto pelo foco, o balão não fecha porque o ponteiro passou e saiu', () => {
+    render(<StatusBadge tone="quantitative" label="Referência quantitativa" hint="Sem valor" />)
+    const badge = screen.getByRole('button', { name: 'Referência quantitativa' })
+    const wrapper = badge.parentElement!
+    fireEvent.focus(badge)
+    fireEvent.mouseEnter(wrapper)
+    fireEvent.mouseLeave(wrapper)
+    expect(screen.getByRole('tooltip')).toBeInTheDocument()
+    fireEvent.blur(badge)
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
-    expect(badge).toHaveAccessibleDescription('Sem valor')
   })
 
   it('sem dica, o selo é texto simples: sem botão, sem foco, sem descrição', () => {

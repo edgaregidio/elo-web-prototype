@@ -342,6 +342,22 @@ describe('DetailedStatement — rodapé do recorte inteiro (5.5)', () => {
     expect(screen.getByText(/Total do recorte \(128 vouchers\)/i)).toBeInTheDocument()
   })
 
+  it('N e Q do rodapé saem os dois em pt-BR (review da PR #140)', async () => {
+    mockListVouchers.mockResolvedValue(
+      page(
+        [voucher({ id: 'v1', code: 'P-1' })],
+        { count: 3702, sumCents: 1920000, quantitativeCount: 1234 },
+        3702,
+      ),
+    )
+    renderTela()
+
+    await screen.findByText('P-1')
+    expect(
+      screen.getByText(/Total do recorte \(2\.468 vouchers · 1\.234 quantitativos\)/i),
+    ).toBeInTheDocument()
+  })
+
   it('sem permissão de agregado monetário, o rodapé não inventa zero', async () => {
     mockListVouchers.mockResolvedValue(
       page([voucher({ id: 'v1', code: 'P-1' })], { count: 3, quantitativeCount: 0 }, 3),

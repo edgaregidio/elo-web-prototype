@@ -91,7 +91,7 @@ function footerCountLabel(totals: ListVouchersResult['totals']): string {
   if (!totals) return '— vouchers'
   const quantitative = totals.quantitativeCount ?? 0
   const financial = totals.count - quantitative
-  const vouchers = `${financial} ${financial === 1 ? 'voucher' : 'vouchers'}`
+  const vouchers = `${financial.toLocaleString('pt-BR')} ${financial === 1 ? 'voucher' : 'vouchers'}`
   const quantitativeLabel = formatQuantitativeCount(quantitative)
   return quantitativeLabel ? `${vouchers} · ${quantitativeLabel}` : vouchers
 }

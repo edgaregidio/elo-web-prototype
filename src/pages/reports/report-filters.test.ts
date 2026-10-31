@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { monthLabel, monthRange, monthsBack, parseReportFilters } from './report-filters'
+import {
+  monthLabel,
+  monthRange,
+  monthsBack,
+  parseReportFilters,
+  TAB_SUPPORT,
+} from './report-filters'
 
 describe('parseReportFilters', () => {
   it('sem parâmetros: Visão geral, últimos 6 meses até o atual', () => {
@@ -35,5 +41,12 @@ describe('meses', () => {
   })
   it('monthLabel abreviado em pt-BR', () => {
     expect(monthLabel('2026-07')).toBe('jul/2026')
+  })
+})
+
+describe('textos das abas: "Cortesia" em toda a web (decisão do dono, 31/10)', () => {
+  it('a nota de Uso fala em cortesias, não em quantitativas', () => {
+    expect(TAB_SUPPORT.uso.note).toContain('sem as cortesias')
+    expect(TAB_SUPPORT.uso.note).not.toMatch(/quantitativa/)
   })
 })

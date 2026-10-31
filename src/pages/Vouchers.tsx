@@ -24,7 +24,10 @@ import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/can-issue-directly'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
-import { QuantitativeBadge } from '../features/vouchers/components/QuantitativeBadge'
+import {
+  COURTESY_LABEL,
+  QuantitativeBadge,
+} from '../features/vouchers/components/QuantitativeBadge'
 import { isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import {
@@ -118,7 +121,7 @@ function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRo
 const VALUE_TYPE_OPTIONS = [
   { value: 'financial', label: 'Com valor' },
   // Decisão do dono (31/10): "Cortesia" em toda a web.
-  { value: 'quantitative', label: 'Cortesia' },
+  { value: 'quantitative', label: COURTESY_LABEL },
 ] as const
 const VOUCHER_FILTER_OPTIONS = {
   valueType: VALUE_TYPE_OPTIONS.map((option) => option.value),

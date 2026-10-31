@@ -580,4 +580,13 @@ describe('useListState — initial (valor gravado de verdade na URL)', () => {
     expect(result.current.page).toBe(2)
     expect(result.current.queryParams).toMatchObject({ offset: 10 })
   })
+
+  it('page que não é um inteiro seguro (Infinity, 1e20) volta à 1', () => {
+    for (const raw of ['Infinity', '1e20']) {
+      const { result } = renderHook(() => useListState(CONFIG), {
+        wrapper: wrapperWithEntry(`/vouchers?page=${raw}&limit=10`),
+      })
+      expect(result.current.page).toBe(1)
+    }
+  })
 })

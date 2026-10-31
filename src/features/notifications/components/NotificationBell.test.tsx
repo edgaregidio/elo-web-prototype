@@ -399,6 +399,31 @@ describe('NotificationBell', () => {
     expect(within(dialog).getByRole('button', { name: 'Marcar todas como lidas' })).toBeDisabled()
   })
 
+  it('"Marcar todas" vale com não lida na lista mesmo com o selo em 0 (selo atrasado)', async () => {
+    mockList([item({})], 1)
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.notifications.unread(), 0)
+    vi.mocked(listNotifications).mockImplementation(async (params = {}) => ({
+      items: params.limit === 10 ? [item({})] : [],
+      total: 1,
+      limit: params.limit ?? 10,
+      offset: 0,
+      unreadCount: 1,
+    }))
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(0), queryClient })
+    // O selo fica em 0 (o poll trouxe 0 enquanto uma marcação estava no ar).
+    queryClient.setQueryData(queryKeys.notifications.unread(), 0)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /Notificações/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    await within(dialog).findByText('NF recusada — 09/2026')
+    queryClient.setQueryData(queryKeys.notifications.unread(), 0)
+
+    expect(
+      await within(dialog).findByRole('button', { name: 'Marcar todas como lidas' }),
+    ).toBeEnabled()
+  })
+
   it('reabrir o painel com a lista em cache (ainda fresca) não baixa o selo que o poll subiu', async () => {
     // A releitura ao abrir ainda não voltou: só o cache velho (4) existe.
     vi.mocked(listNotifications).mockReturnValue(new Promise(() => {}))

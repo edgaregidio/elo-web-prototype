@@ -369,8 +369,10 @@ export function useListState(config: UseListStateConfig): ListState {
     [update, config.defaultSort],
   )
 
-  // Inteiro: `?page=2.5` daria um offset fracionário, que a API recusa (400).
-  const page = Math.max(1, Math.trunc(Number(effectiveSearchParams.get('page') ?? '1')) || 1)
+  // Inteiro seguro: `?page=2.5`, `Infinity` ou `1e20` dariam um offset que a
+  // API recusa (400) para sempre.
+  const rawPage = Math.trunc(Number(effectiveSearchParams.get('page') ?? '1'))
+  const page = Number.isSafeInteger(rawPage) && rawPage >= 1 ? rawPage : 1
   const setPage = useCallback(
     (value: number) => update((next) => next.set('page', String(value)), true),
     [update],

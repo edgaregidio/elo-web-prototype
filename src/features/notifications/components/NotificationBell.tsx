@@ -89,7 +89,11 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
           onClick={() => {
             if (newest) markAllRead.mutate(newest)
           }}
-          disabled={unread === 0 || !newest || markAllRead.isPending}
+          disabled={
+            (unread === 0 && !(query.data?.items ?? []).some((n) => !n.readAt)) ||
+            !newest ||
+            markAllRead.isPending
+          }
           className="text-xs font-bold text-primary hover:underline disabled:cursor-default disabled:opacity-50 cursor-pointer"
         >
           Marcar todas como lidas

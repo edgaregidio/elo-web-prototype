@@ -11,6 +11,7 @@ import {
   renderWithProviders,
 } from '../../../test/renderWithProviders'
 import { queryKeys } from '../../../lib/query/query-keys'
+import { httpError } from '../../../lib/errors/factory'
 
 vi.mock('../api/notifications-api', () => ({
   listNotifications: vi.fn(),
@@ -87,9 +88,35 @@ describe('NotificationBell', () => {
 
     const query = queryClient.getQueryCache().find({ queryKey: queryKeys.notifications.unread() })
     const options = query?.options as
-      { refetchInterval?: number; refetchIntervalInBackground?: boolean } | undefined
-    expect(options?.refetchInterval).toBe(60_000)
+      | { refetchInterval?: (q: unknown) => number | false; refetchIntervalInBackground?: boolean }
+      | undefined
+    // Com a sessão viva (sem erro de 401), o intervalo é de 60 s.
+    expect(options?.refetchInterval?.(query)).toBe(60_000)
     expect(options?.refetchIntervalInBackground).toBe(false)
+  })
+
+  it('decisão D (31/10): o poll não renova a sessão (skipRefresh) e para depois de um 401', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      vi.mocked(listNotifications).mockRejectedValue(
+        httpError('notification.list', 401, { technicalMessage: 'expirado', code: 'TOKEN_EXPIRED' }),
+      )
+      const queryClient = createTestQueryClient()
+      queryClient.setDefaultOptions({
+        queries: { ...queryClient.getDefaultOptions().queries, refetchOnMount: true },
+      })
+      renderWithProviders(<NotificationBell />, { user: userWithUnread(2), queryClient })
+      await waitFor(() => expect(listNotifications).toHaveBeenCalledTimes(1))
+      expect(listNotifications).toHaveBeenCalledWith(
+        { unread: true, limit: 1 },
+        expect.objectContaining({ skipRefresh: true }),
+      )
+
+      await vi.advanceTimersByTimeAsync(3 * 60_000)
+      expect(listNotifications).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('o poll falhando antes de qualquer resposta não zera o selo: fica o número do /auth/me', async () => {

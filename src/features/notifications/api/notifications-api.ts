@@ -16,7 +16,7 @@ const BASE = '/notifications'
  */
 export async function listNotifications(
   params: ListNotificationsParams = {},
-  options: { skipHealthNotification?: boolean; signal?: AbortSignal } = {},
+  options: { skipHealthNotification?: boolean; skipRefresh?: boolean; signal?: AbortSignal } = {},
 ): Promise<NotificationListResult> {
   const search = new URLSearchParams()
   if (params.unread !== undefined) search.set('unread', String(params.unread))
@@ -28,6 +28,7 @@ export async function listNotifications(
   const response = await apiRequest<NotificationListResult>(`${BASE}${query ? `?${query}` : ''}`, {
     op: 'notification.list',
     ...(options.skipHealthNotification ? { skipHealthNotification: true } : {}),
+    ...(options.skipRefresh ? { skipRefresh: true } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
   })
   return response ?? { items: [], total: 0, limit: params.limit ?? 0, offset: 0, unreadCount: 0 }

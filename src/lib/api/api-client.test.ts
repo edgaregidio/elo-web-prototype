@@ -633,6 +633,37 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3)
     })
 
+    it('um sucesso que saiu ANTES da marca (lento) não desfaz a pausa', async () => {
+      let answerSlow!: (response: Response) => void
+      vi.mocked(fetch)
+        .mockImplementationOnce(() => new Promise<Response>((resolve) => (answerSlow = resolve)))
+        .mockResolvedValueOnce(expiredResponse())
+      const slow = apiRequest('/vouchers')
+      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
+        status: 401,
+      })
+      answerSlow(jsonResponse(200, { ok: true }))
+      await expect(slow).resolves.toEqual({ ok: true })
+      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
+        status: 401,
+      })
+      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2)
+    })
+
+    it('o 401 local mantém o `code` do servidor', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        jsonResponse(401, { statusCode: 401, message: 'expired', code: 'TOKEN_EXPIRED' }),
+      )
+      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
+        status: 401,
+      })
+      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
+        status: 401,
+        code: 'TOKEN_EXPIRED',
+      })
+      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1)
+    })
+
     it('o 401 local do par recusado leva o `op` de quem pediu', async () => {
       vi.mocked(fetch).mockResolvedValueOnce(expiredResponse())
       await expect(

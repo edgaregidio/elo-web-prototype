@@ -423,7 +423,25 @@ export function isSessionEndError(error: unknown): boolean {
  * `generation` E pelo access token: sem `navigator.locks`, duas abas podem
  * gravar com a mesma `generation`.
  */
-let noRenewRefusal: { pair: SessionSnapshot; responseBody: unknown } | null = null
+let noRenewRefusal: {
+  /** Só a identidade do par: nenhum refresh token fica na memória. */
+  generation: number
+  accessToken: string
+  code: string | undefined
+  /** Ordem da marca (`noRenewMarks`): só quem saiu depois dela a desfaz. */
+  mark: number
+} | null = null
+let noRenewMarks = 0
+
+/** O `snapshot` é o par marcado (`generation` E access token)? */
+function isRefusedPair(snapshot: SessionSnapshot): boolean {
+  return (
+    noRenewRefusal != null &&
+    snapshot.tokens != null &&
+    snapshot.generation === noRenewRefusal.generation &&
+    snapshot.tokens.accessToken === noRenewRefusal.accessToken
+  )
+}
 
 /** `a` e `b` são o mesmo par guardado (`generation` E access token)? */
 function isSamePair(a: SessionSnapshot, b: SessionSnapshot): boolean {
@@ -457,17 +475,19 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   // requisições à toa com a sessão finalizada): sem par guardado, ou com o
   // par que já tomou 401 (qualquer gravação do par o libera).
   const noRenewActive = noRenew && !skipRefresh
-  const preflight = noRenewActive && !skipAuth ? readSession() : null
-  if (preflight) {
-    if (!preflight.tokens) throw new SessionGoneError()
-    const refused = noRenewRefusal
-    if (refused && isSamePair(refused.pair, preflight)) {
+  // O par com que ESTA requisição sai (a pergunta depois é `isStillMine`).
+  const sent = !skipAuth ? readSession() : null
+  if (noRenewActive && sent) {
+    if (!sent.tokens) throw new SessionGoneError()
+    if (isRefusedPair(sent)) {
       throw httpError(op, 401, {
         technicalMessage: 'par já recusado com 401; noRenew não sai para a rede',
-        responseBody: refused.responseBody,
+        code: noRenewRefusal?.code,
       })
     }
   }
+  // Marcas de `noRenew` já feitas quando esta saiu (ver o sucesso, abaixo).
+  const marksAtSend = noRenewMarks
 
   const timeoutController = new AbortController()
 
@@ -483,8 +503,6 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     ? AbortSignal.any([externalSignal, timeoutController.signal])
     : timeoutController.signal
 
-  // O par com que ESTA requisição sai (a pergunta depois é `isStillMine`).
-  const sent = !skipAuth ? (preflight ?? readSession()) : null
   const tokens = sent?.tokens
 
   const headers: Record<string, string> = {
@@ -516,7 +534,13 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       // Mesmo par: `generation` E access token (duas abas sem
       // `navigator.locks` podem gravar um par novo com a mesma `generation`).
       if (isSamePair(sent, readSession())) {
-        noRenewRefusal = { pair: sent, responseBody }
+        noRenewMarks += 1
+        noRenewRefusal = {
+          generation: sent.generation,
+          accessToken: sent.tokens.accessToken,
+          code: readApiErrorBody(responseBody).code,
+          mark: noRenewMarks,
+        }
       } else if (authRetries < 2) {
         // Só a porta de conta: lança se o par sumiu ou é de outra.
         currentOf(sent)
@@ -597,8 +621,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     }
 
     // O servidor aceitou de novo o par marcado (o 401 era passageiro, de
-    // proxy): a pausa do `noRenew` acaba sem esperar uma gravação do par.
-    if (noRenewRefusal && sent && isSamePair(sent, noRenewRefusal.pair)) noRenewRefusal = null
+    // proxy): a pausa do `noRenew` acaba sem esperar uma gravação do par. Só
+    // vale a resposta de quem saiu DEPOIS da marca: uma lenta, que saiu antes
+    // do 401, não diz nada sobre ele.
+    if (sent && isRefusedPair(sent) && marksAtSend >= (noRenewRefusal?.mark ?? Infinity)) {
+      noRenewRefusal = null
+    }
 
     onResponseHeaders?.(response.headers)
 

@@ -43,9 +43,10 @@ export function useUnreadCount() {
       }
       return result.unreadCount
     },
-    // Só o logout desliga a query. A sessão vencida (o par que tomou 401
-    // ainda guardado) segue ligada, mas o api-client devolve o 401 sem sair
-    // para a rede (`noRenew`).
+    // Todo fim de sessão que o provider registra (logout, expiração,
+    // revogação) zera o `user` e desliga a query. O par que tomou 401 e
+    // continua guardado não a desliga, mas o api-client devolve o 401 sem
+    // sair para a rede (`noRenew`).
     enabled: user != null,
     refetchInterval: UNREAD_POLL_MS,
     refetchIntervalInBackground: false,

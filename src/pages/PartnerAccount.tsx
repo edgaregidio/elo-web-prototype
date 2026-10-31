@@ -168,7 +168,9 @@ function AccountSummaryBlock({ summary }: { summary: AccountSummary }) {
       {summary.quantitativeCount > 0 && (
         <p className="text-sm font-bold text-text-muted">
           {/* "Cortesia" em toda a web (decisão do dono, 31/10). */}
-          {summary.quantitativeCount} cortesia(s) neste período, contadas à parte e sem valor.
+          {summary.quantitativeCount === 1
+            ? '1 cortesia neste período, contada à parte e sem valor.'
+            : `${summary.quantitativeCount.toLocaleString('pt-BR')} cortesias neste período, contadas à parte e sem valor.`}
         </p>
       )}
     </div>

@@ -125,7 +125,7 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
           {totals && (
             <p className="text-xs text-muted-foreground">
               {/* "Cortesia" em toda a web (decisão do dono, 31/10). */}
-              Cortesias: {totals.quantitativeCount.toLocaleString('pt-BR')}
+              Cortesias: {(totals.quantitativeCount ?? 0).toLocaleString('pt-BR')}
             </p>
           )}
         </Block>

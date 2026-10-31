@@ -88,10 +88,8 @@ describe('NotificationBell', () => {
 
     const query = queryClient.getQueryCache().find({ queryKey: queryKeys.notifications.unread() })
     const options = query?.options as
-      | { refetchInterval?: (q: unknown) => number | false; refetchIntervalInBackground?: boolean }
-      | undefined
-    // Com a sessão viva (sem erro de 401), o intervalo é de 60 s.
-    expect(options?.refetchInterval?.(query)).toBe(60_000)
+      { refetchInterval?: number; refetchIntervalInBackground?: boolean } | undefined
+    expect(options?.refetchInterval).toBe(60_000)
     expect(options?.refetchIntervalInBackground).toBe(false)
   })
 

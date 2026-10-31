@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listNotifications } from '../api/notifications-api'
@@ -7,7 +7,7 @@ import { UNREAD_POLL_MS, useUnreadCount } from './use-unread-count'
 import { AuthContext } from '../../auth/context/auth-context'
 import type { User } from '../../auth/types/auth.types'
 import { createTestQueryClient, paganaUser, testAuthValue } from '../../../test/renderWithProviders'
-import { SessionGoneError } from '../../../lib/api/api-client'
+import { clearTokens, saveTokens } from '../../auth/storage/token-store'
 import { httpError } from '../../../lib/errors/factory'
 
 vi.mock('../api/notifications-api', () => ({
@@ -15,6 +15,9 @@ vi.mock('../api/notifications-api', () => ({
   markRead: vi.fn(),
   markAllRead: vi.fn(),
 }))
+
+const expired = () =>
+  httpError('notification.list', 401, { technicalMessage: 'expirado', code: 'TOKEN_EXPIRED' })
 
 const page = (unreadCount: number) => ({ items: [], total: 0, limit: 1, offset: 0, unreadCount })
 
@@ -43,18 +46,28 @@ function setup(initialUser: User | null) {
 describe('useUnreadCount — decisão D (31/10): o poll não roda com a sessão finalizada', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
+    saveTokens({ accessToken: 'access-inicial', refreshToken: 'refresh-inicial' })
   })
   afterEach(() => {
+    clearTokens()
     vi.useRealTimers()
     vi.clearAllMocks()
   })
 
-  it('a sessão que sumiu (SessionGoneError) para o poll', async () => {
-    vi.mocked(listNotifications).mockRejectedValue(new SessionGoneError())
-    setup(paganaUser())
-    await waitFor(() => expect(listNotifications).toHaveBeenCalledTimes(1))
-    await vi.advanceTimersByTimeAsync(3 * UNREAD_POLL_MS)
-    expect(listNotifications).toHaveBeenCalledTimes(1)
+  it('o 401 do par velho, com um par novo já gravado por outro caminho, lê de novo na hora', async () => {
+    vi.mocked(listNotifications)
+      .mockImplementationOnce(async () => {
+        // Uma requisição irmã renovou enquanto o poll estava em voo.
+        saveTokens({ accessToken: 'access-novo', refreshToken: 'refresh-novo' })
+        throw expired()
+      })
+      .mockResolvedValue(page(3))
+    const { result } = setup(paganaUser())
+    await waitFor(() => expect(result.current.data).toBe(3))
+    expect(listNotifications).toHaveBeenCalledTimes(2)
+    for (const call of vi.mocked(listNotifications).mock.calls) {
+      expect(call[1]).toEqual(expect.objectContaining({ skipRefresh: true }))
+    }
   })
 
   it('o logout para o poll', async () => {
@@ -69,21 +82,18 @@ describe('useUnreadCount — decisão D (31/10): o poll não roda com a sessão 
     expect(listNotifications).toHaveBeenCalledTimes(2)
   })
 
-  it('parado por um 401, volta ao ritmo de 60 s quando uma leitura dá certo', async () => {
-    vi.mocked(listNotifications).mockRejectedValueOnce(
-      httpError('notification.list', 401, { technicalMessage: 'expirado', code: 'TOKEN_EXPIRED' }),
-    )
+  it('parado por um 401, não sai para a rede até o par mudar; o par renovado pela navegação o retoma', async () => {
+    vi.mocked(listNotifications).mockRejectedValueOnce(expired()).mockResolvedValue(page(4))
     const { result } = setup(paganaUser())
     await waitFor(() => expect(result.current.isError).toBe(true))
-    await vi.advanceTimersByTimeAsync(2 * UNREAD_POLL_MS)
+    await vi.advanceTimersByTimeAsync(3 * UNREAD_POLL_MS)
     expect(listNotifications).toHaveBeenCalledTimes(1)
 
-    // A leitura que dá certo (foco da janela, a marcação que relê) limpa o erro.
-    vi.mocked(listNotifications).mockResolvedValue(page(4))
-    await act(async () => {
-      await result.current.refetch()
-    })
+    // Outra tela renovou a sessão: o próximo tique volta a ler, sozinho.
+    saveTokens({ accessToken: 'access-renovado', refreshToken: 'refresh-renovado' })
+    await vi.advanceTimersByTimeAsync(UNREAD_POLL_MS)
     await waitFor(() => expect(result.current.data).toBe(4))
+    expect(listNotifications).toHaveBeenCalledTimes(2)
     await vi.advanceTimersByTimeAsync(UNREAD_POLL_MS)
     expect(listNotifications).toHaveBeenCalledTimes(3)
   })

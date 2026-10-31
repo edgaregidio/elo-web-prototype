@@ -100,7 +100,7 @@ describe('PartnerBenefitsTab', () => {
       page([benefit({ name: 'Ref', valueTierCents: null, defaultValidityDays: null })]),
     )
     render()
-    expect(await screen.findByText('Referência quantitativa')).toBeTruthy()
+    expect(await screen.findByText('Cortesia')).toBeTruthy()
     expect(screen.queryByText(/R\$/)).toBeNull()
     // Um traço na coluna Valor, outro na Validade.
     expect(screen.getAllByText('—')).toHaveLength(2)
@@ -120,15 +120,15 @@ describe('PartnerBenefitsTab', () => {
     render()
     await screen.findByText('Jantar')
     expect(screen.getByText(/50,00/).textContent).toMatch(/50,00 · R\$\s*80,00/)
-    expect(screen.queryByText('Referência quantitativa')).toBeNull()
+    expect(screen.queryByText('Cortesia')).toBeNull()
   })
 
   it('quantitativeReference marca o benefício mesmo com valueTierCents preenchido (PP-95)', async () => {
     vi.mocked(listBenefits).mockResolvedValue(
-      page([benefit({ name: 'Cortesia', valueTierCents: 0, quantitativeReference: true })]),
+      page([benefit({ name: 'Welcome drink', valueTierCents: 0, quantitativeReference: true })]),
     )
     render()
-    expect(await screen.findByText('Referência quantitativa')).toBeTruthy()
+    expect(await screen.findByText('Cortesia')).toBeTruthy()
     expect(screen.queryByText(/R\$/)).toBeNull()
   })
 

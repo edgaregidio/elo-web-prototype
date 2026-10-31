@@ -824,6 +824,8 @@ describe('PartnerAccount — sem permissão que exponha totais (5.14)', () => {
     const resumo = document.querySelector('[data-slot="period-summary"]') as HTMLElement
     expect(resumo.textContent).toContain('3 lançamento(s)')
     expect(resumo.textContent).toContain('1 lançamento(s)')
+    // "Cortesia" em toda a web (decisão do dono, 31/10).
+    expect(screen.getByText(/1 cortesia\(s\) neste período/)).toBeInTheDocument()
     // …e nenhum valor, em lugar nenhum da tela.
     expect(document.body.textContent).not.toMatch(/R\$/)
     expect(screen.queryByText('A receber pelo parceiro')).not.toBeInTheDocument()

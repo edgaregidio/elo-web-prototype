@@ -374,7 +374,7 @@ describe('DetailedStatement — referência quantitativa (5.6)', () => {
     renderTela()
 
     const linha = (await screen.findByText('QTD-1')).closest('tr')!
-    expect(within(linha).getByText(/refer[êe]ncia quantitativa/i)).toBeInTheDocument()
+    expect(within(linha).getByText('Cortesia')).toBeInTheDocument()
     expect(within(linha).queryByText(/R\$/)).not.toBeInTheDocument()
 
     // Contada à parte (PP-25): N só financeiro, Q ao lado.
@@ -764,7 +764,7 @@ describe('DetailedStatement — referência quantitativa (5.6, PP-95)', () => {
     renderTela()
 
     const linha = (await screen.findByText('QTD-1')).closest('tr')!
-    expect(within(linha).getByText('Referência quantitativa')).toBeInTheDocument()
+    expect(within(linha).getByText('Cortesia')).toBeInTheDocument()
     expect(within(linha).getByText('—')).toBeInTheDocument()
     expect(within(linha).queryByText(/R\$/)).not.toBeInTheDocument()
     expect(linha).toHaveAttribute('data-slot', 'quantitative-row')

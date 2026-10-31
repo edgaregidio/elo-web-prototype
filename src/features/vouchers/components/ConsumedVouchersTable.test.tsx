@@ -120,7 +120,7 @@ describe('ConsumedVouchersTable', () => {
       />,
     )
     const q = screen.getAllByRole('row').find((r) => r.dataset.slot === 'quantitative-row')!
-    expect(within(q).getByText('Referência quantitativa')).toBeInTheDocument()
+    expect(within(q).getByText('Cortesia')).toBeInTheDocument()
     const subtotal = screen.getAllByRole('row').find((r) => r.dataset.slot === 'day-subtotal')!
     expect(subtotal).toHaveTextContent(/R\$\s*10,00/)
   })

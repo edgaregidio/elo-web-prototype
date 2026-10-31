@@ -117,7 +117,8 @@ function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRo
  */
 const VALUE_TYPE_OPTIONS = [
   { value: 'financial', label: 'Com valor' },
-  { value: 'quantitative', label: 'Referência quantitativa' },
+  // Decisão do dono (31/10): "Cortesia" em toda a web.
+  { value: 'quantitative', label: 'Cortesia' },
 ] as const
 const VOUCHER_FILTER_OPTIONS = {
   valueType: VALUE_TYPE_OPTIONS.map((option) => option.value),

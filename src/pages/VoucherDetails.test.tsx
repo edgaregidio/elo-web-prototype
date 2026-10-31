@@ -322,9 +322,7 @@ describe('VoucherDetails', () => {
     renderPage()
 
     // PP-25: "—" com o selo no lugar do valor, nunca R$.
-    expect(
-      await screen.findByRole('button', { name: 'Referência quantitativa' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Cortesia' })).toBeInTheDocument()
     // O valor oficial vira "—": o R$ do voucher não aparece nessa linha.
     const official = screen.getByText(/Valor oficial/).closest('p')!
     expect(official).toHaveTextContent('—')
@@ -336,7 +334,7 @@ describe('VoucherDetails', () => {
     renderPage()
 
     expect(await screen.findByText(/Valor oficial/)).toBeInTheDocument()
-    expect(screen.queryByText('Referência quantitativa')).toBeNull()
+    expect(screen.queryByText('Cortesia')).toBeNull()
   })
 
   it('"Ver parceiro" leva ao estabelecimento do voucher, para quem tem PARTNERS_READ', async () => {
@@ -1278,7 +1276,7 @@ describe('VoucherDetails', () => {
       quantitativeReference: true,
     })
     renderPage()
-    expect(await screen.findByText('Referência quantitativa')).toBeInTheDocument()
+    expect(await screen.findByText('Cortesia')).toBeInTheDocument()
     expect(screen.queryByText(/fora da lista atual/)).toBeNull()
   })
 
@@ -1327,7 +1325,7 @@ describe('VoucherDetails — referência quantitativa e valor oculto (PP-95)', (
 
     const linha = (await screen.findByText(/Valor oficial:/)).closest('p') as HTMLElement
     expect(linha.textContent).toContain('—')
-    expect(screen.getByText('Referência quantitativa')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cortesia' })).toBeInTheDocument()
     expect(plain(document.body.textContent ?? '')).not.toMatch(/R\$ 0,00/)
   })
 
@@ -1362,7 +1360,7 @@ describe('VoucherDetails — referência quantitativa e valor oculto (PP-95)', (
     const { unmount } = renderPage()
     await screen.findByText(/Valor oficial:/)
     expect(screen.queryByText('Valor oculto ao cliente')).not.toBeInTheDocument()
-    expect(screen.queryByText('Referência quantitativa')).not.toBeInTheDocument()
+    expect(screen.queryByText('Cortesia')).not.toBeInTheDocument()
     unmount()
 
     vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, showsValue: true })

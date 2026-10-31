@@ -7,7 +7,7 @@ import { VoucherValue } from './VoucherValue'
 describe('QuantitativeBadge', () => {
   it('mostra o texto e a explicação', () => {
     render(<QuantitativeBadge />)
-    const badge = screen.getByText('Referência quantitativa')
+    const badge = screen.getByText('Cortesia')
     expect(badge).toHaveAccessibleDescription(QUANTITATIVE_HINT)
     expect(QUANTITATIVE_HINT).toBe('Brinde sem valor financeiro; não entra no total a pagar')
   })
@@ -19,14 +19,14 @@ describe('VoucherValue', () => {
       <VoucherValue voucher={{ quantitativeReference: true, valueSnapshotCents: 0 }} />,
     )
     expect(screen.getByText('—')).toBeInTheDocument()
-    expect(screen.getByText('Referência quantitativa')).toBeInTheDocument()
+    expect(screen.getByText('Cortesia')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/R\$/)
   })
 
   it('com valor: reais e sem selo', () => {
     render(<VoucherValue voucher={{ valueSnapshotCents: 15000 }} />)
     expect(screen.getByText(/R\$\s*150,00/)).toBeInTheDocument()
-    expect(screen.queryByText('Referência quantitativa')).not.toBeInTheDocument()
+    expect(screen.queryByText('Cortesia')).not.toBeInTheDocument()
   })
 })
 

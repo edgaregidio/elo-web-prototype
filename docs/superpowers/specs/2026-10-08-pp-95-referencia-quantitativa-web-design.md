@@ -141,3 +141,8 @@ O que está em "Fora do escopo, anotado" ficou assim:
 - **`MonthlyClosing.tsx`:** mostra "+ Q quantitativos" por linha.
 - **"Vouchers Expirados" continua contando os quantitativos.** A API não separa a expiração por tipo, então a web não tem como aplicar a regra. Fica como débito do lado da API.
 
+
+## Ajuste 31/10 (decisão do dono)
+
+- **Texto:** "Cortesia" em toda a web. É o rótulo do selo (`QuantitativeBadge`), da opção do filtro "Tipo de valor", da visão geral do parceiro ("Cortesias: N") e do resumo da conta do parceiro ("N cortesia(s) neste período"), igual à PP-320 e ao `PartnerAccount`. "Referência quantitativa" fica só como nome do conceito no código e nos documentos.
+- **Widgets novos do Início:** "Emitidos pela sala", "Consumidos na sala" e a coluna "Emitidos" do mini-gráfico ficam como estão nesta release e ainda contam quantitativos. A série `/dashboard/series` não separa os quantitativos. O follow-up está no Jira.

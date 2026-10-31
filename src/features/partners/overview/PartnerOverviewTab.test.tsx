@@ -170,7 +170,7 @@ describe('PartnerOverviewTab', () => {
     const c = card('Consumidos')
     await waitFor(() => expect(c).toHaveTextContent('12'))
     expect(c.textContent).not.toContain('R$')
-    expect(c).not.toHaveTextContent(/referência quantitativa/i)
+    expect(c).not.toHaveTextContent(/cortesia/i)
   })
 
   it('referência quantitativa aparece separada do R$', async () => {
@@ -185,7 +185,7 @@ describe('PartnerOverviewTab', () => {
     })
     render()
     const c = card('Consumidos')
-    expect(await within(c).findByText(/referência quantitativa: 4/i)).toBeInTheDocument()
+    expect(await within(c).findByText(/cortesias: 4/i)).toBeInTheDocument()
     expect(norm(c.textContent ?? '')).toContain('R$ 10,00')
   })
 
@@ -201,7 +201,7 @@ describe('PartnerOverviewTab', () => {
     })
     render()
     const c = card('Consumidos')
-    expect(await within(c).findByText(/referência quantitativa: 2/i)).toBeInTheDocument()
+    expect(await within(c).findByText(/cortesias: 2/i)).toBeInTheDocument()
     expect(c.textContent).not.toContain('R$')
   })
 

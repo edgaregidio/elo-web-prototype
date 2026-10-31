@@ -69,7 +69,7 @@ describe('Verification', () => {
     consult('8583G2')
 
     expect((await screen.findAllByText('Jantar cortesia')).length).toBeGreaterThan(0)
-    expect(screen.getByRole('button', { name: 'Referência quantitativa' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cortesia' })).toBeInTheDocument()
     expect(screen.queryByText(/R\$\s*0,00/)).toBeNull()
   })
 
@@ -118,7 +118,7 @@ describe('Verification — referência quantitativa (PP-95)', () => {
     })
 
     expect(screen.getAllByText('Cortesia de boas-vindas').length).toBeGreaterThan(0)
-    expect(screen.getByText('Referência quantitativa')).toBeInTheDocument()
+    expect(screen.getByText('Cortesia')).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/R\$/)
   })
 
@@ -130,7 +130,7 @@ describe('Verification — referência quantitativa (PP-95)', () => {
       quantitativeReference: true,
     })
 
-    const badge = screen.getByText('Referência quantitativa')
+    const badge = screen.getByText('Cortesia')
     expect(badge.closest('.paper-surface')).not.toBeNull()
   })
 
@@ -138,6 +138,6 @@ describe('Verification — referência quantitativa (PP-95)', () => {
     await validar(VALUED_VOUCHER)
 
     expect(plain(document.body.textContent ?? '')).toContain('R$ 150,00')
-    expect(screen.queryByText('Referência quantitativa')).not.toBeInTheDocument()
+    expect(screen.queryByText('Cortesia')).not.toBeInTheDocument()
   })
 })

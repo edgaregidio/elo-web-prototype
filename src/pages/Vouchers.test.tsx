@@ -1401,9 +1401,9 @@ describe('Vouchers — referência quantitativa (PP-95)', () => {
     renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
 
     const quantitativa = (await screen.findByText('QTD-1')).closest('tr')!
-    expect(within(quantitativa).getByText('Referência quantitativa')).toBeInTheDocument()
+    expect(within(quantitativa).getByText('Cortesia')).toBeInTheDocument()
     const financeira = screen.getByText('FIN-1').closest('tr')!
-    expect(within(financeira).queryByText('Referência quantitativa')).not.toBeInTheDocument()
+    expect(within(financeira).queryByText('Cortesia')).not.toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/R\$\s*0,00/)
   })
 
@@ -1414,7 +1414,7 @@ describe('Vouchers — referência quantitativa (PP-95)', () => {
 
     await user.click(screen.getByRole('button', { name: /filtros/i }))
     await user.click(screen.getByLabelText('Tipo de valor'))
-    await user.click(await screen.findByRole('option', { name: 'Referência quantitativa' }))
+    await user.click(await screen.findByRole('option', { name: 'Cortesia' }))
     await user.click(screen.getByRole('button', { name: /aplicar/i }))
 
     await waitFor(() =>

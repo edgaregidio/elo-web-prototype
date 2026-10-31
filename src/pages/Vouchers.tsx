@@ -352,10 +352,11 @@ export function Vouchers() {
             label: row.original.status,
           }
           const cancellation = row.original.cancellation
-          // `span` inline-flex, não `div`: no cartão (ListCard, PP-469) a
-          // célula de destaque vai dentro de um `span`.
+          // `span` com `flex` (caixa de bloco), não `div`: no cartão (ListCard,
+          // PP-469) a célula de destaque vai dentro de um `span`, e na tabela
+          // continua se comportando como bloco dentro do `td`.
           return (
-            <span className="inline-flex flex-col items-start gap-1">
+            <span className="flex flex-col items-start gap-1">
               <StatusBadge tone={badge.tone} label={badge.label} />
               {cancellation && (
                 // `font-normal`: no cartão (ListCard, PP-469) a célula de

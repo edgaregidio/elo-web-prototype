@@ -10,10 +10,15 @@ import type { CanReach } from '../link-for'
  * `/meu-painel/seguranca`) fica atrás do `RequireMembership`.
  */
 export function useCanReach(): CanReach {
-  const { can } = usePermission()
+  const { can, isPermissionsCatalogLoading } = usePermission()
   const { noActiveMembership } = useAuth()
+  // Com o catálogo ainda carregando, `can` é falso para tudo: descartar o
+  // destino agora faria o clique só marcar lida. Leva adiante — o
+  // `RequireMembership` segura a rota até o catálogo chegar, e o
+  // `RequirePermission` decide com ele.
   return useCallback(
-    (requirement: PermissionRequirement) => !noActiveMembership && can(requirement),
-    [can, noActiveMembership],
+    (requirement: PermissionRequirement) =>
+      !noActiveMembership && (isPermissionsCatalogLoading || can(requirement)),
+    [can, isPermissionsCatalogLoading, noActiveMembership],
   )
 }

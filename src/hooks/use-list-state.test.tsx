@@ -572,4 +572,12 @@ describe('useListState — initial (valor gravado de verdade na URL)', () => {
     })
     expect(negative.result.current.limit).toBe(1)
   })
+
+  it('page fracionária na URL vira inteiro (o offset nunca sai fracionário)', () => {
+    const { result } = renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?page=2.5&limit=10'),
+    })
+    expect(result.current.page).toBe(2)
+    expect(result.current.queryParams).toMatchObject({ offset: 10 })
+  })
 })

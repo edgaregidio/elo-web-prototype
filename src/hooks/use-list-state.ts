@@ -369,13 +369,15 @@ export function useListState(config: UseListStateConfig): ListState {
     [update, config.defaultSort],
   )
 
-  const page = Math.max(1, Number(effectiveSearchParams.get('page') ?? '1') || 1)
+  // Inteiro: `?page=2.5` daria um offset fracionário, que a API recusa (400).
+  const page = Math.max(1, Math.trunc(Number(effectiveSearchParams.get('page') ?? '1')) || 1)
   const setPage = useCallback(
     (value: number) => update((next) => next.set('page', String(value)), true),
     [update],
   )
 
-  const rawLimit = Number(effectiveSearchParams.get('limit') ?? String(defaultLimit)) || defaultLimit
+  const rawLimit =
+    Number(effectiveSearchParams.get('limit') ?? String(defaultLimit)) || defaultLimit
   const limit =
     config.maxLimit === undefined
       ? rawLimit

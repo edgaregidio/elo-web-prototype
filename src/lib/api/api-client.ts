@@ -423,16 +423,20 @@ export function isSessionEndError(error: unknown): boolean {
  * `generation` E pelo access token: sem `navigator.locks`, duas abas podem
  * gravar com a mesma `generation`.
  */
-let noRenewRefusal: { generation: number; accessToken: string; responseBody: unknown } | null =
-  null
+let noRenewRefusal: { pair: SessionSnapshot; responseBody: unknown } | null = null
+
+/** `a` e `b` são o mesmo par guardado (`generation` E access token)? */
+function isSamePair(a: SessionSnapshot, b: SessionSnapshot): boolean {
+  return (
+    a.tokens != null &&
+    b.tokens != null &&
+    a.generation === b.generation &&
+    a.tokens.accessToken === b.tokens.accessToken
+  )
+}
 
 function isRefusedPair(now: SessionSnapshot): boolean {
-  return (
-    noRenewRefusal != null &&
-    now.tokens != null &&
-    now.generation === noRenewRefusal.generation &&
-    now.tokens.accessToken === noRenewRefusal.accessToken
-  )
+  return noRenewRefusal != null && isSamePair(noRenewRefusal.pair, now)
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
@@ -456,7 +460,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   // `noRenew` sem sessão para mandar não sai para a rede (decisão D: sem
   // requisições à toa com a sessão finalizada): sem par guardado, ou com o
   // par que já tomou 401 (qualquer gravação do par o libera).
-  const preflight = noRenew && !skipRefresh && !skipAuth ? readSession() : null
+  const noRenewActive = noRenew && !skipRefresh
+  const preflight = noRenewActive && !skipAuth ? readSession() : null
   if (preflight) {
     if (!preflight.tokens) throw new SessionGoneError()
     if (isRefusedPair(preflight)) {
@@ -510,17 +515,15 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     const sessionRefused =
       response.status === 401 && sent?.tokens != null && isSessionUnauthorized(responseBody)
     const revoked = sessionRefused && isSessionRevokedBody(responseBody)
-    if (noRenew && !skipRefresh && sessionRefused && !revoked && sent?.tokens) {
-      if (!isStillMine(sent) && authRetries < 2) {
+    if (noRenewActive && sessionRefused && !revoked && sent?.tokens) {
+      // Mesmo par: `generation` E access token (duas abas sem
+      // `navigator.locks` podem gravar um par novo com a mesma `generation`).
+      if (isSamePair(sent, readSession())) {
+        noRenewRefusal = { pair: sent, responseBody }
+      } else if (authRetries < 2) {
+        // Só a porta de conta: lança se o par sumiu ou é de outra.
         currentOf(sent)
         return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })
-      }
-      if (isStillMine(sent)) {
-        noRenewRefusal = {
-          generation: sent.generation,
-          accessToken: sent.tokens.accessToken,
-          responseBody,
-        }
       }
     }
 

@@ -518,6 +518,18 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       expect(authOf(vi.mocked(fetch).mock.calls[1][1])).toBe('Bearer a-novo')
     })
 
+    it('par novo gravado com a MESMA generation (duas abas sem navigator.locks): refaz com ele', async () => {
+      vi.mocked(fetch).mockImplementation(async (_url, init) => {
+        if (authOf(init) === 'Bearer a-vencido') {
+          localStorage.setItem('pagana_access_token', 'a-outra-aba')
+          return expiredResponse()
+        }
+        return jsonResponse(200, { ok: true })
+      })
+      await expect(apiRequest('/notifications', { noRenew: true })).resolves.toEqual({ ok: true })
+      expect(authOf(vi.mocked(fetch).mock.calls[1][1])).toBe('Bearer a-outra-aba')
+    })
+
     it('o par trocado pelo de OUTRA conta: não refaz com ele', async () => {
       vi.mocked(fetch).mockImplementation(async (_url, init) => {
         if (authOf(init) === 'Bearer a-vencido') {

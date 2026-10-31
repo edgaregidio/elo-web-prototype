@@ -43,7 +43,9 @@ export function useUnreadCount() {
       }
       return result.unreadCount
     },
-    // Sem sessão (logout, fim pelo sistema) o poll não roda.
+    // Só o logout desliga a query. A sessão vencida (o par que tomou 401
+    // ainda guardado) segue ligada, mas o api-client devolve o 401 sem sair
+    // para a rede (`noRenew`).
     enabled: user != null,
     refetchInterval: UNREAD_POLL_MS,
     refetchIntervalInBackground: false,

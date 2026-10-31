@@ -54,20 +54,38 @@ describe('useUnreadCount — decisão D (31/10): o poll não roda com a sessão 
     vi.clearAllMocks()
   })
 
-  it('o 401 do par velho, com um par novo já gravado por outro caminho, lê de novo na hora', async () => {
-    vi.mocked(listNotifications)
-      .mockImplementationOnce(async () => {
-        // Uma requisição irmã renovou enquanto o poll estava em voo.
-        saveTokens({ accessToken: 'access-novo', refreshToken: 'refresh-novo' })
-        throw expired()
-      })
-      .mockResolvedValue(page(3))
+  it('sem par guardado (o provider ainda não soube do fim), o tique não sai para a rede', async () => {
+    vi.mocked(listNotifications).mockResolvedValue(page(1))
     const { result } = setup(paganaUser())
-    await waitFor(() => expect(result.current.data).toBe(3))
-    expect(listNotifications).toHaveBeenCalledTimes(2)
-    for (const call of vi.mocked(listNotifications).mock.calls) {
-      expect(call[1]).toEqual(expect.objectContaining({ skipRefresh: true }))
-    }
+    await waitFor(() => expect(listNotifications).toHaveBeenCalledTimes(1))
+
+    clearTokens()
+    await vi.advanceTimersByTimeAsync(3 * UNREAD_POLL_MS)
+    expect(listNotifications).toHaveBeenCalledTimes(1)
+    expect(result.current.data).toBe(1)
+  })
+
+  it('o 401 que encerrou a sessão (par já limpo) não deixa o poll voltar', async () => {
+    vi.mocked(listNotifications).mockImplementationOnce(async () => {
+      // O api-client encerrou a sessão (SESSION_REVOKED) antes de devolver o 401.
+      clearTokens('session_revoked')
+      throw expired()
+    })
+    setup(paganaUser())
+    await waitFor(() => expect(listNotifications).toHaveBeenCalledTimes(1))
+    await vi.advanceTimersByTimeAsync(3 * UNREAD_POLL_MS)
+    expect(listNotifications).toHaveBeenCalledTimes(1)
+  })
+
+  it('o poll vai com noRenew', async () => {
+    vi.mocked(listNotifications).mockResolvedValue(page(2))
+    setup(paganaUser())
+    await waitFor(() =>
+      expect(listNotifications).toHaveBeenCalledWith(
+        { unread: true, limit: 1 },
+        expect.objectContaining({ noRenew: true, skipHealthNotification: true }),
+      ),
+    )
   })
 
   it('o logout para o poll', async () => {

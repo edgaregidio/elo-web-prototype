@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NotificationBell } from './NotificationBell'
 import { listNotifications, markAllRead, markRead } from '../api/notifications-api'
 import type { NotificationItem, NotificationListResult } from '../types/notification.types'
@@ -12,6 +12,7 @@ import {
 } from '../../../test/renderWithProviders'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { httpError } from '../../../lib/errors/factory'
+import { clearTokens, saveTokens } from '../../auth/storage/token-store'
 
 vi.mock('../api/notifications-api', () => ({
   listNotifications: vi.fn(),
@@ -52,7 +53,12 @@ function userWithUnread(unreadCount: number) {
 }
 
 describe('NotificationBell', () => {
-  afterEach(() => vi.clearAllMocks())
+  // O poll só sai para a rede com um par guardado (sessão aberta).
+  beforeEach(() => saveTokens({ accessToken: 'access', refreshToken: 'refresh' }))
+  afterEach(() => {
+    clearTokens()
+    vi.clearAllMocks()
+  })
 
   it('o botão é real: nome acessível com o contador vindo do /auth/me, e abre um painel', async () => {
     mockList([item({})], 3)
@@ -93,7 +99,7 @@ describe('NotificationBell', () => {
     expect(options?.refetchIntervalInBackground).toBe(false)
   })
 
-  it('decisão D (31/10): o poll não renova a sessão (skipRefresh) e para depois de um 401', async () => {
+  it('decisão D (31/10): o poll não renova a sessão (noRenew) e para depois de um 401', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       vi.mocked(listNotifications).mockRejectedValue(
@@ -107,7 +113,7 @@ describe('NotificationBell', () => {
       await waitFor(() => expect(listNotifications).toHaveBeenCalledTimes(1))
       expect(listNotifications).toHaveBeenCalledWith(
         { unread: true, limit: 1 },
-        expect.objectContaining({ skipRefresh: true }),
+        expect.objectContaining({ noRenew: true }),
       )
 
       await vi.advanceTimersByTimeAsync(3 * 60_000)

@@ -122,6 +122,15 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
    * cadeia): quem chama decide. Ex.: o `/auth/me` que segura a entrada.
    */
   skipRefresh?: boolean
+  /**
+   * Um 401 de sessão nunca chega ao `/auth/refresh` (PP-24, decisão D: o poll
+   * do sino não renova a sessão), mas o resto do ciclo fica: o par que outro
+   * caminho gravou durante o voo é reaproveitado (mesma conta, `currentOf`), e
+   * o `SESSION_REVOKED` encerra e anuncia — encerrar não é renovar. Com o par
+   * desta requisição ainda guardado e só vencido, o 401 volta como veio, sem
+   * limpar nada: quem renova é a navegação.
+   */
+  noRenew?: boolean
   /** Quantas vezes esta requisição já foi refeita por 401 de sessão (máx. 2). */
   authRetries?: number
   /** Resposta de sucesso como `Blob` (ex.: PDF), em vez de JSON/texto. */
@@ -410,6 +419,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     skipHealthNotification = false,
     skipAuth = false,
     skipRefresh = false,
+    noRenew = false,
     authRetries = 0,
     blob = false,
     onResponseHeaders,
@@ -460,7 +470,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       response.status === 401 &&
       sent?.tokens &&
       !skipRefresh &&
-      isSessionUnauthorized(responseBody)
+      isSessionUnauthorized(responseBody) &&
+      // `noRenew`: o par vencido que ainda é o guardado sai pelo 401 comum.
+      !(noRenew && authRetries === 0 && !isSessionRevokedBody(responseBody) && isStillMine(sent))
     ) {
       const revoked = isSessionRevokedBody(responseBody)
       if (authRetries > 0 || revoked) {
@@ -489,6 +501,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
           announce: !(revoked && readEndReason() === 'session_revoked'),
         })
         return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })
+      }
+      if (noRenew) {
+        // Outro caminho gravou um par durante o voo: o vigente, se for da
+        // mesma conta (`currentOf` lança se sumiu ou é de outra).
+        currentOf(sent)
+        return await apiRequest<T>(path, { ...options, authRetries: 1 })
       }
       await refreshAccessToken(sent, lock)
       // Repete com o par vigente (o renovado, ou o que outro caminho gravou).

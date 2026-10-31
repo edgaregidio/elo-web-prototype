@@ -129,7 +129,7 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
    * o `SESSION_REVOKED` encerra e anuncia — encerrar não é renovar. Com o par
    * desta requisição ainda guardado, o 401 volta como veio, sem limpar nada:
    * quem renova é a navegação. Enquanto esse par for o guardado, a próxima
-   * `noRenew` devolve o mesmo 401 sem sair para a rede (ver `pairVerdict`).
+   * `noRenew` devolve o mesmo 401 sem sair para a rede (ver `refusedPair`).
    * Com `skipRefresh` junto, vale só o `skipRefresh`.
    */
   noRenew?: boolean
@@ -426,48 +426,23 @@ function sameKey(a: PairKey | null, b: PairKey | null): boolean {
   return a != null && b != null && a.generation === b.generation && a.accessToken === b.accessToken
 }
 
-/** `a` e `b` são o mesmo par guardado (`generation` E access token)? */
-function isSamePair(a: SessionSnapshot, b: SessionSnapshot): boolean {
-  return sameKey(keyOf(a), keyOf(b))
-}
-
 /**
- * A última palavra do servidor sobre o par guardado, para o `noRenew`: um 401
- * de sessão o marca como recusado (o poll deixa de sair para a rede com ele);
- * qualquer resposta abaixo de 500 que não seja 401 de sessão o aceita de novo
- * (um 401 passageiro, de proxy, não pausa além da próxima requisição que der
- * certo). Quem decide é a ORDEM DE ENVIO (`sendSeq`), não a de chegada: uma
- * resposta lenta não desfaz o veredito de um envio mais novo. Não se olha o
- * `exp` local: com o relógio atrasado, um par já recusado pareceria válido.
- * O par é conferido pela `generation` E pelo access token (sem
+ * O par que tomou 401 de sessão numa requisição `noRenew` e ainda era o
+ * guardado na resposta: enquanto ele for o guardado, o `noRenew` não sai para
+ * a rede (decisão D). Só uma gravação do par (a navegação que renovou, outro
+ * login, outra aba) o libera — nenhuma resposta o desfaz, porque uma rota
+ * pública (o `/health`, que também leva o bearer) responde 200 a um par
+ * morto. Custos aceitos: um 401 passageiro com o par válido (proxy) pausa o
+ * poll até a próxima gravação do par, no máximo a vida do access token; e o
+ * `exp` local não entra (com o relógio atrasado, um par recusado pareceria
+ * válido). O par é conferido pela `generation` E pelo access token (sem
  * `navigator.locks`, duas abas podem gravar com a mesma `generation`), e
  * nenhum refresh token fica nesta memória.
  */
-let sendSeq = 0
-let pairVerdict: {
-  key: PairKey
-  seq: number
-  refused: boolean
-  code?: string
-  serverMessage?: string
-} | null = null
-
-function recordRefusal(key: PairKey, seq: number, responseBody: unknown): void {
-  if (sameKey(pairVerdict?.key ?? null, key) && pairVerdict!.seq > seq) return
-  const { code, serverMessage } = readApiErrorBody(responseBody)
-  pairVerdict = { key, seq, refused: true, code, serverMessage }
-}
-
-/** Uma resposta que não é 401 de sessão: o servidor aceitou o par. */
-function recordAcceptance(key: PairKey, seq: number): void {
-  const current = pairVerdict
-  if (current && sameKey(current.key, key) && current.seq > seq) return
-  if (current && !sameKey(current.key, key) && !sameKey(keyOf(readSession()), key)) return
-  pairVerdict = { key, seq, refused: false }
-}
+let refusedPair: { key: PairKey; code?: string; serverMessage?: string } | null = null
 
 function isRefusedPair(snapshot: SessionSnapshot): boolean {
-  return pairVerdict?.refused === true && sameKey(pairVerdict.key, keyOf(snapshot))
+  return refusedPair != null && sameKey(refusedPair.key, keyOf(snapshot))
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
@@ -501,13 +476,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         technicalMessage: 'par já recusado com 401; noRenew não sai para a rede',
         responseBody: {
           statusCode: 401,
-          code: pairVerdict?.code,
-          message: pairVerdict?.serverMessage,
+          code: refusedPair?.code,
+          message: refusedPair?.serverMessage,
         },
       })
     }
   }
-  const seq = ++sendSeq
 
   const timeoutController = new AbortController()
 
@@ -546,24 +520,17 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     // nunca chega ao `/auth/refresh` nem limpa o par. Outro caminho gravou um
     // par durante o voo: refaz com o vigente, se for da mesma conta
     // (`currentOf` lança se sumiu ou é de outra), até o teto de 2. Senão, o
-    // 401 volta como veio, e o par que o tomou fica marcado (`pairVerdict`).
+    // 401 volta como veio, e o par que o tomou fica marcado (`refusedPair`).
     const sessionRefused =
       response.status === 401 && sent?.tokens != null && isSessionUnauthorized(responseBody)
     const revoked = sessionRefused && isSessionRevokedBody(responseBody)
-    // Qualquer resposta abaixo de 500 que não é 401 de sessão mostra que o
-    // servidor aceitou o par: desfaz a pausa do `noRenew` marcada por um
-    // envio ANTERIOR (um 401 passageiro, de proxy). 5xx não diz nada.
-    const sentKey = keyOf(sent)
-    if (sentKey && !sessionRefused && response.status < 500) recordAcceptance(sentKey, seq)
     if (noRenewActive && sessionRefused && !revoked && sent?.tokens) {
       // Mesmo par: `generation` E access token (duas abas sem
       // `navigator.locks` podem gravar um par novo com a mesma `generation`).
-      if (isSamePair(sent, readSession())) {
-        recordRefusal(
-          { generation: sent.generation, accessToken: sent.tokens.accessToken },
-          seq,
-          responseBody,
-        )
+      const sentKey = keyOf(sent)
+      if (sentKey && sameKey(sentKey, keyOf(readSession()))) {
+        const { code, serverMessage } = readApiErrorBody(responseBody)
+        refusedPair = { key: sentKey, code, serverMessage }
       } else if (authRetries < 2) {
         // Só a porta de conta: lança se o par sumiu ou é de outra.
         currentOf(sent)

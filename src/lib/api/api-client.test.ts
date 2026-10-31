@@ -618,65 +618,17 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1)
     })
 
-    it('uma resposta de sucesso com o par marcado (401 passageiro) acaba com a pausa', async () => {
+    it('uma resposta 200 com o mesmo par (rota pública, /health) não desfaz a pausa', async () => {
       vi.mocked(fetch).mockResolvedValueOnce(expiredResponse())
       await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
         status: 401,
       })
-      // A navegação, com o MESMO par, recebe 200: o servidor aceita o par.
-      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { ok: true }))
-      await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
-      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { unreadCount: 1 }))
-      await expect(apiRequest('/notifications', { noRenew: true })).resolves.toEqual({
-        unreadCount: 1,
-      })
-      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3)
-    })
-
-    it('um sucesso que saiu ANTES da marca (lento) não desfaz a pausa', async () => {
-      let answerSlow!: (response: Response) => void
-      vi.mocked(fetch)
-        .mockImplementationOnce(() => new Promise<Response>((resolve) => (answerSlow = resolve)))
-        .mockResolvedValueOnce(expiredResponse())
-      const slow = apiRequest('/vouchers')
-      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
-        status: 401,
-      })
-      answerSlow(jsonResponse(200, { ok: true }))
-      await expect(slow).resolves.toEqual({ ok: true })
+      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { status: 'ok' }))
+      await expect(apiRequest('/health')).resolves.toEqual({ status: 'ok' })
       await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
         status: 401,
       })
       expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2)
-    })
-
-    it('um 401 lento, enviado ANTES de um sucesso mais novo, não pausa de novo', async () => {
-      let answerSlow!: (response: Response) => void
-      vi.mocked(fetch)
-        .mockImplementationOnce(() => new Promise<Response>((resolve) => (answerSlow = resolve)))
-        .mockResolvedValueOnce(jsonResponse(200, { ok: true }))
-        .mockResolvedValueOnce(jsonResponse(200, { unreadCount: 2 }))
-      const slowPoll = apiRequest('/notifications', { noRenew: true })
-      await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
-      answerSlow(expiredResponse())
-      await expect(slowPoll).rejects.toMatchObject({ status: 401 })
-      await expect(apiRequest('/notifications', { noRenew: true })).resolves.toEqual({
-        unreadCount: 2,
-      })
-      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3)
-    })
-
-    it('um 404 com o par marcado (o servidor autenticou) também desfaz a pausa', async () => {
-      vi.mocked(fetch).mockResolvedValueOnce(expiredResponse())
-      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
-        status: 401,
-      })
-      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(404, { statusCode: 404, message: 'x' }))
-      await expect(apiRequest('/vouchers/nao-existe')).rejects.toMatchObject({ status: 404 })
-      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { unreadCount: 0 }))
-      await expect(apiRequest('/notifications', { noRenew: true })).resolves.toEqual({
-        unreadCount: 0,
-      })
     })
 
     it('o 401 local mantém o `code` do servidor', async () => {

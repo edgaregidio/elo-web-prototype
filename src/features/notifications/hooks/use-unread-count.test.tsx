@@ -7,7 +7,6 @@ import { UNREAD_POLL_MS, useUnreadCount } from './use-unread-count'
 import { AuthContext } from '../../auth/context/auth-context'
 import type { User } from '../../auth/types/auth.types'
 import { createTestQueryClient, paganaUser, testAuthValue } from '../../../test/renderWithProviders'
-import { clearTokens, saveTokens } from '../../auth/storage/token-store'
 import { httpError } from '../../../lib/errors/factory'
 
 vi.mock('../api/notifications-api', () => ({
@@ -40,13 +39,11 @@ function setup(initialUser: User | null) {
   }
 }
 
-describe('useUnreadCount — decisão D (31/10): o poll não roda com a sessão finalizada', () => {
+describe('useUnreadCount — decisão D (31/10); a pausa do par recusado é do api-client (noRenew)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    saveTokens({ accessToken: 'access-inicial', refreshToken: 'refresh-inicial' })
   })
   afterEach(() => {
-    clearTokens()
     vi.useRealTimers()
     vi.clearAllMocks()
   })

@@ -30,8 +30,6 @@ vi.mock('../../features/auth/storage/token-store', async (importOriginal) => {
 })
 
 vi.mock('../../features/auth/storage/token-storage', () => ({
-  // Tokens de teste não são JWT: só `valido…` está dentro do `exp`.
-  isTokenExpired: (token: string) => !token.startsWith('valido'),
   readFreshTokens: (tokens: { accessToken?: unknown }) =>
     typeof tokens?.accessToken === 'string' ? { id: 'u' } : null,
   // Tokens de teste não são JWT: `outra:<id>` simula o access token de
@@ -597,17 +595,15 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2)
     })
 
-    it('401 com o token ainda dentro do `exp` (proxy, rotação de chave) não pausa: o próximo sai', async () => {
-      storage.tokens = { accessToken: 'valido-1', refreshToken: 'r1' }
-      vi.mocked(fetch).mockResolvedValue(expiredResponse())
-      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
-        status: 401,
+    it('`skipRefresh` junto com `noRenew`: o 401 volta como veio, sem refazer com o par novo', async () => {
+      vi.mocked(fetch).mockImplementation(async () => {
+        storage.tokens = { accessToken: 'a-novo', refreshToken: 'r2' }
+        return expiredResponse()
       })
-      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
-        status: 401,
-      })
-      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2)
-      expect(refreshCalls()).toHaveLength(0)
+      await expect(
+        apiRequest('/notifications', { noRenew: true, skipRefresh: true }),
+      ).rejects.toMatchObject({ status: 401 })
+      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1)
     })
 
     it('o 401 local do par recusado leva o `op` de quem pediu', async () => {

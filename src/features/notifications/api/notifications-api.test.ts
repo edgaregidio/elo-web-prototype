@@ -31,6 +31,18 @@ describe('notificationsApi', () => {
     expect(secondUrl).toContain('offset=40')
   })
 
+  it('repassa noRenew ao apiRequest (o poll do sino, decisão D)', () => {
+    vi.mocked(apiRequest).mockResolvedValue({})
+    void listNotifications(
+      { unread: true, limit: 1 },
+      { noRenew: true, skipHealthNotification: true },
+    )
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/notifications?unread=true&limit=1',
+      expect.objectContaining({ noRenew: true, skipHealthNotification: true }),
+    )
+  })
+
   it('sem filtro não põe ponto de interrogação na URL', () => {
     void listNotifications()
     expect(apiRequest).toHaveBeenCalledWith('/notifications', { op: 'notification.list' })

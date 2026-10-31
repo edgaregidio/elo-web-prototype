@@ -618,6 +618,21 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1)
     })
 
+    it('uma resposta de sucesso com o par marcado (401 passageiro) acaba com a pausa', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(expiredResponse())
+      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
+        status: 401,
+      })
+      // A navegação, com o MESMO par, recebe 200: o servidor aceita o par.
+      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { ok: true }))
+      await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
+      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { unreadCount: 1 }))
+      await expect(apiRequest('/notifications', { noRenew: true })).resolves.toEqual({
+        unreadCount: 1,
+      })
+      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3)
+    })
+
     it('o 401 local do par recusado leva o `op` de quem pediu', async () => {
       vi.mocked(fetch).mockResolvedValueOnce(expiredResponse())
       await expect(
@@ -643,9 +658,9 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
         status: 401,
       })
       vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { ok: true }))
-      await expect(
-        apiRequest('/public', { noRenew: true, skipAuth: true }),
-      ).resolves.toEqual({ ok: true })
+      await expect(apiRequest('/public', { noRenew: true, skipAuth: true })).resolves.toEqual({
+        ok: true,
+      })
     })
 
     it('SESSION_REVOKED: encerra e anuncia como qualquer requisição (encerrar não é renovar)', async () => {

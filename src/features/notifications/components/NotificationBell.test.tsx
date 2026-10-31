@@ -92,21 +92,6 @@ describe('NotificationBell', () => {
     expect(options?.refetchIntervalInBackground).toBe(false)
   })
 
-  it('decisão D (31/10): o poll vai com noRenew (o 401 dele não renova a sessão)', async () => {
-    mockList([], 2)
-    const queryClient = createTestQueryClient()
-    queryClient.setDefaultOptions({
-      queries: { ...queryClient.getDefaultOptions().queries, refetchOnMount: true },
-    })
-    renderWithProviders(<NotificationBell />, { user: userWithUnread(2), queryClient })
-    await waitFor(() =>
-      expect(listNotifications).toHaveBeenCalledWith(
-        { unread: true, limit: 1 },
-        expect.objectContaining({ noRenew: true }),
-      ),
-    )
-  })
-
   it('o poll falhando antes de qualquer resposta não zera o selo: fica o número do /auth/me', async () => {
     vi.mocked(listNotifications).mockRejectedValue(new Error('API fora'))
     const queryClient = createTestQueryClient()

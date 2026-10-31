@@ -435,7 +435,6 @@ function isSamePair(a: SessionSnapshot, b: SessionSnapshot): boolean {
   )
 }
 
-
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const {
     op,
@@ -596,6 +595,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
       throw error
     }
+
+    // O servidor aceitou de novo o par marcado (o 401 era passageiro, de
+    // proxy): a pausa do `noRenew` acaba sem esperar uma gravação do par.
+    if (noRenewRefusal && sent && isSamePair(sent, noRenewRefusal.pair)) noRenewRefusal = null
 
     onResponseHeaders?.(response.headers)
 

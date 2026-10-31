@@ -115,7 +115,9 @@ export function NotificationPreferences() {
             <tbody className="divide-y divide-border/60">
               {types.map((type) => (
                 <tr key={type}>
-                  <td className="px-6 py-4 text-sm font-bold text-text-base">{notificationTypeLabel(type)}</td>
+                  <td className="px-6 py-4 text-sm font-bold text-text-base">
+                    {notificationTypeLabel(type)}
+                  </td>
                   {CHANNELS.map(({ channel, suffix }) => {
                     const key = preferenceKey(type, channel)
                     const preference = byKey.get(key)

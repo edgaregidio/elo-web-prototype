@@ -1407,7 +1407,7 @@ describe('Vouchers — referência quantitativa (PP-95)', () => {
     expect(document.body.textContent).not.toMatch(/R\$\s*0,00/)
   })
 
-  it('escolher "Referência quantitativa" em "Tipo de valor" pede quantitative=true', async () => {
+  it('escolher "Cortesia" em "Tipo de valor" pede quantitative=true', async () => {
     const user = userEvent.setup()
     renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
     await waitFor(() => expect(listVouchers).toHaveBeenCalled())

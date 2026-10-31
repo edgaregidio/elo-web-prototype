@@ -57,7 +57,7 @@ describe('Verification', () => {
     expect(await screen.findByText('Código não encontrado no sistema GAV.')).toBeInTheDocument()
   })
 
-  it('cortesia (quantitativeReference): mostra o selo "Referência quantitativa" (PP-25), nunca "R$ 0,00"', async () => {
+  it('cortesia (quantitativeReference): mostra o selo "Cortesia" (PP-25), nunca "R$ 0,00"', async () => {
     vi.mocked(getVoucher).mockResolvedValue({
       ...VOUCHER,
       valueSnapshotCents: 0,

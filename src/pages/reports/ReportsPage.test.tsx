@@ -238,6 +238,19 @@ describe('ReportsPage (PP-106)', () => {
     )
   })
 
+  it('"Cortesia" em toda a web (decisão do dono, 31/10): a coluna é "Cortesias", não "Quantitativos"', async () => {
+    renderPage(`/relatorios?de=${RANGE.from}&ate=${RANGE.to}`)
+    const table = await screen.findByRole('table')
+    expect(within(table).getByRole('columnheader', { name: 'Cortesias' })).toBeInTheDocument()
+    expect(within(table).queryByRole('columnheader', { name: 'Quantitativos' })).toBeNull()
+  })
+
+  it('Por tipo de brinde: a coluna é "Cortesias"', async () => {
+    renderPage(`/relatorios?de=${RANGE.from}&ate=${RANGE.to}&aba=por-brinde`)
+    const table = await screen.findByRole('table')
+    expect(within(table).getByRole('columnheader', { name: 'Cortesias' })).toBeInTheDocument()
+  })
+
   it('vínculo único: a série vai sem company (senão o valor consumido viria null)', async () => {
     Object.assign(ctxState, { mode: 'fixed', companyId: 'c1' })
     renderPage(`/relatorios?de=${RANGE.from}&ate=${RANGE.to}`)

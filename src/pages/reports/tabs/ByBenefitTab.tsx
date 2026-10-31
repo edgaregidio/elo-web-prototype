@@ -14,7 +14,7 @@ const COLUMNS: ReportColumn<ByBenefitRow>[] = [
   { key: 'consumed', header: 'Consumidos', kind: 'int', value: (r) => r.consumed },
   {
     key: 'quantitativeCount',
-    header: 'Quantitativos',
+    header: 'Cortesias',
     kind: 'int',
     value: (r) => r.quantitativeCount,
   },

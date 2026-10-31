@@ -339,8 +339,8 @@ export function Vouchers() {
               {/* PP-320: valor agrupado aqui (não em coluna própria) — a
                   tabela já ocupa a largura disponível, e isto só cresce a
                   altura da célula, nunca a largura. Sem valor (cortesia)
-                  mostra "—", nunca "R$ 0,00"; o selo "Referência
-                  quantitativa" fica na coluna Status (PP-25), uma vez só. */}
+                  mostra "—", nunca "R$ 0,00"; o selo "Cortesia" fica
+                  na coluna Status (PP-25), uma vez só. */}
               <div className="mt-1">
                 {isQuantitativeVoucher(v) ? (
                   <span className="text-sm font-black text-text-muted">—</span>

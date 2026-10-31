@@ -1,21 +1,12 @@
-import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../auth/context/use-auth'
-import { isStillMine, readSession, type SessionSnapshot } from '../../auth/storage/token-store'
-import { SessionGoneError, isSessionUnauthorizedError } from '../../../lib/api/api-client'
+import { readSession } from '../../auth/storage/token-store'
+import { SessionGoneError } from '../../../lib/api/api-client'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { listNotifications } from '../api/notifications-api'
 import { markRequestsInFlight } from './use-mark-read'
 
 export const UNREAD_POLL_MS = 60_000
-
-/**
- * O par que tomou 401 no poll (decisão D, 31/10). Enquanto ele for o guardado,
- * o poll não sai para a rede: a sessão acabou ou o access token venceu, e
- * repetir só dispararia requisições à toa. Qualquer gravação do par (a
- * navegação que renovou, outro login, outra aba) muda a `generation`, e o
- * próximo tique volta a ler.
- */
-const pausedBy = new WeakMap<QueryClient, { at: SessionSnapshot; error: unknown }>()
 
 /**
  * O contador do sino (PP-91): `GET /notifications?unread=true&limit=1`, só
@@ -38,27 +29,14 @@ export function useUnreadCount() {
       // Sem par guardado, não há sessão: o tique não sai para a rede (o
       // `user` do provider pode ainda não ter virado `null`).
       if (!readSession().tokens) throw new SessionGoneError()
-      const paused = pausedBy.get(queryClient)
-      if (paused && isStillMine(paused.at)) throw paused.error
-      pausedBy.delete(queryClient)
-
-      let result: Awaited<ReturnType<typeof listNotifications>>
-      try {
-        // Decisão do dono (31/10): o poll NÃO renova a sessão (`noRenew`). O
-        // par que outro caminho gravou durante o voo e o `SESSION_REVOKED`
-        // seguem a regra do api-client; o par vencido volta como 401.
-        result = await listNotifications(
-          { unread: true, limit: 1 },
-          { skipHealthNotification: true, noRenew: true, signal },
-        )
-      } catch (error) {
-        // Pausa no par que está guardado AGORA (o de quem tomou o 401, ou o
-        // vazio de quem encerrou): só uma gravação nova o retoma.
-        if (isSessionUnauthorizedError(error)) {
-          pausedBy.set(queryClient, { at: readSession(), error })
-        }
-        throw error
-      }
+      // Decisão do dono (31/10): o poll NÃO renova a sessão (`noRenew`): o
+      // par vencido volta como 401, e enquanto ele for o guardado o api-client
+      // devolve o mesmo 401 sem sair para a rede. O par que outro caminho
+      // gravou e o `SESSION_REVOKED` seguem a regra de toda requisição.
+      const result = await listNotifications(
+        { unread: true, limit: 1 },
+        { skipHealthNotification: true, noRenew: true, signal },
+      )
       // Uma marcação em voo (otimista) é mais nova que esta resposta, que o
       // servidor contou antes do PATCH: fica o valor em cache, e o
       // `onSettled` da marcação relê o contador.
@@ -69,8 +47,7 @@ export function useUnreadCount() {
       }
       return result.unreadCount
     },
-    // Sem sessão (logout, fim pelo sistema) o poll não roda. Com o par que
-    // tomou 401 ainda guardado, o tique não sai para a rede (`pausedBy`).
+    // Sem sessão (logout, fim pelo sistema) o poll não roda.
     enabled: user != null,
     refetchInterval: UNREAD_POLL_MS,
     refetchIntervalInBackground: false,

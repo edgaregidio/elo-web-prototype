@@ -100,22 +100,6 @@ describe('useUnreadCount — decisão D (31/10): o poll não roda com a sessão 
     expect(listNotifications).toHaveBeenCalledTimes(2)
   })
 
-  it('parado por um 401, não sai para a rede até o par mudar; o par renovado pela navegação o retoma', async () => {
-    vi.mocked(listNotifications).mockRejectedValueOnce(expired()).mockResolvedValue(page(4))
-    const { result } = setup(paganaUser())
-    await waitFor(() => expect(result.current.isError).toBe(true))
-    await vi.advanceTimersByTimeAsync(3 * UNREAD_POLL_MS)
-    expect(listNotifications).toHaveBeenCalledTimes(1)
-
-    // Outra tela renovou a sessão: o próximo tique volta a ler, sozinho.
-    saveTokens({ accessToken: 'access-renovado', refreshToken: 'refresh-renovado' })
-    await vi.advanceTimersByTimeAsync(UNREAD_POLL_MS)
-    await waitFor(() => expect(result.current.data).toBe(4))
-    expect(listNotifications).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(UNREAD_POLL_MS)
-    expect(listNotifications).toHaveBeenCalledTimes(3)
-  })
-
   it('um erro que não é de sessão (500) não para o poll', async () => {
     vi.mocked(listNotifications).mockRejectedValue(
       httpError('notification.list', 500, { technicalMessage: 'falhou' }),

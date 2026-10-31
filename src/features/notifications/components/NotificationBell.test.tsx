@@ -11,7 +11,6 @@ import {
   renderWithProviders,
 } from '../../../test/renderWithProviders'
 import { queryKeys } from '../../../lib/query/query-keys'
-import { httpError } from '../../../lib/errors/factory'
 import { clearTokens, saveTokens } from '../../auth/storage/token-store'
 
 vi.mock('../api/notifications-api', () => ({
@@ -99,28 +98,19 @@ describe('NotificationBell', () => {
     expect(options?.refetchIntervalInBackground).toBe(false)
   })
 
-  it('decisão D (31/10): o poll não renova a sessão (noRenew) e para depois de um 401', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    try {
-      vi.mocked(listNotifications).mockRejectedValue(
-        httpError('notification.list', 401, { technicalMessage: 'expirado', code: 'TOKEN_EXPIRED' }),
-      )
-      const queryClient = createTestQueryClient()
-      queryClient.setDefaultOptions({
-        queries: { ...queryClient.getDefaultOptions().queries, refetchOnMount: true },
-      })
-      renderWithProviders(<NotificationBell />, { user: userWithUnread(2), queryClient })
-      await waitFor(() => expect(listNotifications).toHaveBeenCalledTimes(1))
+  it('decisão D (31/10): o poll vai com noRenew (o 401 dele não renova a sessão)', async () => {
+    mockList([], 2)
+    const queryClient = createTestQueryClient()
+    queryClient.setDefaultOptions({
+      queries: { ...queryClient.getDefaultOptions().queries, refetchOnMount: true },
+    })
+    renderWithProviders(<NotificationBell />, { user: userWithUnread(2), queryClient })
+    await waitFor(() =>
       expect(listNotifications).toHaveBeenCalledWith(
         { unread: true, limit: 1 },
         expect.objectContaining({ noRenew: true }),
-      )
-
-      await vi.advanceTimersByTimeAsync(3 * 60_000)
-      expect(listNotifications).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.useRealTimers()
-    }
+      ),
+    )
   })
 
   it('o poll falhando antes de qualquer resposta não zera o selo: fica o número do /auth/me', async () => {

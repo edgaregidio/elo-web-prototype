@@ -128,7 +128,8 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
    * caminho gravou durante o voo é reaproveitado (mesma conta, `currentOf`), e
    * o `SESSION_REVOKED` encerra e anuncia — encerrar não é renovar. Com o par
    * desta requisição ainda guardado e só vencido, o 401 volta como veio, sem
-   * limpar nada: quem renova é a navegação.
+   * limpar nada: quem renova é a navegação. Enquanto esse par for o guardado,
+   * a próxima `noRenew` devolve o mesmo 401 sem sair para a rede.
    */
   noRenew?: boolean
   /** Quantas vezes esta requisição já foi refeita por 401 de sessão (máx. 2). */
@@ -411,6 +412,22 @@ export function isSessionEndError(error: unknown): boolean {
   )
 }
 
+/**
+ * O último par que tomou 401 de sessão numa requisição `noRenew`. O par é
+ * conferido pela `generation` E pelo access token: sem `navigator.locks`, duas
+ * abas podem gravar com a mesma `generation`.
+ */
+let noRenewRefusal: { generation: number; accessToken: string; error: ApiError } | null = null
+
+function isRefusedPair(now: SessionSnapshot): boolean {
+  return (
+    noRenewRefusal != null &&
+    now.tokens != null &&
+    now.generation === noRenewRefusal.generation &&
+    now.tokens.accessToken === noRenewRefusal.accessToken
+  )
+}
+
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const {
     op,
@@ -428,6 +445,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     headers: customHeaders,
     ...requestOptions
   } = options
+
+  // O par que tomou o 401 numa `noRenew` ainda é o guardado: a resposta seria
+  // a mesma, então ela não sai para a rede (decisão D: sem requisições à toa
+  // com a sessão vencida). Qualquer gravação do par a libera.
+  if (noRenew && noRenewRefusal && isRefusedPair(readSession())) throw noRenewRefusal.error
 
   const timeoutController = new AbortController()
 
@@ -464,6 +486,26 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
     const responseBody = await parseResponseBody(response, op, blob)
 
+    // `noRenew` (PP-24, decisão D): um 401 de sessão que não é revogação
+    // nunca chega ao `/auth/refresh` nem limpa o par. Outro caminho gravou um
+    // par durante o voo: refaz com o vigente, se for da mesma conta
+    // (`currentOf` lança se sumiu ou é de outra), até o teto de 2. Senão, o
+    // 401 volta como veio, e o par que o tomou fica marcado (`refusedPair`).
+    let refusedPair = false
+    if (
+      noRenew &&
+      response.status === 401 &&
+      sent?.tokens &&
+      isSessionUnauthorized(responseBody) &&
+      !isSessionRevokedBody(responseBody)
+    ) {
+      if (!isStillMine(sent) && authRetries < 2) {
+        currentOf(sent)
+        return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })
+      }
+      refusedPair = isStillMine(sent)
+    }
+
     // Sem token no envio, não há sessão a renovar: o 401 vai como veio (com o
     // `code` do servidor), sem limpar nada.
     if (
@@ -471,8 +513,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
       sent?.tokens &&
       !skipRefresh &&
       isSessionUnauthorized(responseBody) &&
-      // `noRenew`: o par vencido que ainda é o guardado sai pelo 401 comum.
-      !(noRenew && authRetries === 0 && !isSessionRevokedBody(responseBody) && isStillMine(sent))
+      !(noRenew && !isSessionRevokedBody(responseBody))
     ) {
       const revoked = isSessionRevokedBody(responseBody)
       if (authRetries > 0 || revoked) {
@@ -501,12 +542,6 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
           announce: !(revoked && readEndReason() === 'session_revoked'),
         })
         return await apiRequest<T>(path, { ...options, authRetries: authRetries + 1 })
-      }
-      if (noRenew) {
-        // Outro caminho gravou um par durante o voo: o vigente, se for da
-        // mesma conta (`currentOf` lança se sumiu ou é de outra).
-        currentOf(sent)
-        return await apiRequest<T>(path, { ...options, authRetries: 1 })
       }
       await refreshAccessToken(sent, lock)
       // Repete com o par vigente (o renovado, ou o que outro caminho gravou).
@@ -541,6 +576,13 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
       if (!skipHealthNotification && shouldNotifyHealth(error)) {
         reportApiUnavailable()
+      }
+      if (refusedPair && sent?.tokens) {
+        noRenewRefusal = {
+          generation: sent.generation,
+          accessToken: sent.tokens.accessToken,
+          error,
+        }
       }
 
       if (!skipAuth && error.isNoActiveMembership) {

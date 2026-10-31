@@ -533,6 +533,68 @@ describe('apiRequest — ciclo de refresh no 401 (PP-45)', () => {
       expect(refreshCalls()).toHaveLength(0)
     })
 
+    it('o par vigente (de outro caminho) também toma 401: volta como veio, sem encerrar a sessão', async () => {
+      vi.mocked(fetch).mockImplementation(async (_url, init) => {
+        if (authOf(init) === 'Bearer a-vencido') {
+          storage.tokens = { accessToken: 'a-novo', refreshToken: 'r2' }
+        }
+        return expiredResponse()
+      })
+      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
+        status: 401,
+      })
+      expect(refreshCalls()).toHaveLength(0)
+      expect(storage.tokens).toEqual({ accessToken: 'a-novo', refreshToken: 'r2' })
+      expect(clearTokens).not.toHaveBeenCalled()
+      expect(sessionExpired).not.toHaveBeenCalled()
+    })
+
+    it('com o par que tomou o 401 ainda guardado, a próxima `noRenew` não sai para a rede', async () => {
+      vi.mocked(fetch).mockResolvedValue(expiredResponse())
+      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
+        status: 401,
+      })
+      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
+        status: 401,
+      })
+      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1)
+    })
+
+    it('a pausa é só das `noRenew`: uma requisição comum com o mesmo par sai e renova', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(expiredResponse())
+      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
+        status: 401,
+      })
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(expiredResponse())
+        .mockResolvedValueOnce(jsonResponse(200, { accessToken: 'a2', refreshToken: 'r2' }))
+        .mockResolvedValueOnce(jsonResponse(200, { ok: true }))
+      await expect(apiRequest('/vouchers')).resolves.toEqual({ ok: true })
+      expect(refreshCalls()).toHaveLength(1)
+    })
+
+    it('qualquer gravação do par (a navegação renovou) libera a próxima `noRenew`', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(expiredResponse())
+      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
+        status: 401,
+      })
+      storage.tokens = { accessToken: 'a-renovado', refreshToken: 'r2' }
+      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { ok: true }))
+      await expect(apiRequest('/notifications', { noRenew: true })).resolves.toEqual({ ok: true })
+      expect(authOf(vi.mocked(fetch).mock.calls[1][1])).toBe('Bearer a-renovado')
+    })
+
+    it('outro access token com a mesma `generation` (duas abas sem navigator.locks) também libera', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(expiredResponse())
+      await expect(apiRequest('/notifications', { noRenew: true })).rejects.toMatchObject({
+        status: 401,
+      })
+      localStorage.setItem('pagana_access_token', 'a-outra-aba')
+      vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { ok: true }))
+      await expect(apiRequest('/notifications', { noRenew: true })).resolves.toEqual({ ok: true })
+      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2)
+    })
+
     it('SESSION_REVOKED: encerra e anuncia como qualquer requisição (encerrar não é renovar)', async () => {
       vi.mocked(fetch).mockResolvedValue(
         jsonResponse(401, { statusCode: 401, message: 'revoked', code: 'SESSION_REVOKED' }),

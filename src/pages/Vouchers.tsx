@@ -352,8 +352,10 @@ export function Vouchers() {
             label: row.original.status,
           }
           const cancellation = row.original.cancellation
+          // `span` inline-flex, não `div`: no cartão (ListCard, PP-469) a
+          // célula de destaque vai dentro de um `span`.
           return (
-            <div className="flex flex-col items-start gap-1">
+            <span className="inline-flex flex-col items-start gap-1">
               <StatusBadge tone={badge.tone} label={badge.label} />
               {cancellation && (
                 // `font-normal`: no cartão (ListCard, PP-469) a célula de
@@ -362,7 +364,7 @@ export function Vouchers() {
                   {VOUCHER_CANCEL_REASON_LABELS[cancellation.reason] ?? cancellation.reason}
                 </span>
               )}
-            </div>
+            </span>
           )
         },
       },

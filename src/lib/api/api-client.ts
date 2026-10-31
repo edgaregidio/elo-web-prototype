@@ -127,9 +127,10 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
    * do sino não renova a sessão), mas o resto do ciclo fica: o par que outro
    * caminho gravou durante o voo é reaproveitado (mesma conta, `currentOf`), e
    * o `SESSION_REVOKED` encerra e anuncia — encerrar não é renovar. Com o par
-   * desta requisição ainda guardado e só vencido, o 401 volta como veio, sem
-   * limpar nada: quem renova é a navegação. Enquanto esse par for o guardado,
-   * a próxima `noRenew` devolve o mesmo 401 sem sair para a rede.
+   * desta requisição ainda guardado, o 401 volta como veio, sem limpar nada:
+   * quem renova é a navegação. Enquanto esse par for o guardado, a próxima
+   * `noRenew` devolve o mesmo 401 sem sair para a rede (ver `noRenewRefusal`).
+   * Com `skipRefresh` junto, vale só o `skipRefresh`.
    */
   noRenew?: boolean
   /** Quantas vezes esta requisição já foi refeita por 401 de sessão (máx. 2). */
@@ -454,13 +455,13 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
   // `noRenew` sem sessão para mandar não sai para a rede (decisão D: sem
   // requisições à toa com a sessão finalizada): sem par guardado, ou com o
-  // par vencido que já tomou 401 (qualquer gravação do par o libera).
-  const preflight = noRenew && !skipAuth ? readSession() : null
+  // par que já tomou 401 (qualquer gravação do par o libera).
+  const preflight = noRenew && !skipRefresh && !skipAuth ? readSession() : null
   if (preflight) {
     if (!preflight.tokens) throw new SessionGoneError()
     if (isRefusedPair(preflight)) {
       throw httpError(op, 401, {
-        technicalMessage: 'par vencido já recusado; noRenew não sai para a rede',
+        technicalMessage: 'par já recusado com 401; noRenew não sai para a rede',
         responseBody: noRenewRefusal?.responseBody,
       })
     }
@@ -505,7 +506,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     // nunca chega ao `/auth/refresh` nem limpa o par. Outro caminho gravou um
     // par durante o voo: refaz com o vigente, se for da mesma conta
     // (`currentOf` lança se sumiu ou é de outra), até o teto de 2. Senão, o
-    // 401 volta como veio, e o par que o tomou fica marcado (`refusedPair`).
+    // 401 volta como veio, e o par que o tomou fica marcado (`noRenewRefusal`).
     const sessionRefused =
       response.status === 401 && sent?.tokens != null && isSessionUnauthorized(responseBody)
     const revoked = sessionRefused && isSessionRevokedBody(responseBody)

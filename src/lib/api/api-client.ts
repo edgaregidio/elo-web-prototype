@@ -435,9 +435,6 @@ function isSamePair(a: SessionSnapshot, b: SessionSnapshot): boolean {
   )
 }
 
-function isRefusedPair(now: SessionSnapshot): boolean {
-  return noRenewRefusal != null && isSamePair(noRenewRefusal.pair, now)
-}
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const {
@@ -464,10 +461,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   const preflight = noRenewActive && !skipAuth ? readSession() : null
   if (preflight) {
     if (!preflight.tokens) throw new SessionGoneError()
-    if (isRefusedPair(preflight)) {
+    const refused = noRenewRefusal
+    if (refused && isSamePair(refused.pair, preflight)) {
       throw httpError(op, 401, {
         technicalMessage: 'par já recusado com 401; noRenew não sai para a rede',
-        responseBody: noRenewRefusal?.responseBody,
+        responseBody: refused.responseBody,
       })
     }
   }
@@ -529,7 +527,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 
     // Sem token no envio, não há sessão a renovar: o 401 vai como veio (com o
     // `code` do servidor), sem limpar nada.
-    if (sessionRefused && sent?.tokens && !skipRefresh && (!noRenew || revoked)) {
+    if (sessionRefused && sent?.tokens && !skipRefresh && (!noRenewActive || revoked)) {
       if (authRetries > 0 || revoked) {
         // Recusado de novo com o par renovado — ou recusado com
         // `SESSION_REVOKED`, que encerra já, sem `/auth/refresh` (PP-295).

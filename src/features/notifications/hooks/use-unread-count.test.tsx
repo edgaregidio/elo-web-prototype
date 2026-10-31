@@ -16,9 +16,6 @@ vi.mock('../api/notifications-api', () => ({
   markAllRead: vi.fn(),
 }))
 
-const expired = () =>
-  httpError('notification.list', 401, { technicalMessage: 'expirado', code: 'TOKEN_EXPIRED' })
-
 const page = (unreadCount: number) => ({ items: [], total: 0, limit: 1, offset: 0, unreadCount })
 
 /** Monta o hook com o usuário trocável (o logout é `rerender` com `null`). */
@@ -52,29 +49,6 @@ describe('useUnreadCount — decisão D (31/10): o poll não roda com a sessão 
     clearTokens()
     vi.useRealTimers()
     vi.clearAllMocks()
-  })
-
-  it('sem par guardado (o provider ainda não soube do fim), o tique não sai para a rede', async () => {
-    vi.mocked(listNotifications).mockResolvedValue(page(1))
-    const { result } = setup(paganaUser())
-    await waitFor(() => expect(listNotifications).toHaveBeenCalledTimes(1))
-
-    clearTokens()
-    await vi.advanceTimersByTimeAsync(3 * UNREAD_POLL_MS)
-    expect(listNotifications).toHaveBeenCalledTimes(1)
-    expect(result.current.data).toBe(1)
-  })
-
-  it('o 401 que encerrou a sessão (par já limpo) não deixa o poll voltar', async () => {
-    vi.mocked(listNotifications).mockImplementationOnce(async () => {
-      // O api-client encerrou a sessão (SESSION_REVOKED) antes de devolver o 401.
-      clearTokens('session_revoked')
-      throw expired()
-    })
-    setup(paganaUser())
-    await waitFor(() => expect(listNotifications).toHaveBeenCalledTimes(1))
-    await vi.advanceTimersByTimeAsync(3 * UNREAD_POLL_MS)
-    expect(listNotifications).toHaveBeenCalledTimes(1)
   })
 
   it('o poll vai com noRenew', async () => {

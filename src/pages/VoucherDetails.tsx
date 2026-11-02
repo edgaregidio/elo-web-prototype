@@ -40,6 +40,9 @@ import { VoucherValidationsTable } from '../features/vouchers/components/Voucher
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { ValueHiddenBadge } from '../features/vouchers/components/ValueHiddenBadge'
+import { VoucherValue } from '../features/vouchers/components/VoucherValue'
+import { isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import { useScheduledInvalidation } from '../features/vouchers/hooks/use-scheduled-invalidation'
 import {
   describeActor,
@@ -282,13 +285,13 @@ export function VoucherDetails() {
   const tseBaixa = consumedEvent ? isTseBaixa(consumedEvent) : false
   // Origem que esta Web ainda não conhece aparece crua, não em branco.
   const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
-  // Referência quantitativa: a linha existe para ser CONTADA, nunca somada —
-  // mesmo critério de DetailedStatement.tsx (PP-94, `quantitativeReference`).
-  const isQuantitative = v.quantitativeReference === true
-  // A lista do benefício pode ter mudado depois da emissão. Cortesia não tem
-  // valor em R$: nunca "fora da lista atual: R$ 0,00".
+  // A lista do benefício pode ter mudado depois da emissão. Um quantitativo
+  // não tem valor a comparar: o carimbo é do voucher, e o benefício pode ter
+  // ganho valores depois (o TSE reclassifica) — nada de "R$ 0,00" aqui.
+  const quantitative = isQuantitativeVoucher(v)
   const valueOutOfOptions =
-    !isQuantitative && options.length > 0 && !options.includes(v.valueSnapshotCents)
+    !quantitative && options.length > 0 && !options.includes(v.valueSnapshotCents)
+  const isThisVoucherValue = (cents: number) => !quantitative && cents === v.valueSnapshotCents
 
   const handleCopyCode = async () => {
     try {
@@ -341,9 +344,8 @@ export function VoucherDetails() {
               <div className="min-w-0">
                 <div className="mb-2 flex flex-wrap gap-1.5">
                   <StatusBadge tone={badge.tone} label={badge.label} />
-                  {isQuantitative && (
-                    <StatusBadge tone="slate" label="Referência quantitativa" />
-                  )}
+                  {/* PP-25: o selo de referência quantitativa mora no valor
+                      (`VoucherValue`, "—" + selo), não repetido aqui. */}
                 </div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">
@@ -360,15 +362,15 @@ export function VoucherDetails() {
                   </button>
                 </div>
                 <p className="text-sm text-text-muted font-medium mt-3">
-                  {isQuantitative ? (
-                    'Sem valor em R$ (referência quantitativa)'
-                  ) : (
-                    <>
-                      Valor oficial:{' '}
-                      <span className="font-black text-text-base">
-                        {formatCentsBRL(v.valueSnapshotCents)}
-                      </span>
-                    </>
+                  Valor oficial:{' '}
+                  <span className="font-black text-text-base">
+                    <VoucherValue voucher={v} />
+                  </span>
+                  {/* Quantitativo não tem valor a ocultar: só o selo dele. */}
+                  {v.showsValue === false && !quantitative && (
+                    <span className="ml-2 align-middle">
+                      <ValueHiddenBadge />
+                    </span>
                   )}
                   {' · '}Origem: {origin}
                 </p>
@@ -442,9 +444,9 @@ export function VoucherDetails() {
                   {options.map((c) => (
                     <MiniMetric
                       key={c}
-                      label={c === v.valueSnapshotCents ? 'Deste voucher' : 'Opção'}
+                      label={isThisVoucherValue(c) ? 'Deste voucher' : 'Opção'}
                       value={formatCentsBRL(c)}
-                      highlight={c === v.valueSnapshotCents}
+                      highlight={isThisVoucherValue(c)}
                     />
                   ))}
                 </div>

@@ -164,8 +164,7 @@ export const queryKeys = {
     passwordTrail: (userId: string) =>
       [...queryKeys.audit.forEntity('User', userId), 'password-trail'] as const,
     /** A aba Trilha de `/auditoria` (PP-108): filtros livres, não por objeto. */
-    list: (params?: Record<string, unknown>) =>
-      [...queryKeys.audit.all, 'list', params] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.audit.all, 'list', params] as const,
   },
   securityEvents: {
     all: ['security-events'] as const,

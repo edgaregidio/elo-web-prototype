@@ -94,7 +94,12 @@ describe('getErrorMessage — cadeia de resolução', () => {
 describe('getErrorMessage — perfil e conta de parceiro (PP-358)', () => {
   it.each([
     ['user.update', 409, 'PROFILE_ARCHIVED', 'Este perfil foi arquivado e não pode ser atribuído.'],
-    ['user.create', 400, 'PROFILE_KIND_MISMATCH', 'Este perfil não é compatível com o tipo desta conta.'],
+    [
+      'user.create',
+      400,
+      'PROFILE_KIND_MISMATCH',
+      'Este perfil não é compatível com o tipo desta conta.',
+    ],
     [
       'user.update',
       403,
@@ -113,14 +118,17 @@ describe('getErrorMessage — perfil e conta de parceiro (PP-358)', () => {
       'GAV_ONLY_FLAG_ON_PARTNER',
       'Contas de parceiro não podem ter permissões exclusivas da GAV, nem pelo perfil nem por concessão. Nada foi gravado.',
     ],
-  ] as const)('%s %i %s: o código vence o texto do status, sem vazar o texto do servidor', (op, status, code, expected) => {
-    const message = getErrorMessage(
-      normalizeError(httpError(op, status, { technicalMessage: 'raw backend text', code })),
-    )
+  ] as const)(
+    '%s %i %s: o código vence o texto do status, sem vazar o texto do servidor',
+    (op, status, code, expected) => {
+      const message = getErrorMessage(
+        normalizeError(httpError(op, status, { technicalMessage: 'raw backend text', code })),
+      )
 
-    expect(message).toBe(expected)
-    expect(message).not.toBe(STATUS_MESSAGES[status])
-    expect(message).not.toContain('raw backend text')
-    expect(message).not.toContain(code)
-  })
+      expect(message).toBe(expected)
+      expect(message).not.toBe(STATUS_MESSAGES[status])
+      expect(message).not.toContain('raw backend text')
+      expect(message).not.toContain(code)
+    },
+  )
 })

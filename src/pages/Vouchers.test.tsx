@@ -825,11 +825,9 @@ describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-
     expect(within(celula).getByText('R$ 150,00')).toBeInTheDocument()
   })
 
-  it('voucher sem valor (cortesia) mostra "Cortesia", nunca "R$ 0,00"', async () => {
+  it('voucher sem valor (cortesia) mostra "—" na célula, nunca "R$ 0,00" (o selo fica na coluna Status, PP-25)', async () => {
     vi.mocked(listVouchers).mockResolvedValue({
-      items: [
-        { ...VOUCHER_DISPONIVEL, valueSnapshotCents: 0, quantitativeReference: true },
-      ],
+      items: [{ ...VOUCHER_DISPONIVEL, valueSnapshotCents: 0, quantitativeReference: true }],
       total: 1,
       limit: 50,
       offset: 0,
@@ -838,11 +836,11 @@ describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-
 
     const celula = (await screen.findByText(/CARAUBA BEACH/)).closest('td')
     if (!celula) throw new Error('célula do benefício não encontrada')
-    expect(within(celula).getByText('Cortesia')).toBeInTheDocument()
+    expect(within(celula).getByText('—')).toBeInTheDocument()
     expect(within(celula).queryByText(/R\$\s*0,00/)).toBeNull()
   })
 
-  it('quantitativeReference true mostra "Cortesia" mesmo com valueSnapshotCents != 0', async () => {
+  it('quantitativeReference true mostra "—" mesmo com valueSnapshotCents != 0', async () => {
     vi.mocked(listVouchers).mockResolvedValue({
       items: [{ ...VOUCHER_DISPONIVEL, quantitativeReference: true }],
       total: 1,
@@ -853,7 +851,7 @@ describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-
 
     const celula = (await screen.findByText(/CARAUBA BEACH/)).closest('td')
     if (!celula) throw new Error('célula do benefício não encontrada')
-    expect(within(celula).getByText('Cortesia')).toBeInTheDocument()
+    expect(within(celula).getByText('—')).toBeInTheDocument()
     expect(within(celula).queryByText('R$ 150,00')).toBeNull()
   })
 })
@@ -1378,5 +1376,86 @@ describe('Vouchers — ordenação pelo cabeçalho (PP-425)', () => {
     await waitFor(() => expect(ultimoSort()).toBe('benefit.name'))
     expect(icone('Benefício')).toHaveClass('lucide-chevron-up')
     expect(icone('Beneficiário')).toHaveClass('lucide-chevrons-up-down')
+  })
+})
+
+describe('Vouchers — referência quantitativa (PP-95)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  it('o voucher quantitativo leva o selo na coluna Status; o com valor, não', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [
+        {
+          ...VOUCHER_DISPONIVEL,
+          id: 'v-q',
+          code: 'QTD-1',
+          quantitativeReference: true,
+          valueSnapshotCents: 0,
+        },
+        { ...VOUCHER_DISPONIVEL, id: 'v-f', code: 'FIN-1' },
+      ],
+      total: 2,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    const quantitativa = (await screen.findByText('QTD-1')).closest('tr')!
+    expect(within(quantitativa).getByText('Cortesia')).toBeInTheDocument()
+    const financeira = screen.getByText('FIN-1').closest('tr')!
+    expect(within(financeira).queryByText('Cortesia')).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/R\$\s*0,00/)
+  })
+
+  it('escolher "Cortesia" em "Tipo de valor" pede quantitative=true', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+
+    await user.click(screen.getByRole('button', { name: /filtros/i }))
+    await user.click(screen.getByLabelText('Tipo de valor'))
+    await user.click(await screen.findByRole('option', { name: 'Cortesia' }))
+    await user.click(screen.getByRole('button', { name: /aplicar/i }))
+
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).toMatchObject({ quantitative: true }),
+    )
+    // O nome da URL não vaza para a API.
+    expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).not.toHaveProperty('valueType')
+  })
+
+  it('reabrir com ?valueType= na URL refaz o recorte', async () => {
+    renderVouchers(<Vouchers />, {
+      user: pagana(UMA_SALA),
+      initialEntries: ['/vouchers?valueType=financial'],
+    })
+
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).toMatchObject({ quantitative: false }),
+    )
+  })
+
+  it('?valueType= fora da lista (link velho, URL editada) não conta como filtro nem chega à API', async () => {
+    renderVouchers(<Vouchers />, {
+      user: pagana(UMA_SALA),
+      initialEntries: ['/vouchers?valueType=xyz'],
+    })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    // Nenhuma consulta, nem a primeira, saiu com o valor inválido ou com um
+    // `quantitative` derivado dele.
+    for (const [params] of vi.mocked(listVouchers).mock.calls) {
+      expect(params).not.toHaveProperty('quantitative')
+      expect(params).not.toHaveProperty('valueType')
+    }
+    // E a toolbar não diz "1 filtro ativo" para um filtro que a API não recebeu.
+    expect(screen.queryByRole('button', { name: /Filtros · \d/ })).not.toBeInTheDocument()
+  })
+
+  it('"Todos" (sem filtro) não manda quantitative', async () => {
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).not.toHaveProperty('quantitative')
   })
 })

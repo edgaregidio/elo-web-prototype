@@ -151,7 +151,6 @@ describe('Partners: linha abre o parceiro (PP-101)', () => {
     expect(await screen.findByText(establishment.name)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /ver detalhes do parceiro/i })).toBeNull()
   })
-
 })
 
 describe('Partners: filtros na URL (PP-101)', () => {

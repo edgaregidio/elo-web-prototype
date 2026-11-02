@@ -309,6 +309,29 @@ describe('StatementDetailPage', () => {
   })
 })
 
+describe('StatementDetailPage — referência quantitativa (PP-25)', () => {
+  it('"Brindes consumidos" leva "+ Q quantitativos" à parte, como o Fechamento e o Financeiro', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([st({ status: 'SUBMITTED' })]))
+    vi.mocked(getStatementDetail).mockResolvedValue(
+      detail({ status: 'SUBMITTED', quantitativeCount: 3 }),
+    )
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/financeiro/extratos/:establishmentId/:period"
+          element={<StatementDetailPage />}
+        />
+      </Routes>,
+      {
+        user: paganaUser({ permissions: ['canReviewStatements'] }),
+        initialEntries: ['/financeiro/extratos/est-1/2026-09'],
+      },
+    )
+    const card = (await screen.findByText('Brindes consumidos')).parentElement!
+    expect(card).toHaveTextContent('+ 3 quantitativos')
+  })
+})
+
 // Sync T27: a release (PP-428 parte D, decisão D1) tirou as ações de extrato
 // da página do parceiro (`use-statement-flow`) e as pôs aqui; a main corrigiu
 // justamente aquelas ações (PP-471: limite e normalização do motivo; PP-22:
@@ -587,7 +610,7 @@ describe('StatementDetailPage — vouchers do mês (PP-59)', () => {
     )
     renderMonth({ url: '/financeiro/extratos/est-1/2026-08?q=ABC', monetary: true })
 
-    expect(await screen.findByText('Total da busca (1 vouchers)')).toBeInTheDocument()
+    expect(await screen.findByText('Total da busca (1 voucher)')).toBeInTheDocument()
     expect(lastVoucherQuery()).toMatchObject({ search: 'ABC' })
   })
 
@@ -681,7 +704,7 @@ describe('StatementDetailPage — cabeçalho e conferência (PP-59)', () => {
     )
     renderMonth({ url: '/financeiro/extratos/est-1/2026-08?q=ABC', monetary: true })
 
-    await screen.findByText('Total da busca (1 vouchers)')
+    await screen.findByText('Total da busca (1 voucher)')
     expect(screen.queryByText(/difere da parcela de consumo/)).not.toBeInTheDocument()
   })
 })

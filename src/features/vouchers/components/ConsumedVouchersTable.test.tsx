@@ -103,9 +103,8 @@ describe('ConsumedVouchersTable', () => {
         totalLabel="Total do mês"
       />,
     )
-    expect(screen.getByText('Total do mês (40 vouchers)')).toBeInTheDocument()
+    expect(screen.getByText('Total do mês (38 vouchers · 2 quantitativos)')).toBeInTheDocument()
     expect(screen.getByText(/R\$\s*6\.000,00/)).toBeInTheDocument()
-    expect(screen.getByText(/2 voucher\(s\) de referência quantitativa/)).toBeInTheDocument()
   })
 
   it('uma referência quantitativa mostra o rótulo no lugar do valor e não soma no subtotal', () => {
@@ -121,7 +120,7 @@ describe('ConsumedVouchersTable', () => {
       />,
     )
     const q = screen.getAllByRole('row').find((r) => r.dataset.slot === 'quantitative-row')!
-    expect(within(q).getByText('Referência quantitativa')).toBeInTheDocument()
+    expect(within(q).getByText('Cortesia')).toBeInTheDocument()
     const subtotal = screen.getAllByRole('row').find((r) => r.dataset.slot === 'day-subtotal')!
     expect(subtotal).toHaveTextContent(/R\$\s*10,00/)
   })
@@ -140,7 +139,7 @@ describe('ConsumedVouchersTable', () => {
     expect(headers()).not.toContain('Valor')
     expect(screen.queryByText(/R\$/)).not.toBeInTheDocument()
     expect(screen.queryAllByRole('row').some((r) => r.dataset.slot === 'day-subtotal')).toBe(false)
-    expect(screen.getByText('Total do mês (1 vouchers)')).toBeInTheDocument()
+    expect(screen.getByText('Total do mês (1 voucher)')).toBeInTheDocument()
   })
 
   it('mostra a mensagem de vazio sem linhas', () => {

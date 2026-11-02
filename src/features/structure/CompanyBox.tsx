@@ -59,9 +59,7 @@ export function CompanyBox({ company, expanded, onToggle }: CompanyBoxProps) {
         <div className="flex items-center gap-2 flex-wrap shrink-0">
           <StatusBadge tone={policyBadge.tone} label={policyBadge.label} />
           {company.policy.syncVouchers && <StatusBadge tone="slate" label="Vouchers → TSE" />}
-          {company.policy.sendIssuedEmail && (
-            <StatusBadge tone="slate" label="E-mail na emissão" />
-          )}
+          {company.policy.sendIssuedEmail && <StatusBadge tone="slate" label="E-mail na emissão" />}
         </div>
       </button>
 
@@ -89,7 +87,9 @@ export function CompanyBox({ company, expanded, onToggle }: CompanyBoxProps) {
           {unitsQuery.isSuccess && unitsQuery.data.items.length === 0 && (
             <p className="text-xs text-text-muted">Nenhuma sala cadastrada.</p>
           )}
-          {unitsQuery.data?.items.map((unit) => <UnitBox key={unit.id} unit={unit} />)}
+          {unitsQuery.data?.items.map((unit) => (
+            <UnitBox key={unit.id} unit={unit} />
+          ))}
         </div>
       )}
     </div>

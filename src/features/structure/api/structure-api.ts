@@ -20,7 +20,5 @@ export async function listStructurePending(
     `/structure/pending${queryStr ? `?${queryStr}` : ''}`,
     { op: 'structure.pending' },
   )
-  return (
-    response ?? { items: [], total: 0, limit: params.limit ?? 50, offset: params.offset ?? 0 }
-  )
+  return response ?? { items: [], total: 0, limit: params.limit ?? 50, offset: params.offset ?? 0 }
 }

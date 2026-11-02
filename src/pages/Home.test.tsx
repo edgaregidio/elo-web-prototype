@@ -565,7 +565,17 @@ describe('Home — Início por perfil (PP-98)', () => {
       )
       const metric = (label: string) =>
         within(section).getByText(label).closest('div') as HTMLElement
-      await waitFor(() => expect(metric('Vouchers emitidos')).toHaveTextContent('10'))
+      // Decisão do dono (PP-25, 30/10): Emitidos segue a regra de Consumidos —
+      // só o financeiro (10 − 2), com os quantitativos ao lado.
+      await waitFor(() =>
+        expect(metric('Vouchers emitidos')).toHaveTextContent(/^Vouchers emitidos8/),
+      )
+      expect(metric('Vouchers emitidos')).toHaveTextContent('+ 2 quantitativos')
+      // A nota é a do PP-25: na cor do selo e lida com o número pelo leitor de tela.
+      expect(metric('Vouchers emitidos').querySelector('.sr-only')).toHaveTextContent(
+        '(+ 2 quantitativos)',
+      )
+      expect(metric('Vouchers emitidos').querySelector('.text-quantitative')).not.toBeNull()
       expect(metric('Vouchers consumidos')).toHaveTextContent('+ 2 quantitativos')
       // 4 / (10 − 2 quantitativos emitidos) = 50%.
       expect(metric('Taxa de uso')).toHaveTextContent('50,0%')

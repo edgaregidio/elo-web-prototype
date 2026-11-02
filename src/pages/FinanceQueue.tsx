@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { QuantitativeNote } from '../features/partners/statement-flow/QuantitativeNote'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { PageHeader } from '../components/@core/PageHeader'
@@ -221,7 +222,13 @@ export function FinanceQueue() {
       {
         id: 'vouchers',
         header: 'Vouchers',
-        cell: ({ row }) => <span className="text-sm">{row.original.consumedCount}</span>,
+        cell: ({ row }) => (
+          <span className="text-sm">
+            {row.original.consumedCount}
+            {/* PP-25: os quantitativos à parte, como nas outras listas de extrato. */}
+            <QuantitativeNote count={row.original.quantitativeCount ?? 0} />
+          </span>
+        ),
       },
       {
         id: 'exceptions',

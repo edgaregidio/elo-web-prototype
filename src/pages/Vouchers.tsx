@@ -24,6 +24,11 @@ import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/can-issue-directly'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
+import {
+  COURTESY_LABEL,
+  QuantitativeBadge,
+} from '../features/vouchers/components/QuantitativeBadge'
+import { isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import {
   VOUCHER_STATUS_BADGE,
@@ -105,6 +110,26 @@ function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRo
   )
 }
 
+/**
+ * Os únicos valores de `?valueType=` (filtro "Tipo de valor", PP-95). Um valor
+ * fora da lista (link velho, URL editada à mão) é descartado pelo próprio
+ * `useListState` via `filterOptions`: não chega a `queryParams` nem conta em
+ * "Filtros · N" — sem isso, a tela diria "1 filtro ativo" enquanto `apiParams`
+ * ignorava o valor e listava todos os vouchers. Constante de módulo para o
+ * objeto não mudar de identidade a cada render.
+ */
+const VALUE_TYPE_OPTIONS = [
+  { value: 'financial', label: 'Com valor' },
+  // Decisão do dono (31/10): "Cortesia" em toda a web.
+  { value: 'quantitative', label: COURTESY_LABEL },
+] as const
+const VOUCHER_FILTER_OPTIONS = {
+  valueType: VALUE_TYPE_OPTIONS.map((option) => option.value),
+  // PP-415: BLOCKED nunca é gravado no sistema — um valor fora desta lista
+  // (filtro persistido antigo, link antigo, URL editada) cai no default.
+  status: ['ALL', 'AVAILABLE', 'VALIDATED', 'CONSUMED', 'EXPIRED', 'CANCELLED'],
+}
+
 /** `2026-03` → `03/2026`, como o mês aparece no resto da tela. */
 function formatPeriodLabel(period: string): string {
   const [year, month] = period.split('-')
@@ -139,6 +164,7 @@ export function Vouchers() {
       'status',
       'establishment',
       'beneficiaryKind',
+      'valueType',
       'issuedFrom',
       'issuedTo',
       'consumedFrom',
@@ -152,9 +178,7 @@ export function Vouchers() {
     // persistido do PP-207, link antigo, URL editada à mão) é tratado como
     // ausente e cai no default, em vez de prender a tela numa aba que
     // sempre volta vazia.
-    filterOptions: {
-      status: ['ALL', 'AVAILABLE', 'VALIDATED', 'CONSUMED', 'EXPIRED', 'CANCELLED'],
-    },
+    filterOptions: VOUCHER_FILTER_OPTIONS,
   })
 
   // O sentinela 'ALL' existe só para a UI (tab "Todos" precisa de um valor
@@ -162,9 +186,12 @@ export function Vouchers() {
   // valor — ausência do param já significa "todos os status". O período não
   // é filtro próprio desta tela: `?periodo=` do contexto de trabalho (PP-98,
   // cabeçalho) é a única fonte — sem um segundo `?period=` local.
+  //
+  // `valueType` é o nome do filtro "Tipo de valor" na URL (sem valor =
+  // "Todos"); a API recebe o booleano `quantitative`.
   const apiParams = useMemo(() => {
-    const { status, ...rest } = list.queryParams
-    const params: Record<string, string | number | string[]> = { ...rest }
+    const { status, valueType, ...rest } = list.queryParams
+    const params: Record<string, string | number | boolean | string[]> = { ...rest }
     if (status !== undefined && status !== 'ALL') {
       params.status =
         typeof status === 'string' && status in STATUS_TAB_TO_API
@@ -172,6 +199,8 @@ export function Vouchers() {
           : status
     }
     if (period) params.period = period
+    if (valueType === 'quantitative') params.quantitative = true
+    if (valueType === 'financial') params.quantitative = false
     return params
   }, [list.queryParams, period])
 
@@ -313,10 +342,11 @@ export function Vouchers() {
               {/* PP-320: valor agrupado aqui (não em coluna própria) — a
                   tabela já ocupa a largura disponível, e isto só cresce a
                   altura da célula, nunca a largura. Sem valor (cortesia)
-                  mostra um badge, nunca "R$ 0,00". */}
+                  mostra "—", nunca "R$ 0,00"; o selo "Cortesia" fica
+                  na coluna Status (PP-25), uma vez só. */}
               <div className="mt-1">
-                {v.quantitativeReference === true ? (
-                  <StatusBadge tone="slate" label="Cortesia" />
+                {isQuantitativeVoucher(v) ? (
+                  <span className="text-sm font-black text-text-muted">—</span>
                 ) : (
                   <span className="text-sm font-black text-primary">
                     {formatCentsBRL(v.valueSnapshotCents)}
@@ -336,7 +366,13 @@ export function Vouchers() {
             tone: 'slate' as const,
             label: row.original.status,
           }
-          return <StatusBadge tone={badge.tone} label={badge.label} />
+          // A lista não tem coluna de valor: o selo quantitativo vem abaixo do de status.
+          return (
+            <div className="flex flex-col items-start gap-1">
+              <StatusBadge tone={badge.tone} label={badge.label} />
+              {isQuantitativeVoucher(row.original) && <QuantitativeBadge />}
+            </div>
+          )
         },
       },
       {
@@ -445,6 +481,12 @@ export function Vouchers() {
               { value: 'COUPLE', label: 'Casal' },
               { value: 'COMPANY', label: 'PJ' },
             ],
+          },
+          {
+            type: 'select',
+            name: 'valueType',
+            label: 'Tipo de valor',
+            options: [...VALUE_TYPE_OPTIONS],
           },
           { type: 'date', name: 'issuedFrom', label: 'Emitido de' },
           { type: 'date', name: 'issuedTo', label: 'Emitido até' },

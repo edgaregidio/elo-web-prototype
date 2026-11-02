@@ -17,6 +17,8 @@ export const LIST_IDS = {
   auditTrail: 'audit-trail',
   securityEvents: 'security-events',
   exceptions: 'exceptions',
+  // PP-24 — a caixa de notificações (`/notificacoes`).
+  notifications: 'notifications',
 } as const
 
 export type ListId = (typeof LIST_IDS)[keyof typeof LIST_IDS]

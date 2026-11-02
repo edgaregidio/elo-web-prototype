@@ -186,6 +186,17 @@ export const queryKeys = {
     entries: (establishmentId: string, params?: Record<string, unknown>) =>
       [...queryKeys.account.all(establishmentId), 'entries', params] as const,
   },
+  // Caixa de notificações do usuário (PP-91). `all` cobre lista, contador e
+  // preferências; marcar lida relê só `list` e `unread` (as preferências não
+  // dependem do lido).
+  notifications: {
+    all: ['notifications'] as const,
+    list: (params?: Record<string, unknown>) =>
+      [...queryKeys.notifications.all, 'list', params] as const,
+    /** O contador do sino (`unread=true&limit=1`), com poll próprio. */
+    unread: () => [...queryKeys.notifications.all, 'unread'] as const,
+    preferences: () => [...queryKeys.notifications.all, 'preferences'] as const,
+  },
   // Reenvio do TSE por chave (PP-344).
   syncOps: {
     all: ['syncOps'] as const,

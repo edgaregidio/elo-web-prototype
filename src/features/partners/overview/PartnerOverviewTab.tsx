@@ -124,7 +124,8 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
           )}
           {totals && (
             <p className="text-xs text-muted-foreground">
-              Referência quantitativa: {totals.quantitativeCount.toLocaleString('pt-BR')}
+              {/* "Cortesia" em toda a web (decisão do dono, 31/10). */}
+              Cortesias: {(totals.quantitativeCount ?? 0).toLocaleString('pt-BR')}
             </p>
           )}
         </Block>

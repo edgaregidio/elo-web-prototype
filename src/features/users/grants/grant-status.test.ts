@@ -3,7 +3,14 @@ import { getGrantStatus } from './grant-status'
 
 describe('getGrantStatus', () => {
   it('sem expiresAt e effective !== false: ativa, sem prazo', () => {
-    expect(getGrantStatus({ permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null })).toEqual({
+    expect(
+      getGrantStatus({
+        permission: 'canIssueVouchers',
+        expiresAt: null,
+        grantedVia: null,
+        grantedBy: null,
+      }),
+    ).toEqual({
       status: 'active',
       label: 'Ativa',
       dateText: 'Sem prazo de expiração',

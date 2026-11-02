@@ -54,8 +54,7 @@ export function UserSenhaTab() {
                 onClick={() =>
                   void copySecret(password.value, {
                     success: 'A senha foi copiada para a área de transferência.',
-                    failure:
-                      'Não foi possível copiar a senha. Copie manualmente antes de salvar.',
+                    failure: 'Não foi possível copiar a senha. Copie manualmente antes de salvar.',
                   })
                 }
                 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary hover:text-primary-hover transition-colors cursor-pointer"
@@ -113,10 +112,8 @@ export function UserSenhaTab() {
             aria-label="Marcar como senha temporária"
             label={
               <span className="text-xs text-text-muted">
-                <span className="font-bold text-text-base">
-                  Marcar como senha temporária
-                </span>{' '}
-                — o usuário precisará trocá-la no primeiro acesso; vale por{' '}
+                <span className="font-bold text-text-base">Marcar como senha temporária</span> — o
+                usuário precisará trocá-la no primeiro acesso; vale por{' '}
                 {TEMPORARY_PASSWORD_TTL_LONG} e precisa de pelo menos {temporaryMinLength}{' '}
                 caracteres.
               </span>

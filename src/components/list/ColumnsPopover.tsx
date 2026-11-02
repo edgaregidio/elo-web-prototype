@@ -32,12 +32,18 @@ export interface ColumnsPopoverProps {
   onReset(): void
 }
 
-function SortableRow({ column, hidden, onToggle }: {
+function SortableRow({
+  column,
+  hidden,
+  onToggle,
+}: {
   column: ColumnsPopoverColumn
   hidden: boolean
   onToggle: () => void
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: column.id })
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({
+    id: column.id,
+  })
   return (
     <div
       ref={setNodeRef}
@@ -90,7 +96,9 @@ export function ColumnsPopover({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
   const byId = new Map(columns.map((c) => [c.id, c]))
-  const ordered = columnOrder.map((id) => byId.get(id)).filter((c): c is ColumnsPopoverColumn => Boolean(c))
+  const ordered = columnOrder
+    .map((id) => byId.get(id))
+    .filter((c): c is ColumnsPopoverColumn => Boolean(c))
 
   const toggle = (id: string) => {
     const next = hiddenColumns.includes(id)

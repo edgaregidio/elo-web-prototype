@@ -40,10 +40,7 @@ export function SecuritySection() {
       {/* Sem vínculo, o layout vem sem menu: esta seção dá o caminho de
           volta (para a tela que explica a falta de vínculo). */}
       {noActiveMembership && (
-        <Link
-          to="/"
-          className="self-start text-sm font-bold text-text-muted hover:text-primary"
-        >
+        <Link to="/" className="self-start text-sm font-bold text-text-muted hover:text-primary">
           Voltar
         </Link>
       )}

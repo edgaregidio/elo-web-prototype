@@ -37,7 +37,7 @@ export const TAB_SUPPORT: Record<
     period: true,
     structure: false,
     partner: false,
-    note: 'A taxa de uso é o consumo do intervalo dividido pelas emissões do intervalo (sem as quantitativas), e passa de 100% quando entram consumos de vouchers emitidos antes. A taxa não se recorta por empresa, sala nem parceiro: a API calcula sobre todo o seu acesso.',
+    note: 'A taxa de uso é o consumo do intervalo dividido pelas emissões do intervalo (sem as cortesias), e passa de 100% quando entram consumos de vouchers emitidos antes. A taxa não se recorta por empresa, sala nem parceiro: a API calcula sobre todo o seu acesso.',
   },
   repasse: { period: true, structure: true, partner: true },
   ranking: { period: true, structure: true, partner: true },

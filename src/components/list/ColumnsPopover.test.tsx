@@ -40,8 +40,16 @@ vi.mock('@dnd-kit/core', async () => {
 function makeDragEndEvent(activeId: string, overId: string): DragEndEvent {
   return {
     activatorEvent: new Event('keydown'),
-    active: { id: activeId, data: { current: undefined }, rect: { current: { initial: null, translated: null } } },
-    over: { id: overId, data: { current: undefined }, rect: { width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 } },
+    active: {
+      id: activeId,
+      data: { current: undefined },
+      rect: { current: { initial: null, translated: null } },
+    },
+    over: {
+      id: overId,
+      data: { current: undefined },
+      rect: { width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 },
+    },
     collisions: null,
     delta: { x: 0, y: 0 },
   } as unknown as DragEndEvent

@@ -45,7 +45,8 @@ export function ListCard<T extends RowData>({ row, onRowClick, getRowHref }: Lis
   const navigate = useNavigate()
   const href = getRowHref?.(row.original)
   const cells = row.getVisibleCells()
-  const metaOf = (cell: (typeof cells)[number]) => cell.column.columnDef.meta as ColumnMeta | undefined
+  const metaOf = (cell: (typeof cells)[number]) =>
+    cell.column.columnDef.meta as ColumnMeta | undefined
 
   const titleCells = cells.filter((cell) => metaOf(cell)?.cardRole === 'title')
   // Sem coluna `title`: a primeira célula visível e não-interativa vira o

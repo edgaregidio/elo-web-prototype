@@ -312,7 +312,12 @@ describe('DataTable', () => {
 
   it('meta.label dá o rótulo do seletor quando o header não é texto', () => {
     const columns: ColumnDef<Row, unknown>[] = [
-      { id: 'select', header: () => <input type="checkbox" aria-label="todos" />, cell: () => null, meta: { label: 'Seleção' } },
+      {
+        id: 'select',
+        header: () => <input type="checkbox" aria-label="todos" />,
+        cell: () => null,
+        meta: { label: 'Seleção' },
+      },
       ...COLUMNS,
     ]
     mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
@@ -327,7 +332,10 @@ describe('DataTable', () => {
       { id: 'extra', header: 'Extra', cell: () => 'x', meta: { priority: 'low' } },
     ]
     mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
-    expect(screen.getByRole('columnheader', { name: 'Extra' })).toHaveClass('hidden', 'lg:table-cell')
+    expect(screen.getByRole('columnheader', { name: 'Extra' })).toHaveClass(
+      'hidden',
+      'lg:table-cell',
+    )
   })
 
   it('coluna priority "medium" (ou sem priority) ganha hidden md:table-cell', () => {
@@ -336,7 +344,10 @@ describe('DataTable', () => {
       { id: 'extra', header: 'Extra', cell: () => 'x' },
     ]
     mount(<Harness columns={columns} data={[{ id: '1', name: 'Maria' }]} />)
-    expect(screen.getByRole('columnheader', { name: 'Extra' })).toHaveClass('hidden', 'md:table-cell')
+    expect(screen.getByRole('columnheader', { name: 'Extra' })).toHaveClass(
+      'hidden',
+      'md:table-cell',
+    )
   })
 
   it('coluna essential nunca ganha classe de ocultação, mesmo com priority "low"', () => {
@@ -378,6 +389,50 @@ describe('DataTable', () => {
         anchorNode: row().firstChild,
       } as unknown as Selection)
       fireEvent.click(row())
+      expect(onRowClick).not.toHaveBeenCalled()
+    })
+
+    it('clique num controle marcado data-row-passthrough (selo com dica) abre a linha', () => {
+      const onRowClick = vi.fn()
+      const columns: ColumnDef<Row, unknown>[] = [
+        ...COLUMNS,
+        {
+          id: 'badge',
+          header: 'Selo',
+          cell: () => (
+            <button type="button" data-row-passthrough>
+              Selo
+            </button>
+          ),
+        },
+      ]
+      mount(
+        <Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} columns={columns} />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Selo' }))
+      expect(onRowClick).toHaveBeenCalledWith({ id: '1', name: 'Maria' })
+    })
+
+    it('passthrough dentro de uma célula blindada (data-row-ignore) continua blindado', () => {
+      const onRowClick = vi.fn()
+      const columns: ColumnDef<Row, unknown>[] = [
+        ...COLUMNS,
+        {
+          id: 'badge',
+          header: 'Selo',
+          cell: () => (
+            <span data-row-ignore>
+              <button type="button" data-row-passthrough>
+                Selo
+              </button>
+            </span>
+          ),
+        },
+      ]
+      mount(
+        <Harness data={[{ id: '1', name: 'Maria' }]} onRowClick={onRowClick} columns={columns} />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Selo' }))
       expect(onRowClick).not.toHaveBeenCalled()
     })
 

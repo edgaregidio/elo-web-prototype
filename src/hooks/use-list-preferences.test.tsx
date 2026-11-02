@@ -18,7 +18,10 @@ describe('useListPreferences (PP-468)', () => {
     vi.mocked(api.fetchListPreferencesApi).mockResolvedValue({
       vouchers: { columnOrder: ['name'], hiddenColumns: [] },
     })
-    vi.mocked(api.putListPreferenceApi).mockResolvedValue({ columnOrder: ['name'], hiddenColumns: [] })
+    vi.mocked(api.putListPreferenceApi).mockResolvedValue({
+      columnOrder: ['name'],
+      hiddenColumns: [],
+    })
     vi.mocked(api.deleteListPreferenceApi).mockResolvedValue(undefined)
   })
 

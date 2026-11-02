@@ -124,6 +124,27 @@ describe('PartnerFinancialTab', () => {
     expect(screen.getByRole('columnheader', { name: 'Total' })).toBeInTheDocument()
   })
 
+  it('quantitativos do mês aparecem à parte na coluna Vouchers; sem Q, nada (PP-95)', async () => {
+    vi.mocked(listStatements).mockResolvedValue(
+      page([
+        st({ id: 'b', period: '2026-09', quantitativeCount: 2 }),
+        st({ id: 'c', period: '2026-08', quantitativeCount: 0 }),
+        st({ id: 'a', period: '2025-11' }),
+      ]),
+    )
+    render()
+    await screen.findByText('09/2026')
+    const body = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => r.textContent ?? '')
+    expect(body[0]).toContain('+ 2 quantitativos')
+    // Uma nota visível (a cópia `sr-only` do leitor de tela não conta).
+    expect(
+      screen.getAllByText(/quantitativo/i).filter((el) => !el.classList.contains('sr-only')),
+    ).toHaveLength(1)
+  })
+
   it('oculta a coluna total sem permissão monetária (via `meta.requires: { exposesMonetaryTotals: true }`)', async () => {
     monetary = false
     vi.mocked(listStatements).mockResolvedValue(page(ALL))

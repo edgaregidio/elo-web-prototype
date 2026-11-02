@@ -6,11 +6,14 @@ import { ListToolbar } from '../../../components/list/ListToolbar'
 import { TruncatedText } from '../../../components/list/TruncatedText'
 import { useListState } from '../../../hooks/use-list-state'
 import { ApiError } from '../../../lib/api/api-error'
-import { formatCentsBRL } from '../../../lib/format'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { listBenefits, type ListBenefitsParams } from '../../benefits/api/benefits-api'
 import type { Benefit } from '../../benefits/types/benefit.types'
+import { formatValueOptions, valueOptionsOf } from '../../benefits/value-options'
+import { QuantitativeBadge } from '../../vouchers/components/QuantitativeBadge'
+import { ValueHiddenBadge } from '../../vouchers/components/ValueHiddenBadge'
+import { isQuantitativeBenefit } from '../../vouchers/voucher-value'
 
 export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
   const { canViewMonetaryTotals } = usePermission()
@@ -39,15 +42,24 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
         id: 'value',
         header: 'Valor',
         cell: ({ row }) => {
-          const cents = row.original.valueTierCents
-          // Sem valor próprio não há quantia a mostrar; nunca formatar como R$.
-          const text =
-            cents == null
-              ? 'Referência quantitativa'
-              : canViewMonetaryTotals
-                ? formatCentsBRL(cents)
-                : '—'
-          return <span className="text-sm">{text}</span>
+          // A lista de valores, não o `valueTierCents` deprecado: com vários
+          // valores ele vem nulo, e o benefício não é quantitativo por isso.
+          const options = valueOptionsOf(row.original)
+          // O critério é o campo da API (PP-95). Só numa API anterior ao
+          // PP-94, que não o envia, "sem valor nenhum" ainda vale como sinal.
+          const quantitative =
+            isQuantitativeBenefit(row.original) ||
+            (row.original.quantitativeReference === undefined && options.length === 0)
+          // Quantitativo: "—" com o selo, nunca R$. Valor oculto ao cliente
+          // (PP-156): o valor continua para a central, com o selo ao lado.
+          const text = quantitative || !canViewMonetaryTotals ? '—' : formatValueOptions(options)
+          return (
+            <span className="inline-flex flex-wrap items-center gap-2 text-sm">
+              <span>{text}</span>
+              {quantitative && <QuantitativeBadge />}
+              {!quantitative && row.original.showsValue === false && <ValueHiddenBadge />}
+            </span>
+          )
         },
       },
       {

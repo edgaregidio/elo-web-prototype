@@ -1,6 +1,8 @@
 import { Fragment, useMemo, type ReactNode } from 'react'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
 import type { VoucherTotals } from '../api/vouchers-api'
+import { VoucherValue } from './VoucherValue'
+import { formatQuantitativeCount } from '../voucher-value'
 import { groupByDay, isQuantitativeReference } from '../consumed-day-groups'
 import type { Voucher } from '../types/voucher.types'
 import { TruncatedText } from '../../../components/list/TruncatedText'
@@ -88,7 +90,9 @@ function VoucherRow({
   return (
     <tr
       data-slot={quantitative ? 'quantitative-row' : 'voucher-row'}
-      className={`hover:bg-primary/5 transition-colors ${dimmed ? 'opacity-70' : ''}`}
+      className={`hover:bg-primary/5 transition-colors ${
+        quantitative ? 'bg-quantitative/5 shadow-[inset_4px_0_0_var(--color-quantitative)]' : ''
+      } ${dimmed ? 'opacity-70' : ''}`}
     >
       {columns.map((column) => (
         <td key={column.id} className={CELL_CLASS[column.id]}>
@@ -97,17 +101,31 @@ function VoucherRow({
       ))}
       {showValues && (
         <td className={`${TD_CLASS} font-bold text-right`}>
-          {quantitative ? (
-            <span className="text-xs font-black uppercase tracking-wide text-text-muted">
-              Referência quantitativa
-            </span>
-          ) : (
-            formatCentsBRL(voucher.valueSnapshotCents)
-          )}
+          {/* PP-95: quantitativo é "—" com o selo, nunca R$. */}
+          <VoucherValue voucher={voucher} />
         </td>
       )}
     </tr>
   )
+}
+
+/**
+ * A contagem do rodapé: "N vouchers · Q quantitativos" (PP-95). `totals.count`
+ * da API INCLUI os quantitativos, então N os desconta — N e Q não se
+ * sobrepõem, como no extrato mensal. A parte Q só aparece com Q > 0.
+ */
+function footerCountLabel(totals: VoucherTotals | undefined): string {
+  if (!totals) return '— vouchers'
+  const quantitative = totals.quantitativeCount ?? 0
+  const financial = totals.count - quantitative
+  const vouchers = `${financial.toLocaleString('pt-BR')} ${financial === 1 ? 'voucher' : 'vouchers'}`
+  const quantitativeLabel = formatQuantitativeCount(quantitative)
+  return quantitativeLabel ? `${vouchers} · ${quantitativeLabel}` : vouchers
+}
+
+/** Recorte só de quantitativos: o total vira "—", nunca "R$ 0,00" (PP-95). */
+function onlyQuantitative(totals: VoucherTotals): boolean {
+  return totals.count > 0 && totals.count === (totals.quantitativeCount ?? 0)
 }
 
 export interface ConsumedVouchersTableProps {
@@ -208,7 +226,10 @@ export function ConsumedVouchersTable({
                           )}
                         </td>
                         <td className="px-6 py-2 text-xs font-black text-text-base text-right">
-                          {formatCentsBRL(group.subtotalCents)}
+                          {/* Dia só de quantitativos: "—", nunca "R$ 0,00" (PP-95). */}
+                          {group.rows.every(isQuantitativeReference)
+                            ? '—'
+                            : formatCentsBRL(group.subtotalCents)}
                         </td>
                       </tr>
                     )}
@@ -234,21 +255,16 @@ export function ConsumedVouchersTable({
 
       {showFooter && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border/60 px-6 py-5 bg-page/40">
-          <div className="text-sm text-text-muted font-bold">
-            {totals && totals.quantitativeCount > 0 && (
-              <span>
-                {totals.quantitativeCount} voucher(s) de referência quantitativa (sem valor),
-                contados à parte.
-              </span>
-            )}
-          </div>
+          <div />
           <div className="text-right">
             <p className="text-xs font-black uppercase tracking-widest text-text-muted">
-              {totalLabel} ({totals?.count ?? '—'} vouchers)
+              {totalLabel} ({footerCountLabel(totals)})
             </p>
             {showValues && (
               <p className="text-2xl font-black text-text-base">
-                {totals?.sumCents !== undefined ? formatCentsBRL(totals.sumCents) : '—'}
+                {totals?.sumCents !== undefined && !onlyQuantitative(totals)
+                  ? formatCentsBRL(totals.sumCents)
+                  : '—'}
               </p>
             )}
           </div>

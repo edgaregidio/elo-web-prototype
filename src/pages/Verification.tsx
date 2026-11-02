@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Cpu, Printer, Scissors, Search, ShieldCheck, X, XCircle } from 'lucide-react'
 import { getVoucher } from '../features/vouchers/api/vouchers-api'
+import { QuantitativeBadge } from '../features/vouchers/components/QuantitativeBadge'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { PageHeader } from '../components/@core/PageHeader'
 import { usePermission } from '../features/auth/hooks/use-permission'
+import { formatVoucherValue, isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 
 export function Verification() {
   const { can } = usePermission()
@@ -69,18 +71,6 @@ export function Verification() {
     window.addEventListener('keydown', handleEsc)
     return () => window.removeEventListener('keydown', handleEsc)
   }, [])
-
-  const formatCurrency = (cents: number) => {
-    return (cents / 100).toLocaleString('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-    })
-  }
-
-  // Cortesia (PP-94, `quantitativeReference`) não tem valor em R$: mostra o
-  // rótulo, nunca "R$ 0,00" — o mesmo critério da lista e do detalhe.
-  const voucherValueLabel = (voucher: Voucher) =>
-    voucher.quantitativeReference === true ? 'Cortesia' : formatCurrency(voucher.valueSnapshotCents)
 
   const formatDate = (isoString?: string | null) => {
     if (!isoString) return 'N/A'
@@ -213,7 +203,7 @@ export function Verification() {
           <div
             className={`relative overflow-hidden bg-transparent rounded-b-sm transition-all duration-500 ${isZoomed ? 'max-h-[90vh] overflow-y-auto scrollbar-hide' : 'max-h-none'}`}
           >
-            <div className="animate-thermal-print shadow-2xl bg-[#fffef0] border-x border-b border-slate-300 p-6 flex flex-col gap-5 relative">
+            <div className="paper-surface animate-thermal-print shadow-2xl bg-[#fffef0] border-x border-b border-slate-300 p-6 flex flex-col gap-5 relative">
               <button
                 onClick={handleReset}
                 className="absolute top-2 right-2 p-2 bg-slate-200 hover:bg-slate-300 rounded-full text-slate-800 transition-colors z-[80] cursor-pointer"
@@ -259,12 +249,19 @@ export function Verification() {
                       <p className="text-xl font-black text-slate-900 mt-2 leading-tight">
                         {validationResult.benefit?.name ??
                           validationResult.benefitName ??
-                          voucherValueLabel(validationResult)}
+                          formatVoucherValue(validationResult)}
                       </p>
-                      {(validationResult.benefit?.name || validationResult.benefitName) && (
-                        <p className="text-xs font-bold text-slate-500 mt-1">
-                          {voucherValueLabel(validationResult)}
-                        </p>
+                      {/* Quantitativo: o selo no lugar do valor, nunca "R$ 0,00" (PP-95). */}
+                      {isQuantitativeVoucher(validationResult) ? (
+                        <div className="mt-2">
+                          <QuantitativeBadge />
+                        </div>
+                      ) : (
+                        (validationResult.benefit?.name || validationResult.benefitName) && (
+                          <p className="text-xs font-bold text-slate-500 mt-1">
+                            {formatVoucherValue(validationResult)}
+                          </p>
+                        )
                       )}
                     </div>
 

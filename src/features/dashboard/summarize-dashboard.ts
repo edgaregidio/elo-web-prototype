@@ -5,12 +5,18 @@ import type { EstablishmentDashboardSummary } from './types/dashboard-summary.ty
 export interface DashboardTotals {
   establishmentCount: EstablishmentCount
   issuedCount: number
+  /**
+   * Só as emissões com valor (`issuedCount` menos as quantitativas): o número
+   * do card "Vouchers Emitidos" (decisão do dono, 30/10) e a base da taxa.
+   */
+  financialIssuedCount: number
+  /** As emissões quantitativas, limitadas por estabelecimento ao `issuedCount`. */
+  quantitativeIssuedCount: number
   /** Só os consumos financeiros (PP-94); os quantitativos vão à parte. */
   consumedCount: number
   expiredCount: number
   /** "+ Q quantitativos" ao lado dos consumidos (PP-95). */
   quantitativeConsumedCount: number
-  quantitativeIssuedCount: number
   /**
    * % de consumidos financeiros sobre os emitidos financeiros (emitidos menos
    * os quantitativos) — a mesma conta da API por parceiro
@@ -29,28 +35,44 @@ export function summarizeDashboard(
   establishments: EstablishmentDashboardSummary[],
 ): DashboardTotals {
   let issuedCount = 0
+  let financialIssuedCount = 0
+  let quantitativeIssuedCount = 0
   let consumedCount = 0
   let expiredCount = 0
   let quantitativeConsumedCount = 0
-  let quantitativeIssuedCount = 0
   let totalDueCents = 0
   for (const item of establishments) {
     issuedCount += item.issuedCount
+    const quantitative = quantitativeIssuedOf(item)
+    quantitativeIssuedCount += quantitative
+    financialIssuedCount += item.issuedCount - quantitative
     consumedCount += item.consumedCount
     expiredCount += item.expiredCount
     quantitativeConsumedCount += item.quantitativeConsumedCount ?? 0
-    quantitativeIssuedCount += item.quantitativeIssuedCount ?? 0
     for (const statement of item.statements) totalDueCents += statement.totalDueCents ?? 0
   }
-  const financialIssued = issuedCount - quantitativeIssuedCount
   return {
     establishmentCount: countEstablishments(establishments),
     issuedCount,
+    financialIssuedCount,
+    quantitativeIssuedCount,
     consumedCount,
     expiredCount,
     quantitativeConsumedCount,
-    quantitativeIssuedCount,
-    usageRate: financialIssued > 0 ? (consumedCount / financialIssued) * 100 : null,
+    usageRate: financialIssuedCount > 0 ? (consumedCount / financialIssuedCount) * 100 : null,
     totalDueCents,
   }
+}
+
+/**
+ * As emissões quantitativas de um estabelecimento, limitadas ao seu
+ * `issuedCount`. Os dois contadores não são reconciliados no fechamento: um Q
+ * maior que o total viraria número financeiro negativo, que (somado) comeria
+ * as emissões reais dos outros estabelecimentos. Limitado aqui, financeiro +
+ * quantitativo = `issuedCount` sempre, e com dado coerente a base é a da API.
+ * Não é garantia contra taxa acima de 100%: um estabelecimento incoerente que
+ * tenha consumos ainda os soma ao numerador (review da PR #140).
+ */
+export function quantitativeIssuedOf(item: EstablishmentDashboardSummary): number {
+  return Math.min(Math.max(0, item.quantitativeIssuedCount ?? 0), item.issuedCount)
 }

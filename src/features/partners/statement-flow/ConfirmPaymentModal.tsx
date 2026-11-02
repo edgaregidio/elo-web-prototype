@@ -2,6 +2,7 @@ import { FileText, X } from 'lucide-react'
 import { usePermission } from '../../auth/hooks/use-permission'
 import { formatCentsBRL } from '../../../lib/format'
 import type { MonthlyStatement } from './monthly-statement'
+import { QuantitativeNote } from './QuantitativeNote'
 
 export function ConfirmPaymentModal({
   statement,
@@ -51,7 +52,10 @@ export function ConfirmPaymentModal({
           </div>
           <div className="flex justify-between gap-4 text-sm">
             <span className="font-bold text-text-muted">Brindes consumidos</span>
-            <span className="font-black text-text-base">{statement.consumedGifts}</span>
+            <span className="text-right">
+              <span className="font-black text-text-base">{statement.consumedGifts}</span>
+              <QuantitativeNote count={statement.quantitativeCount} />
+            </span>
           </div>
           <div className="flex justify-between gap-4 text-sm">
             <span className="font-bold text-text-muted">Valor</span>

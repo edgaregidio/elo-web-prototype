@@ -6,7 +6,10 @@ import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { WorkContextProvider } from '../features/context/WorkContextProvider'
 import { FinanceQueue } from './FinanceQueue'
 import { listStatements } from '../features/statements/api/statements-api'
-import type { StatementListItem, StatementStatus } from '../features/statements/types/statement.types'
+import type {
+  StatementListItem,
+  StatementStatus,
+} from '../features/statements/types/statement.types'
 import { useListPreferences } from '../hooks/use-list-preferences'
 
 vi.mock('../features/statements/api/statements-api', () => ({
@@ -28,7 +31,12 @@ vi.mock('../hooks/use-list-preferences', () => ({
 
 vi.mock('../features/establishments/api/establishments-api', () => ({
   listEstablishments: vi.fn(() =>
-    Promise.resolve({ items: [{ id: 'est-1', name: 'LUGANO', city: 'Gramado' }], total: 1, limit: 20, offset: 0 }),
+    Promise.resolve({
+      items: [{ id: 'est-1', name: 'LUGANO', city: 'Gramado' }],
+      total: 1,
+      limit: 20,
+      offset: 0,
+    }),
   ),
   getEstablishment: vi.fn(() => Promise.resolve({ id: 'est-1', name: 'LUGANO', city: 'Gramado' })),
 }))
@@ -96,10 +104,16 @@ describe('FinanceQueue', () => {
 
     expect(await screen.findByText('LUGANO')).toBeInTheDocument()
     await waitFor(() =>
-      expect(listStatements).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'SUBMITTED' }),
-      ),
+      expect(listStatements).toHaveBeenCalledWith(expect.objectContaining({ status: 'SUBMITTED' })),
     )
+  })
+
+  it('a coluna Vouchers leva "+ Q quantitativos" à parte (PP-25)', async () => {
+    mockByStatus({ SUBMITTED: [item({ id: 's1', consumedCount: 12, quantitativeCount: 4 })] })
+    render()
+
+    const row = (await screen.findByText('LUGANO')).closest('tr')!
+    expect(row).toHaveTextContent('+ 4 quantitativos')
   })
 
   it('mostra o contador de cada aba', async () => {

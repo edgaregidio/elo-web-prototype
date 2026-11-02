@@ -176,7 +176,12 @@ describe('Structure', () => {
   })
 
   it('Pendências: pede no máximo 100 por página (o teto da API) e lê todas; a contagem é o total', async () => {
-    vi.mocked(listCompanies).mockResolvedValue({ items: [company()], total: 1, limit: 200, offset: 0 })
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
     const unit = (n: number) =>
       pendingItem({
         subject: { id: `unit-${n}`, name: `SALA ${n}`, companyId: 'company-par', cityText: 'X' },
@@ -196,7 +201,12 @@ describe('Structure', () => {
   })
 
   it('Pendências: o número da aba é o total do servidor, e uma página fora do offset falha em vez de girar', async () => {
-    vi.mocked(listCompanies).mockResolvedValue({ items: [company()], total: 1, limit: 200, offset: 0 })
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
     // Servidor que ignora o offset: sempre a 1ª página, total 3.
     vi.mocked(listStructurePending).mockResolvedValue({
       items: [pendingItem()],
@@ -316,9 +326,7 @@ describe('Structure', () => {
 
     renderWithProviders(<Structure />)
 
-    expect(
-      await screen.findByText('Não foi possível carregar as empresas.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Não foi possível carregar as empresas.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
 
     expect(await screen.findByText('PAR')).toBeInTheDocument()
@@ -378,9 +386,7 @@ describe('Structure', () => {
     renderWithProviders(<Structure />)
     fireEvent.click(await screen.findByRole('button', { name: /Pendências/ }))
 
-    expect(
-      await screen.findByText('Não foi possível carregar as pendências.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Não foi possível carregar as pendências.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
 
     expect(await screen.findByText('GRAMADO - NOITE')).toBeInTheDocument()
@@ -480,9 +486,7 @@ describe('Structure', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Pendências/ }))
 
     expect(await screen.findByText('SALA SEM DECISAO')).toBeInTheDocument()
-    expect(
-      screen.getByText('Ninguém decidiu ainda se esta sala está ativa.'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Ninguém decidiu ainda se esta sala está ativa.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Confirmar sugestão/ })).toBeNull()
   })
 })

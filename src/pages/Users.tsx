@@ -136,7 +136,7 @@ export function Users() {
           <TruncatedText
             value={
               typeof row.original.role === 'string'
-                ? roleLabelById[row.original.role] ?? row.original.role
+                ? (roleLabelById[row.original.role] ?? row.original.role)
                 : row.original.role?.label || row.original.role?.name || 'Sem Perfil'
             }
             className="text-sm font-semibold text-text-muted"

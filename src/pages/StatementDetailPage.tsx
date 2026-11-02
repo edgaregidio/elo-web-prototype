@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { QuantitativeNote } from '../features/partners/statement-flow/QuantitativeNote'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -619,6 +620,8 @@ function StatementMonthView({
               </p>
               <p className="text-lg font-black text-text-base mt-0.5">
                 {statement.consumedGifts.toLocaleString('pt-BR')}
+                {/* PP-25: os quantitativos à parte, como no Fechamento e no Financeiro. */}
+                <QuantitativeNote count={statement.quantitativeCount} />
               </p>
             </div>
             {canViewMonetaryTotals && (

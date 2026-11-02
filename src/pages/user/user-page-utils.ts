@@ -45,8 +45,5 @@ const TAB_SUFFIXES = ['/senha', '/permissoes', '/concessoes', '/historico']
  */
 export function stripTabSuffix(pathname: string): string {
   const suffix = TAB_SUFFIXES.find((candidate) => pathname.endsWith(candidate))
-  return (suffix ? pathname.slice(0, pathname.length - suffix.length) : pathname).replace(
-    /\/$/,
-    '',
-  )
+  return (suffix ? pathname.slice(0, pathname.length - suffix.length) : pathname).replace(/\/$/, '')
 }

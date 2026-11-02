@@ -53,6 +53,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { UserPanelLayout } from './pages/panel/UserPanelLayout'
 import { OverviewSection } from './pages/panel/OverviewSection'
 import { SecuritySection } from './pages/panel/SecuritySection'
+import { Notifications } from './pages/Notifications'
 import { EmailVerificationPage } from './pages/EmailVerificationPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
@@ -432,6 +433,9 @@ export function MainRoutes() {
               <Route path="seguranca" element={<SecuritySection />} />
             </Route>
             <Route path="conta" element={<Navigate to="/meu-painel/seguranca" replace />} />
+            {/* Caixa de notificações (PP-91) — todo perfil, com ou sem vínculo,
+                sem gate de permissão: a API autentica e não exige flag. */}
+            <Route path="notificacoes" element={<Notifications />} />
             <Route element={<RequireMembership />}>
               <Route index element={<Home />} />
 

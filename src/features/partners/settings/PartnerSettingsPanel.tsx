@@ -1,15 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  Briefcase,
-  Building2,
-  CalendarDays,
-  MapPin,
-  Pencil,
-  Plus,
-  Tag,
-  Trash2,
-} from 'lucide-react'
+import { Briefcase, Building2, CalendarDays, MapPin, Pencil, Plus, Tag, Trash2 } from 'lucide-react'
 import { Can } from '../../auth/components/Can'
 import {
   setEstablishmentCompanies,
@@ -374,7 +365,6 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
           )}
         </div>
       </div>
-
     </>
   )
 }

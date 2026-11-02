@@ -4,6 +4,7 @@ import { AppError } from './AppError'
 import { httpError, networkError, timeoutError } from './factory'
 import { getErrorMessage } from './getErrorMessage'
 import { API_CODE_MESSAGES } from './sharedMessages'
+import { OPERATION_MESSAGES } from './operationMessages'
 
 describe('normalizeError — classificação por status', () => {
   it.each([
@@ -167,5 +168,38 @@ describe('normalizeError — revogação lógica de concessão (PP-384/PP-385)',
     const result = normalizeError(httpError('user.listGrants', 404, { technicalMessage: 'x' }))
     expect(result.message).not.toContain('revogada')
     expect(result.message.trim().length).toBeGreaterThan(0)
+  })
+})
+
+describe('normalizeError — preferência de notificação bloqueada (PP-89)', () => {
+  it('400 NOTIFICATION_PREFERENCE_LOCKED vira VALIDATION com o texto do catálogo', () => {
+    const result = normalizeError(
+      httpError('notification.updatePreferences', 400, {
+        technicalMessage: 'IN_APP of STATEMENT_REJECTED is locked',
+        code: 'NOTIFICATION_PREFERENCE_LOCKED',
+      }),
+    )
+
+    expect(result.kind).toBe('VALIDATION')
+    expect(result.code).toBe('NOTIFICATION_PREFERENCE_LOCKED')
+    expect(getErrorMessage(result)).toBe(API_CODE_MESSAGES.NOTIFICATION_PREFERENCE_LOCKED)
+    expect(result.message).not.toContain('STATEMENT_REJECTED')
+  })
+
+  it('400 sem código na escrita de preferências usa a mensagem da operação', () => {
+    const result = normalizeError(
+      httpError('notification.updatePreferences', 400, {
+        technicalMessage: 'unknown type X',
+      }),
+    )
+    expect(getErrorMessage(result)).toBe(OPERATION_MESSAGES['notification.updatePreferences'][400])
+    expect(result.message).not.toContain('unknown type')
+  })
+
+  it('404 ao marcar lida usa a mensagem da operação', () => {
+    const result = normalizeError(
+      httpError('notification.markRead', 404, { technicalMessage: 'not found' }),
+    )
+    expect(getErrorMessage(result)).toBe(OPERATION_MESSAGES['notification.markRead'][404])
   })
 })

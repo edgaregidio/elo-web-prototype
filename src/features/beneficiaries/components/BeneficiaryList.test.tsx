@@ -1268,7 +1268,6 @@ describe('BeneficiaryList', () => {
       expect(screen.queryByRole('option', { name: 'Parceiro' })).not.toBeInTheDocument()
       expect(screen.queryByRole('option', { name: 'A classificar' })).not.toBeInTheDocument()
     })
-
   })
 
   describe('reclassificar (PP-100)', () => {

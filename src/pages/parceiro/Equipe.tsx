@@ -42,6 +42,9 @@ export function Equipe() {
 
   const query = useTeam(params)
   const filtered = Boolean(params.search) || params.active !== undefined
+  // Sem estabelecimento na sessão a consulta fica desligada: `isPending` seria
+  // `true` para sempre e a tabela ficaria em "Carregando".
+  const noEstablishment = query.isPending && query.fetchStatus === 'idle'
 
   const columns = useMemo<ColumnDef<TeamMember, unknown>[]>(
     () => [
@@ -82,11 +85,17 @@ export function Equipe() {
         data={query.data?.items ?? []}
         total={query.data?.total ?? 0}
         list={list}
-        isPending={query.isPending}
+        isPending={query.isPending && !noEstablishment}
         isError={query.isError}
         onRetry={() => void query.refetch()}
         getRowHref={(row) => `/parceiro/equipe/${encodeURIComponent(row.id)}`}
-        emptyMessage={filtered ? 'Nenhum operador encontrado.' : 'Nenhum operador cadastrado.'}
+        emptyMessage={
+          noEstablishment
+            ? 'Sua conta não está vinculada a um estabelecimento.'
+            : filtered
+              ? 'Nenhum operador encontrado.'
+              : 'Nenhum operador cadastrado.'
+        }
       />
     </div>
   )

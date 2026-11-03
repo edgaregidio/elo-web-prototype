@@ -47,6 +47,15 @@ describe('vouchersApi', () => {
     })
   })
 
+  it('leva e-mail e telefone do beneficiário para a listagem (PP-598)', () => {
+    void listVouchers({ beneficiaryEmail: 'maria@', beneficiaryPhone: '+5562999999999' })
+
+    const url = vi.mocked(apiRequest).mock.calls.at(-1)?.[0] as string
+    const params = new URLSearchParams(url.split('?')[1])
+    expect(params.get('beneficiaryEmail')).toBe('maria@')
+    expect(params.get('beneficiaryPhone')).toBe('+5562999999999')
+  })
+
   it('repassa totals quando presentes, e devolve undefined quando ausentes', async () => {
     const totals = { count: 3, sumCents: 45000, quantitativeCount: 1 }
     vi.mocked(apiRequest).mockResolvedValueOnce({

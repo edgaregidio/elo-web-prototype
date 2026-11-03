@@ -8,8 +8,10 @@ import { notify } from '../../../components/@core/CustomToast'
 import { PageHeader } from '../../../components/@core/PageHeader'
 import { Dialog } from '../../../components/common/Dialog'
 import { DataTable, type ColumnDef } from '../../../components/list/DataTable'
+import { LIST_IDS, type ListId } from '../../../components/list/list-ids'
 import { ListToolbar } from '../../../components/list/ListToolbar'
 import { StatusBadge } from '../../../components/list/StatusBadge'
+import { TruncatedText } from '../../../components/list/TruncatedText'
 import { listBeneficiaries, updateBeneficiary } from '../api/beneficiaries-api'
 import type { ListBeneficiariesParams } from '../api/beneficiaries-api'
 import { Combobox } from '../../../components/common/Combobox'
@@ -48,6 +50,13 @@ const BRINDES_BREADCRUMB_LABELS: Record<BeneficiaryListPresetId, string> = {
   pj: 'PJ',
   casais: 'Casais',
   funcionarios: 'Funcionários',
+}
+
+/** Preferência de colunas por preset — cada página tem seu próprio conjunto de colunas (PP-468). */
+const LIST_ID_BY_PRESET: Record<BeneficiaryListPresetId, ListId> = {
+  pj: LIST_IDS.beneficiariesPj,
+  casais: LIST_IDS.beneficiariesCasais,
+  funcionarios: LIST_IDS.beneficiariesFuncionarios,
 }
 
 // 30s: rápido o bastante para o operador ver o "Sincronizando com o TSE"
@@ -387,23 +396,23 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
   const columns = useMemo<ColumnDef<Beneficiary, unknown>[]>(() => {
     const nomeEEmail = (b: Beneficiary) => (
-      <div>
-        <p className="text-sm font-bold text-text-base">{b.name}</p>
-        <p className="text-xs font-semibold text-text-muted">{b.email ?? '—'}</p>
+      <div className="min-w-0">
+        <TruncatedText value={b.name} className="text-sm font-bold text-text-base" />
+        <TruncatedText value={b.email ?? '—'} className="text-xs font-semibold text-text-muted" />
       </div>
     )
     const all: Record<BeneficiaryColumnId, ColumnDef<Beneficiary, unknown>> = {
       beneficiary: {
         id: 'beneficiary',
         header: 'Nome',
-        meta: { sortKey: 'name' },
+        meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => nomeEEmail(row.original),
       },
       // `name` do casal já é o derivado "nome1 e nome2".
       couple: {
         id: 'couple',
         header: 'Casal',
-        meta: { sortKey: 'name' },
+        meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => nomeEEmail(row.original),
       },
       document: {
@@ -411,13 +420,14 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
         header: preset.documentHeader,
         cell: ({ row }) => (
           <span className="text-sm font-semibold text-text-muted">
-            {companyProfileOf(row.original)?.document ?? '—'}
+            <TruncatedText value={companyProfileOf(row.original)?.document ?? '—'} />
           </span>
         ),
       },
       classification: {
         id: 'classification',
         header: 'Classificação',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => {
           const classification = companyProfileOf(row.original)?.classification
           if (!classification) return <span className="text-sm text-text-muted">—</span>
@@ -428,13 +438,20 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       phone: {
         id: 'phone',
         header: 'Telefone',
+        // Contato secundário (nome/documento já identificam a linha, e fica
+        // vazio com frequência em casal recém-sincronizado): some primeiro em
+        // telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => (
-          <span className="text-sm font-semibold text-text-muted">{row.original.phone ?? '—'}</span>
+          <span className="text-sm font-semibold text-text-muted">
+            <TruncatedText value={row.original.phone ?? '—'} />
+          </span>
         ),
       },
       sync: {
         id: 'sync',
         header: 'Sincronização',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => {
           const beneficiary = row.original
           const badge = syncBadgeOf(beneficiary)
@@ -472,7 +489,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
       actions: {
         id: 'actions',
         header: 'Ações',
-        meta: { align: 'right' },
+        meta: { align: 'right', essential: true, cardRole: 'actions' },
         cell: ({ row }) => {
           const beneficiary = row.original
           const { editavel, gate } = editPolicyOf(beneficiary)
@@ -598,6 +615,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
       <DataTable
         columns={columns}
+        listId={LIST_ID_BY_PRESET[preset.id]}
         data={beneficiariesList}
         total={total ?? 0}
         list={list}
@@ -671,93 +689,93 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
 
             <form onSubmit={handleSubmitForm} className="space-y-4">
               {editingBeneficiary.kind === 'COMPANY' ? (
-                  <>
-                    {/* Editar PJ. name, document e legalName são do TSE:
+                <>
+                  {/* Editar PJ. name, document e legalName são do TSE:
                         mostrados como contexto, nunca como input, e nunca vão
                         no PATCH — um input desabilitado que parece editável é
                         pior que uma linha de texto. */}
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">Nome</label>
+                    <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
+                      {editingBeneficiary.name}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="mb-2 block text-sm font-bold text-text-base">Nome</label>
+                      <label className="mb-2 block text-sm font-bold text-text-base">
+                        CNPJ / CPF
+                      </label>
                       <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
-                        {editingBeneficiary.name}
+                        {companyProfileOf(editingBeneficiary)?.document || '—'}
                       </div>
                     </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="mb-2 block text-sm font-bold text-text-base">
-                          CNPJ / CPF
-                        </label>
-                        <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
-                          {companyProfileOf(editingBeneficiary)?.document || '—'}
-                        </div>
-                      </div>
-                      <div>
-                        <label className="mb-2 block text-sm font-bold text-text-base">
-                          Razão social
-                        </label>
-                        <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
-                          {companyProfileOf(editingBeneficiary)?.legalName || '—'}
-                        </div>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-text-muted">
-                      Nome, documento e razão social vêm do TSE e só são editáveis por lá.
-                    </p>
-
                     <div>
                       <label className="mb-2 block text-sm font-bold text-text-base">
-                        Classificação
+                        Razão social
                       </label>
-                      <Combobox
-                        size="md"
-                        clearable={false}
-                        value={form.companyProfile?.classification ?? 'UNKNOWN'}
-                        onChange={(value) =>
-                          setForm({
-                            ...form,
-                            companyProfile: {
-                              ...form.companyProfile,
-                              classification:
-                                (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
-                            },
-                          })
-                        }
-                        options={classificationOptionsFor(
-                          preset,
-                          form.companyProfile?.classification ?? 'UNKNOWN',
-                        )}
-                      />
+                      <div className="flex h-12 items-center rounded-xl border border-border bg-input px-4 text-text-muted">
+                        {companyProfileOf(editingBeneficiary)?.legalName || '—'}
+                      </div>
                     </div>
+                  </div>
 
-                    <div>
-                      <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
-                      <input
-                        type="email"
-                        value={form.email ?? ''}
-                        onChange={(e) => setForm({ ...form, email: e.target.value })}
-                        placeholder="exemplo@email.com"
-                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                      />
-                    </div>
+                  <p className="text-xs text-text-muted">
+                    Nome, documento e razão social vêm do TSE e só são editáveis por lá.
+                  </p>
 
-                    <div>
-                      <label className="mb-2 block text-sm font-bold text-text-base">
-                        Telefone / WhatsApp
-                      </label>
-                      <input
-                        type="text"
-                        value={form.phone ?? ''}
-                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                        placeholder="+55 62 99999-0000"
-                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    {/* Editar casal: write-through pro TSE. `name` é MOSTRADO
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">
+                      Classificação
+                    </label>
+                    <Combobox
+                      size="md"
+                      clearable={false}
+                      value={form.companyProfile?.classification ?? 'UNKNOWN'}
+                      onChange={(value) =>
+                        setForm({
+                          ...form,
+                          companyProfile: {
+                            ...form.companyProfile,
+                            classification:
+                              (value as (typeof COMPANY_CLASSIFICATIONS)[number]) ?? 'UNKNOWN',
+                          },
+                        })
+                      }
+                      options={classificationOptionsFor(
+                        preset,
+                        form.companyProfile?.classification ?? 'UNKNOWN',
+                      )}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
+                    <input
+                      type="email"
+                      value={form.email ?? ''}
+                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      placeholder="exemplo@email.com"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">
+                      Telefone / WhatsApp
+                    </label>
+                    <input
+                      type="text"
+                      value={form.phone ?? ''}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      placeholder="+55 62 99999-0000"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Editar casal: write-through pro TSE. `name` é MOSTRADO
                         desabilitado, não escondido — diferente do CNPJ/Razão
                         social do ramo PJ acima (contexto em texto puro, sem
                         parecer campo), aqui faz sentido continuar parecendo um
@@ -765,97 +783,97 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                         Parceiros abaixo forem corrigidos e a sincronização
                         confirmar — um <input disabled> deixa essa relação
                         óbvia; uma div de só-leitura a esconderia. */}
+                  <div>
+                    <label
+                      htmlFor="casal-nome"
+                      className="mb-2 block text-sm font-bold text-text-base"
+                    >
+                      Nome
+                    </label>
+                    <input
+                      id="casal-nome"
+                      type="text"
+                      value={editingBeneficiary.name}
+                      disabled
+                      readOnly
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-muted outline-none disabled:cursor-not-allowed disabled:opacity-70"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label
-                        htmlFor="casal-nome"
-                        className="mb-2 block text-sm font-bold text-text-base"
-                      >
-                        Nome
+                      <label className="mb-2 block text-sm font-bold text-text-base">
+                        Parceiro 1
                       </label>
                       <input
-                        id="casal-nome"
                         type="text"
-                        value={editingBeneficiary.name}
-                        disabled
-                        readOnly
-                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-muted outline-none disabled:cursor-not-allowed disabled:opacity-70"
+                        value={form.coupleProfile?.partnerOneName ?? ''}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            coupleProfile: {
+                              ...form.coupleProfile,
+                              partnerOneName: e.target.value,
+                            },
+                          })
+                        }
+                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
                       />
                     </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="mb-2 block text-sm font-bold text-text-base">
-                          Parceiro 1
-                        </label>
-                        <input
-                          type="text"
-                          value={form.coupleProfile?.partnerOneName ?? ''}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              coupleProfile: {
-                                ...form.coupleProfile,
-                                partnerOneName: e.target.value,
-                              },
-                            })
-                          }
-                          className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-2 block text-sm font-bold text-text-base">
-                          Parceiro 2
-                        </label>
-                        <input
-                          type="text"
-                          value={form.coupleProfile?.partnerTwoName ?? ''}
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              coupleProfile: {
-                                ...form.coupleProfile,
-                                partnerTwoName: e.target.value,
-                              },
-                            })
-                          }
-                          className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                        />
-                      </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-bold text-text-base">
+                        Parceiro 2
+                      </label>
+                      <input
+                        type="text"
+                        value={form.coupleProfile?.partnerTwoName ?? ''}
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            coupleProfile: {
+                              ...form.coupleProfile,
+                              partnerTwoName: e.target.value,
+                            },
+                          })
+                        }
+                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                      />
                     </div>
+                  </div>
 
-                    <p className="text-xs text-text-muted">
-                      Nome é calculado pelo TSE a partir de Parceiro 1 e Parceiro 2 — corrigir os
-                      nomes aqui envia o comando ao TSE, e o Nome se atualiza sozinho quando a
-                      sincronização confirmar.
+                  <p className="text-xs text-text-muted">
+                    Nome é calculado pelo TSE a partir de Parceiro 1 e Parceiro 2 — corrigir os
+                    nomes aqui envia o comando ao TSE, e o Nome se atualiza sozinho quando a
+                    sincronização confirmar.
+                  </p>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
+                    <input
+                      type="email"
+                      value={form.email ?? ''}
+                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      placeholder="exemplo@email.com"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-bold text-text-base">Celular</label>
+                    <input
+                      type="text"
+                      value={form.phone ?? ''}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      placeholder="(62) 99999-0000"
+                      className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
+                    />
+                    <p className="mt-1 text-xs text-text-muted">
+                      Vazio é normal: o TSE só devolve o celular depois que a cadeia de
+                      sincronização automática estiver rodando. Preencher aqui envia o comando de
+                      atualização ao TSE.
                     </p>
-
-                    <div>
-                      <label className="mb-2 block text-sm font-bold text-text-base">E-mail</label>
-                      <input
-                        type="email"
-                        value={form.email ?? ''}
-                        onChange={(e) => setForm({ ...form, email: e.target.value })}
-                        placeholder="exemplo@email.com"
-                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-2 block text-sm font-bold text-text-base">Celular</label>
-                      <input
-                        type="text"
-                        value={form.phone ?? ''}
-                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                        placeholder="(62) 99999-0000"
-                        className="h-12 w-full rounded-xl border border-border bg-input px-4 text-text-base outline-none focus:border-primary transition-all"
-                      />
-                      <p className="mt-1 text-xs text-text-muted">
-                        Vazio é normal: o TSE só devolve o celular depois que a cadeia de
-                        sincronização automática estiver rodando. Preencher aqui envia o comando de
-                        atualização ao TSE.
-                      </p>
-                    </div>
-                  </>
+                  </div>
+                </>
               )}
 
               <div className="flex justify-end gap-3 pt-4">

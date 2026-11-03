@@ -313,8 +313,8 @@ describe('ContextBar — seletor de período', () => {
     expect(urlParams().get('periodo')).toBe('2025-01')
   })
 
-  it('em /relatorios, um rascunho vazio não volta o campo para o mês atual antes de sair dele', () => {
-    renderContextBar(user({ memberships: [PAR] }), '/relatorios?periodo=2025-01')
+  it('na Visão geral do parceiro, um rascunho vazio não volta o campo para o mês atual antes de sair dele', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/parceiros/est-1?periodo=2025-01')
 
     const input = screen.getByLabelText('Período')
     fireEvent.change(input, { target: { value: '' } })
@@ -339,8 +339,8 @@ describe('ContextBar — seletor de período', () => {
   // resumo sempre é de um mês — o atual, por padrão — e o campo vazio dava a
   // entender que nada estava filtrado. Mostra o mês atual sem escrevê-lo na
   // URL: só ao usuário escolher um período é que `?periodo=` aparece.
-  it('em /relatorios sem ?periodo=, mostra o mês atual no campo sem escrevê-lo na URL', () => {
-    renderContextBar(user({ memberships: [PAR] }), '/relatorios')
+  it('na Visão geral do parceiro sem ?periodo=, mostra o mês atual no campo sem escrevê-lo na URL', () => {
+    renderContextBar(user({ memberships: [PAR] }), '/parceiros/est-1')
 
     const input = screen.getByLabelText('Período')
     expect(input).toHaveValue(currentPeriod())

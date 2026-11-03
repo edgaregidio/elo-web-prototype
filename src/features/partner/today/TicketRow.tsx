@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
 import { VoucherCode } from '../../vouchers/components/VoucherCode'
 import type { Voucher } from '../../vouchers/types/voucher.types'
-import { formatVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
+import { formatPartnerVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
 import { formatTimeSaoPaulo } from './day-bounds'
 
 /**
@@ -38,7 +38,7 @@ export function TicketRow({ voucher }: { voucher: Voucher }) {
           {voucher.code && <VoucherCode code={voucher.code} copyable={false} />}
         </span>
         <span className="shrink-0 text-sm font-bold text-text-base">
-          {formatVoucherValue({
+          {formatPartnerVoucherValue({
             valueCents: voucher.valueSnapshotCents,
             quantitativeReference: isQuantitativeVoucher(voucher),
           })}

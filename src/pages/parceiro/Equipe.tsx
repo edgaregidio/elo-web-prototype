@@ -1,3 +1,4 @@
+import { LIST_IDS } from '../../components/list/list-ids'
 import { useMemo } from 'react'
 import { Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -76,6 +77,7 @@ export function Equipe() {
         ]}
       />
       <DataTable
+        listId={LIST_IDS.partnerTeam}
         columns={columns}
         data={query.data?.items ?? []}
         total={query.data?.total ?? 0}

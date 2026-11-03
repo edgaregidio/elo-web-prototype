@@ -65,7 +65,7 @@ export function PartnerNav({ isOpen, isRetracted, toggleMobile, toggleRetract }:
         end: false,
       })),
       // PP-748: a conta é de todo operador, sem flag; fica sempre por último.
-      { to: '/conta', label: 'Minha conta', icon: UserCog, end: false },
+      { to: '/meu-painel', label: 'Meu painel', icon: UserCog, end: false },
     ],
     [can],
   )

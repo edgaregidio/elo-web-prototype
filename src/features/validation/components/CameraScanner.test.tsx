@@ -1,10 +1,18 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ABSENT_TICKS, CameraScanner, DETECT_INTERVAL_MS, SLOW_AFTER_MS } from './CameraScanner'
+import {
+  ABSENT_TICKS,
+  CameraScanner,
+  DETECT_INTERVAL_MS,
+  FULL_FRAME_EVERY,
+  MAX_READ_PX,
+  SLOW_AFTER_MS,
+} from './CameraScanner'
 import { playScanBeep } from '../scan-sound'
 
 const decodeFromCanvas = vi.fn()
 const drawImage = vi.fn()
+const scale = vi.fn()
 vi.mock('../scan-sound', () => ({ playScanBeep: vi.fn() }))
 vi.mock('@zxing/browser', () => ({
   BrowserQRCodeReader: class {
@@ -77,7 +85,11 @@ describe('CameraScanner', () => {
     const { onRead } = setup()
     await flush()
     expect(getUserMedia).toHaveBeenCalledWith({
-      video: { facingMode: { ideal: 'environment' } },
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
       audio: false,
     })
     await tick(4)
@@ -151,9 +163,10 @@ describe('CameraScanner', () => {
         save: vi.fn(),
         restore: vi.fn(),
         translate: vi.fn(),
-        scale: vi.fn(),
+        scale,
       })
       drawImage.mockReset()
+      scale.mockReset()
     })
 
     it('BarcodeDetector lê só o recorte central (70% do lado menor), não o quadro todo', async () => {
@@ -185,6 +198,67 @@ describe('CameraScanner', () => {
       expect(onRead).toHaveBeenCalledTimes(1)
       expect(onRead).toHaveBeenCalledWith(QR)
       expect(detect).toHaveBeenCalledTimes(2)
+    })
+
+    it('BarcodeDetector: depois de ler espelhado, o quadro seguinte já começa espelhado', async () => {
+      detect.mockResolvedValueOnce([]).mockResolvedValue([{ rawValue: QR }])
+      setup()
+      await flush()
+      await tick(1)
+      // Quadro 1: normal (sem QR) e depois espelhado (leu).
+      expect(scale).toHaveBeenCalledTimes(1)
+      scale.mockClear()
+      detect.mockClear()
+      await tick(1)
+      // Quadro 2: uma só leitura, já espelhada.
+      expect(detect).toHaveBeenCalledTimes(1)
+      expect(scale).toHaveBeenCalledWith(-1, 1)
+    })
+
+    it('lê o canvas com willReadFrequently e reduz o recorte grande a MAX_READ_PX', async () => {
+      Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', {
+        configurable: true,
+        get: () => 1920,
+      })
+      Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', {
+        configurable: true,
+        get: () => 1080,
+      })
+      detect.mockResolvedValue([{ rawValue: QR }])
+      setup()
+      await flush()
+      await tick(1)
+      expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledWith('2d', {
+        willReadFrequently: true,
+      })
+      const side = Math.floor(1080 * 0.7)
+      expect(drawImage).toHaveBeenCalledWith(
+        expect.anything(),
+        (1920 - side) / 2,
+        (1080 - side) / 2,
+        side,
+        side,
+        0,
+        0,
+        MAX_READ_PX,
+        MAX_READ_PX,
+      )
+    })
+
+    it('a cada FULL_FRAME_EVERY tentativas sem QR no quadrado, lê a imagem inteira', async () => {
+      // Nada no quadrado (normal e espelhado) nas duas primeiras tentativas e na
+      // terceira; só a leitura da imagem inteira, logo depois, acha o QR.
+      let calls = 0
+      detect.mockImplementation(async () =>
+        ++calls === FULL_FRAME_EVERY * 2 + 1 ? [{ rawValue: QR }] : [],
+      )
+      const { onRead } = setup()
+      await flush()
+      await tick(FULL_FRAME_EVERY)
+      expect(onRead).toHaveBeenCalledWith(QR)
+      // 3 tentativas × 2 orientações no quadrado + 1 na imagem inteira = 7 leituras.
+      expect(calls).toBe(FULL_FRAME_EVERY * 2 + 1)
+      expect(drawImage).toHaveBeenLastCalledWith(expect.anything(), 0, 0, 640, 480, 0, 0, 640, 480)
     })
 
     it('BarcodeDetector: o recorte normal tem prioridade e não espelha à toa', async () => {
@@ -319,7 +393,7 @@ describe('CameraScanner', () => {
     fireEvent.click(screen.getByRole('button', { name: /Trocar câmera/ }))
     await flush()
     expect(getUserMedia).toHaveBeenLastCalledWith({
-      video: { deviceId: { exact: 'b' } },
+      video: { deviceId: { exact: 'b' }, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false,
     })
   })

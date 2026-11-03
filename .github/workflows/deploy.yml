@@ -121,7 +121,28 @@ jobs:
           aws s3 sync ../dist "s3://$BUCKET" \
             --delete \
             --exclude "index.html" \
+            --exclude "sw.js" \
+            --exclude "registerSW.js" \
+            --exclude "manifest.webmanifest" \
+            --exclude "icons/*" \
+            --exclude "apple-touch-icon.png" \
             --cache-control "public,max-age=31536000,immutable"
+
+          # PP-689: sw.js, registerSW.js e manifest.webmanifest não têm hash no
+          # nome. Como imutáveis, um sw.js ficaria um ano em cache e o app
+          # instalado nunca receberia o aviso de nova versão. Vão com o mesmo
+          # `no-cache` do index.html. O workbox-*.js TEM hash e segue no sync
+          # imutável. `registerSW.js` só existe se o build o gerar (hoje o
+          # registro é feito pelo bundle), por isso o teste de existência.
+          aws s3 cp ../dist/manifest.webmanifest "s3://$BUCKET/manifest.webmanifest" \
+            --cache-control "no-cache,must-revalidate" \
+            --content-type "application/manifest+json"
+          # Ícones do PWA também têm nome fixo (trocar o logo = rodar `pwa:icons`):
+          # imutáveis ficariam um ano no navegador e na borda.
+          aws s3 cp ../dist/icons "s3://$BUCKET/icons" --recursive \
+            --cache-control "no-cache,must-revalidate"
+          aws s3 cp ../dist/apple-touch-icon.png "s3://$BUCKET/apple-touch-icon.png" \
+            --cache-control "no-cache,must-revalidate"
 
           # O index.html é a única entrada mutável, e é o que aponta para os
           # assets novos. Cache longo AQUI faria o deploy ficar invisível até
@@ -129,11 +150,22 @@ jobs:
           aws s3 cp ../dist/index.html "s3://$BUCKET/index.html" \
             --cache-control "no-cache,must-revalidate"
 
-          # Invalidação só do index: os assets têm nome novo a cada build,
-          # então invalidar `/*` pagaria por caminhos que ninguém pediu.
+          # `sw.js` por ÚLTIMO, depois do index.html: um cliente que pegasse o sw.js
+          # novo com o index.html antigo ainda no ar faria o pré-cache de uma casca
+          # que aponta para assets já removidos pelo `--delete` e travaria a instalação.
+          for f in sw.js registerSW.js; do
+            if [ -f "../dist/$f" ]; then
+              aws s3 cp "../dist/$f" "s3://$BUCKET/$f" \
+                --cache-control "no-cache,must-revalidate"
+            fi
+          done
+
+          # Invalidação só dos caminhos SEM hash (index, sw.js, registerSW.js,
+          # manifesto): os assets têm nome novo a cada build, então invalidar
+          # `/*` pagaria por caminhos que ninguém pediu.
           aws cloudfront create-invalidation \
             --distribution-id "$DIST" \
-            --paths "/index.html" "/" \
+            --paths "/index.html" "/" "/sw.js" "/registerSW.js" "/manifest.webmanifest" "/icons/*" "/apple-touch-icon.png" \
             --query 'Invalidation.Id' --output text
 
       - name: onde ficou
@@ -223,7 +255,28 @@ jobs:
           aws s3 sync ../dist "s3://$BUCKET" \
             --delete \
             --exclude "index.html" \
+            --exclude "sw.js" \
+            --exclude "registerSW.js" \
+            --exclude "manifest.webmanifest" \
+            --exclude "icons/*" \
+            --exclude "apple-touch-icon.png" \
             --cache-control "public,max-age=31536000,immutable"
+
+          # PP-689: sw.js, registerSW.js e manifest.webmanifest não têm hash no
+          # nome. Como imutáveis, um sw.js ficaria um ano em cache e o app
+          # instalado nunca receberia o aviso de nova versão. Vão com o mesmo
+          # `no-cache` do index.html. O workbox-*.js TEM hash e segue no sync
+          # imutável. `registerSW.js` só existe se o build o gerar (hoje o
+          # registro é feito pelo bundle), por isso o teste de existência.
+          aws s3 cp ../dist/manifest.webmanifest "s3://$BUCKET/manifest.webmanifest" \
+            --cache-control "no-cache,must-revalidate" \
+            --content-type "application/manifest+json"
+          # Ícones do PWA também têm nome fixo (trocar o logo = rodar `pwa:icons`):
+          # imutáveis ficariam um ano no navegador e na borda.
+          aws s3 cp ../dist/icons "s3://$BUCKET/icons" --recursive \
+            --cache-control "no-cache,must-revalidate"
+          aws s3 cp ../dist/apple-touch-icon.png "s3://$BUCKET/apple-touch-icon.png" \
+            --cache-control "no-cache,must-revalidate"
 
           # O index.html e a unica entrada mutavel. Cache longo AQUI faria o
           # deploy ficar invisivel ate o TTL expirar — o bug classico de SPA
@@ -231,9 +284,19 @@ jobs:
           aws s3 cp ../dist/index.html "s3://$BUCKET/index.html" \
             --cache-control "no-cache,must-revalidate"
 
+          # `sw.js` por ÚLTIMO, depois do index.html: um cliente que pegasse o sw.js
+          # novo com o index.html antigo ainda no ar faria o pré-cache de uma casca
+          # que aponta para assets já removidos pelo `--delete` e travaria a instalação.
+          for f in sw.js registerSW.js; do
+            if [ -f "../dist/$f" ]; then
+              aws s3 cp "../dist/$f" "s3://$BUCKET/$f" \
+                --cache-control "no-cache,must-revalidate"
+            fi
+          done
+
           aws cloudfront create-invalidation \
             --distribution-id "$DIST" \
-            --paths "/index.html" "/" \
+            --paths "/index.html" "/" "/sw.js" "/registerSW.js" "/manifest.webmanifest" "/icons/*" "/apple-touch-icon.png" \
             --query 'Invalidation.Id' --output text
 
       - name: onde ficou, e para onde apontar o DNS

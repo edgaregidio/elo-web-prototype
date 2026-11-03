@@ -1,6 +1,7 @@
 import { PageHeader } from '../../components/@core/PageHeader'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { PARTNER_HOME } from '../../features/auth/permissions/first-allowed-route'
+import { MonthCards } from '../../features/partner-area/home/MonthCards'
 
 /**
  * Início da área do parceiro (PP-526): por enquanto só o ponto de chegada da
@@ -18,6 +19,7 @@ export function PartnerHome() {
         title={establishmentName || 'Área do parceiro'}
         subtitle="Bem-vindo à área do parceiro."
       />
+      <MonthCards />
     </div>
   )
 }

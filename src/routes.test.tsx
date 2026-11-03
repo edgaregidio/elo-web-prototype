@@ -849,16 +849,17 @@ describe('área do parceiro /parceiro (PP-526)', () => {
           'Validar em lote',
           'Consultar voucher',
           'Validados hoje',
+          'Meu painel',
         ])
       })
 
       it('administrador: o menu mostra todos os itens', async () => {
         renderAt('/parceiro', { user: as(ADMIN_FLAGS) })
         const nav = await screen.findByRole('navigation', { name: 'Menu do parceiro' })
-        expect(within(nav).getAllByRole('link')).toHaveLength(7)
+        expect(within(nav).getAllByRole('link')).toHaveLength(8)
       })
 
-      it.each(['/parceiro/extratos', '/parceiro/equipe'])(
+      it.each(['/parceiro/extratos', '/parceiro/extratos/s1', '/parceiro/equipe'])(
         'operador digitando %s vê o RestrictedCard, sem redirecionar',
         async (path) => {
           const { location } = renderAt(path, { user: as(OPERATOR_FLAGS) })
@@ -916,6 +917,20 @@ describe('área do parceiro /parceiro (PP-526)', () => {
       const { location } = renderAt('/parceiro/nao-existe', { user: PARTNER_USER })
       await waitFor(() => expect(location().pathname).toBe('/parceiro'))
     })
+
+    it.each([
+      ['/meu-painel/dados', 'account-phone-title'],
+      ['/meu-painel/avatar', 'account-avatar-title'],
+      ['/meu-painel/aparencia', 'account-appearance-title'],
+    ])(
+      '%s abre a seção do painel para a conta de parceiro (PP-747/PP-736/PP-749)',
+      async (path, titleId) => {
+        asPartner()
+        const { location } = renderAt(path, { user: PARTNER_USER })
+        await waitFor(() => expect(document.getElementById(titleId)).not.toBeNull())
+        expect(location().pathname).toBe(path)
+      },
+    )
 
     it('/conta segue acessível à conta de parceiro (redireciona para a Segurança, PP-258)', async () => {
       asPartner()

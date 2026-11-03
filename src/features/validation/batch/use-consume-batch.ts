@@ -76,8 +76,16 @@ export function useConsumeBatch(store: BatchQueueStore) {
       // As chaves ficam como estão — o reenvio devolve `replayed: true` em vez de baixar de novo.
       // 429/403/400/413 e o 409 de idempotência provam que nada foi gravado com essas chaves.
       if (isIdempotencyKeyConflict(appError)) {
-        // O 409 condena a chave: o reenvio só funciona com chave nova.
-        store.renewKeys(ids)
+        // O 409 condena a chave: o reenvio só funciona com chave nova — mas só para quem
+        // nunca foi enviado. Um item que já estava `uncertain` pode ter sido gravado
+        // por um envio anterior; chave nova baixaria o voucher duas vezes. Esse fica
+        // `uncertain` com a mesma chave (e o `occurredAt` original).
+        const sentBefore = items
+          .filter((item) => item.status === 'uncertain')
+          .map((item) => item.id)
+        const neverSent = ids.filter((id) => !sentBefore.includes(id))
+        if (neverSent.length > 0) store.renewKeys(neverSent)
+        if (sentBefore.length > 0) store.markUncertain(sentBefore)
       } else if (mayHaveBeenRecorded(appError)) {
         store.markUncertain(ids)
       } else {

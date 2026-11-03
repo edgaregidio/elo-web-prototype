@@ -39,6 +39,12 @@ export interface UseListStateConfig {
   filterOptions?: Partial<Record<string, readonly string[]>>
   defaultSort?: string
   defaultLimit?: number // 10
+  /**
+   * Teto do `limit` que a API aceita: o valor da URL é limitado a
+   * [1, maxLimit] ao ser lido, para um link editado à mão (`?limit=200`) não
+   * virar um 400 permanente. Sem ele, o limit da URL passa como veio.
+   */
+  maxLimit?: number
 }
 
 export interface ListState {
@@ -363,13 +369,21 @@ export function useListState(config: UseListStateConfig): ListState {
     [update, config.defaultSort],
   )
 
-  const page = Math.max(1, Number(effectiveSearchParams.get('page') ?? '1') || 1)
+  // Inteiro seguro: `?page=2.5`, `Infinity` ou `1e20` dariam um offset que a
+  // API recusa (400) para sempre.
+  const rawPage = Math.trunc(Number(effectiveSearchParams.get('page') ?? '1'))
+  const page = Number.isSafeInteger(rawPage) && rawPage >= 1 ? rawPage : 1
   const setPage = useCallback(
     (value: number) => update((next) => next.set('page', String(value)), true),
     [update],
   )
 
-  const limit = Number(effectiveSearchParams.get('limit') ?? String(defaultLimit)) || defaultLimit
+  const rawLimit =
+    Number(effectiveSearchParams.get('limit') ?? String(defaultLimit)) || defaultLimit
+  const limit =
+    config.maxLimit === undefined
+      ? rawLimit
+      : Math.min(config.maxLimit, Math.max(1, Math.trunc(rawLimit)))
   const setLimit = useCallback(
     (value: number) => update((next) => next.set('limit', String(value))),
     [update],

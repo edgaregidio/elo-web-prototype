@@ -22,6 +22,23 @@ import { listCompanies, listCompanyUnits } from '../../companies/api/companies-a
 import { issueVoucher, sendVoucherEmail } from '../../vouchers/api/vouchers-api'
 import { ApiError } from '../../../lib/api/api-error'
 import { notify } from '../../../components/@core/CustomToast'
+import { useListPreferences } from '../../../hooks/use-list-preferences'
+
+// Mesma razão dos `pages/*.test.tsx` (PP-469, Task 8): mocka o hook inteiro
+// (default 'table') pra ter um ponto único de onde forçar 'cards'. Nenhum
+// teste deste arquivo interage com o seletor de colunas (isso é coberto nos
+// testes das abas que o têm), então mockar o módulo inteiro aqui não afeta
+// nenhum outro `it`.
+vi.mock('../../../hooks/use-list-preferences', () => ({
+  useListPreferences: vi.fn(() => ({
+    columnOrder: undefined,
+    hiddenColumns: [],
+    viewMode: 'table',
+    setPreference: vi.fn(),
+    resetToDefault: vi.fn(),
+    isLoading: false,
+  })),
+}))
 
 function beneficiary(overrides: Partial<Beneficiary>): Beneficiary {
   return {
@@ -1223,7 +1240,6 @@ describe('BeneficiaryList', () => {
       expect(screen.queryByRole('option', { name: 'Parceiro' })).not.toBeInTheDocument()
       expect(screen.queryByRole('option', { name: 'A classificar' })).not.toBeInTheDocument()
     })
-
   })
 
   describe('reclassificar (PP-100)', () => {
@@ -1811,6 +1827,145 @@ describe('BeneficiaryList', () => {
       expect(await screen.findByRole('option', { name: 'Parceiro' })).toBeInTheDocument()
       expect(screen.getByRole('option', { name: 'A classificar' })).toBeInTheDocument()
       expect(screen.getByRole('option', { name: 'Funcionário' })).toBeInTheDocument()
+    })
+  })
+
+  // PP-469 (Task 9): `beneficiary`/`couple` é `cardRole: 'title'`,
+  // `classification`/`sync` são `'highlight'` e `actions` é `'actions'` —
+  // cobre os 3 presets, que compartilham este mesmo componente (mesmo
+  // espírito sequencial render/unmount de "colunas seguem o preset,
+  // na ordem do preset", acima).
+  describe('modo cards (PP-469)', () => {
+    afterEach(() => {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    })
+
+    it('cartão mostra o nome/casal como título e classificação/sincronização em destaque, nos 3 presets', async () => {
+      // `mockReturnValue` persistente (não `Once`): o `DataTable` re-renderiza
+      // conforme a consulta sai de pending, e uma 2ª chamada a
+      // `useListPreferences` cairia no mock padrão 'table' do topo do arquivo.
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'cards',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+
+      // PJ: classification UNKNOWN e sync CONFLICT, as duas colunas
+      // `highlight` desta preset com conteúdo visível.
+      listaSo(companyConflictBeneficiary)
+      const { unmount } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
+        { user: paganaUser() },
+      )
+      expect(await screen.findByText(companyConflictBeneficiary.name)).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('A classificar')).toBeInTheDocument()
+      expect(screen.getByText('Falhou: ALGUM_ERRO_PJ')).toBeInTheDocument()
+      unmount()
+
+      // Casais: sem coluna de classificação — só `sync` como `highlight`.
+      listaSo(pendingBeneficiary)
+      const { unmount: unmount2 } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />,
+        { user: paganaUser() },
+      )
+      expect(await screen.findByText(pendingBeneficiary.name)).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('Sincronizando com o TSE')).toBeInTheDocument()
+      unmount2()
+
+      // Funcionários: também sem coluna de classificação — só `sync`.
+      const employeePendingBeneficiary = beneficiary({
+        id: 'ben-employee-pending',
+        kind: 'COMPANY',
+        name: 'Joana Funcionária',
+        profile: { classification: 'EMPLOYEE', document: '123.456.789-00', legalName: null },
+        sync: { status: 'PENDING', requestedAt: '2026-01-01T00:00:00.000Z', error: null },
+      })
+      listaSo(employeePendingBeneficiary)
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
+        user: paganaUser(),
+      })
+      expect(await screen.findByText(employeePendingBeneficiary.name)).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('Sincronizando com o TSE')).toBeInTheDocument()
+    })
+  })
+
+  // PP-470 (Task 6): `phone` é o contato secundário desta lista (nome/
+  // documento já identificam a linha, e fica vazio com frequência em casal
+  // recém-sincronizado) — some primeiro em telas estreitas. Cobre os 3
+  // presets: PJ e Casais têm a coluna `phone`, Funcionários não a inclui
+  // (`beneficiary-list-presets.ts`), então nem entra no DOM para ela.
+  describe('priority responsiva (PP-470)', () => {
+    it('coluna "Telefone" tem priority low em PJ e Casais (some até md, só aparece em lg+)', async () => {
+      listaSo(companyConflictBeneficiary)
+      const { unmount } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
+        { user: paganaUser() },
+      )
+      await screen.findByText(companyConflictBeneficiary.name)
+      expect(screen.getByRole('columnheader', { name: 'Telefone' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+      unmount()
+
+      listaSo(pendingBeneficiary)
+      const { unmount: unmount2 } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />,
+        { user: paganaUser() },
+      )
+      await screen.findByText(pendingBeneficiary.name)
+      expect(screen.getByRole('columnheader', { name: 'Telefone' })).toHaveClass(
+        'hidden',
+        'lg:table-cell',
+      )
+      unmount2()
+    })
+
+    it('Funcionários não tem coluna "Telefone" (fora do preset, não é afetada)', async () => {
+      listaSo(employeeBeneficiary)
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
+        user: paganaUser(),
+      })
+      await screen.findByText(employeeBeneficiary.name)
+      expect(screen.queryByRole('columnheader', { name: 'Telefone' })).not.toBeInTheDocument()
+    })
+
+    // Achado 1 (revisão final PP-470): sem `priority: 'high'` na coluna que
+    // identifica a linha, ela some junto com todas as colunas `'medium'`
+    // (default) entre 640-767px, deixando a tabela sem jeito de saber qual
+    // linha é qual. Cobre os dois presets com header `cardRole: 'title'`
+    // próprio: `beneficiary` ("Nome") e `couple` ("Casal").
+    it('coluna de identificação da linha nunca ganha classe de ocultação (presets "beneficiary" e "couple")', async () => {
+      listaSo(companyConflictBeneficiary)
+      const { unmount } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
+        { user: paganaUser() },
+      )
+      await screen.findByText(companyConflictBeneficiary.name)
+      expect(screen.getByRole('columnheader', { name: 'Nome' })).not.toHaveClass('hidden')
+      unmount()
+
+      listaSo(pendingBeneficiary)
+      const { unmount: unmount2 } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />,
+        { user: paganaUser() },
+      )
+      await screen.findByText(pendingBeneficiary.name)
+      expect(screen.getByRole('columnheader', { name: 'Casal' })).not.toHaveClass('hidden')
+      unmount2()
     })
   })
 })

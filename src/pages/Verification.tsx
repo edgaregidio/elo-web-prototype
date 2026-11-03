@@ -3,6 +3,7 @@ import { Scissors, ShieldCheck, XCircle } from 'lucide-react'
 import { getVoucher } from '../features/vouchers/api/vouchers-api'
 import { CodeLookup } from '../features/validation/components/CodeLookup'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { QuantitativeBadge } from '../features/vouchers/components/QuantitativeBadge'
 import { VoucherCode } from '../features/vouchers/components/VoucherCode'
 import { PageHeader } from '../components/@core/PageHeader'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -71,20 +72,17 @@ function VoucherTicket({ voucher }: { voucher: Voucher }) {
           Brinde Autorizado
         </p>
         <p className="text-xl font-black text-slate-900 mt-2 leading-tight">
-          {voucher.benefit?.name ??
-            voucher.benefitName ??
-            formatVoucherValue({
-              valueCents: voucher.valueSnapshotCents,
-              quantitativeReference: isQuantitativeVoucher(voucher),
-            })}
+          {voucher.benefit?.name ?? voucher.benefitName ?? formatVoucherValue(voucher)}
         </p>
-        {(voucher.benefit?.name || voucher.benefitName) && (
-          <p className="text-xs font-bold text-slate-500 mt-1">
-            {formatVoucherValue({
-              valueCents: voucher.valueSnapshotCents,
-              quantitativeReference: isQuantitativeVoucher(voucher),
-            })}
-          </p>
+        {/* Quantitativo: o selo no lugar do valor, nunca "R$ 0,00" (PP-95). */}
+        {isQuantitativeVoucher(voucher) ? (
+          <div className="mt-2">
+            <QuantitativeBadge />
+          </div>
+        ) : (
+          (voucher.benefit?.name || voucher.benefitName) && (
+            <p className="text-xs font-bold text-slate-500 mt-1">{formatVoucherValue(voucher)}</p>
+          )
         )}
       </div>
 

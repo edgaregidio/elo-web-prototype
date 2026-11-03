@@ -6,15 +6,17 @@ import { canIssueDirectly } from '../features/vouchers/can-issue-directly'
 import { AdminBlock } from './home/AdminBlock'
 import { FinanceBlock } from './home/FinanceBlock'
 import { OperationsBlock } from './home/OperationsBlock'
+import { planHome, type HomeBlockPlanInput } from './home/home-plan'
 
 /**
- * Início por perfil (PP-98, spec §3.1): um bloco por permissão efetiva, na
- * ordem Administrativo → Financeiro → Operacional — vários podem aparecer
- * juntos. Sem nenhum bloco aplicável, os atalhos do menu visível (o
+ * Início por perfil (PP-98, completado no PP-106): um bloco por permissão
+ * efetiva, na ordem Administrativo → Financeiro → Operacional — vários podem
+ * aparecer juntos, somados sem repetir indicador (`planHome`). Os números
+ * seguem empresa, sala e período do cabeçalho. Sem nenhum bloco aplicável, os atalhos do menu visível (o
  * placeholder original da Task 3) continuam servindo de página inicial.
  */
 export function Home() {
-  const { user, can, isCentral } = usePermission()
+  const { user, can, isCentral, canViewMonetaryTotals } = usePermission()
   const showAdmin = can('canManageUsers')
   // O Operacional é o perfil de quem emite (`canIssueVouchers`, spec §3.1),
   // e só aparece se tiver o que mostrar. Conta de parceiro também carrega
@@ -28,6 +30,55 @@ export function Home() {
   const showFinance = can('canReviewStatements') && !showOperations
   const hasProfileBlock = showAdmin || showFinance || showOperations
 
+  // Cada widget só com a flag que a API exige da chamada dele (T16.1f).
+  const monthly = can('canViewMonthlyHistory')
+  const readStatements = can({ any: ['canReviewStatements', 'canViewPartnerStatementPage'] })
+  const readVouchers = can('canReadQrCodeAndCode')
+  const blocks: HomeBlockPlanInput[] = []
+  if (showAdmin) {
+    blocks.push({
+      id: 'admin',
+      widgets: [
+        { id: 'issued', allowed: monthly },
+        { id: 'consumed', allowed: monthly },
+        { id: 'usageRate', allowed: monthly },
+        { id: 'payoutMonth', allowed: monthly && canViewMonetaryTotals },
+        { id: 'activeEstablishments', allowed: monthly },
+        { id: 'miniChart', allowed: monthly },
+        { id: 'awaitingInvoice', allowed: readStatements },
+        { id: 'invoiceReceived', allowed: readStatements },
+        { id: 'recentBillings', allowed: monthly },
+        { id: 'latestVouchers', allowed: readVouchers },
+      ],
+    })
+  }
+  if (showFinance) {
+    blocks.push({
+      id: 'finance',
+      widgets: [
+        { id: 'payoutMonth', allowed: monthly && canViewMonetaryTotals },
+        { id: 'pendingPayment', allowed: readStatements },
+        { id: 'aging', allowed: monthly },
+        { id: 'miniChart', allowed: monthly },
+        { id: 'statusQueue', allowed: readStatements },
+        { id: 'recentStatements', allowed: readStatements },
+      ],
+    })
+  }
+  if (showOperations) {
+    blocks.push({
+      id: 'operations',
+      widgets: [
+        { id: 'issued', allowed: readVouchers },
+        { id: 'consumed', allowed: readVouchers },
+        { id: 'miniChart', allowed: monthly },
+        { id: 'expiringVouchers', allowed: readVouchers },
+        { id: 'latestVouchers', allowed: readVouchers },
+      ],
+    })
+  }
+  const plan = planHome(blocks)
+
   const shortcuts: NavLeaf[] = visibleNav(can, isCentral)
     .flatMap((entry) => (entry.kind === 'leaf' ? [entry] : entry.children))
     .filter((leaf) => leaf.to !== '/')
@@ -38,9 +89,9 @@ export function Home() {
 
       {hasProfileBlock ? (
         <div className="flex flex-col gap-6 md:gap-8">
-          {showAdmin && <AdminBlock />}
-          {showFinance && <FinanceBlock />}
-          {showOperations && <OperationsBlock />}
+          {showAdmin && <AdminBlock widgets={plan.admin} />}
+          {showFinance && <FinanceBlock widgets={plan.finance} />}
+          {showOperations && <OperationsBlock widgets={plan.operations} />}
         </div>
       ) : (
         <nav aria-label="Atalhos">

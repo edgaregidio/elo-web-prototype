@@ -1,6 +1,6 @@
 import { formatDate } from '../../../lib/format'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
-import { formatVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
+import { formatPartnerVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
 import { resolveOutcomeCopy } from '../outcomes'
 import type { BatchItem } from './batch-queue-store'
 
@@ -38,7 +38,7 @@ function Line({ item }: { item: BatchItem }) {
       <div className="flex items-start justify-between gap-3">
         <span className="min-w-0 break-words text-sm font-black text-text-base">{benefit}</span>
         <span className="shrink-0 text-sm font-bold text-text-base">
-          {formatVoucherValue({
+          {formatPartnerVoucherValue({
             valueCents: voucher.valueSnapshotCents,
             quantitativeReference: isQuantitativeVoucher(voucher),
           })}

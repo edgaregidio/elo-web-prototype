@@ -1,11 +1,13 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   Building2,
   CalendarDays,
+  Check,
   Clock,
+  Copy,
   FileText,
   Gift,
   Mail,
@@ -14,17 +16,21 @@ import {
   User as UserIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { notify } from '../components/@core/CustomToast'
+import { PARTNERS_READ } from '../components/@core/nav-items'
 import { InfoRow } from '../components/detail/InfoRow'
 import { MiniMetric } from '../components/detail/MiniMetric'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import { valueOptionsOf } from '../features/benefits/value-options'
+import { partnerBasePath } from '../features/partners/partner-paths'
 import {
   getVoucher,
   getVoucherNotifications,
   getVoucherTimeline,
   getVoucherTse,
+  getVoucherValidations,
 } from '../features/vouchers/api/vouchers-api'
 import {
   useOptionalSection,
@@ -32,9 +38,12 @@ import {
 } from '../features/vouchers/hooks/use-optional-section'
 import { VoucherNotificationsTable } from '../features/vouchers/components/VoucherNotificationsTable'
 import { VoucherCode } from '../features/vouchers/components/VoucherCode'
+import { VoucherValidationsTable } from '../features/vouchers/components/VoucherValidationsTable'
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { ValueHiddenBadge } from '../features/vouchers/components/ValueHiddenBadge'
+import { VoucherValue } from '../features/vouchers/components/VoucherValue'
 import { useScheduledInvalidation } from '../features/vouchers/hooks/use-scheduled-invalidation'
 import {
   describeActor,
@@ -50,7 +59,11 @@ import {
 } from '../features/vouchers/voucher-status'
 import type { TimelineItem } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
-import { formatVoucherValue, isQuantitativeVoucher } from '../features/vouchers/voucher-value'
+import {
+  formatPartnerVoucherValue,
+  formatVoucherValue,
+  isQuantitativeVoucher,
+} from '../features/vouchers/voucher-value'
 import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
 import { formatDateTimeSaoPaulo } from '../features/partner/today/day-bounds'
 import { queryKeys } from '../lib/query/query-keys'
@@ -153,11 +166,16 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
   const idOrCode = params.idOrCode ?? params.id ?? ''
   const location = useLocation()
   const backTo = partnerScope ? partnerBackTarget(location.state) : '/vouchers'
-  const { hasPermission } = usePermission()
+  const { hasPermission, can } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
   // Sem a permissão a API responderia 403: no escopo do parceiro nem se pergunta.
   const canSeeNotifications = !partnerScope || canIssue
   const canSeeTse = !partnerScope || hasPermission('canViewAudit')
+  // `/parceiros/:partnerId` exige PARTNERS_READ (routes.tsx); sem essa
+  // permissão o link levaria a um redirect silencioso para "/"
+  // (RequirePermission → <Navigate to="/" replace/>), mesmo padrão que
+  // GlobalSearch.tsx já segue para não oferecer um link morto.
+  const canViewPartner = can(PARTNERS_READ)
   // O modal é de UMA abertura: `{ id, nonce }`, com nonce novo a cada
   // abertura — o nonce é a `key`, então cada abertura é uma instância nova
   // (formulário vazio, mutation própria). Uma instância fechada antes do 202
@@ -173,7 +191,10 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
     setModalRoute(idOrCode)
     setEmailModal(null)
   }
+  const [copiedTseId, setCopiedTseId] = useState(false)
+  const copiedTseIdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const unrecordedNoteId = useId()
+  useEffect(() => () => clearTimeout(copiedTseIdTimer.current), [])
 
   const voucherQuery = useQuery({
     queryKey: queryKeys.vouchers.detail(idOrCode),
@@ -195,6 +216,11 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
     queryKeys.vouchers.notifications(voucherId),
     () => getVoucherNotifications(voucherId),
     hasVoucher && canSeeNotifications,
+  )
+  const validations = useOptionalSection(
+    queryKeys.vouchers.validations(voucherId),
+    () => getVoucherValidations(voucherId),
+    hasVoucher,
   )
   const tse = useOptionalSection(
     queryKeys.vouchers.tse(voucherId),
@@ -287,8 +313,25 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
   const tseBaixa = consumedEvent ? isTseBaixa(consumedEvent) : false
   // Origem que esta Web ainda não conhece aparece crua, não em branco.
   const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
-  // A lista do benefício pode ter mudado depois da emissão.
-  const valueOutOfOptions = options.length > 0 && !options.includes(v.valueSnapshotCents)
+  // A lista do benefício pode ter mudado depois da emissão. Um quantitativo
+  // não tem valor a comparar: o carimbo é do voucher, e o benefício pode ter
+  // ganho valores depois (o TSE reclassifica) — nada de "R$ 0,00" aqui.
+  const quantitative = isQuantitativeVoucher(v)
+  const valueOutOfOptions =
+    !quantitative && options.length > 0 && !options.includes(v.valueSnapshotCents)
+  const isThisVoucherValue = (cents: number) => !quantitative && cents === v.valueSnapshotCents
+
+  const handleCopyTseId = async (tseId: string) => {
+    try {
+      await navigator.clipboard.writeText(tseId)
+      setCopiedTseId(true)
+      notify.success('ID copiado!', `O ID do casal no TSE (${tseId}) foi copiado.`)
+      clearTimeout(copiedTseIdTimer.current)
+      copiedTseIdTimer.current = setTimeout(() => setCopiedTseId(false), 2000)
+    } catch {
+      notify.error('Erro ao copiar', 'Não foi possível copiar o ID do casal no TSE.')
+    }
+  }
 
   const actionClass = (enabled: boolean) =>
     `inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
@@ -328,8 +371,10 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                 <Ticket className="w-8 h-8 md:w-10 md:h-10" />
               </div>
               <div className="min-w-0">
-                <div className="mb-2">
+                <div className="mb-2 flex flex-wrap gap-1.5">
                   <StatusBadge tone={badge.tone} label={badge.label} />
+                  {/* PP-25: o selo de referência quantitativa mora no valor
+                      (`VoucherValue`, "—" + selo), não repetido aqui. */}
                 </div>
                 {partnerScope && !v.code ? (
                   // Sem `canConsumeByCode` a API não envia o código: o voucher é
@@ -352,11 +397,14 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                 <p className="text-sm text-text-muted font-medium mt-3">
                   Valor oficial:{' '}
                   <span className="font-black text-text-base">
-                    {formatVoucherValue({
-                      valueCents: v.valueSnapshotCents,
-                      quantitativeReference: isQuantitativeVoucher(v),
-                    })}
+                    <VoucherValue voucher={v} />
                   </span>
+                  {/* Quantitativo não tem valor a ocultar: só o selo dele. */}
+                  {v.showsValue === false && !quantitative && (
+                    <span className="ml-2 align-middle">
+                      <ValueHiddenBadge />
+                    </span>
+                  )}
                   {' · '}Origem: {origin}
                 </p>
               </div>
@@ -421,11 +469,21 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
               value={v.benefit?.name ?? v.benefitName ?? '—'}
             />
             {!partnerScope && (
-              <InfoRow
-                icon={<Building2 size={16} />}
-                label="Estabelecimento"
-                value={v.establishment?.name ?? v.establishmentName ?? '—'}
-              />
+              <>
+                <InfoRow
+                  icon={<Building2 size={16} />}
+                  label="Estabelecimento"
+                  value={v.establishment?.name ?? v.establishmentName ?? '—'}
+                />
+                {v.establishment?.id && canViewPartner && (
+                  <Link
+                    to={partnerBasePath(v.establishment.id)}
+                    className="inline-block text-xs font-black text-primary hover:underline"
+                  >
+                    Ver parceiro
+                  </Link>
+                )}
+              </>
             )}
             {options.length > 0 && (
               <div>
@@ -436,19 +494,15 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                   {options.map((c) => (
                     <MiniMetric
                       key={c}
-                      label={c === v.valueSnapshotCents ? 'Deste voucher' : 'Opção'}
+                      label={isThisVoucherValue(c) ? 'Deste voucher' : 'Opção'}
                       value={formatCentsBRL(c)}
-                      highlight={c === v.valueSnapshotCents}
+                      highlight={isThisVoucherValue(c)}
                     />
                   ))}
                 </div>
                 {valueOutOfOptions && (
                   <p className="mt-2 text-[11px] font-medium text-text-muted">
-                    Valor do voucher (fora da lista atual):{' '}
-                    {formatVoucherValue({
-                      valueCents: v.valueSnapshotCents,
-                      quantitativeReference: isQuantitativeVoucher(v),
-                    })}
+                    Valor do voucher (fora da lista atual): {formatVoucherValue(v)}
                   </p>
                 )}
               </div>
@@ -468,6 +522,30 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
             />
             {v.beneficiary?.email && (
               <InfoRow icon={<Mail size={16} />} label="E-mail" value={v.beneficiary.email} />
+            )}
+            {v.beneficiaryKind === 'COUPLE' && v.beneficiaryTseId && (
+              <div className="flex items-center gap-3 rounded-2xl bg-page/50 border border-border/50 p-4 min-w-0">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                    ID do casal no TSE
+                  </p>
+                  <p className="text-sm font-bold text-text-base truncate mt-1">
+                    {v.beneficiaryTseId}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyTseId(v.beneficiaryTseId!)}
+                  className={actionClass(true)}
+                >
+                  {copiedTseId ? (
+                    <Check size={16} className="text-green-500" />
+                  ) : (
+                    <Copy size={16} />
+                  )}
+                  Copiar
+                </button>
+              </div>
             )}
           </DetailCard>
         </div>
@@ -605,6 +683,12 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
               {(data) => <VoucherNotificationsTable items={data} />}
             </OptionalCard>
           )}
+          {/* Validações é leitura da GAV: fora do escopo do parceiro. */}
+          {!partnerScope && (
+            <OptionalCard title="Validações" section={validations}>
+              {(data) => <VoucherValidationsTable items={data} />}
+            </OptionalCard>
+          )}
           {canSeeTse && (
             <OptionalCard title="TSE" section={tse}>
               {(data) => <VoucherTseCard info={data} />}
@@ -631,7 +715,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
             <div>
               <dt className="font-bold">Valor</dt>
               <dd>
-                {formatVoucherValue({
+                {formatPartnerVoucherValue({
                   valueCents: v.valueSnapshotCents,
                   quantitativeReference: isQuantitativeVoucher(v),
                 })}

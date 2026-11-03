@@ -21,6 +21,9 @@ export async function getDashboardSummary(
   const searchParams = new URLSearchParams()
   if (params.from) searchParams.set('from', params.from)
   if (params.to) searchParams.set('to', params.to)
+  if (params.establishment) searchParams.set('establishment', params.establishment)
+  if (params.company) searchParams.set('company', params.company)
+  for (const unit of params.salesUnit ?? []) searchParams.append('salesUnit', unit)
 
   const query = searchParams.toString()
   const response = await apiRequest<WireSummary | undefined>(

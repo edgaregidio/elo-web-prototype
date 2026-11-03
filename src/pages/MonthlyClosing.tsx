@@ -13,6 +13,7 @@ import {
 import { notify } from '../components/@core/CustomToast'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
+import { QuantitativeNote } from '../features/partners/statement-flow/QuantitativeNote'
 import { Can } from '../features/auth/components/Can'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { requirementForPath } from '../features/auth/permissions/route-permissions'
@@ -690,9 +691,23 @@ export function MonthlyClosing() {
                             inteiro no `title`.
                           */}
                           <div className={PARTNER_CELL_CLASS}>
-                            <span className="truncate" title={item.establishment?.name}>
-                              {item.establishment?.name ?? '—'}
-                            </span>
+                            {/* O nome abre a página do extrato do mês (PP-59). A tela
+                                já é atrás de `canReviewStatements`, o mesmo requisito
+                                da rota de destino. Sem o parceiro na linha não há
+                                endereço a montar. */}
+                            {item.establishment?.id && item.establishment.name ? (
+                              <Link
+                                to={`/financeiro/extratos/${item.establishment.id}/${item.period}`}
+                                className="truncate hover:text-primary hover:underline"
+                                title={item.establishment.name}
+                              >
+                                {item.establishment.name}
+                              </Link>
+                            ) : (
+                              <span className="truncate" title={item.establishment?.name}>
+                                {item.establishment?.name ?? '—'}
+                              </span>
+                            )}
                             {blockers.length > 0 && (
                               <span
                                 data-slot="row-blocker"
@@ -722,7 +737,11 @@ export function MonthlyClosing() {
                             )}
                           </div>
                         </td>
-                        <td className={`${TD_CLASS} text-right`}>{item.consumedCount}</td>
+                        <td className={`${TD_CLASS} text-right`}>
+                          {item.consumedCount}
+                          {/* PP-95: o Q fica à parte, fora da contagem e do valor. */}
+                          <QuantitativeNote count={item.quantitativeCount ?? 0} />
+                        </td>
                         <td className={`${TD_CLASS} font-bold text-right`}>
                           {formatCentsBRL(item.totalDueCents)}
                         </td>

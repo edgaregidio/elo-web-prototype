@@ -4,6 +4,7 @@ import {
   changePasswordWithRestrictedTokenApi,
   getMeApi,
   loginApi,
+  logoutApi,
 } from '../api/auth-api'
 import {
   AUTH_NO_ACTIVE_MEMBERSHIP_EVENT,
@@ -189,6 +190,8 @@ function mergeProfile(prev: User, profile: User): User {
     capabilities: profile.capabilities ?? prev.capabilities,
     memberships: profile.memberships ?? prev.memberships,
     cities: profile.cities ?? prev.cities,
+    // PP-91: o contador do sino vem só do /auth/me.
+    notifications: profile.notifications ?? prev.notifications,
   }
 }
 
@@ -268,9 +271,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setRestoreFailed(false)
   }, [setUserState, setPendingState])
 
-  /** "Sair": limpa o par NA HORA (sem esperar a trava) e a tela. */
+  /**
+   * "Sair": limpa o par NA HORA (sem esperar a trava) e a tela.
+   *
+   * PP-446: também revoga a sessão no servidor (PP-444) — sem isso o refresh
+   * token continuava bom por ~30 dias depois do "Sair". O `if (tokens)` já
+   * existia para não chamar `logoutNow()` de novo sobre um par que já foi
+   * limpo; ele também é, por construção, o discriminador certo para a
+   * chamada de rede nova: todo caminho que só REAGE a um logout que já
+   * aconteceu — `endQuietly` (mesma aba, evento silencioso) e
+   * `followOtherTab` (aba que não clicou em "Sair") — chega aqui com o par
+   * JÁ vazio, porque é reação à limpeza, não a causa dela. Só a aba que
+   * iniciou o "Sair" ainda tem o par para capturar, então só ela chama
+   * `logoutApi`. Erro (rede, 401, 404 de API antiga) é engolido de
+   * propósito — a sessão local sai do mesmo jeito.
+   */
   const logoutAndReset = useCallback(() => {
-    if (readSession().tokens) logoutNow()
+    const { tokens } = readSession()
+    if (tokens) {
+      logoutNow()
+      void logoutApi(tokens.refreshToken).catch(() => undefined)
+    }
     resetUiOnly()
     // Sem aviso novo: um aviso velho não pode reaparecer no próximo login.
     setSessionNotice(null)

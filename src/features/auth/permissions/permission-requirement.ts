@@ -16,6 +16,7 @@ export type PermissionRequirement =
   | { pagana: true }
   | { anyOf: PermissionRequirement[] }
   | { allOf: PermissionRequirement[] }
+  | { exposesMonetaryTotals: true }
 
 /** Shape returned by `GET /permissions`. The API owns this vocabulary. */
 export interface RemotePermissionDefinition {
@@ -35,6 +36,12 @@ export function canUseRequirement(
 ): boolean {
   if (typeof requirement !== 'string' && 'pagana' in requirement) {
     return requirement.pagana && Boolean(user?.pagana)
+  }
+  if (typeof requirement !== 'string' && 'exposesMonetaryTotals' in requirement) {
+    if (!user) return false
+    return user.permissions.some(
+      (flag) => catalog.get(flag as PermissionFlag)?.exposesMonetaryTotals,
+    )
   }
   if (typeof requirement !== 'string' && 'anyOf' in requirement) {
     return requirement.anyOf.some((inner) => canUseRequirement(inner, user, catalog))

@@ -80,7 +80,7 @@ describe('SyncPolicyEditor (PP-345)', () => {
       { user: user() },
     )
     await ue.selectOptions(screen.getByRole('combobox'), 'ACTIVE')
-    await ue.click(screen.getByRole('checkbox', { name: 'Sincronizar vouchers' }))
+    await ue.click(screen.getByRole('switch', { name: 'Sincronizar vouchers' }))
 
     expect(screen.getByRole('alert')).toHaveTextContent('Informe a data de início')
     expect(screen.getByRole('button', { name: 'Revisar alterações' })).toBeDisabled()
@@ -141,7 +141,7 @@ describe('SyncPolicyEditor (PP-345)', () => {
       { user: user(), queryClient: appQueryClient },
     )
     await ue.selectOptions(screen.getByRole('combobox'), 'ACTIVE')
-    await ue.click(screen.getByRole('checkbox', { name: 'Sincronizar vouchers' }))
+    await ue.click(screen.getByRole('switch', { name: 'Sincronizar vouchers' }))
     await ue.click(screen.getByRole('button', { name: 'Revisar alterações' }))
     await ue.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
 
@@ -167,7 +167,7 @@ describe('SyncPolicyEditor (PP-345)', () => {
       />,
       { user: user() },
     )
-    await ue.click(screen.getByRole('checkbox', { name: 'Enviar e-mail na emissão' }))
+    await ue.click(screen.getByRole('switch', { name: 'Enviar e-mail na emissão' }))
     await ue.click(screen.getByRole('button', { name: 'Revisar alterações' }))
     await ue.click(screen.getByRole('button', { name: 'Confirmar e salvar' }))
     const alert = await screen.findByRole('alert')
@@ -189,7 +189,7 @@ describe('SyncPolicyEditor (PP-345)', () => {
       { user: user() },
     )
     await ue.selectOptions(screen.getByRole('combobox'), 'ACTIVE')
-    await ue.click(screen.getByRole('checkbox', { name: 'Sincronizar vouchers' }))
+    await ue.click(screen.getByRole('switch', { name: 'Sincronizar vouchers' }))
     expect(screen.getByRole('alert')).toHaveTextContent(
       'A empresa desta unidade precisa sincronizar antes',
     )

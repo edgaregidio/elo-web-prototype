@@ -132,6 +132,12 @@ export interface User {
   memberships?: Membership[]
   /** Municípios efetivos da sessão — os próprios ou derivados das unidades. Só em /auth/me. */
   cities?: UserCity[]
+  /**
+   * PP-91: o contador de não lidas da caixa de notificações, só em /auth/me
+   * (bloco self-only, como `capabilities`). Semeia o sino até o primeiro poll;
+   * ausente numa API anterior à PP-89.
+   */
+  notifications?: { unreadCount: number }
 }
 
 export interface MembershipCompany {

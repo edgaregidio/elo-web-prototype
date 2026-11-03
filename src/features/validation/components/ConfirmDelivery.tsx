@@ -1,7 +1,7 @@
 import { ClipboardCheck, Loader2 } from 'lucide-react'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
 import { formatDate } from '../../../lib/format'
-import { formatVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
+import { formatPartnerVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
 import { useConsumeVoucher } from '../hooks/use-consume-voucher'
 import type { ReadVoucherDetails, ReadVoucherResult, ScanInput } from '../types/validation.types'
 import { useStepShortcuts } from '../use-step-shortcuts'
@@ -73,7 +73,7 @@ export function ConfirmDelivery({ scan, voucher, onResult, onCancel }: ConfirmDe
         {voucher.valueSnapshotCents !== undefined && voucher.valueSnapshotCents !== null && (
           <Row
             label="Valor"
-            value={formatVoucherValue({
+            value={formatPartnerVoucherValue({
               valueCents: voucher.valueSnapshotCents,
               quantitativeReference: isQuantitativeVoucher(voucher),
             })}

@@ -8,7 +8,7 @@ import { renderWithProviders } from '../../test/renderWithProviders'
 import type { Membership, User } from '../auth/types/auth.types'
 import { listCompanies, listCompanyUnits } from '../companies/api/companies-api'
 import type { BusinessUnit, Company } from '../companies/types/company.types'
-import { contextSupportFor } from './context-support'
+import { contextSupportFor, HOME_CONTEXT_REQUIREMENT } from './context-support'
 import { useWorkContext } from './use-work-context'
 import type { WorkContext } from './use-work-context'
 import { WorkContextProvider } from './WorkContextProvider'
@@ -877,7 +877,7 @@ describe('WorkContextProvider: ?period= legado em /vouchers (review do #86)', ()
 })
 
 describe('contextSupportFor', () => {
-  it('vouchers e relatórios filtram por período; empresa e sala ainda em lugar nenhum', () => {
+  it('vouchers filtram por período; relatórios por empresa e sala (período é da página, PP-106)', () => {
     expect(contextSupportFor('/vouchers')).toEqual({
       company: false,
       unit: false,
@@ -885,28 +885,28 @@ describe('contextSupportFor', () => {
       periodDefaultsToCurrentMonth: false,
     })
     expect(contextSupportFor('/relatorios')).toEqual({
-      company: false,
-      unit: false,
-      period: true,
-      periodDefaultsToCurrentMonth: true,
+      company: true,
+      unit: true,
+      period: false,
+      periodDefaultsToCurrentMonth: false,
     })
     expect(contextSupportFor('/relatorios/')).toEqual({
-      company: false,
-      unit: false,
-      period: true,
-      periodDefaultsToCurrentMonth: true,
+      company: true,
+      unit: true,
+      period: false,
+      periodDefaultsToCurrentMonth: false,
     })
   })
 
   // I3 (decisão do dono, PP-98 PR3): o resumo do Início segue o período —
   // mas só ele usa o período no Início, então o seletor só aparece para quem
   // vê o resumo (canManageUsers + canViewMonthlyHistory, achado da PR #87).
-  it('"/" (Início, só a raiz exata) suporta período com mês atual por padrão para quem vê o resumo', () => {
-    const can = (r: unknown) =>
-      JSON.stringify(r) === JSON.stringify({ all: ['canManageUsers', 'canViewMonthlyHistory'] })
+  // PP-106 AC1: os números do Início seguem empresa, sala e período.
+  it('"/" (Início, só a raiz exata) suporta empresa, sala e período para quem tem número no Início', () => {
+    const can = (r: unknown) => JSON.stringify(r) === JSON.stringify(HOME_CONTEXT_REQUIREMENT)
     expect(contextSupportFor('/', can)).toEqual({
-      company: false,
-      unit: false,
+      company: true,
+      unit: true,
       period: true,
       periodDefaultsToCurrentMonth: true,
     })

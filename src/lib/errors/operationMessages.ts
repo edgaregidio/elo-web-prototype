@@ -120,6 +120,12 @@ export const OPERATION_MESSAGES = {
     429: 'Muitas baixas em sequência. Aguarde alguns segundos e tente de novo.',
   },
 
+  // O mesmo orçamento de export de `voucher.export` (429 com `Retry-After`).
+  'statement.export': {
+    404: 'Extrato não encontrado.',
+    429: EXPORT_RATE_LIMITED,
+  },
+
   'statement.list': {
     403: 'Você não tem acesso aos extratos desse estabelecimento.',
   },
@@ -200,6 +206,19 @@ export const OPERATION_MESSAGES = {
     502: 'O gav-tse recusou a consulta do andamento. O reenvio, se aceito, continua rodando.',
     // TSE_REPLAY_UNAVAILABLE
     503: 'Não foi possível atualizar o andamento agora — o reenvio continua.',
+  },
+
+  // PP-91 — caixa de notificações. O 404 de marcar lida é "não é sua" ou já
+  // sumiu; para quem clicou, a lista só precisa ser relida.
+  'notification.markRead': {
+    404: 'Esta notificação não está mais na sua caixa. A lista foi atualizada.',
+  },
+
+  // O 400 da escrita de preferências sem `code`: um tipo ou canal fora do
+  // catálogo (o canal bloqueado tem código próprio, `NOTIFICATION_PREFERENCE_LOCKED`,
+  // em `sharedMessages`). A ação é reler a matriz, e a tela já faz isso no erro.
+  'notification.updatePreferences': {
+    400: 'Não foi possível salvar as preferências: a lista de tipos pode ter mudado. Recarregamos a tela, confira e tente de novo.',
   },
 
   // PP-345 — escrita da política de sincronização. Os 422 desta rota são

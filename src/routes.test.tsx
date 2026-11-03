@@ -11,6 +11,7 @@ import { getUser } from './features/users/api/users-api'
 import type { User as ApiUser } from './features/users/types/user.types'
 import { notify } from './components/@core/CustomToast'
 import { NAV_ITEMS, visibleNav } from './components/@core/nav-items'
+import { ROUTE_PERMISSIONS } from './features/auth/permissions/route-permissions'
 import type { usePermission } from './features/auth/hooks/use-permission'
 import { AuthContext } from './features/auth/context/auth-context'
 import type { User } from './features/auth/types/auth.types'
@@ -255,7 +256,8 @@ afterEach(() => {
 
 describe('rotas em pt-BR (PP-98)', () => {
   it.each([
-    ['/dashboard', '/relatorios'],
+    // PP-106: o Dashboard saiu; o resumo do mês mora no Início.
+    ['/dashboard', '/'],
     ['/partners', '/parceiros'],
     ['/partners/abc', '/parceiros/abc'],
     // "Benefícios" saiu do menu e da rota (PP-101, decisão do dono do
@@ -322,9 +324,12 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/parceiros',
       '/relatorios',
       '/financeiro/detalhado',
+      '/estrutura',
       '/perfis',
       '/sync-config',
       '/sincronizacao/reenviar-tse',
+      '/auditoria',
+      '/excecoes',
     ])
   })
 
@@ -358,7 +363,7 @@ describe('rotas em pt-BR (PP-98)', () => {
     ).toBeInTheDocument()
   })
 
-  it('/relatorios abre o Dashboard', async () => {
+  it('/relatorios abre a área de Relatórios', async () => {
     const { location } = renderAt('/relatorios')
     expect(await screen.findByRole('heading', { level: 1, name: 'Relatórios' })).toBeInTheDocument()
     expect(location().pathname).toBe('/relatorios')
@@ -912,13 +917,10 @@ describe('área do parceiro /parceiro (PP-526)', () => {
       await waitFor(() => expect(location().pathname).toBe('/parceiro'))
     })
 
-    it('/conta segue acessível à conta de parceiro', async () => {
+    it('/conta segue acessível à conta de parceiro (redireciona para a Segurança, PP-258)', async () => {
       asPartner()
       const { location } = renderAt('/conta', { user: PARTNER_USER })
-      expect(
-        await screen.findByRole('heading', { level: 1, name: /minha conta/i }),
-      ).toBeInTheDocument()
-      expect(location().pathname).toBe('/conta')
+      await waitFor(() => expect(location().pathname).toBe('/meu-painel/seguranca'))
     })
 
     it('conta central em / continua na Início', async () => {
@@ -994,5 +996,26 @@ describe('área do parceiro /parceiro (PP-526)', () => {
       expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
       expect(location().pathname).toBe('/')
     })
+  })
+})
+
+describe('referência quantitativa — sem tela própria (PP-95)', () => {
+  it('nenhuma rota nem item de menu é dedicado a quantitativos', () => {
+    for (const route of ROUTE_PERMISSIONS) {
+      expect(route.path).not.toMatch(/quantitativ/i)
+      expect(route.menu?.label ?? '').not.toMatch(/quantitativ/i)
+    }
+  })
+
+  it('o menu inteiro (NAV_ITEMS) não tem entrada de quantitativos', () => {
+    const entries = NAV_ITEMS.flatMap((entry) =>
+      entry.kind === 'leaf' ? [entry] : [entry, ...entry.children],
+    )
+    // O menu está de fato na lista: a ausência abaixo não é de uma lista vazia.
+    expect(entries.map((entry) => entry.label)).toContain('Vouchers')
+    for (const entry of entries) {
+      expect(entry.label).not.toMatch(/quantitativ/i)
+      if ('to' in entry) expect(entry.to).not.toMatch(/quantitativ/i)
+    }
   })
 })

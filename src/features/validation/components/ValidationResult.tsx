@@ -2,7 +2,7 @@ import { AlertCircle, Ban, CheckCircle2, Clock, MapPinOff, XCircle } from 'lucid
 import type { ReactNode } from 'react'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
 import { formatDate } from '../../../lib/format'
-import { formatVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
+import { formatPartnerVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
 import { useStepShortcuts } from '../use-step-shortcuts'
 import { Key, ShortcutHint } from './ShortcutHint'
 import { VoucherCode } from '../../vouchers/components/VoucherCode'
@@ -126,7 +126,7 @@ export function ValidationResult({
           {cents !== undefined && cents !== null && (
             <Row
               label="Valor"
-              value={formatVoucherValue({ valueCents: cents, quantitativeReference: quantitative })}
+              value={formatPartnerVoucherValue({ valueCents: cents, quantitativeReference: quantitative })}
             />
           )}
           {details?.issuedAt && (

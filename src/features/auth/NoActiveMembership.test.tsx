@@ -46,7 +46,6 @@ vi.mock('./hooks/use-permission', () => ({
   }),
 }))
 
-
 const server = setupServer(
   http.post('*/auth/login', () =>
     HttpResponse.json({ accessToken: MOCK_ACCESS_TOKEN, refreshToken: 'refresh-1' }),
@@ -116,7 +115,7 @@ describe('Conta sem vínculo (NO_ACTIVE_MEMBERSHIP)', () => {
     expect(await screen.findByLabelText('E-mail')).toBeInTheDocument()
   })
 
-  it('conta sem vínculo ainda troca a própria senha em /conta', async () => {
+  it('conta sem vínculo ainda troca a própria senha pelo painel (PP-258)', async () => {
     server.use(
       http.get('*/auth/me', () => HttpResponse.json({ ...ME_BASE, memberships: [], cities: [] })),
     )
@@ -124,7 +123,8 @@ describe('Conta sem vínculo (NO_ACTIVE_MEMBERSHIP)', () => {
     const user = await entrar()
     await screen.findByText(/Sua conta ainda não está vinculada a nenhuma empresa/)
     await user.click(screen.getByRole('link', { name: /Trocar minha senha/ }))
-    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Meu painel' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Alterar senha' }))
     expect(screen.getByLabelText('Senha atual')).toBeInTheDocument()
   })
 

@@ -38,8 +38,6 @@ export const API_CODE_MESSAGES = {
   ESTABLISHMENT_DEACTIVATED: 'Este estabelecimento está desativado e não aceita novas emissões.',
   ESTABLISHMENT_SCOPE_REQUIRED:
     'Seu usuário não está vinculado a nenhum estabelecimento. Peça ao GAV para fazer o vínculo.',
-  CODE_CONSUME_FORBIDDEN:
-    'Seu usuário não pode dar baixa digitando o código. Use o QR ou peça a permissão ao GAV.',
   /**
    * A API responde este 409 quando o registro da tentativa esbarra num índice
    * único e não pode devolver o que está gravado com a chave — a regra exata

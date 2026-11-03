@@ -1,16 +1,48 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest } from '../../../lib/api/api-client'
+import { apiRequest, downloadFile } from '../../../lib/api/api-client'
 import {
   attachStatementDocument,
+  exportStatement,
   getStatementDetail,
   listStatements,
   transitionStatement,
 } from './statements-api'
 
-vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn() }))
+vi.mock('../../../lib/api/api-client', () => ({ apiRequest: vi.fn(), downloadFile: vi.fn() }))
 
 describe('statementsApi', () => {
-  beforeEach(() => vi.mocked(apiRequest).mockReset())
+  beforeEach(() => {
+    vi.mocked(apiRequest).mockReset()
+    vi.mocked(downloadFile).mockReset()
+  })
+
+  it('exportStatement baixa o PDF e o Excel pela rota da API, lendo o nome do header', async () => {
+    vi.mocked(downloadFile).mockResolvedValue(undefined)
+
+    await exportStatement('stmt-1', 'pdf', 'extrato-lugano-2026-08.pdf')
+    await exportStatement('stmt-1', 'xlsx', 'extrato-lugano-2026-08.xlsx')
+
+    expect(downloadFile).toHaveBeenNthCalledWith(
+      1,
+      '/statements/stmt-1/export?format=pdf',
+      'application/pdf',
+      'extrato-lugano-2026-08.pdf',
+      { op: 'statement.export', filenameFromResponse: true },
+    )
+    expect(downloadFile).toHaveBeenNthCalledWith(
+      2,
+      '/statements/stmt-1/export?format=xlsx',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'extrato-lugano-2026-08.xlsx',
+      { op: 'statement.export', filenameFromResponse: true },
+    )
+  })
+
+  it('exportStatement propaga o erro da API sem engolir', async () => {
+    const failure = new Error('429')
+    vi.mocked(downloadFile).mockRejectedValue(failure)
+    await expect(exportStatement('s', 'pdf', 'x.pdf')).rejects.toBe(failure)
+  })
 
   it('mapeia as rotas de listagem e detalhe de extratos', () => {
     void listStatements({ establishment: 'est-123', period: '2026-07' })
@@ -56,6 +88,38 @@ describe('statementsApi', () => {
       op: 'statement.attach',
       method: 'POST',
       body: { key: 'uploads/nf.pdf' },
+    })
+  })
+
+  it('monta company, sort e withTotals (PP-428)', () => {
+    void listStatements({
+      company: 'c-par',
+      sort: '-statusChangedAt',
+      withTotals: true,
+      limit: 50,
+    })
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/statements?company=c-par&sort=-statusChangedAt&limit=50&withTotals=true',
+      { op: 'statement.list' },
+    )
+  })
+
+  it('devolve o bloco totals quando a API manda', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce({
+      items: [],
+      total: 12,
+      limit: 50,
+      offset: 0,
+      totals: { count: 12, consumedCount: 38, issuedCount: 42, expiredCount: 3, sumCents: 480000 },
+    })
+
+    await expect(listStatements({ withTotals: true })).resolves.toEqual({
+      items: [],
+      total: 12,
+      limit: 50,
+      offset: 0,
+      totals: { count: 12, consumedCount: 38, issuedCount: 42, expiredCount: 3, sumCents: 480000 },
     })
   })
 

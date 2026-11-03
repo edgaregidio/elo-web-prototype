@@ -1,11 +1,15 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { Verification } from './Verification'
 import { getVoucher } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 
-vi.mock('../features/vouchers/api/vouchers-api', () => ({ getVoucher: vi.fn() }))
+vi.mock('../features/vouchers/api/vouchers-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../features/vouchers/api/vouchers-api')>()
+  return { ...actual, getVoucher: vi.fn() }
+})
 
 const VOUCHER = {
   id: 'v-1',
@@ -90,6 +94,22 @@ describe('Verification', () => {
     expect(await screen.findByText('Código não encontrado no sistema GAV.')).toBeInTheDocument()
   })
 
+  it('cortesia (quantitativeReference): mostra o selo "Cortesia" (PP-25), nunca "R$ 0,00"', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      valueSnapshotCents: 0,
+      quantitativeReference: true,
+      benefitName: 'Jantar cortesia',
+    } as unknown as Voucher)
+    renderVerification()
+
+    consult('8583G2')
+
+    expect((await screen.findAllByText('Jantar cortesia')).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'Cortesia' })).toBeInTheDocument()
+    expect(screen.queryByText(/R\$\s*0,00/)).toBeNull()
+  })
+
   it('campo vazio: não consulta', () => {
     renderVerification()
 
@@ -98,5 +118,63 @@ describe('Verification', () => {
     consult('   ')
 
     expect(getVoucher).not.toHaveBeenCalled()
+  })
+})
+
+const VALUED_VOUCHER: Voucher = {
+  id: 'v-1',
+  code: 'K7M2QX',
+  status: 'AVAILABLE',
+  benefit: { id: 'b-1', name: 'Jantar' },
+  establishment: { id: 'e-1', name: 'LAGOA DO PARAISO', city: 'Jijoca' },
+  valueSnapshotCents: 15000,
+  issuedAt: '2026-09-01T10:00:00.000Z',
+  expiresAt: '2026-12-01T10:00:00.000Z',
+}
+
+const plain = (s: string) => s.replaceAll(String.fromCharCode(160), ' ')
+
+async function validar(voucher: Voucher) {
+  vi.mocked(getVoucher).mockResolvedValue(voucher)
+  const user = userEvent.setup()
+  renderWithProviders(<Verification />, { user: paganaUser() })
+  await user.type(screen.getByPlaceholderText('CÓDIGO BRINDE'), voucher.code ?? '')
+  await user.click(screen.getByRole('button', { name: 'ESCANEAR' }))
+  await screen.findByText('Brinde Autorizado')
+}
+
+describe('Verification — referência quantitativa (PP-95)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  it('quantitativo: mostra o benefício e o selo, sem valor em reais', async () => {
+    await validar({
+      ...VALUED_VOUCHER,
+      benefit: { id: 'b-1', name: 'Cortesia de boas-vindas', quantitativeReference: true },
+      valueSnapshotCents: 0,
+      quantitativeReference: true,
+    })
+
+    expect(screen.getAllByText('Cortesia de boas-vindas').length).toBeGreaterThan(0)
+    expect(screen.getByText('Cortesia')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/R\$/)
+  })
+
+  it('no cupom de fundo claro fixo, o selo mantém o tom claro também no modo dark', async () => {
+    await validar({
+      ...VOUCHER,
+      benefit: { id: 'b-1', name: 'Cortesia de boas-vindas', quantitativeReference: true },
+      valueSnapshotCents: 0,
+      quantitativeReference: true,
+    })
+
+    const badge = screen.getByText('Cortesia')
+    expect(badge.closest('.paper-surface')).not.toBeNull()
+  })
+
+  it('com valor: o valor em reais continua no recibo', async () => {
+    await validar(VALUED_VOUCHER)
+
+    expect(plain(document.body.textContent ?? '')).toContain('R$ 150,00')
+    expect(screen.queryByText('Cortesia')).not.toBeInTheDocument()
   })
 })

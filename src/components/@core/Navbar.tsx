@@ -4,6 +4,7 @@ import { Menu as MenuIcon, RefreshCw } from 'lucide-react'
 import { AccountMenu } from './AccountMenu'
 import { GlobalSearch } from './GlobalSearch'
 import { ContextBar } from '../../features/context/ContextBar'
+import { NotificationBell } from '../../features/notifications/components/NotificationBell'
 
 interface NavbarProps {
   toggleMobile: () => void
@@ -67,6 +68,9 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
         >
           <RefreshCw size={20} className={isRefreshing ? 'animate-spin text-primary' : ''} />
         </button>
+
+        {/* O sino da caixa de notificações (PP-91). */}
+        <NotificationBell />
 
         <AccountMenu theme={theme} toggleTheme={toggleTheme} />
       </div>

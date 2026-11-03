@@ -124,4 +124,10 @@ export const PERMISSION_PRESENTATION: Record<
       'Permite reenviar ao Elo registros específicos do TSE por chave (somente superadmin Pagana).',
     channel: 'web',
   },
+  canViewTenantWideStatements: {
+    label: 'Ver o extrato do tenant inteiro',
+    description:
+      'Para a central que vê o tenant inteiro: Repasse, Pendências e o aging do Início leem o extrato com as exceções, sem o corte por empresa ou sala. Só tem efeito se todas as empresas do vínculo forem inteiras, sem recorte por sala (somente superadmin Pagana).',
+    channel: 'web',
+  },
 }

@@ -191,7 +191,7 @@ describe('normalizeError — validação de vouchers (PP-555)', () => {
     ['validation.read', 429, 'RATE_LIMIT', 'Muitas leituras em sequência'],
     ['validation.consume', 400, 'VALIDATION', 'Não foi possível confirmar a baixa'],
     ['validation.consume', 403, 'FORBIDDEN', 'não tem permissão para dar baixa'],
-    ['validation.consume', 413, 'VALIDATION', 'O lote passou de 100 vouchers'],
+    ['validation.consume', 413, 'VALIDATION', 'O pedido de baixa é grande demais'],
     ['validation.consume', 429, 'RATE_LIMIT', 'Muitas baixas em sequência'],
   ] as const)('%s %i: texto da operação, sem texto técnico', (op, status, kind, trecho) => {
     const result = normalizeError(

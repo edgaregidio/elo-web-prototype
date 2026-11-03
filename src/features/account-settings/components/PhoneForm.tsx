@@ -24,7 +24,11 @@ const inputClass =
 export function PhoneForm() {
   const { user, refreshProfile } = useAuth()
   const savedPhone = user?.phone?.trim() || null
-  const [value, setValue] = useState(() => fromE164ToDisplay(savedPhone))
+  // `null` = campo intocado: mostra o telefone salvo, mesmo que o perfil chegue
+  // (ou mude) depois da primeira renderização. Sem isso o campo nascia vazio e
+  // "Salvar" abria a confirmação de remover um telefone que o operador nem viu.
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? fromE164ToDisplay(savedPhone)
   const [error, setError] = useState<string | null>(null)
   const [confirmingRemoval, setConfirmingRemoval] = useState(false)
 
@@ -34,8 +38,8 @@ export function PhoneForm() {
     onSuccess: async (_data, phone) => {
       setError(null)
       setConfirmingRemoval(false)
-      if (phone === null) setValue('')
       await refreshProfile()
+      setDraft(null)
       notify.success(phone === null ? 'Telefone removido' : 'Telefone alterado')
     },
     onError: (err) => {
@@ -92,7 +96,7 @@ export function PhoneForm() {
           placeholder="(11) 98765-4321"
           value={value}
           onChange={(e) => {
-            setValue(formatPhoneDisplay(e.target.value))
+            setDraft(formatPhoneDisplay(e.target.value))
             setError(null)
           }}
           aria-invalid={error ? true : undefined}

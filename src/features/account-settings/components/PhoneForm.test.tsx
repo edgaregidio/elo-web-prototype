@@ -54,6 +54,30 @@ describe('PhoneForm (PP-747)', () => {
     expect(field()).toHaveValue('(11) 98765-4321')
   })
 
+  it('mostra o telefone salvo que chega depois da primeira renderização', () => {
+    const { rerender } = renderForm()
+    expect(field()).toHaveValue('')
+    currentUser = { name: 'Maria', phone: '+5511987654321' }
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <PhoneForm />
+      </QueryClientProvider>,
+    )
+    expect(field()).toHaveValue('(11) 98765-4321')
+  })
+
+  it('o que o operador digitou não é sobrescrito quando o perfil atualiza', async () => {
+    const { rerender } = renderForm()
+    await userEvent.type(field(), '11999998888')
+    currentUser = { name: 'Maria', phone: '+5511987654321' }
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <PhoneForm />
+      </QueryClientProvider>,
+    )
+    expect(field()).toHaveValue('(11) 99999-8888')
+  })
+
   it.each([
     ['fixo', '1134567890'],
     ['DDD 0X', '01987654321'],

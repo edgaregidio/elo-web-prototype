@@ -115,8 +115,9 @@ export const OPERATION_MESSAGES = {
   'validation.consume': {
     400: 'Não foi possível confirmar a baixa. Revise os vouchers e tente de novo; se continuar, fale com o suporte.',
     403: 'Seu usuário não tem permissão para dar baixa em vouchers. Peça ao administrador para revisar suas permissões.',
-    // Limite de 100 vouchers por lote; o 413 genérico não explica o lote.
-    413: 'O lote passou de 100 vouchers. Confirme em partes menores.',
+    // Baixa unitária e em lote dividem a operação: o texto vale para as duas e
+    // explica o limite de 100 vouchers do lote.
+    413: 'O pedido de baixa é grande demais. Em lote são até 100 vouchers por vez: confirme em partes menores.',
     429: 'Muitas baixas em sequência. Aguarde alguns segundos e tente de novo.',
   },
 

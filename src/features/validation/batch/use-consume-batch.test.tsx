@@ -109,7 +109,7 @@ describe('useConsumeBatch', () => {
   })
 
   it.each([
-    [413, 'O lote passou de 100 vouchers'],
+    [413, 'O pedido de baixa é grande demais'],
     [429, 'Muitas baixas em sequência'],
   ])(
     '%i mostra o texto do dicionário, sem texto técnico, e devolve os itens à fila',

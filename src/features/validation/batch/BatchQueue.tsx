@@ -1,6 +1,6 @@
 import { formatDate } from '../../../lib/format'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
-import { formatVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
+import { formatPartnerVoucherValue, isQuantitativeVoucher } from '../../vouchers/voucher-value'
 import type { BatchItem, BatchItemStatus } from './batch-queue-store'
 
 const STATUS_LABELS: Record<BatchItemStatus, string> = {
@@ -51,7 +51,7 @@ export function BatchQueue({ items, highlightId = null, onRemove }: BatchQueuePr
                 {benefit ?? 'Brinde'}
               </span>
               <span className="shrink-0 text-sm font-bold text-text-base">
-                {formatVoucherValue({
+                {formatPartnerVoucherValue({
                   valueCents: voucher.valueSnapshotCents,
                   quantitativeReference: isQuantitativeVoucher(voucher),
                 })}

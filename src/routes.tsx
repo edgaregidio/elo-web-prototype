@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import {
   Routes,
   Route,
@@ -10,7 +10,7 @@ import {
   useParams,
 } from 'react-router-dom'
 import { LoginVoucher } from './pages/LoginVoucher'
-import { Dashboard } from './pages/Dashboard'
+import { Structure } from './pages/Structure'
 import { DefaultLayout } from './components/@core/DefaultLayout'
 import { RedirectTo } from './components/@core/RedirectTo'
 import { Home } from './pages/Home'
@@ -35,7 +35,13 @@ import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
 import { TseReplay } from './pages/TseReplay'
 import { PartnerAccount } from './pages/PartnerAccount'
-import UserCreatePage from './pages/UserCreatePage'
+import { StatementDetailPage } from './pages/StatementDetailPage'
+import { FinanceQueue } from './pages/FinanceQueue'
+import { UserPage } from './pages/user/UserPage'
+import { stripTabSuffix } from './pages/user/user-page-utils'
+import { AuditPage } from './pages/admin/AuditPage'
+import { ExceptionsPage } from './pages/admin/ExceptionsPage'
+import { ExceptionDetailPage } from './pages/admin/ExceptionDetailPage'
 import {
   allowsClassificationFilter,
   legacyPresetFor,
@@ -44,7 +50,10 @@ import { SyncConfig } from './pages/SyncConfig'
 import { ForcedPasswordChangePage } from './pages/ForcedPasswordChangePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
-import { AccountPage } from './pages/AccountPage'
+import { UserPanelLayout } from './pages/panel/UserPanelLayout'
+import { OverviewSection } from './pages/panel/OverviewSection'
+import { SecuritySection } from './pages/panel/SecuritySection'
+import { Notifications } from './pages/Notifications'
 import { EmailVerificationPage } from './pages/EmailVerificationPage'
 import { useAuth } from './features/auth/context/use-auth'
 import { NoActiveMembership } from './features/auth/components/NoActiveMembership'
@@ -79,6 +88,18 @@ import { RestrictedCard } from './features/partner/components/RestrictedCard'
 import { requirementForPath } from './features/auth/permissions/route-permissions'
 import { PARTNERS_LIST, PARTNERS_READ } from './components/@core/nav-items'
 import { COMPANY_PARAM, PERIOD_PARAM, UNIT_PARAM } from './features/context/context-params'
+
+// Relatórios carrega sob demanda (PP-106): a camada de gráficos (visx) fica
+// fora do bundle inicial.
+const ReportsPage = lazy(() => import('./pages/reports/ReportsPage'))
+
+function ReportsFallback() {
+  return (
+    <p role="status" className="p-6 text-sm font-bold text-text-muted">
+      Carregando relatórios...
+    </p>
+  )
+}
 
 function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
   const { logout } = useAuth()
@@ -372,12 +393,17 @@ function ForcedPasswordChangeRoute() {
 /**
  * Uma instância da página por contexto: outro usuário, ou edição × criação
  * (cada caminho de criação conta como um contexto), remonta o formulário do
- * zero — sem reset manual de estado dentro dela.
+ * zero — sem reset manual de estado dentro dela. Trocar de ABA (`/senha`,
+ * Tarefa 5; as que as Tarefas 6-8 acrescentam) não é trocar de contexto —
+ * `stripTabSuffix` (a mesma função que `UserPage` usa para montar o `to`
+ * absoluto das `NavLink`) tira o sufixo de aba antes de compor a `key`,
+ * senão cada clique numa aba remontaria `UserPage` do zero e apagaria o que
+ * o operador já tinha digitado nas outras abas.
  */
 export function UserFormRoute() {
   const { userId } = useParams()
   const { pathname } = useLocation()
-  return <UserCreatePage key={userId ? `user:${userId}` : `new:${pathname}`} />
+  return <UserPage key={userId ? `user:${userId}` : `new:${stripTabSuffix(pathname)}`} />
 }
 
 /**
@@ -441,8 +467,17 @@ export function MainRoutes() {
         {/* Rotas protegidas */}
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<AppLayout />}>
-            {/* Minha conta — todo perfil troca a própria senha (PP-45), com ou sem vínculo */}
-            <Route path="conta" element={<AccountPage />} />
+            {/* Meu painel — todo perfil troca a própria senha (PP-45/PP-258),
+                com ou sem vínculo. `/conta` é o endereço antigo (PP-45):
+                redireciona pra Segurança, onde a troca de senha mora agora. */}
+            <Route path="meu-painel" element={<UserPanelLayout />}>
+              <Route index element={<OverviewSection />} />
+              <Route path="seguranca" element={<SecuritySection />} />
+            </Route>
+            <Route path="conta" element={<Navigate to="/meu-painel/seguranca" replace />} />
+            {/* Caixa de notificações (PP-91) — todo perfil, com ou sem vínculo,
+                sem gate de permissão: a API autentica e não exige flag. */}
+            <Route path="notificacoes" element={<Notifications />} />
             <Route element={<RequireMembership />}>
               {/* Área do parceiro (PP-526): só registrada com VITE_PARTNER_WEB
                   ligada — desligada, `/parceiro` nem existe. */}
@@ -516,6 +551,11 @@ export function MainRoutes() {
                   <Route path="consultar" element={<Verification />} />
                 </Route>
 
+                {/* Estrutura (PP-107) */}
+                <Route element={<RequirePermission requirement="canViewCompanyStructure" />}>
+                  <Route path="estrutura" element={<Structure />} />
+                </Route>
+
                 {/* Perfis (contas internas Pagana) */}
                 <Route element={<RequirePermission requirement={{ pagana: true }} />}>
                   <Route path="perfis" element={<Profiles />} />
@@ -544,6 +584,19 @@ export function MainRoutes() {
                   <Route element={<RequirePermission requirement="canReplayTseRecords" />}>
                     <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
                   </Route>
+                </Route>
+
+                {/* Auditoria e exceções (PP-108) */}
+                <Route
+                  element={<RequirePermission requirement={requirementForPath('/auditoria')!} />}
+                >
+                  <Route path="auditoria" element={<AuditPage />} />
+                </Route>
+                <Route
+                  element={<RequirePermission requirement={requirementForPath('/excecoes')!} />}
+                >
+                  <Route path="excecoes" element={<ExceptionsPage />} />
+                  <Route path="excecoes/:id" element={<ExceptionDetailPage />} />
                 </Route>
 
                 {/* Brindes (PP-100): uma página por preset. São componentes
@@ -594,7 +647,14 @@ export function MainRoutes() {
 
                 {/* Relatórios */}
                 <Route element={<RequirePermission requirement="canViewMonthlyHistory" />}>
-                  <Route path="relatorios" element={<Dashboard />} />
+                  <Route
+                    path="relatorios"
+                    element={
+                      <Suspense fallback={<ReportsFallback />}>
+                        <ReportsPage />
+                      </Suspense>
+                    }
+                  />
                 </Route>
 
                 {/* Extrato detalhado (PP-72) */}
@@ -605,12 +665,22 @@ export function MainRoutes() {
                 {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
                   exige — a tela não inventa um gate próprio. */}
                 <Route element={<RequirePermission requirement="canReviewStatements" />}>
+                  {/* Fila financeira (PP-428 parte C): abas por status, filtros de
+                    parceiro/período/empresa e seleção múltipla com contagem/soma. */}
+                  <Route path="financeiro" element={<FinanceQueue />} />
                   <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
                   {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
                     extratos é quem lê e ajusta a conta. */}
                   <Route
                     path="financeiro/parceiros/:partnerId/conta"
                     element={<PartnerAccount />}
+                  />
+                  {/* Página do extrato (PP-428 parte B): as ações do ciclo (iniciar
+                    análise, aprovar, rejeitar, pagar) que eram só do popover
+                    "Gestão da Fatura" da aba Financeiro do parceiro. */}
+                  <Route
+                    path="financeiro/extratos/:establishmentId/:period"
+                    element={<StatementDetailPage />}
                   />
                 </Route>
 
@@ -622,12 +692,13 @@ export function MainRoutes() {
                   <Route element={<RequirePermission requirement="canManageMasterData" />}>
                     <Route path="usuarios/gav/novo" element={<GavUserPage />} />
                   </Route>
-                  <Route path="usuarios/novo" element={<UserFormRoute />} />
-                  <Route path="usuarios/:userId" element={<UserDetailRoute />} />
+                  <Route path="usuarios/novo/*" element={<UserFormRoute />} />
+                  <Route path="usuarios/:userId/*" element={<UserDetailRoute />} />
                 </Route>
 
                 {/* Caminhos antigos: redirecionam mantendo query e hash. */}
-                <Route path="dashboard" element={<RedirectTo to="/relatorios" />} />
+                {/* O Dashboard antigo saiu (PP-106): o resumo do mês mora no Início. */}
+                <Route path="dashboard" element={<RedirectTo to="/" />} />
                 <Route path="partners" element={<RedirectTo to="/parceiros" />} />
                 <Route
                   path="partners/:partnerId"

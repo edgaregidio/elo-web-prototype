@@ -7,7 +7,8 @@ export interface EstablishmentSummaryDto {
 export interface DashboardStatementSummary {
   period: string
   status: string
-  totalDueCents: number
+  /** `null` com recorte de empresa/sala (`structureFiltered`): o repasse não se divide. */
+  totalDueCents: number | null
 }
 
 export interface EstablishmentDashboardSummary {
@@ -22,6 +23,17 @@ export interface EstablishmentDashboardSummary {
   active: boolean
   issuedCount: number
   consumedCount: number
+  /**
+   * Consumos de referência quantitativa (PP-94) no período, fora de
+   * `consumedCount`. Ausente numa API anterior ao PP-94; a ausência vale zero.
+   */
+  quantitativeConsumedCount?: number
+  /**
+   * Emissões de referência quantitativa (PP-94) no período: um SUBCONJUNTO de
+   * `issuedCount`. A taxa de uso da API as tira do denominador; ausente numa
+   * API anterior ao PP-94, vale zero.
+   */
+  quantitativeIssuedCount?: number
   expiredCount: number
   usageRate: number | null
   exceptionRate: number | null
@@ -39,9 +51,17 @@ export interface DashboardSummaryResponse {
     to: string
   }
   establishments: EstablishmentDashboardSummary[]
+  /**
+   * `true` com recorte de empresa/sala: contagens lidas dos vouchers visíveis
+   * no recorte e todo `statements[].totalDueCents` vem `null`. Opcional: API anterior.
+   */
+  structureFiltered?: boolean
 }
 
 export interface DashboardSummaryParams {
   from?: string
   to?: string
+  establishment?: string
+  company?: string
+  salesUnit?: string[]
 }

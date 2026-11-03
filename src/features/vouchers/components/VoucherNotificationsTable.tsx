@@ -1,4 +1,5 @@
 import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
+import { TruncatedText } from '../../../components/list/TruncatedText'
 import { formatDateTime } from '../../../lib/format'
 import { NOTIFICATION_STATUS_LABELS } from '../timeline-labels'
 import type { NotificationStatus, VoucherNotification } from '../types/voucher.types'
@@ -37,17 +38,26 @@ export function VoucherNotificationsTable({ items }: { items: VoucherNotificatio
               <td className="py-2 pr-3 font-bold text-text-base">{n.channel}</td>
               <td className="py-2 pr-3 text-text-muted">{n.template}</td>
               {/* Envio automático sem destinatário registrado vem com "". */}
-              <td className="py-2 pr-3 text-text-base">{n.recipient || 'Não registrado'}</td>
+              <td className="py-2 pr-3 text-text-base">
+                <TruncatedText
+                  value={n.recipient || 'Não registrado'}
+                  maxWidthClass="max-w-[200px]"
+                />
+              </td>
               <td className="py-2 pr-3">
                 <StatusBadge tone={toneOf(n.status)} label={labelOf(n.status)} />
               </td>
-              <td className="py-2 pr-3 text-text-muted">{formatDateTime(n.attemptedAt)}</td>
+              <td className="py-2 pr-3 text-text-muted whitespace-nowrap">
+                {formatDateTime(n.attemptedAt)}
+              </td>
               {/* `detail` é o detalhe do provedor, também em envio bem-sucedido:
                   tom de erro só quando o envio falhou. */}
-              <td
-                className={`py-2 text-xs ${n.status === 'FAILED' ? 'text-red-600' : 'text-text-muted'}`}
-              >
-                {n.detail ?? ''}
+              <td className="py-2 text-xs">
+                <TruncatedText
+                  value={n.detail ?? ''}
+                  maxWidthClass="max-w-[240px]"
+                  className={n.status === 'FAILED' ? 'text-red-600' : 'text-text-muted'}
+                />
               </td>
             </tr>
           ))}

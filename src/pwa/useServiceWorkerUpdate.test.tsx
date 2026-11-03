@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { registerSW, updateSW, actionable } = vi.hoisted(() => {
   const updateSW = vi.fn().mockResolvedValue(undefined)
@@ -12,6 +12,7 @@ vi.mock('../components/@core/CustomToast', () => ({ notify: { actionable } }))
 import {
   UPDATE_CHECK_INTERVAL_MS,
   UPDATE_TOAST_ID,
+  removeServiceWorkers,
   useServiceWorkerUpdate,
 } from './useServiceWorkerUpdate'
 
@@ -30,6 +31,57 @@ describe('useServiceWorkerUpdate (PP-685)', () => {
   it('não registra o service worker com a flag do parceiro desligada', () => {
     renderHook(() => useServiceWorkerUpdate(false))
     expect(registerSW).not.toHaveBeenCalled()
+  })
+
+  describe('com a flag desligada, desfaz o que um deploy anterior instalou', () => {
+    const unregister = vi.fn().mockResolvedValue(true)
+    const cacheDelete = vi.fn().mockResolvedValue(true)
+
+    beforeEach(() => {
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: { getRegistrations: vi.fn().mockResolvedValue([{ unregister }, { unregister }]) },
+      })
+      vi.stubGlobal('caches', { keys: vi.fn().mockResolvedValue(['a', 'b']), delete: cacheDelete })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      Reflect.deleteProperty(navigator, 'serviceWorker')
+    })
+
+    it('desregistra os service workers e apaga os caches', async () => {
+      await removeServiceWorkers()
+      expect(unregister).toHaveBeenCalledTimes(2)
+      expect(cacheDelete).toHaveBeenCalledWith('a')
+      expect(cacheDelete).toHaveBeenCalledWith('b')
+    })
+
+    it('o hook dispara a limpeza uma vez, só com a flag desligada', async () => {
+      unregister.mockClear()
+      const { rerender } = renderHook(() => useServiceWorkerUpdate(false))
+      rerender()
+      await vi.waitFor(() => expect(unregister).toHaveBeenCalledTimes(2))
+    })
+
+    it('não propaga falha do navegador', async () => {
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: { getRegistrations: vi.fn().mockRejectedValue(new Error('boom')) },
+      })
+      await expect(removeServiceWorkers()).resolves.toBeUndefined()
+    })
+  })
+
+  it('não mexe em service worker nenhum com a flag ligada', () => {
+    const getRegistrations = vi.fn()
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { getRegistrations },
+    })
+    renderHook(() => useServiceWorkerUpdate(true))
+    expect(getRegistrations).not.toHaveBeenCalled()
+    Reflect.deleteProperty(navigator, 'serviceWorker')
   })
 
   it('registra uma vez com a flag ligada e não avisa antes de haver versão nova', () => {

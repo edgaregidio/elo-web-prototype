@@ -7,8 +7,9 @@ import { Equipe } from './Equipe'
 import { listTeam } from '../../features/team/api/team-api'
 import type { TeamMember } from '../../features/team/types/team.types'
 
+const session = vi.hoisted(() => ({ user: { establishmentId: 'est-1' as string | null } }))
 vi.mock('../../features/auth/context/use-auth', () => ({
-  useAuth: () => ({ user: { establishmentId: 'est-1' } }),
+  useAuth: () => ({ user: session.user }),
 }))
 vi.mock('../../features/auth/hooks/use-permission', () => ({
   usePermission: () => ({ can: () => true, isPermissionsCatalogLoading: false }),
@@ -43,6 +44,7 @@ const lastParams = () => vi.mocked(listTeam).mock.calls.at(-1)![1]
 
 beforeEach(() => {
   vi.resetAllMocks()
+  session.user = { establishmentId: 'est-1' }
   vi.mocked(listTeam).mockResolvedValue({
     items: [member(1), member(2, { active: false })],
     total: 2,
@@ -53,6 +55,15 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('Equipe (PP-646)', () => {
+  it('sem estabelecimento na sessão não fica em "Carregando": avisa e não chama a API', async () => {
+    session.user = { establishmentId: null }
+    renderPage()
+    expect(
+      await screen.findByText('Sua conta não está vinculada a um estabelecimento.'),
+    ).toBeInTheDocument()
+    expect(listTeam).not.toHaveBeenCalled()
+  })
+
   it('lista os operadores do estabelecimento com selos e o botão "Novo operador"', async () => {
     renderPage()
     expect(await screen.findByText('Operador 1')).toBeInTheDocument()

@@ -204,6 +204,31 @@ describe('useConsumeBatch', () => {
       expect(store.getSnapshot().every((i) => i.occurredAt === undefined)).toBe(true)
     })
 
+    it('409 IDEMPOTENCY_KEY_CONFLICT mantém a chave de quem já estava uncertain e renova só a de quem nunca foi enviado', async () => {
+      const store = fill(2)
+      store.markUncertain(['v1'])
+      const [first, second] = store.getSnapshot()
+      vi.mocked(consumeBatch).mockRejectedValue(
+        new ApiError({
+          status: 409,
+          code: 'IDEMPOTENCY_KEY_CONFLICT',
+          op: 'validation.consume',
+          userMessage: 'x',
+        }),
+      )
+      const { result } = renderHook(() => useConsumeBatch(store), { wrapper })
+      await act(async () => {
+        await result.current.mutateAsync([...store.getSnapshot()]).catch(() => {})
+      })
+      const [after1, after2] = store.getSnapshot()
+      // Já enviado antes: pode estar gravado, então segue `uncertain` com a mesma chave.
+      expect(after1.status).toBe('uncertain')
+      expect(after1.idempotencyKey).toBe(first.idempotencyKey)
+      // Nunca enviado: o 409 prova que nada foi gravado, chave nova.
+      expect(after2.status).toBe('queued')
+      expect(after2.idempotencyKey).not.toBe(second.idempotencyKey)
+    })
+
     it('reenvio após a queda usa as mesmas chaves e o occurred_at original; replayed parcial', async () => {
       const store = fill(2)
       const keys = store.getSnapshot().map((i) => i.idempotencyKey)

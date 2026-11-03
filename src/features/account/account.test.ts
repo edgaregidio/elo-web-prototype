@@ -60,6 +60,16 @@ describe('describeEntry', () => {
     expect(text).toBe('Consumo de voucher — K7M2QX · Maria Silva · Vale alimentação')
   })
 
+  it('sem código (sem canConsumeByCode) identifica por casal, benefício e data', () => {
+    const text = describeEntry(
+      entry({
+        occurredAt: '2026-10-12T15:00:00.000Z',
+        voucher: { id: 'v', beneficiaryName: 'Maria Silva', benefitName: 'Vale' },
+      }),
+    )
+    expect(text).toBe('Consumo de voucher — Maria Silva · Vale · 12/10/2026')
+  })
+
   it('cai para o tipo sozinho quando o voucher não resolve, sem inventar código', () => {
     expect(describeEntry(entry({ voucher: { id: 'v' } }))).toBe('Consumo de voucher')
   })
@@ -160,6 +170,30 @@ describe('hasAccountValues', () => {
   it('é falso quando a chave está AUSENTE: zero é um valor, ausente é "não sei"', () => {
     expect(hasAccountValues(base)).toBe(false)
     expect(hasAccountValues(undefined)).toBe(false)
+  })
+
+  it('resposta só com currentBalanceCents: há valores, e as demais chaves continuam ausentes', () => {
+    const onlyCurrent: AccountSummary = { ...base, currentBalanceCents: 5000 }
+    expect(hasAccountValues(onlyCurrent)).toBe(true)
+    expect(onlyCurrent).not.toHaveProperty('openingBalanceCents')
+    expect(onlyCurrent).not.toHaveProperty('creditsCents')
+    expect(onlyCurrent).not.toHaveProperty('debitsCents')
+    expect(onlyCurrent).not.toHaveProperty('closingBalanceCents')
+  })
+
+  it('resposta sem nenhuma chave de valor (só contagens): não há valores', () => {
+    const countsOnly: AccountSummary = { ...base, creditCount: 7, debitCount: 2 }
+    expect(hasAccountValues(countsOnly)).toBe(false)
+  })
+})
+
+describe('balanceAfterCents ausente (sem permissão monetária)', () => {
+  it('a linha continua descrita e com valor; o saldo após não existe e não vira zero', () => {
+    const withoutBalance = entry({ balanceAfterCents: undefined })
+    expect(withoutBalance).not.toHaveProperty('balanceAfterCents', 0)
+    expect(withoutBalance.balanceAfterCents).toBeUndefined()
+    expect(formatEntryAmount(withoutBalance)).toMatch(/^\+.*50,00$/)
+    expect(describeEntry(withoutBalance)).toContain('Consumo de voucher')
   })
 })
 

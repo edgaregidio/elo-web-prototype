@@ -112,7 +112,9 @@ function renderAt(path: string, { session = false, strict = false } = {}) {
       <MemoryRouter initialEntries={[path]}>
         <AuthProvider>
           <MainRoutes />
-          <GoTo to="/conta" label="ir para a conta" />
+          {/* PP-258: "Minha conta" virou /meu-painel (Visão geral) — SecuritySection
+          (destino de /conta) não mostra selo/aviso de e-mail. */}
+          <GoTo to="/meu-painel" label="ir para a conta" />
           <GoTo to="/validar-email#tok-1" label="abrir o link" />
           <OwnWrite />
           <SignOut />
@@ -261,9 +263,9 @@ describe('/validar-email (PP-248) — sem sessão', () => {
 
 describe('/validar-email (PP-248) — com sessão', () => {
   it('o aviso do painel some logo depois de validar', async () => {
-    renderAt('/conta', { session: true })
+    renderAt('/meu-painel', { session: true })
     expect(await screen.findByText(EMAIL_NOT_VERIFIED_TEXT)).toBeInTheDocument()
-    // /conta mostra "Não validado" ao lado do e-mail.
+    // /meu-painel (Visão geral) mostra "Não validado" ao lado do e-mail.
     expect(screen.getByText('Não validado')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'abrir o link' }))
@@ -273,7 +275,7 @@ describe('/validar-email (PP-248) — com sessão', () => {
     await waitFor(() => expect(meCalls).toBe(2))
 
     fireEvent.click(screen.getByRole('button', { name: 'ir para a conta' }))
-    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Meu painel' })).toBeInTheDocument()
     expect(screen.queryByText(EMAIL_NOT_VERIFIED_TEXT)).toBeNull()
     expect(screen.getByText('Validado')).toBeInTheDocument()
   })
@@ -286,13 +288,13 @@ describe('/validar-email (PP-248) — com sessão', () => {
     await waitFor(() => expect(meCalls).toBe(2))
 
     fireEvent.click(screen.getByRole('button', { name: 'ir para a conta' }))
-    expect(await screen.findByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Meu painel' })).toBeInTheDocument()
     expect(screen.queryByText(EMAIL_NOT_VERIFIED_TEXT)).toBeNull()
   })
 
   it('trocar o e-mail da própria conta: o aviso volta com o /auth/me relido', async () => {
     emailVerified = true
-    renderAt('/conta', { session: true })
+    renderAt('/meu-painel', { session: true })
     expect(await screen.findByText('Validado')).toBeInTheDocument()
     expect(screen.queryByText(EMAIL_NOT_VERIFIED_TEXT)).toBeNull()
 
@@ -566,7 +568,7 @@ describe('aviso do topo com troca pendente: a volta para a aba (PP-250)', () => 
         return revoked()
       }),
     )
-    renderAt('/conta', { session: true })
+    renderAt('/meu-painel', { session: true })
     await screen.findByRole('region', { name: 'Aviso de troca de e-mail pendente' })
 
     confirmedElsewhere = true
@@ -604,7 +606,7 @@ describe('aviso do topo com troca pendente: a volta para a aba (PP-250)', () => 
         return revoked()
       }),
     )
-    renderAt('/conta', { session: true })
+    renderAt('/meu-painel', { session: true })
     await screen.findByRole('region', { name: 'Aviso de troca de e-mail pendente' })
     const before = meCalls
 
@@ -613,7 +615,7 @@ describe('aviso do topo com troca pendente: a volta para a aba (PP-250)', () => 
 
     // As duas sondagens do portão, e nada mais.
     await waitFor(() => expect(meCalls).toBe(before + 2))
-    expect(screen.getByRole('heading', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Meu painel' })).toBeInTheDocument()
     expect(getTokens()).not.toBeNull()
     expect(refreshCalls).toBe(0)
     expect(readEndReason()).not.toBe('expired')

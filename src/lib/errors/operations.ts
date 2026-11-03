@@ -17,7 +17,10 @@ export const API_OPERATIONS = [
   // access
   'auth.login',
   'auth.refresh',
+  'auth.logout',
   'auth.me',
+  'auth.updateMe',
+  'auth.updateMeAvatar',
   'auth.changePassword',
   'auth.passwordResetRequest',
   'auth.passwordResetConfirm',
@@ -41,6 +44,7 @@ export const API_OPERATIONS = [
   'voucher.get',
   'voucher.timeline',
   'voucher.notifications',
+  'voucher.validations',
   'voucher.tse',
   'voucher.issue',
   'voucher.sendEmail',
@@ -53,6 +57,7 @@ export const API_OPERATIONS = [
   'statement.attach',
   'statement.removeAttachment',
   'statement.batchTransition',
+  'statement.export',
   // account (conta do parceiro)
   'account.summary',
   'account.entries',
@@ -70,8 +75,16 @@ export const API_OPERATIONS = [
   'establishment.get',
   'establishment.update',
   'establishment.facets',
+  // equipe do estabelecimento (PP-646)
+  'team.list',
+  'team.get',
+  'team.create',
+  'team.update',
+  'team.resetPassword',
+  'team.temporaryPassword',
   // uploads
   'upload.presign',
+  'upload.avatarPresign',
   /** O PUT direto no storage com a URL assinada — não passa pela API. */
   'upload.put',
   // configuração global de sincronização (superadmin Pagana)
@@ -86,14 +99,45 @@ export const API_OPERATIONS = [
   'syncPolicy.status',
   'syncPolicy.writeCompany',
   'syncPolicy.writeUnit',
+  // validação de vouchers no balcão (PP-555). `POST /validations`:
+  // chamadas pela tela Validar: `read` (PP-611) e `consume` (PP-618).
+  'validation.read',
+  /** Baixa unitária e em lote: mesma rota, mesma operação. */
+  'validation.consume',
+  // caixa de notificações do usuário (PP-24/PP-89/PP-91)
+  'notification.list',
+  'notification.markRead',
+  'notification.markAllRead',
+  'notification.preferences',
+  'notification.updatePreferences',
+  // PP-107 — fila de pendências da árvore de estrutura
+  'structure.pending',
   // observabilidade
   'dashboard.summary',
+  // relatórios (PP-106 sobre PP-401/PP-402)
+  'dashboard.series',
+  'reports.usage',
+  'reports.payouts',
+  'reports.ranking',
+  'reports.byBenefit',
+  'reports.aging',
   'health.get',
+  // auditoria e segurança (PP-108)
+  'audit.list',
+  'securityEvent.list',
+  // exceções manuais (PP-108)
+  'exception.list',
+  'exception.get',
+  'exception.adjudicate',
   // reenvio do TSE por chave (PP-344) — só superadmin Pagana; a Web é a única
   // cliente destas rotas.
   'syncOps.replayContext',
   'syncOps.replay',
   'syncOps.replayJob',
+  // preferências de colunas por lista (PP-468)
+  'listPreferences.getAll',
+  'listPreferences.put',
+  'listPreferences.delete',
 ] as const
 
 export type ApiOperation = (typeof API_OPERATIONS)[number]

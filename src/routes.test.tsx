@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, type Location } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
 import { apiRequest } from './lib/api/api-client'
 import { createLocationTracker } from './test/renderWithProviders'
@@ -11,6 +11,7 @@ import { getUser } from './features/users/api/users-api'
 import type { User as ApiUser } from './features/users/types/user.types'
 import { notify } from './components/@core/CustomToast'
 import { NAV_ITEMS, visibleNav } from './components/@core/nav-items'
+import { ROUTE_PERMISSIONS } from './features/auth/permissions/route-permissions'
 import type { usePermission } from './features/auth/hooks/use-permission'
 import { AuthContext } from './features/auth/context/auth-context'
 import type { User } from './features/auth/types/auth.types'
@@ -30,6 +31,21 @@ import {
 vi.mock('./lib/api/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./lib/api/api-client')>()
   return { ...actual, apiRequest: vi.fn(() => new Promise(() => {})) }
+})
+
+// `VITE_PARTNER_WEB` (PP-526): lida a cada render, então cada teste liga ou
+// desliga a área do parceiro mexendo em `envState`.
+const envState = vi.hoisted(() => ({ partnerWeb: false }))
+vi.mock('../config/env', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../config/env')>()
+  return {
+    env: {
+      ...actual.env,
+      get partnerWeb() {
+        return envState.partnerWeb
+      },
+    },
+  }
 })
 
 vi.mock('./components/@core/CustomToast', () => ({
@@ -142,7 +158,8 @@ function FakeAuthProvider({
         dismissRestoreNotice: () => {},
         logout: () => setUser(null),
         refreshProfile: async () => {},
-        settleSessionAfterEmailConfirm: async () => user ? 'alive' as const : 'signedOut' as const,
+        settleSessionAfterEmailConfirm: async () =>
+          user ? ('alive' as const) : ('signedOut' as const),
       }}
     >
       {children}
@@ -155,7 +172,8 @@ function renderAt(
   {
     authenticated = true,
     noActiveMembership = false,
-  }: { authenticated?: boolean; noActiveMembership?: boolean } = {},
+    user = TEST_USER,
+  }: { authenticated?: boolean; noActiveMembership?: boolean; user?: User } = {},
 ) {
   const tracker = createLocationTracker()
   const queryClient = new QueryClient({
@@ -171,7 +189,7 @@ function renderAt(
         path: '*',
         element: (
           <FakeAuthProvider
-            initialUser={authenticated ? TEST_USER : null}
+            initialUser={authenticated ? user : null}
             noActiveMembership={noActiveMembership}
           >
             <MainRoutes />
@@ -230,13 +248,16 @@ afterEach(() => {
   permState.pagana = true
   permState.catalogLoading = false
   permState.catalogError = false
+  permState.isCentral = true
+  envState.partnerWeb = false
   vi.mocked(getUser).mockReset()
   vi.clearAllMocks()
 })
 
 describe('rotas em pt-BR (PP-98)', () => {
   it.each([
-    ['/dashboard', '/relatorios'],
+    // PP-106: o Dashboard saiu; o resumo do mês mora no Início.
+    ['/dashboard', '/'],
     ['/partners', '/parceiros'],
     ['/partners/abc', '/parceiros/abc'],
     // "Benefícios" saiu do menu e da rota (PP-101, decisão do dono do
@@ -303,9 +324,12 @@ describe('rotas em pt-BR (PP-98)', () => {
       '/parceiros',
       '/relatorios',
       '/financeiro/detalhado',
+      '/estrutura',
       '/perfis',
       '/sync-config',
       '/sincronizacao/reenviar-tse',
+      '/auditoria',
+      '/excecoes',
     ])
   })
 
@@ -339,7 +363,7 @@ describe('rotas em pt-BR (PP-98)', () => {
     ).toBeInTheDocument()
   })
 
-  it('/relatorios abre o Dashboard', async () => {
+  it('/relatorios abre a área de Relatórios', async () => {
     const { location } = renderAt('/relatorios')
     expect(await screen.findByRole('heading', { level: 1, name: 'Relatórios' })).toBeInTheDocument()
     expect(location().pathname).toBe('/relatorios')
@@ -747,5 +771,266 @@ describe('/parceiros/:partnerId tem uma rota por aba (PP-102)', () => {
       'aria-current',
       'page',
     )
+  })
+})
+
+describe('área do parceiro /parceiro (PP-526)', () => {
+  // Conta de estabelecimento: o token traz `establishmentId`, e `usePermission`
+  // (mockado acima) responde `isCentral: false`.
+  const PARTNER_USER: User = {
+    id: 'u-parceiro',
+    tenant: 'gav',
+    establishmentId: 'est-1',
+    establishment: { id: 'est-1', name: 'Restaurante Exemplo' },
+    permissions: ['canValidateVouchers', 'canViewPartnerStatementPage'],
+    pagana: false,
+  }
+
+  function asPartner() {
+    permState.flags = ['canValidateVouchers', 'canViewPartnerStatementPage']
+    permState.pagana = false
+    permState.isCentral = false
+  }
+
+  describe('com VITE_PARTNER_WEB ligada', () => {
+    beforeEach(() => {
+      envState.partnerWeb = true
+    })
+
+    it('conta de parceiro em / cai em /parceiro, com o nome do estabelecimento', async () => {
+      asPartner()
+      const { location } = renderAt('/', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro'))
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Restaurante Exemplo' }),
+      ).toBeInTheDocument()
+    })
+
+    it('sem o nome do estabelecimento (usuário só do token), o título é genérico', async () => {
+      asPartner()
+      renderAt('/parceiro', { user: { ...PARTNER_USER, establishment: undefined } })
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Área do parceiro' }),
+      ).toBeInTheDocument()
+    })
+
+    describe('menu e restrição por permissão (PP-535)', () => {
+      const OPERATOR_FLAGS: PermissionFlag[] = [
+        'canValidateVouchers',
+        'canReadQrCodeAndCode',
+        'canRegisterManualException',
+      ]
+      const ADMIN_FLAGS: PermissionFlag[] = [
+        ...OPERATOR_FLAGS,
+        'canViewMonthlyHistory',
+        'canViewPartnerStatementPage',
+        'canManageUsers',
+        'canAttachFilesToGav',
+        'canGenerateCorporateGifts',
+        'canIssueVouchers',
+      ]
+      const as = (flags: PermissionFlag[]) => {
+        permState.flags = flags
+        permState.pagana = false
+        permState.isCentral = false
+        return { ...PARTNER_USER, permissions: flags }
+      }
+
+      it('operador: o menu do parceiro mostra só validar, consultar e hoje', async () => {
+        renderAt('/parceiro', { user: as(OPERATOR_FLAGS) })
+        const nav = await screen.findByRole('navigation', { name: 'Menu do parceiro' })
+        expect(
+          within(nav)
+            .getAllByRole('link')
+            .map((l) => l.textContent),
+        ).toEqual([
+          'Início',
+          'Validar voucher',
+          'Validar em lote',
+          'Consultar voucher',
+          'Validados hoje',
+          'Meu painel',
+        ])
+      })
+
+      it('administrador: o menu mostra todos os itens', async () => {
+        renderAt('/parceiro', { user: as(ADMIN_FLAGS) })
+        const nav = await screen.findByRole('navigation', { name: 'Menu do parceiro' })
+        expect(within(nav).getAllByRole('link')).toHaveLength(8)
+      })
+
+      it.each(['/parceiro/extratos', '/parceiro/extratos/s1', '/parceiro/equipe'])(
+        'operador digitando %s vê o RestrictedCard, sem redirecionar',
+        async (path) => {
+          const { location } = renderAt(path, { user: as(OPERATOR_FLAGS) })
+          expect(
+            await screen.findByRole('heading', {
+              name: 'Disponível para o administrador do estabelecimento',
+            }),
+          ).toBeInTheDocument()
+          expect(location().pathname).toBe(path)
+        },
+      )
+
+      it('sem canValidateVouchers, digitar /parceiro/validar vê o RestrictedCard, sem redirecionar', async () => {
+        const { location } = renderAt('/parceiro/validar', {
+          user: as(['canReadQrCodeAndCode']),
+        })
+        expect(
+          await screen.findByRole('heading', {
+            name: 'Disponível para o administrador do estabelecimento',
+          }),
+        ).toBeInTheDocument()
+        expect(screen.getByText(/validação de vouchers não está liberada/i)).toBeInTheDocument()
+        expect(location().pathname).toBe('/parceiro/validar')
+      })
+
+      it('com a flag, a rota abre o placeholder, não o cartão', async () => {
+        renderAt('/parceiro/extratos', { user: as(ADMIN_FLAGS) })
+        expect(
+          await screen.findByRole('heading', { level: 1, name: 'Extratos' }),
+        ).toBeInTheDocument()
+        expect(screen.queryByText('Disponível para o administrador do estabelecimento')).toBeNull()
+      })
+
+      it('conta central não vê o menu do parceiro', async () => {
+        permState.flags = ALL_FLAGS
+        permState.pagana = true
+        permState.isCentral = true
+        renderAt('/', { user: TEST_USER })
+        await screen.findByRole('navigation', { name: 'Menu principal' })
+        expect(screen.queryByRole('navigation', { name: 'Menu do parceiro' })).toBeNull()
+      })
+    })
+
+    it.each(['/consultar', '/relatorios', '/usuarios', '/parceiros', '/dashboard'])(
+      'conta de parceiro em %s (rota da central) vai para /parceiro',
+      async (from) => {
+        asPartner()
+        const { location } = renderAt(from, { user: PARTNER_USER })
+        await waitFor(() => expect(location().pathname).toBe('/parceiro'))
+      },
+    )
+
+    it('subcaminho desconhecido de /parceiro volta para /parceiro', async () => {
+      asPartner()
+      const { location } = renderAt('/parceiro/nao-existe', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro'))
+    })
+
+    it.each([
+      ['/meu-painel/dados', 'account-phone-title'],
+      ['/meu-painel/avatar', 'account-avatar-title'],
+      ['/meu-painel/aparencia', 'account-appearance-title'],
+    ])(
+      '%s abre a seção do painel para a conta de parceiro (PP-747/PP-736/PP-749)',
+      async (path, titleId) => {
+        asPartner()
+        const { location } = renderAt(path, { user: PARTNER_USER })
+        await waitFor(() => expect(document.getElementById(titleId)).not.toBeNull())
+        expect(location().pathname).toBe(path)
+      },
+    )
+
+    it('/conta segue acessível à conta de parceiro (redireciona para a Segurança, PP-258)', async () => {
+      asPartner()
+      const { location } = renderAt('/conta', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/meu-painel/seguranca'))
+    })
+
+    it('conta central em / continua na Início', async () => {
+      const { location } = renderAt('/')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+      expect(location().pathname).toBe('/')
+    })
+
+    it.each(['/parceiro', '/parceiro/qualquer'])(
+      'conta central digitando %s volta para /',
+      async (from) => {
+        const { location } = renderAt(from)
+        await waitFor(() => expect(location().pathname).toBe('/'))
+        expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+      },
+    )
+
+    it('conta central segue abrindo as rotas da central', async () => {
+      const { location } = renderAt('/relatorios')
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Relatórios' }),
+      ).toBeInTheDocument()
+      expect(location().pathname).toBe('/relatorios')
+    })
+
+    it('sem sessão em /parceiro/x → /login guardando o from', async () => {
+      const { location } = renderAt('/parceiro/x?aba=1', { authenticated: false })
+      await waitFor(() => expect(location().pathname).toBe('/login'))
+      const from = (location().state as { from?: Location } | null)?.from
+      expect(from?.pathname).toBe('/parceiro/x')
+      expect(from?.search).toBe('?aba=1')
+    })
+
+    it('sem sessão em /parceiro → /login e, após login, volta para /parceiro', async () => {
+      asPartner()
+      const { location } = renderAt('/parceiro?aba=1', { authenticated: false })
+      await waitFor(() => expect(location().pathname).toBe('/login'))
+      expect((location().state as { from?: Location } | null)?.from?.pathname).toBe('/parceiro')
+
+      await entrar()
+
+      await waitFor(() => expect(location().pathname + location().search).toBe('/parceiro?aba=1'))
+    })
+  })
+
+  describe('com VITE_PARTNER_WEB desligada (padrão)', () => {
+    it('(PP-535) sem a flag o menu da central segue, sem menu do parceiro', async () => {
+      asPartner()
+      renderAt('/consultar', { user: PARTNER_USER })
+      await screen.findByRole('navigation', { name: 'Menu principal' })
+      expect(screen.queryByRole('navigation', { name: 'Menu do parceiro' })).toBeNull()
+    })
+
+    it('/parceiro não existe: a conta de parceiro cai em /', async () => {
+      asPartner()
+      const { location } = renderAt('/parceiro', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/'))
+      expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+    })
+
+    it('conta de parceiro segue abrindo a Início e as rotas da central que a permissão libera', async () => {
+      asPartner()
+      const { location } = renderAt('/consultar', { user: PARTNER_USER })
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Consultar voucher' }),
+      ).toBeInTheDocument()
+      expect(location().pathname).toBe('/consultar')
+    })
+
+    it('conta de parceiro em / fica na Início', async () => {
+      asPartner()
+      const { location } = renderAt('/', { user: PARTNER_USER })
+      expect(await screen.findByRole('heading', { level: 1, name: 'Início' })).toBeInTheDocument()
+      expect(location().pathname).toBe('/')
+    })
+  })
+})
+
+describe('referência quantitativa — sem tela própria (PP-95)', () => {
+  it('nenhuma rota nem item de menu é dedicado a quantitativos', () => {
+    for (const route of ROUTE_PERMISSIONS) {
+      expect(route.path).not.toMatch(/quantitativ/i)
+      expect(route.menu?.label ?? '').not.toMatch(/quantitativ/i)
+    }
+  })
+
+  it('o menu inteiro (NAV_ITEMS) não tem entrada de quantitativos', () => {
+    const entries = NAV_ITEMS.flatMap((entry) =>
+      entry.kind === 'leaf' ? [entry] : [entry, ...entry.children],
+    )
+    // O menu está de fato na lista: a ausência abaixo não é de uma lista vazia.
+    expect(entries.map((entry) => entry.label)).toContain('Vouchers')
+    for (const entry of entries) {
+      expect(entry.label).not.toMatch(/quantitativ/i)
+      if ('to' in entry) expect(entry.to).not.toMatch(/quantitativ/i)
+    }
   })
 })

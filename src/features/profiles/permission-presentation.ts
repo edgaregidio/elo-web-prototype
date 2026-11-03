@@ -47,6 +47,11 @@ export const PERMISSION_PRESENTATION: Record<
     description: 'Permite validar vouchers no atendimento.',
     channel: 'app',
   },
+  canConsumeByCode: {
+    label: 'Dar baixa por código',
+    description: 'Permite dar baixa em vouchers digitando o código, sem ler o QR Code.',
+    channel: 'both',
+  },
   canIssueVouchers: {
     label: 'Emitir vouchers',
     description: 'Permite emitir vouchers para beneficiários.',
@@ -117,6 +122,12 @@ export const PERMISSION_PRESENTATION: Record<
     label: 'Reenviar registros do TSE',
     description:
       'Permite reenviar ao Elo registros específicos do TSE por chave (somente superadmin Pagana).',
+    channel: 'web',
+  },
+  canViewTenantWideStatements: {
+    label: 'Ver o extrato do tenant inteiro',
+    description:
+      'Para a central que vê o tenant inteiro: Repasse, Pendências e o aging do Início leem o extrato com as exceções, sem o corte por empresa ou sala. Só tem efeito se todas as empresas do vínculo forem inteiras, sem recorte por sala (somente superadmin Pagana).',
     channel: 'web',
   },
 }

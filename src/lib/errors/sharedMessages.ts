@@ -1,6 +1,6 @@
 /**
  * Metade COMPARTILHADA do dicionário de erros — idêntica, caractere a
- * caractere, à cópia em `pagana-voucher-app/src/errors/sharedMessages.ts`.
+ * caractere, à cópia do outro cliente (app ↔ web).
  *
  * Duas regras que fazem essa cópia funcionar:
  *
@@ -13,7 +13,7 @@
  *
  * Alterar qualquer texto daqui exige alterar os dois repositórios no mesmo
  * ciclo; `sharedMessages.test.ts` falha nomeando as chaves divergentes.
- * Ver `openspec/changes/translate-api-errors-ptbr/design.md` — Decisão 4,
+ * Ver `translate-api-errors-ptbr/design.md` (openspec do app) — Decisão 4,
  * inclusive o gatilho escrito para promover isto a pacote publicado.
  */
 
@@ -54,8 +54,7 @@ export const API_CODE_MESSAGES = {
    * protocolo repetido em `POST /exceptions`, que chave nova não resolve, tem
    * código próprio desde a PP-185 (`PROTOCOL_CODE_ALREADY_USED`, abaixo).
    */
-  IDEMPOTENCY_KEY_CONFLICT:
-    'Não foi possível concluir agora e nada foi registrado. Tente de novo.',
+  IDEMPOTENCY_KEY_CONFLICT: 'Não foi possível concluir agora e nada foi registrado. Tente de novo.',
   /**
    * A API responde este 409 em `POST /exceptions` quando o código de
    * protocolo enviado já pertence a outra ocorrência deste estabelecimento,
@@ -177,6 +176,13 @@ export const API_CODE_MESSAGES = {
   EMAIL_CHANGE_UNAVAILABLE:
     'A troca de e-mail não está disponível neste ambiente, porque a confirmação por e-mail está desligada. Nada foi alterado.',
   /**
+   * PP-89: `PUT /notifications/preferences` desligando o IN_APP de um tipo que
+   * pede uma ação de quem recebe (400). As telas já travam esse switch
+   * (`locked`); o código cobre uma tela que ficou para trás do catálogo.
+   */
+  NOTIFICATION_PREFERENCE_LOCKED:
+    'O aviso no sistema é obrigatório para este tipo de notificação e não pode ser desligado. Nenhuma alteração foi salva.',
+  /**
    * A API responde este 403 (PP-496/PP-17) quando o ato deixaria uma conta de
    * PARCEIRO (com estabelecimento) com uma flag exclusiva da GAV pelo perfil:
    * criação num estabelecimento com um perfil que carrega a flag (`POST /users`,
@@ -217,6 +223,119 @@ export const API_CODE_MESSAGES = {
    */
   PROFILE_ARCHIVED: 'Este perfil foi arquivado e não pode ser atribuído.',
   PROFILE_KIND_MISMATCH: 'Este perfil não é compatível com o tipo desta conta.',
+  /**
+   * PP-545: códigos que a API já emite e ainda não tinham texto. Só entram
+   * códigos de `common/api-error.ts`. A Web é o painel inteiro (equipe, extrato,
+   * conta, concessões, perfis, TSE, sync-config), então a regra é "todo código
+   * emitido tem texto", com as exceções abaixo.
+   *
+   * - `CODE_CONSUME_FORBIDDEN` (403, PP-590): baixa digitando o código sem
+   *   `canConsumeByCode`; o QR continua valendo.
+   * - `TEMPORARY_PASSWORD_TOO_SHORT` (400): senha temporária curta demais.
+   * - Ficam de fora de propósito os códigos que já têm texto por
+   *   `(operação, status)` em `operationMessages.ts`, porque um texto por código
+   *   passaria na frente (ordem `code` > `(operação, status)` > status):
+   *   `USER_INACTIVE`, `TEMPORARY_PASSWORD_PENDING`, `TEMPORARY_PASSWORD_EXPIRED`
+   *   e `PERMISSION_PREREQUISITE_MISSING` (App, PP-443: no `team.create` 409 o
+   *   texto neutro é de propósito); `SUPERADMIN_REQUIRED`, `TSE_REPLAY_*` (4) e
+   *   `UNIT_NOT_ACTIVATABLE` (Web, PP-344/PP-345: o texto diz a ação certa da
+   *   tela). Também ficam sem texto aqui `SHARED_ESTABLISHMENT_REQUIRES_SUPERADMIN`
+   *   e `UNCLASSIFIED_ESTABLISHMENT_REQUIRES_SUPERADMIN` (a Web os trata por tela,
+   *   em `features/users/user-errors.ts`) e `SESSION_REVOKED` (sintético, em
+   *   `CLIENT_CODE_MESSAGES`). Fora esses 13, todo código da API tem texto.
+   * - Os textos que dependem de dado da resposta (tempo restante de bloqueio,
+   *   tamanho e limite, mínimo e máximo da justificativa) ficam genéricos aqui:
+   *   o dicionário não interpola, e o detalhe vem em `message` da API.
+   * - `EMAIL_REQUIRED` (400) e `EMAIL_CHANGE_CONFLICTING_INTENT` (400):
+   *   `PATCH` de operador que apaga o e-mail, ou cancela e pede troca juntos.
+   * - `SESSION_INACTIVE` (401): conta desativada ou inexistente (a API
+   *   responde igual de propósito, então o texto também não distingue).
+   * - `PASSWORD_RESET_TOKEN_INVALID` (400): link de redefinição inexistente,
+   *   usado, expirado ou de conta desativada (um código só, de propósito).
+   * - `STATEMENT_ATTACHMENT_*`: envio da nota fiscal do extrato.
+   * - `*_EXPORT_ROW_LIMIT_EXCEEDED` (422): o recorte passa do teto; o remédio
+   *   é estreitar o filtro, nunca repetir o pedido.
+   */
+  CODE_CONSUME_FORBIDDEN:
+    'Seu usuário não pode dar baixa digitando o código. Use o QR ou peça a permissão ao GAV.',
+  TEMPORARY_PASSWORD_TOO_SHORT:
+    'A senha temporária é curta demais. Gere uma senha pelo sistema ou digite uma mais longa.',
+  EMAIL_REQUIRED: 'O e-mail é o login da conta e não pode ser apagado.',
+  EMAIL_CHANGE_CONFLICTING_INTENT:
+    'Não dá para cancelar a troca de e-mail e pedir outra no mesmo envio. Faça uma de cada vez.',
+  SESSION_INACTIVE: 'Sua conta foi desativada ou não existe mais. Fale com o administrador.',
+  PASSWORD_RESET_TOKEN_INVALID:
+    'Este link de redefinição de senha não é mais válido. Peça um novo link.',
+  STATEMENT_ATTACHMENT_EXISTS:
+    'Este extrato já tem uma nota fiscal anexada. Aguarde a GAV removê-la ou recusar o extrato para enviar outra.',
+  STATEMENT_ATTACHMENT_FORBIDDEN:
+    'Seu usuário não tem permissão para enviar a nota fiscal deste extrato.',
+  STATEMENT_ATTACHMENT_KEY_OUT_OF_SCOPE:
+    'O arquivo enviado não pertence a este extrato. Envie a nota fiscal de novo.',
+  VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED:
+    'O recorte pedido tem linhas demais para exportar. Reduza o período ou os filtros e tente de novo.',
+  ACCOUNT_EXPORT_ROW_LIMIT_EXCEEDED:
+    'O recorte da conta tem linhas demais para exportar. Reduza o período e tente de novo.',
+  ACCOUNT_ADJUSTMENT_NOTE_INVALID:
+    'A justificativa do ajuste está vazia ou fora do tamanho permitido. Revise o texto e tente de novo.',
+  ACCOUNT_SPANS_OUTSIDE_SCOPE:
+    'Esta conta tem vínculos fora do seu alcance. Peça a quem alcance a conta inteira, ou ao superadmin.',
+  APPROVAL_PASSWORD_INVALID:
+    'A senha de confirmação não confere. Digite a senha da sua conta e tente de novo.',
+  APPROVAL_PASSWORD_LOCKED:
+    'Houve confirmações demais com senha errada. Aguarde um pouco antes de tentar de novo.',
+  APPROVAL_PASSWORD_REQUIRED: 'Digite a senha da sua conta para confirmar a aprovação.',
+  BILLING_COMPANY_WITHOUT_DOCUMENT:
+    'A empresa de faturamento escolhida não tem CNPJ cadastrado. Cadastre o documento ou escolha outra empresa.',
+  CANNOT_CONVERT_OWN_ACCOUNT:
+    'Você não pode converter a sua própria conta. Peça a outra pessoa com essa permissão.',
+  CANNOT_CONVERT_SUPERADMIN:
+    'Contas de superadmin não podem ser convertidas. Retire primeiro o acesso de superadmin da conta.',
+  CENTRAL_MOVE_REQUIRES_SUPERADMIN:
+    'Só o superadmin pode mover uma conta de parceiro para a central.',
+  COMPANY_NOT_APPLICABLE: 'Esta conta não usa empresa. Envie o cadastro sem o campo de empresa.',
+  COMPANY_REQUIRED: 'Escolha a empresa da nova conta central.',
+  COUPLE_NAME_IS_DERIVED:
+    'O nome do casal é formado pelos nomes dos dois noivos e não é editado direto. Altere o nome de cada um.',
+  COUPLE_PHONE_NOT_BRAZILIAN: 'O telefone precisa ser um número brasileiro, com DDD.',
+  FORBIDDEN_STRUCTURE:
+    'Você escolheu uma empresa ou unidade fora do seu vínculo. Escolha uma das suas.',
+  GRANT_SELF_APPROVAL:
+    'Você não pode aprovar nem recusar um pedido em que é o solicitante ou o beneficiário. Peça a outra pessoa.',
+  ISSUER_COMPANY_REQUIRED: 'Escolha a empresa emissora do voucher.',
+  LAST_MEMBERSHIP:
+    'Este é o último vínculo da conta. Vincule a conta a outra empresa antes de remover este, ou desative a conta.',
+  LOGIN_IMMUTABLE: 'O login da conta não pode ser alterado.',
+  NO_ACTIVE_MEMBERSHIP:
+    'Sua conta ainda não está vinculada a nenhuma empresa. Procure o superadmin.',
+  PERMISSION_COVERED_BY_PROFILE:
+    'O perfil desta conta já inclui essa permissão. Não é preciso concedê-la à parte.',
+  PERMISSION_REQUIRED_BY_GRANTED:
+    'Outra permissão concedida depende desta. Revogue primeiro a que depende dela.',
+  PROFILE_IMMUTABLE: 'Este perfil é contratual e não pode ser alterado nem arquivado.',
+  PROFILE_IN_USE:
+    'Este perfil ainda está em uso por contas ou concessões. Troque o perfil delas antes de arquivá-lo.',
+  SALES_UNIT_REQUIRED: 'Escolha a sala de vendas do casal.',
+  STRUCTURE_MISMATCH:
+    'A sala de vendas escolhida não pertence à empresa emissora. Escolha um par que combine.',
+  SYNC_CONFIG_DOCUMENT_TOO_LARGE:
+    'A configuração gerada é grande demais para ser publicada. Estreite o filtro.',
+  SYNC_CONFIG_DRAFT_STALE:
+    'O rascunho foi alterado por outra pessoa. Recarregue, revise e tente de novo.',
+  SYNC_CONFIG_NO_DRAFT: 'Não há rascunho para publicar. Salve as alterações antes de processar.',
+  SYNC_CONFIG_SCHEMA_REJECTED:
+    'O filtro tem combinações que o TSE não aceita. Revise os campos indicados.',
+  SYNC_CONFIG_UNFILTERED_UNCONFIRMED:
+    'Este filtro não limita nada e vai sincronizar tudo. Confirme de forma explícita para publicar.',
+  TSE_OWNED_RESOURCE_READ_ONLY: 'Este dado vem do TSE e não pode ser editado aqui.',
+  TSE_WRITE_REJECTED:
+    'O TSE recusou a alteração e nada foi salvo. Confira os dados antes de tentar de novo.',
+  TSE_WRITE_UNAVAILABLE: 'O TSE está indisponível e nada foi salvo. Tente de novo em instantes.',
+  USER_CONVERSION_SAME_KIND:
+    'A conta já é desse tipo, não há o que converter. Para mudar perfil ou estabelecimento, edite a conta.',
+  VOUCHER_VALUE_NOT_ALLOWED:
+    'Esse valor não está entre os oferecidos por este benefício. Escolha um da lista.',
+  VOUCHER_VALUE_REQUIRED: 'Este benefício tem vários valores. Escolha um para emitir.',
 } as const
 
 /**
@@ -238,7 +357,10 @@ export const CLIENT_CODE_MESSAGES = {
    * sessão sumiu no meio de uma operação.
    */
   SESSION_ENDED: 'Sua sessão expirou. Entre novamente.',
-  /** A API recusou a sessão com `SESSION_REVOKED` fora de uma escrita própria (PP-295). */
+  /**
+   * O backend respondeu 401 `SESSION_REVOKED` (PP-295/PP-296): permissões ou
+   * dados da conta mudaram e a sessão foi encerrada no servidor.
+   */
   SESSION_REVOKED:
     'Suas permissões ou os dados da sua conta mudaram. Entre novamente para continuar.',
   /** A troca de senha foi aceita, mas a sessão não pôde continuar. */
@@ -298,8 +420,7 @@ export const STATUS_MESSAGES = {
 /**
  * Camada 4 — o último degrau da cadeia.
  *
- * É o que garante o critério de aceite comum a PP-15 e PP-16: um erro sem
- * tradução mapeada vira mensagem amigável, nunca o texto técnico original.
+ * Um erro sem tradução mapeada vira mensagem amigável, nunca o texto técnico original.
  * Nenhum caminho de resolução pode terminar em outro lugar que não aqui.
  */
 export const GENERIC_MESSAGE =

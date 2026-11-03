@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { renderWithProviders } from '../test/renderWithProviders'
+import { createTestQueryClient, renderWithProviders } from '../test/renderWithProviders'
 import { ContextBar } from '../features/context/ContextBar'
 import { WorkContextProvider } from '../features/context/WorkContextProvider'
 import { Vouchers } from './Vouchers'
@@ -21,6 +21,23 @@ import {
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
 import { notify } from '../components/@core/CustomToast'
+import { useListPreferences } from '../hooks/use-list-preferences'
+
+// `viewMode` default 'table' espelha o comportamento real nestes testes (a
+// consulta de `/auth/me/list-preferences` falha no jsdom sem servidor, então
+// `saved` fica `undefined` e o hook de verdade já cai em 'table'); mockar o
+// hook inteiro, como `DataTable.test.tsx` faz pro Task 7, deixa isso
+// explícito e dá um ponto único pra forçar 'cards' no teste de card abaixo.
+vi.mock('../hooks/use-list-preferences', () => ({
+  useListPreferences: vi.fn(() => ({
+    columnOrder: undefined,
+    hiddenColumns: [],
+    viewMode: 'table',
+    setPreference: vi.fn(),
+    resetToDefault: vi.fn(),
+    isLoading: false,
+  })),
+}))
 
 // Vouchers agora lê o período do contexto de trabalho (PP-98): todo render
 // precisa do `WorkContextProvider` por baixo, como no shell de verdade.
@@ -789,6 +806,56 @@ describe('Vouchers — envio de e-mail', () => {
   })
 })
 
+describe('Vouchers — valor ou Cortesia, agrupado na célula do benefício (PP-320)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('voucher com valor mostra o valor em reais, não uma coluna nova', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    const celula = (await screen.findByText(/CARAUBA BEACH/)).closest('td')
+    if (!celula) throw new Error('célula do benefício não encontrada')
+    expect(within(celula).getByText('R$ 150,00')).toBeInTheDocument()
+  })
+
+  it('voucher sem valor (cortesia) mostra "—" na célula, nunca "R$ 0,00" (o selo fica na coluna Status, PP-25)', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [{ ...VOUCHER_DISPONIVEL, valueSnapshotCents: 0, quantitativeReference: true }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    const celula = (await screen.findByText(/CARAUBA BEACH/)).closest('td')
+    if (!celula) throw new Error('célula do benefício não encontrada')
+    expect(within(celula).getByText('—')).toBeInTheDocument()
+    expect(within(celula).queryByText(/R\$\s*0,00/)).toBeNull()
+  })
+
+  it('quantitativeReference true mostra "—" mesmo com valueSnapshotCents != 0', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [{ ...VOUCHER_DISPONIVEL, quantitativeReference: true }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    const celula = (await screen.findByText(/CARAUBA BEACH/)).closest('td')
+    if (!celula) throw new Error('célula do benefício não encontrada')
+    expect(within(celula).getByText('—')).toBeInTheDocument()
+    expect(within(celula).queryByText('R$ 150,00')).toBeNull()
+  })
+})
+
 describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
   afterEach(() => {
     vi.clearAllMocks()
@@ -956,6 +1023,25 @@ describe('Vouchers — navegação para o detalhe', () => {
   })
 })
 
+describe('Vouchers — resposta sem code (sem canConsumeByCode)', () => {
+  it('troca o código por um link "Ver voucher" e não mostra botão de copiar', async () => {
+    const { code: _omitido, ...semCode } = VOUCHER_DISPONIVEL
+    void _omitido
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [semCode as typeof VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] })
+
+    const link = await screen.findByRole('link', { name: 'Ver voucher' })
+    expect(link).toHaveAttribute('href', `/vouchers/${VOUCHER_DISPONIVEL.id}`)
+    expect(link.closest('tr')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Copiar código' })).toBeNull()
+  })
+})
+
 describe('Vouchers — ações da linha não abrem o detalhe', () => {
   afterEach(() => {
     vi.clearAllMocks()
@@ -1062,5 +1148,530 @@ describe('Vouchers — "Utilizado em"', () => {
   it('CONSUMED com consumedAt mostra a data', async () => {
     listar({ status: 'CONSUMED', consumedAt: '2026-01-15T12:00:00.000Z' })
     expect(await screen.findByText(/Utilizado em:/)).toHaveTextContent('Utilizado em: 15/01/2026')
+  })
+})
+
+// PP-415: a aba "Bloqueados" mandava `status=BLOCKED`, um status que o
+// sistema nunca grava (sem chamador de `block()`) — a resposta vinha sempre
+// vazia. Cada teste abaixo confere o status exato que a aba em questão pede.
+describe('Vouchers — abas de status (PP-415)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const renderComStatusNaUrl = (status?: string) => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: [status ? `/vouchers?status=${status}` : '/vouchers'],
+    })
+  }
+
+  it('sem status na URL (o default): "Disponíveis" pede ISSUED e AVAILABLE, não só AVAILABLE', async () => {
+    renderComStatusNaUrl()
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({
+      status: ['ISSUED', 'AVAILABLE'],
+    })
+    expect(screen.getByRole('button', { name: 'Disponíveis' })).toHaveClass('bg-primary')
+  })
+
+  it('"Reservados" (VALIDATED) pede só VALIDATED', async () => {
+    renderComStatusNaUrl('VALIDATED')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({ status: 'VALIDATED' })
+    expect(screen.getByRole('button', { name: 'Reservados' })).toHaveClass('bg-primary')
+  })
+
+  it('"Consumidos" pede só CONSUMED', async () => {
+    renderComStatusNaUrl('CONSUMED')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({ status: 'CONSUMED' })
+  })
+
+  it('"Expirados" pede só EXPIRED', async () => {
+    renderComStatusNaUrl('EXPIRED')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({ status: 'EXPIRED' })
+  })
+
+  it('"Cancelados" (CANCELLED) substitui a antiga "Bloqueados": pede CANCELLED, e a aba velha não existe mais', async () => {
+    renderComStatusNaUrl('CANCELLED')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({ status: 'CANCELLED' })
+    expect(screen.getByRole('button', { name: 'Cancelados' })).toHaveClass('bg-primary')
+    expect(screen.queryByRole('button', { name: 'Bloqueados' })).not.toBeInTheDocument()
+  })
+
+  it('"Todos" (status=ALL) não manda status nenhum pra API', async () => {
+    renderComStatusNaUrl('ALL')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('status')
+  })
+
+  // PP-207: BLOCKED nunca foi gravado pelo sistema — um filtro persistido ou
+  // um link antigo com `?status=BLOCKED` cai no default em vez de travar a
+  // tela numa aba que sempre volta vazia.
+  it('status=BLOCKED na URL (filtro persistido antigo) cai no default: pede ISSUED e AVAILABLE', async () => {
+    renderComStatusNaUrl('BLOCKED')
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toMatchObject({
+      status: ['ISSUED', 'AVAILABLE'],
+    })
+    expect(screen.getByRole('button', { name: 'Disponíveis' })).toHaveClass('bg-primary')
+  })
+})
+
+// PP-469 (Task 8): `voucher` é `cardRole: 'title'`, `status` é `'highlight'`
+// e `actions` é `'actions'` — confirma que o modo cards usa esse recorte,
+// não só que a tabela continua igual (já coberto pelos testes acima).
+describe('Vouchers — modo cards (PP-469)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('cartão mostra o código do voucher como título, o status em destaque e os botões de ação', async () => {
+    // `mockReturnValue` persistente, não `mockReturnValueOnce`: o `DataTable`
+    // re-renderiza (consulta passando de pending pra resolvida) e chama
+    // `useListPreferences` de novo — um `Once` só cobriria a primeira
+    // chamada, e a segunda cairia no mock padrão 'table' do topo do arquivo,
+    // fazendo a asserção abaixo ver a tabela em vez do card (mesmo cuidado
+    // documentado em `DataTable.test.tsx`).
+    vi.mocked(useListPreferences).mockReturnValue({
+      columnOrder: undefined,
+      hiddenColumns: [],
+      viewMode: 'cards',
+      setPreference: vi.fn(),
+      resetToDefault: vi.fn(),
+      isLoading: false,
+    })
+    try {
+      vi.mocked(listVouchers).mockResolvedValue({
+        items: [VOUCHER_DISPONIVEL],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      })
+      renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+      expect(await screen.findByText('K7M2QX')).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('Disponível')).toBeInTheDocument()
+      expect(screen.getByLabelText('Baixar ticket em PDF')).toBeInTheDocument()
+      expect(screen.getByLabelText('Enviar ticket do voucher por e-mail')).toBeInTheDocument()
+    } finally {
+      vi.mocked(useListPreferences).mockReturnValue({
+        columnOrder: undefined,
+        hiddenColumns: [],
+        viewMode: 'table',
+        setPreference: vi.fn(),
+        resetToDefault: vi.fn(),
+        isLoading: false,
+      })
+    }
+  })
+})
+
+// PP-470 (Task 5): `benefit` é a coluna menos crítica (secundária à
+// identificação da linha, já dada por código/beneficiário/status) e some
+// primeiro em telas estreitas.
+describe('Vouchers — priority responsiva (PP-470)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  it('coluna "Benefício" tem priority low (some até md, só aparece em lg+)', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    await screen.findByText('K7M2QX')
+    expect(screen.getByRole('columnheader', { name: 'Benefício' })).toHaveClass(
+      'hidden',
+      'lg:table-cell',
+    )
+  })
+
+  // Achado 1 (revisão final PP-470): sem `priority: 'high'` na coluna que
+  // identifica a linha, ela some junto com todas as colunas `'medium'`
+  // (default) entre 640-767px, deixando a tabela sem jeito de saber qual
+  // linha é qual.
+  it('coluna "Voucher" (identifica a linha) nunca ganha classe de ocultação', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    await screen.findByText('K7M2QX')
+    expect(screen.getByRole('columnheader', { name: 'Voucher' })).not.toHaveClass('hidden')
+  })
+})
+
+// PP-427: a lista importava uma cópia de VOUCHER_STATUS_BADGE anterior ao
+// PP-219, que trocava os rótulos de VALIDATED e CANCELLED.
+describe('Vouchers — rótulo de status (PP-427, não regredir PP-219)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const listar = (status: Voucher['status']) => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [{ ...VOUCHER_DISPONIVEL, status }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+  }
+
+  it('VALIDATED mostra "Reservado", não "Consumido"', async () => {
+    listar('VALIDATED')
+    expect(await screen.findByText('Reservado')).toBeInTheDocument()
+    expect(screen.queryByText('Consumido')).not.toBeInTheDocument()
+  })
+
+  it('CANCELLED mostra "Cancelado", não "Bloqueado"', async () => {
+    listar('CANCELLED')
+    expect(await screen.findByText('Cancelado')).toBeInTheDocument()
+    expect(screen.queryByText('Bloqueado')).not.toBeInTheDocument()
+  })
+})
+
+// PP-425: o cabeçalho de Beneficiário e Benefício ordena pela API
+// (`beneficiary.name`/`benefit.name`); o hook já é testado em
+// `use-list-state.test.tsx`, aqui se prova que a tela liga o sortKey certo.
+describe('Vouchers — ordenação pelo cabeçalho (PP-425)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const ultimoSort = () => {
+    const calls = vi.mocked(listVouchers).mock.calls
+    return calls[calls.length - 1][0]?.sort
+  }
+  const icone = (cabecalho: string) =>
+    within(screen.getByRole('columnheader', { name: cabecalho }))
+      .getByRole('button')
+      .querySelector('svg')
+
+  async function abrir() {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+    await screen.findByText('K7M2QX')
+    return user
+  }
+
+  it('Beneficiário: primeiro clique ordena crescente, o segundo inverte', async () => {
+    const user = await abrir()
+
+    await user.click(
+      within(screen.getByRole('columnheader', { name: 'Beneficiário' })).getByRole('button'),
+    )
+    await waitFor(() => expect(ultimoSort()).toBe('beneficiary.name'))
+    expect(icone('Beneficiário')).toHaveClass('lucide-chevron-up')
+
+    await user.click(
+      within(screen.getByRole('columnheader', { name: 'Beneficiário' })).getByRole('button'),
+    )
+    await waitFor(() => expect(ultimoSort()).toBe('-beneficiary.name'))
+    expect(icone('Beneficiário')).toHaveClass('lucide-chevron-down')
+  })
+
+  it('trocar para Benefício começa crescente e a coluna anterior volta ao ícone neutro', async () => {
+    const user = await abrir()
+
+    await user.click(
+      within(screen.getByRole('columnheader', { name: 'Beneficiário' })).getByRole('button'),
+    )
+    await waitFor(() => expect(ultimoSort()).toBe('beneficiary.name'))
+    await user.click(
+      within(screen.getByRole('columnheader', { name: 'Benefício' })).getByRole('button'),
+    )
+
+    await waitFor(() => expect(ultimoSort()).toBe('benefit.name'))
+    expect(icone('Benefício')).toHaveClass('lucide-chevron-up')
+    expect(icone('Beneficiário')).toHaveClass('lucide-chevrons-up-down')
+  })
+})
+
+describe('Vouchers — referência quantitativa (PP-95)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  it('o voucher quantitativo leva o selo na coluna Status; o com valor, não', async () => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [
+        {
+          ...VOUCHER_DISPONIVEL,
+          id: 'v-q',
+          code: 'QTD-1',
+          quantitativeReference: true,
+          valueSnapshotCents: 0,
+        },
+        { ...VOUCHER_DISPONIVEL, id: 'v-f', code: 'FIN-1' },
+      ],
+      total: 2,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    const quantitativa = (await screen.findByText('QTD-1')).closest('tr')!
+    expect(within(quantitativa).getByText('Cortesia')).toBeInTheDocument()
+    const financeira = screen.getByText('FIN-1').closest('tr')!
+    expect(within(financeira).queryByText('Cortesia')).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/R\$\s*0,00/)
+  })
+
+  it('escolher "Cortesia" em "Tipo de valor" pede quantitative=true', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+
+    await user.click(screen.getByRole('button', { name: /filtros/i }))
+    await user.click(screen.getByLabelText('Tipo de valor'))
+    await user.click(await screen.findByRole('option', { name: 'Cortesia' }))
+    await user.click(screen.getByRole('button', { name: /aplicar/i }))
+
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).toMatchObject({ quantitative: true }),
+    )
+    // O nome da URL não vaza para a API.
+    expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).not.toHaveProperty('valueType')
+  })
+
+  it('reabrir com ?valueType= na URL refaz o recorte', async () => {
+    renderVouchers(<Vouchers />, {
+      user: pagana(UMA_SALA),
+      initialEntries: ['/vouchers?valueType=financial'],
+    })
+
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).toMatchObject({ quantitative: false }),
+    )
+  })
+
+  it('?valueType= fora da lista (link velho, URL editada) não conta como filtro nem chega à API', async () => {
+    renderVouchers(<Vouchers />, {
+      user: pagana(UMA_SALA),
+      initialEntries: ['/vouchers?valueType=xyz'],
+    })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    // Nenhuma consulta, nem a primeira, saiu com o valor inválido ou com um
+    // `quantitative` derivado dele.
+    for (const [params] of vi.mocked(listVouchers).mock.calls) {
+      expect(params).not.toHaveProperty('quantitative')
+      expect(params).not.toHaveProperty('valueType')
+    }
+    // E a toolbar não diz "1 filtro ativo" para um filtro que a API não recebeu.
+    expect(screen.queryByRole('button', { name: /Filtros · \d/ })).not.toBeInTheDocument()
+  })
+
+  it('"Todos" (sem filtro) não manda quantitative', async () => {
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA), initialEntries: ['/vouchers'] })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).not.toHaveProperty('quantitative')
+  })
+})
+
+describe('Vouchers — filtros de e-mail e telefone do casal (PP-680)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  async function aplicarFiltros(
+    user: ReturnType<typeof userEvent.setup>,
+    valores: { email?: string; telefone?: string },
+  ) {
+    await user.click(await screen.findByRole('button', { name: /^Filtros/ }))
+    if (valores.email !== undefined) {
+      await user.type(screen.getByLabelText('E-mail do casal'), valores.email)
+    }
+    if (valores.telefone !== undefined) {
+      await user.type(screen.getByLabelText('Telefone do casal'), valores.telefone)
+    }
+    await user.click(screen.getByRole('button', { name: 'Aplicar' }))
+  }
+
+  it('os dois campos aparecem nos filtros avançados', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+
+    await user.click(await screen.findByRole('button', { name: /^Filtros/ }))
+
+    expect(screen.getByLabelText('E-mail do casal')).toBeInTheDocument()
+    expect(screen.getByLabelText('Telefone do casal')).toBeInTheDocument()
+  })
+
+  it('e-mail aplicado vai à API como beneficiaryEmail, conta nos filtros e vira chip', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+
+    await aplicarFiltros(user, { email: 'maria@' })
+
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toEqual(
+        expect.objectContaining({ beneficiaryEmail: 'maria@' }),
+      ),
+    )
+    expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('email')
+    expect(screen.getByRole('button', { name: /Filtros · 1/ })).toBeInTheDocument()
+    expect(screen.getByText(/E-mail do casal: maria@/)).toBeInTheDocument()
+  })
+
+  it.each([['(62) 99999-9999'], ['62999999999'], ['+5562999999999'], ['5562999999999']])(
+    'telefone "%s" chega à API em E.164',
+    async (digitado) => {
+      const user = userEvent.setup()
+      renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+
+      await aplicarFiltros(user, { telefone: digitado })
+
+      await waitFor(() =>
+        expect(vi.mocked(listVouchers).mock.lastCall?.[0]).toEqual(
+          expect.objectContaining({ beneficiaryPhone: '+5562999999999' }),
+        ),
+      )
+      expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('telefone')
+    },
+  )
+
+  it('telefone inválido mostra erro no campo e não consulta', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    const chamadasAntes = vi.mocked(listVouchers).mock.calls.length
+
+    await aplicarFiltros(user, { telefone: '123' })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/celular brasileiro/i)
+    expect(screen.getByLabelText('Telefone do casal')).toHaveAttribute('aria-invalid', 'true')
+    expect(vi.mocked(listVouchers).mock.calls).toHaveLength(chamadasAntes)
+    expect(screen.getByLabelText('Telefone do casal')).toBeInTheDocument()
+  })
+
+  it('?telefone inválido na URL não consulta e avisa acima da lista', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?telefone=123'],
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Telefone do casal inválido/)
+    expect(listVouchers).not.toHaveBeenCalled()
+  })
+
+  it('telefone só com espaços não vira filtro ativo nem bloqueia a consulta', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+
+    await aplicarFiltros(user, { telefone: '   ' })
+
+    expect(await screen.findByRole('button', { name: /^Filtros$/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Telefone do casal inválido/)).not.toBeInTheDocument()
+  })
+
+  it('?telefone em branco na URL não bloqueia a consulta', async () => {
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers?telefone=%20'] })
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(screen.queryByText(/Telefone do casal inválido/)).not.toBeInTheDocument()
+  })
+
+  it('?telefone inválido na URL não mostra a lista sem filtro que já estava no cache', async () => {
+    const queryClient = createTestQueryClient()
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    const first = renderVouchers(<Vouchers />, {
+      user: pagana(UMA_SALA),
+      initialEntries: ['/vouchers'],
+      queryClient,
+    })
+    await screen.findByText('K7M2QX')
+    first.unmount()
+    vi.mocked(listVouchers).mockClear()
+
+    renderVouchers(<Vouchers />, {
+      user: pagana(UMA_SALA),
+      initialEntries: ['/vouchers?telefone=123'],
+      queryClient,
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Telefone do casal inválido/)
+    expect(screen.queryByText('K7M2QX')).not.toBeInTheDocument()
+    expect(listVouchers).not.toHaveBeenCalled()
+  })
+
+  it('editar o campo com erro tira o erro dele', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+    await aplicarFiltros(user, { telefone: '123' })
+    const campo = await screen.findByLabelText('Telefone do casal')
+    expect(campo).toHaveAttribute('aria-invalid', 'true')
+
+    await user.type(campo, '4')
+
+    expect(campo).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByText(/celular brasileiro/i)).not.toBeInTheDocument()
+  })
+
+  it('recarregar com ?email e ?telefone na URL mantém os filtros ativos', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?email=maria&telefone=(62)%2099999-9999'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          beneficiaryEmail: 'maria',
+          beneficiaryPhone: '+5562999999999',
+        }),
+      ),
+    )
+    expect(await screen.findByRole('button', { name: /Filtros · 2/ })).toBeInTheDocument()
+    expect(screen.getByText(/E-mail do casal: maria/)).toBeInTheDocument()
+    expect(screen.getByText(/Telefone do casal: \(62\) 99999-9999/)).toBeInTheDocument()
+  })
+
+  it('remover o chip tira o parâmetro da consulta', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?email=maria'],
+    })
+    await user.click(await screen.findByRole('button', { name: 'Remover filtro E-mail do casal' }))
+
+    await waitFor(() =>
+      expect(vi.mocked(listVouchers).mock.lastCall?.[0]).not.toHaveProperty('beneficiaryEmail'),
+    )
+  })
+
+  it('sem code, a linha identifica o voucher por casal, benefício e datas', async () => {
+    const { code: _omitido, ...semCode } = VOUCHER_DISPONIVEL
+    void _omitido
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [semCode as typeof VOUCHER_DISPONIVEL],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: central([]), initialEntries: ['/vouchers'] })
+
+    const linha = (await screen.findByRole('link', { name: 'Ver voucher' })).closest('tr')
+    if (!linha) throw new Error('linha da tabela não encontrada')
+    expect(within(linha).getByText('Maria e João')).toBeInTheDocument()
+    expect(within(linha).getByText(/CARAUBA BEACH/)).toBeInTheDocument()
+    expect(within(linha).getByText(/Emitido em:/)).toBeInTheDocument()
+    expect(within(linha).getByText(/Expira em:/)).toBeInTheDocument()
   })
 })

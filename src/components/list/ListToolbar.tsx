@@ -26,7 +26,15 @@ export type AdvancedField =
     }
   | { type: 'month'; name: string; label: string; requires?: PermissionRequirement }
   | { type: 'date'; name: string; label: string; requires?: PermissionRequirement }
-  | { type: 'text'; name: string; label: string; requires?: PermissionRequirement }
+  | {
+      type: 'text'
+      name: string
+      label: string
+      placeholder?: string
+      /** Mensagem de erro para um valor que não pode ir à API; `null` quando vale. */
+      validate?: (value: string) => string | null
+      requires?: PermissionRequirement
+    }
 
 export interface ListToolbarProps {
   list: ListState
@@ -42,6 +50,8 @@ export interface ListToolbarProps {
    * barra dizendo que não há filtro nenhum (review do #86).
    */
   externalFilters?: ExternalFilter[]
+  /** Lista cuja API não tem busca textual: sem a caixa de busca (que não faria nada). */
+  hideSearch?: boolean
 }
 
 export interface ExternalFilter {
@@ -60,6 +70,7 @@ export function ListToolbar({
   quickFilters,
   advancedFields = [],
   externalFilters = [],
+  hideSearch = false,
 }: ListToolbarProps) {
   const { can, isPermissionsCatalogLoading } = usePermission()
   const visibleAdvancedFields = advancedFields.filter(
@@ -81,16 +92,34 @@ export function ListToolbar({
   }, [hiddenActiveFilters, setFilter])
   const [panelOpen, setPanelOpen] = useState(false)
   const [draft, setDraft] = useState<Record<string, string>>({})
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const openPanel = () => {
     setDraft(
       Object.fromEntries(visibleAdvancedFields.map((f) => [f.name, list.filters[f.name] ?? ''])),
     )
+    setFieldErrors({})
     setPanelOpen(true)
   }
 
   const apply = () => {
-    for (const field of visibleAdvancedFields) list.setFilter(field.name, draft[field.name] || null)
+    // Um valor inválido fica no painel com o erro no campo: nada é escrito na
+    // URL, então a lista não consulta com ele.
+    const errors: Record<string, string> = {}
+    for (const field of visibleAdvancedFields) {
+      const value = draft[field.name]?.trim()
+      if (field.type === 'text' && field.validate && value) {
+        const message = field.validate(value)
+        if (message) errors[field.name] = message
+      }
+    }
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) return
+    for (const field of visibleAdvancedFields) {
+      // Texto vai aparado: espaços sozinhos não viram filtro ativo (chip, contagem e URL).
+      const value = field.type === 'text' ? draft[field.name]?.trim() : draft[field.name]
+      list.setFilter(field.name, value || null)
+    }
     setPanelOpen(false)
   }
 
@@ -106,26 +135,31 @@ export function ListToolbar({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col lg:flex-row gap-4">
-        <div className="relative group flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
-          <input
-            type="text"
-            value={list.searchInput}
-            onChange={(e) => list.setSearch(e.target.value)}
-            placeholder={searchPlaceholder}
-            className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
-          />
-          {list.searchInput && (
-            <button
-              type="button"
-              aria-label="Limpar busca"
-              onClick={() => list.setSearch('')}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base cursor-pointer"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
+        {!hideSearch && (
+          <div className="relative group flex-1">
+            <Search
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted"
+              size={20}
+            />
+            <input
+              type="text"
+              value={list.searchInput}
+              onChange={(e) => list.setSearch(e.target.value)}
+              placeholder={searchPlaceholder}
+              className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
+            />
+            {list.searchInput && (
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => list.setSearch('')}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+        )}
 
         {quickFilters}
 
@@ -189,13 +223,35 @@ export function ListToolbar({
                   />
                 )
               ) : (
-                <input
-                  id={`filter-${field.name}`}
-                  type={field.type}
-                  value={draft[field.name] ?? ''}
-                  onChange={(e) => setDraft((d) => ({ ...d, [field.name]: e.target.value }))}
-                  className={inputClass}
-                />
+                <>
+                  <input
+                    id={`filter-${field.name}`}
+                    type={field.type}
+                    value={draft[field.name] ?? ''}
+                    placeholder={field.type === 'text' ? field.placeholder : undefined}
+                    aria-invalid={fieldErrors[field.name] ? true : undefined}
+                    aria-describedby={
+                      fieldErrors[field.name] ? `filter-${field.name}-error` : undefined
+                    }
+                    onChange={(e) => {
+                      setDraft((d) => ({ ...d, [field.name]: e.target.value }))
+                      // Editar o campo tira o erro dele; o próximo Aplicar revalida.
+                      if (fieldErrors[field.name]) {
+                        setFieldErrors(({ [field.name]: _removed, ...rest }) => rest)
+                      }
+                    }}
+                    className={inputClass}
+                  />
+                  {fieldErrors[field.name] && (
+                    <p
+                      id={`filter-${field.name}-error`}
+                      role="alert"
+                      className="mt-1 text-xs font-semibold text-red-600"
+                    >
+                      {fieldErrors[field.name]}
+                    </p>
+                  )}
+                </>
               )}
             </div>
           ))}

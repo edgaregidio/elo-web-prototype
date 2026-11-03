@@ -14,6 +14,16 @@
   --color-primary-hover: #9b36e0;
   --color-border: #f3f4f6;
   --color-input: #f0f0f0;
+
+  /* Referência quantitativa (PP-95): brinde sem valor. Azul, que nenhum status usa. */
+  --color-quantitative: #0369a1;
+  /* Gráficos (PP-106): ordem categórica fixa, validada contra o card claro
+     (#f9fafb) — CVD ΔE 9,2, visão normal 27,6. O 3º fica abaixo de 3:1, por
+     isso todo gráfico leva a tabela equivalente logo abaixo. */
+  --color-chart-1: #2a78d6;
+  --color-chart-2: #eb6834;
+  --color-chart-3: #1baf7a;
+  --color-chart-grid: #e5e7eb;
 }
 
 /* Configuração do Modo Dark */
@@ -28,6 +38,22 @@
   --color-primary-hover: #6a08aa;
   --color-border: #262626;
   --color-input: #1a1a1a;
+  --color-quantitative: #38bdf8;
+
+  /* Os mesmos três matizes, com o passo do escuro (validado contra #1a1a1a). */
+  --color-chart-1: #3987e5;
+  --color-chart-2: #d95926;
+  --color-chart-3: #199e70;
+  --color-chart-grid: #333333;
+}
+
+/*
+ * Superfície de papel (o cupom da validação): fundo claro fixo nos dois temas,
+ * então o selo quantitativo mantém o tom claro também no modo dark — o azul
+ * claro do dark some sobre o creme.
+ */
+.paper-surface {
+  --color-quantitative: #0369a1;
 }
 
 @layer base {
@@ -39,5 +65,21 @@
     transition:
       background-color 0.3s ease,
       color 0.3s ease;
+  }
+}
+
+/* Comprovante do voucher consumido (PP-543): ao imprimir, só ele aparece. */
+@media print {
+  /* Só nas páginas que têm o comprovante; nas demais a impressão segue normal. */
+  body:has(.print-receipt) * {
+    visibility: hidden;
+  }
+  body:has(.print-receipt) .print-receipt,
+  body:has(.print-receipt) .print-receipt * {
+    visibility: visible;
+  }
+  body:has(.print-receipt) .print-receipt {
+    position: absolute;
+    inset: 0;
   }
 }

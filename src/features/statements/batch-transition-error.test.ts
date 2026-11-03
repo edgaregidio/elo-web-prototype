@@ -52,6 +52,13 @@ describe('describeBatchRequestRefusal', () => {
     )
   })
 
+  it('na página do extrato (PP-104 AC7), o 400 não fala de lista nem de seleção', () => {
+    for (const action of ['APPROVE', 'REJECT'] as const) {
+      const { description } = describeBatchRequestRefusal(apiError(400), action, 'page')
+      expect(description).not.toMatch(/lista|seleção|A API respondeu/)
+    }
+  })
+
   it('senha ausente mantém o modal aberto independente da ação', () => {
     const { password, title } = describeBatchRequestRefusal(
       apiError(403, 'APPROVAL_PASSWORD_REQUIRED'),
@@ -89,5 +96,30 @@ describe('describeBatchItemFailure', () => {
       expect(text).not.toBe(describeBatchItemFailure({ ...semCnpj, code: undefined }, scope))
       expect(text).not.toContain('Cannot APPROVE')
     }
+  })
+})
+
+describe('describeBatchItemFailure — conflito de status (PP-104 AC7)', () => {
+  const illegal = {
+    statementId: 'a',
+    outcome: 'REFUSED' as const,
+    code: 'STATEMENT_ILLEGAL_TRANSITION',
+  }
+
+  it('no lote, fala da lista que ficou velha', () => {
+    expect(describeBatchItemFailure(illegal, 'batch')).toMatch(/desde que a lista foi carregada/)
+  })
+
+  it('no menu da linha de uma lista (single), continua falando da lista', () => {
+    expect(describeBatchItemFailure(illegal, 'single')).toMatch(/desde que a lista foi carregada/)
+  })
+
+  it('na página do extrato, fala do extrato e da página, nunca de "lista"', () => {
+    const text = describeBatchItemFailure(illegal, 'page')
+
+    expect(text).toBe(
+      'O status deste extrato mudou — outra pessoa agiu antes. A página foi atualizada; confira e tente de novo.',
+    )
+    expect(text).not.toMatch(/lista/)
   })
 })

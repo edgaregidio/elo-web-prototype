@@ -53,6 +53,12 @@ export interface StatementListItem {
   period: string
   status: StatementStatus
   consumedCount: number
+  /**
+   * Consumos de referência quantitativa (PP-94) no período: contados à parte,
+   * fora de `consumedCount` e de `totalDueCents`. Ausente numa API anterior ao
+   * PP-94; a ausência vale zero.
+   */
+  quantitativeCount?: number
   exceptionsApprovedCount: number
   totalDueCents: number
   attachment?: StatementAttachment | null
@@ -96,6 +102,11 @@ export interface StatementAttachment {
   /** `STORAGE_UNAVAILABLE` quando `status` é `UNAVAILABLE`. */
   error?: string
   url?: string
+  /**
+   * Quando a `url` pré-assinada expira, se a API a informar (PP-574). Opcional:
+   * o contrato do detalhe ainda não o promete — ver `AttachmentLink`.
+   */
+  expiresAt?: string
   /** Ausente numa NF anexada antes deste campo existir. */
   attachedBy?: StatementAttachedBy | null
   attachedAt?: string
@@ -106,6 +117,13 @@ export interface StatementDetail {
   period: string
   status: StatementStatus
   consumedCount: number
+  /**
+   * Cortesias do mês: contadas, nunca somadas em dinheiro. Opcional porque uma
+   * API anterior não o manda — a tela mostra "—", nunca 0 (PP-573).
+   */
+  quantitativeCount?: number
+  /** Exceções ainda abertas (PP-573). Opcional pelo mesmo motivo. */
+  exceptionsOpenedCount?: number
   consumedTotalCents: number
   exceptionsApprovedCount: number
   exceptionsTotalCents: number
@@ -122,14 +140,40 @@ export interface StatementDetail {
 
 export interface ListStatementsParams {
   establishment?: string
+  /** PP-428: a rede de parceiros desta empresa, pela classificação atual (PP-105 parte A). */
+  company?: string
   period?: string
   /** Intervalo de competência (YYYY-MM): `periodFrom` inclusivo, `periodTo` EXCLUSIVO. */
   periodFrom?: string
   periodTo?: string
   /** Um ou vários status; array vira `status=A&status=B`. */
   status?: StatementStatus | StatementStatus[]
+  /** `period`, `statusChangedAt` ou `consumedTotalCents`; prefixo `-` inverte. */
+  sort?: string
   limit?: number
   offset?: number
+  /**
+   * Pede o bloco `totals` — contagem e somas do recorte FILTRADO INTEIRO, não
+   * da página (PP-58/PP-428). Omitido, a resposta é idêntica à de sempre e
+   * nenhuma agregação roda no servidor; ver `StatementTotals`.
+   */
+  withTotals?: boolean
+}
+
+/**
+ * O bloco `totals` de `GET /statements?withTotals=true` (PP-428). Os campos de
+ * dinheiro (`sumCents`/`consumedTotalCents`/`exceptionsTotalCents`) ficam
+ * AUSENTES — nunca zerados — para quem não detém permissão de agregado
+ * monetário; os de contagem sempre vêm.
+ */
+export interface StatementTotals {
+  count: number
+  consumedCount: number
+  issuedCount: number
+  expiredCount: number
+  sumCents?: number
+  consumedTotalCents?: number
+  exceptionsTotalCents?: number
 }
 
 export interface TransitionStatementInput {

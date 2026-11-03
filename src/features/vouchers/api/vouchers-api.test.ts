@@ -27,12 +27,33 @@ describe('vouchersApi', () => {
     vi.mocked(downloadFile).mockReset()
   })
 
+  it('deve mandar empresa e salas (repetidas) do recorte (PP-106)', () => {
+    vi.mocked(apiRequest).mockResolvedValue({ items: [], total: 0, limit: 1, offset: 0 })
+    void listVouchers({ company: 'c1', salesUnit: ['u1', 'u2'], limit: 1 })
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/vouchers?company=c1&salesUnit=u1&salesUnit=u2&limit=1',
+      {
+        op: 'voucher.list',
+      },
+    )
+  })
+
   it('leva o filtro de tipo de beneficiário para a query da listagem', () => {
     void listVouchers({ beneficiaryKind: 'COMPANY' })
 
     expect(apiRequest).toHaveBeenCalledWith('/vouchers?beneficiaryKind=COMPANY', {
       op: 'voucher.list',
     })
+  })
+
+  it('leva e-mail e telefone do beneficiário para a listagem (PP-598)', () => {
+    void listVouchers({ beneficiaryEmail: 'maria@', beneficiaryPhone: '+5562999999999' })
+
+    const url = vi.mocked(apiRequest).mock.calls.at(-1)?.[0] as string
+    const params = new URLSearchParams(url.split('?')[1])
+    expect(params.get('beneficiaryEmail')).toBe('maria@')
+    expect(params.get('beneficiaryPhone')).toBe('+5562999999999')
   })
 
   it('repassa totals quando presentes, e devolve undefined quando ausentes', async () => {
@@ -60,6 +81,20 @@ describe('vouchersApi', () => {
     const cru = await listVouchers()
     expect(cru.items).toEqual([])
     expect(cru.totals).toBeUndefined()
+  })
+
+  it('leva o filtro de tipo de valor (quantitative) para a query, e só quando definido', () => {
+    void listVouchers({ quantitative: true })
+    void listVouchers({ quantitative: false })
+    void listVouchers({})
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/vouchers?quantitative=true', {
+      op: 'voucher.list',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/vouchers?quantitative=false', {
+      op: 'voucher.list',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/vouchers', { op: 'voucher.list' })
   })
 
   it('mapeia as rotas de consulta de vouchers', () => {

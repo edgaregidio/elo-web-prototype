@@ -4,6 +4,7 @@ import { AppError } from './AppError'
 import { httpError, networkError, timeoutError } from './factory'
 import { getErrorMessage } from './getErrorMessage'
 import { API_CODE_MESSAGES } from './sharedMessages'
+import { OPERATION_MESSAGES } from './operationMessages'
 
 describe('normalizeError — classificação por status', () => {
   it.each([
@@ -83,6 +84,19 @@ describe('normalizeError — códigos de senha (PP-202)', () => {
     )
     expect(getErrorMessage(result)).toBe('É preciso definir uma nova senha para continuar.')
     expect(getErrorMessage(result)).not.toBe('Você não tem permissão para fazer isso.')
+  })
+})
+
+describe('normalizeError — troca voluntária de senha (PP-748)', () => {
+  it('429 de auth.changePassword tem texto de usuário (o do status), nunca o técnico', () => {
+    const result = normalizeError(
+      httpError('auth.changePassword', 429, { technicalMessage: 'ThrottlerException: Too Many' }),
+    )
+    expect(result.kind).toBe('RATE_LIMIT')
+    expect(getErrorMessage(result)).toBe(
+      'Muitas tentativas em pouco tempo. Aguarde um instante e tente de novo.',
+    )
+    expect(getErrorMessage(result)).not.toMatch(/Throttler|Too Many|429/)
   })
 })
 
@@ -167,5 +181,69 @@ describe('normalizeError — revogação lógica de concessão (PP-384/PP-385)',
     const result = normalizeError(httpError('user.listGrants', 404, { technicalMessage: 'x' }))
     expect(result.message).not.toContain('revogada')
     expect(result.message.trim().length).toBeGreaterThan(0)
+  })
+})
+
+describe('normalizeError — validação de vouchers (PP-555)', () => {
+  it.each([
+    ['validation.read', 400, 'VALIDATION', 'Não foi possível ler este voucher'],
+    ['validation.read', 403, 'FORBIDDEN', 'não tem permissão para ler vouchers'],
+    ['validation.read', 429, 'RATE_LIMIT', 'Muitas leituras em sequência'],
+    ['validation.consume', 400, 'VALIDATION', 'Não foi possível confirmar a baixa'],
+    ['validation.consume', 403, 'FORBIDDEN', 'não tem permissão para dar baixa'],
+    ['validation.consume', 413, 'VALIDATION', 'O pedido de baixa é grande demais'],
+    ['validation.consume', 429, 'RATE_LIMIT', 'Muitas baixas em sequência'],
+  ] as const)('%s %i: texto da operação, sem texto técnico', (op, status, kind, trecho) => {
+    const result = normalizeError(
+      httpError(op, status, { technicalMessage: 'ThrottlerException POST /validations 413' }),
+    )
+    expect(result.kind).toBe(kind)
+    expect(result.message).toContain(trecho)
+    expect(result.message).not.toMatch(/Exception|POST|\/validations|\b(400|403|413|429)\b/)
+  })
+
+  it('os 403 de leitura e de baixa são textos distintos', () => {
+    const leitura = normalizeError(httpError('validation.read', 403, { technicalMessage: 'x' }))
+    const baixa = normalizeError(httpError('validation.consume', 403, { technicalMessage: 'x' }))
+    expect(leitura.message).not.toBe(baixa.message)
+  })
+
+  it('413 de baixa tem texto próprio; em outra rota segue o genérico', () => {
+    const baixa = normalizeError(httpError('validation.consume', 413, { technicalMessage: 'x' }))
+    const outra = normalizeError(httpError('voucher.list', 413, { technicalMessage: 'x' }))
+    expect(baixa.message).not.toBe(outra.message)
+  })
+})
+
+describe('normalizeError — preferência de notificação bloqueada (PP-89)', () => {
+  it('400 NOTIFICATION_PREFERENCE_LOCKED vira VALIDATION com o texto do catálogo', () => {
+    const result = normalizeError(
+      httpError('notification.updatePreferences', 400, {
+        technicalMessage: 'IN_APP of STATEMENT_REJECTED is locked',
+        code: 'NOTIFICATION_PREFERENCE_LOCKED',
+      }),
+    )
+
+    expect(result.kind).toBe('VALIDATION')
+    expect(result.code).toBe('NOTIFICATION_PREFERENCE_LOCKED')
+    expect(getErrorMessage(result)).toBe(API_CODE_MESSAGES.NOTIFICATION_PREFERENCE_LOCKED)
+    expect(result.message).not.toContain('STATEMENT_REJECTED')
+  })
+
+  it('400 sem código na escrita de preferências usa a mensagem da operação', () => {
+    const result = normalizeError(
+      httpError('notification.updatePreferences', 400, {
+        technicalMessage: 'unknown type X',
+      }),
+    )
+    expect(getErrorMessage(result)).toBe(OPERATION_MESSAGES['notification.updatePreferences'][400])
+    expect(result.message).not.toContain('unknown type')
+  })
+
+  it('404 ao marcar lida usa a mensagem da operação', () => {
+    const result = normalizeError(
+      httpError('notification.markRead', 404, { technicalMessage: 'not found' }),
+    )
+    expect(getErrorMessage(result)).toBe(OPERATION_MESSAGES['notification.markRead'][404])
   })
 })

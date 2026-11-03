@@ -17,15 +17,18 @@ function entry(name: string, active: boolean): EstablishmentDashboardSummary {
 }
 
 describe('countEstablishments', () => {
-  it('deve contar todos os listados, inativos inclusive, e separar os inativos', () => {
+  // AC2 do PP-106 (W4): o número principal é o de ATIVOS; os inativos
+  // listados (com extrato no período, PP-39) ficam à parte, na nota.
+  it('deve contar os ativos e separar os inativos listados', () => {
     expect(countEstablishments([entry('A', true), entry('B', false), entry('C', true)])).toEqual({
       listed: 3,
+      active: 2,
       inactive: 1,
     })
   })
 
   it('deve responder zero para uma lista vazia', () => {
-    expect(countEstablishments([])).toEqual({ listed: 0, inactive: 0 })
+    expect(countEstablishments([])).toEqual({ listed: 0, active: 0, inactive: 0 })
   })
 })
 
@@ -35,7 +38,7 @@ describe('inactiveNote', () => {
   })
 
   it('deve concordar em número', () => {
-    expect(inactiveNote(1)).toBe('1 inativo')
-    expect(inactiveNote(3)).toBe('3 inativos')
+    expect(inactiveNote(1)).toBe('+1 inativo com extrato no período')
+    expect(inactiveNote(3)).toBe('+3 inativos com extrato no período')
   })
 })

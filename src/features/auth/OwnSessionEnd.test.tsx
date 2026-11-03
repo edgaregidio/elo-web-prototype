@@ -6,7 +6,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, v
 import { subscribeToApiUnavailable } from '../../lib/api/api-events'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/use-auth'
-import { clearTokens, readEndReason, saveTokens, withAuthLock } from './storage/token-store'
+import {
+  clearTokens,
+  readEndReason,
+  saveTokens,
+  takeSessionEndNotices,
+  withAuthLock,
+} from './storage/token-store'
 import { getTokens } from '../../test/stored-tokens'
 import { SessionGoneError, apiRequest } from '../../lib/api/api-client'
 import { PASSWORD_MESSAGES } from './password-rules'
@@ -1049,5 +1055,78 @@ describe('AuthProvider — troca voluntária em /conta continua valendo com o PP
     expect(sentWith).toEqual([`Bearer ${OLD_ACCESS}`, `Bearer ${NEW_ACCESS}`])
     expect(refresh).not.toHaveBeenCalled()
     expectKept({ accessToken: NEW_ACCESS, refreshToken: 'r-novo' })
+  })
+})
+
+describe('AuthProvider — fila de avisos do /login (PP-556)', () => {
+  const queued = () => takeSessionEndNotices().map((n) => `${n.title} | ${n.message}`)
+
+  it('refresh recusado: "Sessão encerrada" com "Sua sessão expirou"', async () => {
+    refresh.mockImplementation(jwtExpired)
+    server.use(http.get('*/vouchers', plain401))
+    await renderSignedIn()
+    await act(async () => {
+      await track(apiRequest('/vouchers')).catch(() => {})
+    })
+
+    expectEnded('expired', PASSWORD_MESSAGES.sessionExpired)
+    expect(queued()).toEqual(['Sessão encerrada | Sua sessão expirou. Entre novamente.'])
+  })
+
+  it('troca de senha aceita que revogou a sessão (par devolvido inútil): "Senha alterada"', async () => {
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ accessToken: 'ilegivel', refreshToken: 'r-novo' }),
+      ),
+    )
+    await renderSignedIn()
+    await click('trocar propria')
+
+    await outcomeIs('PasswordAlreadyChangedError')
+    expectEnded('password_changed', PASSWORD_MESSAGES.alreadyChanged)
+    expect(queued()).toEqual([`Senha alterada | ${PASSWORD_MESSAGES.alreadyChanged}`])
+  })
+
+  it('SESSION_REVOKED numa requisição: "Sessão encerrada" com o aviso neutro', async () => {
+    server.use(http.get('*/vouchers', revoked))
+    await renderSignedIn()
+    await act(async () => {
+      await track(apiRequest('/vouchers')).catch(() => {})
+    })
+
+    expectEnded('session_revoked', PASSWORD_MESSAGES.sessionRevoked)
+    expect(queued()).toEqual([`Sessão encerrada | ${PASSWORD_MESSAGES.sessionRevoked}`])
+  })
+
+  it('logout voluntário: nenhum aviso', async () => {
+    await renderSignedIn()
+    await click('sair da sessão')
+
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('guest'))
+    expect(screen.getByTestId('notice')).toHaveTextContent('')
+    expect(takeSessionEndNotices()).toEqual([])
+  })
+
+  it('dois fins seguidos (conta desativada, depois senha alterada): dois avisos na fila', async () => {
+    await renderSignedIn()
+    await click('desativar a mim')
+    await outcomeIs('encerrada')
+    cleanup()
+
+    // Entra de novo e o segundo fim chega antes de o login mostrar o primeiro.
+    meCalls = 0
+    server.use(
+      http.post('*/auth/change-password', () =>
+        HttpResponse.json({ accessToken: 'ilegivel', refreshToken: 'r-novo' }),
+      ),
+    )
+    await renderSignedIn()
+    await click('trocar propria')
+    await outcomeIs('PasswordAlreadyChangedError')
+
+    expect(queued()).toEqual([
+      `Sessão encerrada | ${PASSWORD_MESSAGES.ownAccountDeactivated}`,
+      `Senha alterada | ${PASSWORD_MESSAGES.alreadyChanged}`,
+    ])
   })
 })

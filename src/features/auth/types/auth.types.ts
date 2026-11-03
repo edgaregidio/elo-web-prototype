@@ -93,6 +93,10 @@ export interface User {
   email?: string | null
   role?: UserRoleType
   login?: string | null
+  /** PP-736: URL pré-assinada da foto; `null` sem foto. Só `/auth/me` devolve. */
+  avatarUrl?: string | null
+  /** PP-747: telefone em E.164 (`/auth/me`); `null` sem telefone. */
+  phone?: string | null
   pagana?: boolean
   /**
    * PP-247: o `email` ATUAL da conta foi confirmado pelo link? `false` também
@@ -132,6 +136,12 @@ export interface User {
   memberships?: Membership[]
   /** Municípios efetivos da sessão — os próprios ou derivados das unidades. Só em /auth/me. */
   cities?: UserCity[]
+  /**
+   * PP-91: o contador de não lidas da caixa de notificações, só em /auth/me
+   * (bloco self-only, como `capabilities`). Semeia o sino até o primeiro poll;
+   * ausente numa API anterior à PP-89.
+   */
+  notifications?: { unreadCount: number }
 }
 
 export interface MembershipCompany {

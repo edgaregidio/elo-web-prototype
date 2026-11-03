@@ -4,9 +4,11 @@ import { useWorkContext } from '../features/context/use-work-context'
 import { withCompany } from '../features/context/with-company'
 import { PageHeader } from '../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { LIST_IDS } from '../components/list/list-ids'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge } from '../components/list/StatusBadge'
+import { TruncatedText } from '../components/list/TruncatedText'
 import {
   listEstablishments,
   listEstablishmentCities,
@@ -48,10 +50,10 @@ export function Partners() {
       {
         id: 'partner',
         header: 'Parceiro',
-        meta: { sortKey: 'name' },
+        meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => (
-          <div>
-            <p className="text-sm font-bold text-text-base">{row.original.name}</p>
+          <div className="min-w-0">
+            <TruncatedText value={row.original.name} className="text-sm font-bold text-text-base" />
             <p className="text-xs font-semibold text-text-muted font-mono">
               {row.original.document || '—'}
             </p>
@@ -63,19 +65,28 @@ export function Partners() {
         header: 'Cidade',
         meta: { sortKey: 'city' },
         cell: ({ row }) => (
-          <span className="text-sm font-semibold text-text-muted">{row.original.city || '—'}</span>
+          <TruncatedText
+            value={row.original.city || '—'}
+            className="text-sm font-semibold text-text-muted"
+          />
         ),
       },
       {
         id: 'segment',
         header: 'Segmento',
+        // Classificação secundária do parceiro (nome/cidade já identificam a
+        // linha): some primeiro em telas estreitas (PP-470).
+        meta: { priority: 'low' },
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">{row.original.segment || '—'}</span>
+          <span className="text-sm font-bold text-text-base">
+            <TruncatedText value={row.original.segment || '—'} />
+          </span>
         ),
       },
       {
         id: 'status',
         header: 'Status',
+        meta: { cardRole: 'highlight' },
         cell: ({ row }) => (
           <StatusBadge
             tone={row.original.active ? 'green' : 'red'}
@@ -162,6 +173,7 @@ export function Partners() {
 
       <DataTable
         columns={columns}
+        listId={LIST_IDS.partners}
         data={establishmentsQuery.data?.items ?? []}
         total={establishmentsQuery.data?.total ?? 0}
         list={list}

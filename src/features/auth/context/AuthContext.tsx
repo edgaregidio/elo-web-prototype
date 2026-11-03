@@ -4,6 +4,7 @@ import {
   changePasswordWithRestrictedTokenApi,
   getMeApi,
   loginApi,
+  logoutApi,
 } from '../api/auth-api'
 import {
   AUTH_NO_ACTIVE_MEMBERSHIP_EVENT,
@@ -59,6 +60,7 @@ import {
   PasswordAlreadyChangedError,
   SessionEndedError,
 } from '../password-rules'
+import { SESSION_END_NOTICES } from '../session-end-notices'
 
 /**
  * Quanto o `/auth/me` pode segurar a entrada (login, troca obrigatória,
@@ -74,15 +76,18 @@ const PROFILE_GATE_TIMEOUT_MS = 5_000
  */
 type EndOutcome = (typeof END_REASON_OUTCOME)[keyof typeof END_REASON_OUTCOME]
 
+// Os textos vêm do mesmo catálogo da fila de avisos do login
+// (`session-end-notices.ts`): o aviso desta tela e o da fila dizem o mesmo.
 const NOTICE_BY_OUTCOME: Record<EndOutcome, string | null> = {
-  [AUTH_SESSION_EXPIRED_EVENT]: PASSWORD_MESSAGES.sessionExpired,
-  [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: PASSWORD_MESSAGES.alreadyChanged,
-  [AUTH_SESSION_ACCESS_CHANGED_EVENT]: PASSWORD_MESSAGES.accessChanged,
-  [AUTH_SESSION_DEACTIVATED_EVENT]: PASSWORD_MESSAGES.ownAccountDeactivated,
-  [AUTH_SESSION_EMAIL_CHANGED_EVENT]: PASSWORD_MESSAGES.emailChanged,
-  [AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT]: PASSWORD_MESSAGES.emailChangeUnconfirmed,
-  [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: PASSWORD_MESSAGES.accessMayHaveChanged,
-  [AUTH_SESSION_REVOKED_EVENT]: PASSWORD_MESSAGES.sessionRevoked,
+  [AUTH_SESSION_EXPIRED_EVENT]: SESSION_END_NOTICES.expired.message,
+  [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: SESSION_END_NOTICES.password_changed.message,
+  [AUTH_SESSION_ACCESS_CHANGED_EVENT]: SESSION_END_NOTICES.access_changed.message,
+  [AUTH_SESSION_DEACTIVATED_EVENT]: SESSION_END_NOTICES.deactivated.message,
+  [AUTH_SESSION_EMAIL_CHANGED_EVENT]: SESSION_END_NOTICES.email_changed.message,
+  [AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT]:
+    SESSION_END_NOTICES.email_change_unconfirmed.message,
+  [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: SESSION_END_NOTICES.access_may_have_changed.message,
+  [AUTH_SESSION_REVOKED_EVENT]: SESSION_END_NOTICES.session_revoked.message,
   [AUTH_SESSION_ENDED_EVENT]: null,
 }
 
@@ -173,6 +178,8 @@ function mergeProfile(prev: User, profile: User): User {
     email: profile.email,
     role: profile.role,
     login: profile.login,
+    avatarUrl: profile.avatarUrl,
+    phone: profile.phone,
     pagana: profile.pagana,
     // PP-250: a troca de e-mail pedida por um administrador e ainda não
     // confirmada (`null` sem nenhuma).
@@ -189,6 +196,8 @@ function mergeProfile(prev: User, profile: User): User {
     capabilities: profile.capabilities ?? prev.capabilities,
     memberships: profile.memberships ?? prev.memberships,
     cities: profile.cities ?? prev.cities,
+    // PP-91: o contador do sino vem só do /auth/me.
+    notifications: profile.notifications ?? prev.notifications,
   }
 }
 
@@ -268,9 +277,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setRestoreFailed(false)
   }, [setUserState, setPendingState])
 
-  /** "Sair": limpa o par NA HORA (sem esperar a trava) e a tela. */
+  /**
+   * "Sair": limpa o par NA HORA (sem esperar a trava) e a tela.
+   *
+   * PP-446: também revoga a sessão no servidor (PP-444) — sem isso o refresh
+   * token continuava bom por ~30 dias depois do "Sair". O `if (tokens)` já
+   * existia para não chamar `logoutNow()` de novo sobre um par que já foi
+   * limpo; ele também é, por construção, o discriminador certo para a
+   * chamada de rede nova: todo caminho que só REAGE a um logout que já
+   * aconteceu — `endQuietly` (mesma aba, evento silencioso) e
+   * `followOtherTab` (aba que não clicou em "Sair") — chega aqui com o par
+   * JÁ vazio, porque é reação à limpeza, não a causa dela. Só a aba que
+   * iniciou o "Sair" ainda tem o par para capturar, então só ela chama
+   * `logoutApi`. Erro (rede, 401, 404 de API antiga) é engolido de
+   * propósito — a sessão local sai do mesmo jeito.
+   */
   const logoutAndReset = useCallback(() => {
-    if (readSession().tokens) logoutNow()
+    const { tokens } = readSession()
+    if (tokens) {
+      logoutNow()
+      void logoutApi(tokens.refreshToken).catch(() => undefined)
+    }
     resetUiOnly()
     // Sem aviso novo: um aviso velho não pode reaparecer no próximo login.
     setSessionNotice(null)

@@ -10,6 +10,7 @@ import {
   type LucideIcon,
   ScanLine,
   Search,
+  UserCog,
   Users,
   X,
 } from 'lucide-react'
@@ -63,6 +64,8 @@ export function PartnerNav({ isOpen, isRetracted, toggleMobile, toggleRetract }:
         icon: ICONS[route.path] ?? Home,
         end: false,
       })),
+      // PP-748: a conta é de todo operador, sem flag; fica sempre por último.
+      { to: '/meu-painel', label: 'Meu painel', icon: UserCog, end: false },
     ],
     [can],
   )

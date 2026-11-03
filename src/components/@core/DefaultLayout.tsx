@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { SidebarLeft } from './SidebarLeft'
 import { Navbar } from './Navbar'
 import { Outlet } from 'react-router-dom'
@@ -10,6 +10,7 @@ import {
   PartnerShell,
 } from '../../features/partner/components/PartnerShell'
 import { usePartnerArea } from '../../features/auth/permissions/use-partner-area'
+import { useTheme } from '../../providers/use-theme'
 import { WorkContextProvider } from '../../features/context/WorkContextProvider'
 
 /**
@@ -24,32 +25,7 @@ export function DefaultLayout({ bare = false }: { bare?: boolean }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isRetracted, setIsRetracted] = useState(false)
 
-  const [theme, setTheme] = useState(() => {
-    try {
-      return localStorage.getItem('theme') || 'light'
-    } catch {
-      return 'light'
-    }
-  })
-
-  useEffect(() => {
-    const root = window.document.documentElement
-    if (theme === 'dark') {
-      root.classList.add('dark')
-    } else {
-      root.classList.remove('dark')
-    }
-    try {
-      localStorage.setItem('theme', theme)
-    } catch {
-      // Armazenamento indisponível (modo privado, cota esgotada, etc.): o
-      // tema ainda funciona nesta sessão, só não persiste.
-    }
-  }, [theme])
-
-  const toggleTheme = () => {
-    setTheme((prevTheme) => (prevTheme === 'light' ? 'dark' : 'light'))
-  }
+  const { resolvedTheme: theme, toggleTheme } = useTheme()
 
   const handleToggleRetract = () => {
     setIsRetracted(!isRetracted)

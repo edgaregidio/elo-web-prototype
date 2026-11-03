@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Menu as MenuIcon } from 'lucide-react'
 import { AccountMenu } from '../../../components/@core/AccountMenu'
+import { ThemeToggleButton } from '../../../components/@core/ThemeToggleButton'
 import { useAuth } from '../../auth/context/use-auth'
 import { PartnerNav } from './PartnerNav'
 
@@ -68,7 +69,10 @@ export function PartnerHeader({ isOpen, toggleMobile, theme, toggleTheme }: Part
         </button>
         <p className="truncate text-base font-bold text-text-base">{name}</p>
       </div>
-      <AccountMenu theme={theme} toggleTheme={toggleTheme} />
+      <div className="flex items-center gap-2 sm:gap-3">
+        <ThemeToggleButton theme={theme} toggleTheme={toggleTheme} />
+        <AccountMenu theme={theme} toggleTheme={toggleTheme} />
+      </div>
     </header>
   )
 }

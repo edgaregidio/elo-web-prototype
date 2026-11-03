@@ -96,6 +96,13 @@ export const queryKeys = {
     units: (companyId: string, params?: Record<string, unknown>) =>
       [...queryKeys.companies.all, 'units', companyId, params] as const,
   },
+  // Equipe do estabelecimento (PP-646): lista e detalhe de operadores.
+  team: {
+    all: ['team'] as const,
+    lists: () => [...queryKeys.team.all, 'list'] as const,
+    list: (params?: Record<string, unknown>) => [...queryKeys.team.lists(), params] as const,
+    detail: (userId: string) => [...queryKeys.team.all, 'detail', userId] as const,
+  },
   structure: {
     all: ['structure'] as const,
     pending: (params?: Record<string, unknown>) =>

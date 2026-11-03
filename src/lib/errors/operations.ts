@@ -19,6 +19,8 @@ export const API_OPERATIONS = [
   'auth.refresh',
   'auth.logout',
   'auth.me',
+  'auth.updateMe',
+  'auth.updateMeAvatar',
   'auth.changePassword',
   'auth.passwordResetRequest',
   'auth.passwordResetConfirm',
@@ -73,8 +75,16 @@ export const API_OPERATIONS = [
   'establishment.get',
   'establishment.update',
   'establishment.facets',
+  // equipe do estabelecimento (PP-646)
+  'team.list',
+  'team.get',
+  'team.create',
+  'team.update',
+  'team.resetPassword',
+  'team.temporaryPassword',
   // uploads
   'upload.presign',
+  'upload.avatarPresign',
   /** O PUT direto no storage com a URL assinada — não passa pela API. */
   'upload.put',
   // configuração global de sincronização (superadmin Pagana)

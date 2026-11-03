@@ -67,3 +67,19 @@
       color 0.3s ease;
   }
 }
+
+/* Comprovante do voucher consumido (PP-543): ao imprimir, só ele aparece. */
+@media print {
+  /* Só nas páginas que têm o comprovante; nas demais a impressão segue normal. */
+  body:has(.print-receipt) * {
+    visibility: hidden;
+  }
+  body:has(.print-receipt) .print-receipt,
+  body:has(.print-receipt) .print-receipt * {
+    visibility: visible;
+  }
+  body:has(.print-receipt) .print-receipt {
+    position: absolute;
+    inset: 0;
+  }
+}

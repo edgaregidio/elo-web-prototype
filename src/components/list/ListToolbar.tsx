@@ -50,6 +50,8 @@ export interface ListToolbarProps {
    * barra dizendo que não há filtro nenhum (review do #86).
    */
   externalFilters?: ExternalFilter[]
+  /** Lista cuja API não tem busca textual: sem a caixa de busca (que não faria nada). */
+  hideSearch?: boolean
 }
 
 export interface ExternalFilter {
@@ -68,6 +70,7 @@ export function ListToolbar({
   quickFilters,
   advancedFields = [],
   externalFilters = [],
+  hideSearch = false,
 }: ListToolbarProps) {
   const { can, isPermissionsCatalogLoading } = usePermission()
   const visibleAdvancedFields = advancedFields.filter(
@@ -132,26 +135,31 @@ export function ListToolbar({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col lg:flex-row gap-4">
-        <div className="relative group flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" size={20} />
-          <input
-            type="text"
-            value={list.searchInput}
-            onChange={(e) => list.setSearch(e.target.value)}
-            placeholder={searchPlaceholder}
-            className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
-          />
-          {list.searchInput && (
-            <button
-              type="button"
-              aria-label="Limpar busca"
-              onClick={() => list.setSearch('')}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base cursor-pointer"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
+        {!hideSearch && (
+          <div className="relative group flex-1">
+            <Search
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted"
+              size={20}
+            />
+            <input
+              type="text"
+              value={list.searchInput}
+              onChange={(e) => list.setSearch(e.target.value)}
+              placeholder={searchPlaceholder}
+              className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
+            />
+            {list.searchInput && (
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => list.setSearch('')}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-base cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+        )}
 
         {quickFilters}
 

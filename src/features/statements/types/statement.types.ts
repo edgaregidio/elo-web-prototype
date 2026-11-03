@@ -102,6 +102,11 @@ export interface StatementAttachment {
   /** `STORAGE_UNAVAILABLE` quando `status` é `UNAVAILABLE`. */
   error?: string
   url?: string
+  /**
+   * Quando a `url` pré-assinada expira, se a API a informar (PP-574). Opcional:
+   * o contrato do detalhe ainda não o promete — ver `AttachmentLink`.
+   */
+  expiresAt?: string
   /** Ausente numa NF anexada antes deste campo existir. */
   attachedBy?: StatementAttachedBy | null
   attachedAt?: string
@@ -112,8 +117,13 @@ export interface StatementDetail {
   period: string
   status: StatementStatus
   consumedCount: number
-  /** Ver `StatementListItem.quantitativeCount`. */
+  /**
+   * Cortesias do mês: contadas, nunca somadas em dinheiro. Opcional porque uma
+   * API anterior não o manda — a tela mostra "—", nunca 0 (PP-573).
+   */
   quantitativeCount?: number
+  /** Exceções ainda abertas (PP-573). Opcional pelo mesmo motivo. */
+  exceptionsOpenedCount?: number
   consumedTotalCents: number
   exceptionsApprovedCount: number
   exceptionsTotalCents: number

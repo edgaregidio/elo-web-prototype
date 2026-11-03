@@ -1,18 +1,21 @@
-import { LayoutDashboard, ShieldCheck } from 'lucide-react'
+import { ImageIcon, LayoutDashboard, Palette, Phone, ShieldCheck } from 'lucide-react'
 import { NavLink, Outlet } from 'react-router-dom'
 
 const SECTIONS = [
   { to: '/meu-painel', label: 'Visão geral', icon: LayoutDashboard, end: true },
   { to: '/meu-painel/seguranca', label: 'Segurança', icon: ShieldCheck, end: false },
+  { to: '/meu-painel/dados', label: 'Dados pessoais', icon: Phone, end: false },
+  { to: '/meu-painel/avatar', label: 'Avatar', icon: ImageIcon, end: false },
+  { to: '/meu-painel/aparencia', label: 'Aparência', icon: Palette, end: false },
 ]
 
 /**
- * Seções futuras do painel (PP-258 explicitamente deixa só o espaço na
- * navegação — "Dados pessoais, Avatar, Notificações" entram em tarefas
- * próprias). Sem `to`: não navegam, só sinalizam que o painel foi desenhado
+ * Seções futuras do painel (PP-258 deixou o espaço na navegação). "Dados pessoais"
+ * (telefone, PP-747), "Avatar" (PP-736) e "Aparência" (PP-749) já são seções;
+ * "Notificações" entra em tarefa própria. Sem `to`: não navegam, só sinalizam que o painel foi desenhado
  * pra crescer.
  */
-const FUTURE_SECTIONS = ['Dados pessoais', 'Avatar', 'Notificações']
+const FUTURE_SECTIONS = ['Notificações']
 
 /**
  * `/meu-painel` (PP-258): navegação lateral por seção, preparada pra

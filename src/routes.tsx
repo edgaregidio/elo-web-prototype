@@ -53,6 +53,9 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { UserPanelLayout } from './pages/panel/UserPanelLayout'
 import { OverviewSection } from './pages/panel/OverviewSection'
 import { SecuritySection } from './pages/panel/SecuritySection'
+import { PersonalDataSection } from './pages/panel/PersonalDataSection'
+import { AvatarSection } from './pages/panel/AvatarSection'
+import { AppearanceSettingsSection } from './pages/panel/AppearanceSettingsSection'
 import { Notifications } from './pages/Notifications'
 import { EmailVerificationPage } from './pages/EmailVerificationPage'
 import { useAuth } from './features/auth/context/use-auth'
@@ -77,9 +80,16 @@ import { getFirstAllowedRoute, PARTNER_HOME } from './features/auth/permissions/
 import { usePartnerArea } from './features/auth/permissions/use-partner-area'
 import { env } from '../config/env'
 import { PartnerHome } from './pages/parceiro/PartnerHome'
+import { Equipe } from './pages/parceiro/Equipe'
+import { EquipeDetalhe } from './pages/parceiro/EquipeDetalhe'
+import { EquipeNovo } from './pages/parceiro/EquipeNovo'
 import { PartnerPlaceholder } from './pages/parceiro/PartnerPlaceholder'
 import { Validar } from './pages/parceiro/Validar'
+import { ValidarLote } from './pages/parceiro/ValidarLote'
 import { Consultar } from './pages/parceiro/Consultar'
+import { Extratos } from './pages/parceiro/Extratos'
+import { ExtratoDetalhe } from './pages/parceiro/ExtratoDetalhe'
+import { Hoje } from './pages/parceiro/Hoje'
 import { PARTNER_ROUTES } from './features/partner/partner-routes'
 import { RestrictedCard } from './features/partner/components/RestrictedCard'
 import { requirementForPath } from './features/auth/permissions/route-permissions'
@@ -470,6 +480,9 @@ export function MainRoutes() {
             <Route path="meu-painel" element={<UserPanelLayout />}>
               <Route index element={<OverviewSection />} />
               <Route path="seguranca" element={<SecuritySection />} />
+              <Route path="dados" element={<PersonalDataSection />} />
+              <Route path="avatar" element={<AvatarSection />} />
+              <Route path="aparencia" element={<AppearanceSettingsSection />} />
             </Route>
             <Route path="conta" element={<Navigate to="/meu-painel/seguranca" replace />} />
             {/* Caixa de notificações (PP-91) — todo perfil, com ou sem vínculo,
@@ -499,8 +512,16 @@ export function MainRoutes() {
                         element={
                           route.path === '/parceiro/validar' ? (
                             <Validar />
+                          ) : route.path === '/parceiro/validar/lote' ? (
+                            <ValidarLote />
+                          ) : route.path === '/parceiro/extratos' ? (
+                            <Extratos />
+                          ) : route.path === '/parceiro/hoje' ? (
+                            <Hoje />
                           ) : route.path === '/parceiro/consultar' ? (
                             <Consultar />
+                          ) : route.path === '/parceiro/equipe' ? (
+                            <Equipe />
                           ) : (
                             <PartnerPlaceholder title={route.menu.label} />
                           )
@@ -508,6 +529,46 @@ export function MainRoutes() {
                       />
                     </Route>
                   ))}
+                  {/* Cadastro e detalhe de operador (PP-647/PP-729): guarda da equipe. */}
+                  <Route
+                    element={
+                      <RequirePermission
+                        requirement="canManageUsers"
+                        fallback={
+                          <RestrictedCard description="A gestão da equipe não está liberada para a sua conta." />
+                        }
+                      />
+                    }
+                  >
+                    <Route path="equipe/novo" element={<EquipeNovo />} />
+                    <Route path="equipe/:id" element={<EquipeDetalhe />} />
+                  </Route>
+                  {/* Detalhe de um extrato (PP-573): a mesma guarda da lista. */}
+                  <Route
+                    element={
+                      <RequirePermission
+                        requirement="canViewPartnerStatementPage"
+                        fallback={
+                          <RestrictedCard description="Os extratos do estabelecimento não estão liberados para a sua conta." />
+                        }
+                      />
+                    }
+                  >
+                    <Route path="extratos/:id" element={<ExtratoDetalhe />} />
+                  </Route>
+                  {/* Detalhe de um voucher do estabelecimento (PP-543), aberto a partir de "Hoje". */}
+                  <Route
+                    element={
+                      <RequirePermission
+                        requirement="canReadQrCodeAndCode"
+                        fallback={
+                          <RestrictedCard description="A consulta de vouchers não está liberada para a sua conta." />
+                        }
+                      />
+                    }
+                  >
+                    <Route path="vouchers/:id" element={<VoucherDetails partnerScope />} />
+                  </Route>
                   {/* Subcaminho desconhecido volta para o início da área. Também
                       faz `/parceiro/*` casar uma rota: sem sessão, o
                       `ProtectedRoute` guarda o `from` (o `*` de fora não guarda). */}

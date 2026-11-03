@@ -1,29 +1,29 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { AlertCircle, Bell, LogOut, Moon, Sun, UserCog } from 'lucide-react'
+import {
+  AlertCircle,
+  Bell,
+  Download,
+  LogOut,
+  Moon,
+  Share,
+  SquarePlus,
+  Sun,
+  UserCog,
+} from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { ScopeSummary } from '../../features/auth/components/ScopeSummary'
+import { usePartnerArea } from '../../features/auth/permissions/use-partner-area'
+import { useInstallPrompt } from '../../pwa/useInstallPrompt'
+import { Dialog } from '../common/Dialog'
 import { useEscapeKey } from '../../hooks/use-escape-key'
+import { initialsOf } from '../../features/account-settings/initials'
 import type { UserRoleType } from '../../features/auth/types/auth.types'
 
 interface AccountMenuProps {
   theme: string
   toggleTheme: () => void
-}
-
-/**
- * Até 2 iniciais das duas primeiras palavras do nome, maiúsculas — o avatar
- * do menu de conta. Sem nome (login sem `/auth/me` ainda, ou nome vazio):
- * "U" de "Usuário", nunca um círculo em branco.
- */
-function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return 'U'
-  return words
-    .slice(0, 2)
-    .map((word) => word[0]!.toUpperCase())
-    .join('')
 }
 
 function roleLabelOf(role: UserRoleType | undefined): string {
@@ -37,13 +37,20 @@ function roleLabelOf(role: UserRoleType | undefined): string {
 /**
  * Botão de iniciais no cabeçalho que abre o menu de conta: tema, "Minha
  * conta" (PP-45, troca a própria senha) e sair (a confirmação que antes
- * vivia na sidebar).
+ * vivia na sidebar). Na área do parceiro ganha "Instalar o app" (PP-687).
  */
 export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
   const navigate = useNavigate()
   const { user, logout } = useAuth()
   const [isOpen, setIsOpen] = useState(false)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
+  const [failedAvatar, setFailedAvatar] = useState<string | null>(null)
+  const [showIosInstructions, setShowIosInstructions] = useState(false)
+  const partnerArea = usePartnerArea()
+  const { canPrompt, isIos, isInstalled, prompt } = useInstallPrompt()
+  // Só no modo parceiro; instalado (standalone) ou navegador sem suporte (sem
+  // prompt nativo e fora do Safari do iOS): o item nem aparece.
+  const showInstall = partnerArea && !isInstalled && (canPrompt || isIos)
 
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -52,6 +59,7 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
 
   const userName = user?.name || 'Usuário'
   const userRole = roleLabelOf(user?.role)
+  const avatarUrl = user?.avatarUrl?.trim() || null
 
   const closeMenuToTrigger = useCallback(() => {
     setIsOpen(false)
@@ -116,6 +124,17 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
     setShowLogoutConfirm(true)
   }
 
+  const handleInstall = () => {
+    if (canPrompt) {
+      // O item some do DOM ao fechar o menu: o foco volta ao botão da conta, como no Esc.
+      closeMenuToTrigger()
+      void prompt()
+      return
+    }
+    setIsOpen(false)
+    setShowIosInstructions(true)
+  }
+
   const handleConfirmLogout = () => {
     setShowLogoutConfirm(false)
     logout()
@@ -131,9 +150,18 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Menu da conta"
-        className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center text-sm font-black text-primary cursor-pointer"
+        className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center overflow-hidden text-sm font-black text-primary cursor-pointer"
       >
-        {initialsOf(userName)}
+        {avatarUrl && failedAvatar !== avatarUrl ? (
+          <img
+            src={avatarUrl}
+            alt=""
+            onError={() => setFailedAvatar(avatarUrl)}
+            className="w-full h-full rounded-full object-cover"
+          />
+        ) : (
+          initialsOf(userName)
+        )}
       </button>
 
       {isOpen && (
@@ -168,12 +196,12 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
             role="menuitem"
             onClick={() => {
               setIsOpen(false)
-              navigate('/conta')
+              navigate('/meu-painel')
             }}
             className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-bold text-text-base hover:bg-primary/10 cursor-pointer"
           >
             <UserCog size={16} />
-            Minha conta
+            Meu painel
           </button>
 
           <button
@@ -189,6 +217,18 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
             Notificações
           </button>
 
+          {showInstall && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleInstall}
+              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-bold text-text-base hover:bg-primary/10 cursor-pointer"
+            >
+              <Download size={16} />
+              Instalar o app
+            </button>
+          )}
+
           <button
             type="button"
             role="menuitem"
@@ -199,6 +239,36 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
             Sair
           </button>
         </div>
+      )}
+
+      {showIosInstructions && (
+        <Dialog
+          title="Instalar o app"
+          onClose={() => {
+            setShowIosInstructions(false)
+            triggerRef.current?.focus()
+          }}
+          actions={
+            <button
+              type="button"
+              onClick={() => {
+                setShowIosInstructions(false)
+                triggerRef.current?.focus()
+              }}
+              className="rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-white hover:bg-primary-hover cursor-pointer"
+            >
+              Entendi
+            </button>
+          }
+        >
+          <p className="flex flex-wrap items-center gap-1.5">
+            Toque em
+            <Share size={18} aria-hidden="true" className="text-primary" />
+            <strong>Compartilhar</strong> e depois em
+            <SquarePlus size={18} aria-hidden="true" className="text-primary" />
+            <strong>Adicionar à Tela de Início</strong>.
+          </p>
+        </Dialog>
       )}
 
       {/* Portal para o `body`: o `<nav>` tem `backdrop-blur` (backdrop-filter),

@@ -134,12 +134,6 @@ jobs:
           # `no-cache` do index.html. O workbox-*.js TEM hash e segue no sync
           # imutável. `registerSW.js` só existe se o build o gerar (hoje o
           # registro é feito pelo bundle), por isso o teste de existência.
-          for f in sw.js registerSW.js; do
-            if [ -f "../dist/$f" ]; then
-              aws s3 cp "../dist/$f" "s3://$BUCKET/$f" \
-                --cache-control "no-cache,must-revalidate"
-            fi
-          done
           aws s3 cp ../dist/manifest.webmanifest "s3://$BUCKET/manifest.webmanifest" \
             --cache-control "no-cache,must-revalidate" \
             --content-type "application/manifest+json"
@@ -155,6 +149,16 @@ jobs:
           # o TTL expirar — o bug clássico de SPA em CDN.
           aws s3 cp ../dist/index.html "s3://$BUCKET/index.html" \
             --cache-control "no-cache,must-revalidate"
+
+          # `sw.js` por ÚLTIMO, depois do index.html: um cliente que pegasse o sw.js
+          # novo com o index.html antigo ainda no ar faria o pré-cache de uma casca
+          # que aponta para assets já removidos pelo `--delete` e travaria a instalação.
+          for f in sw.js registerSW.js; do
+            if [ -f "../dist/$f" ]; then
+              aws s3 cp "../dist/$f" "s3://$BUCKET/$f" \
+                --cache-control "no-cache,must-revalidate"
+            fi
+          done
 
           # Invalidação só dos caminhos SEM hash (index, sw.js, registerSW.js,
           # manifesto): os assets têm nome novo a cada build, então invalidar
@@ -264,12 +268,6 @@ jobs:
           # `no-cache` do index.html. O workbox-*.js TEM hash e segue no sync
           # imutável. `registerSW.js` só existe se o build o gerar (hoje o
           # registro é feito pelo bundle), por isso o teste de existência.
-          for f in sw.js registerSW.js; do
-            if [ -f "../dist/$f" ]; then
-              aws s3 cp "../dist/$f" "s3://$BUCKET/$f" \
-                --cache-control "no-cache,must-revalidate"
-            fi
-          done
           aws s3 cp ../dist/manifest.webmanifest "s3://$BUCKET/manifest.webmanifest" \
             --cache-control "no-cache,must-revalidate" \
             --content-type "application/manifest+json"
@@ -285,6 +283,16 @@ jobs:
           # em CDN.
           aws s3 cp ../dist/index.html "s3://$BUCKET/index.html" \
             --cache-control "no-cache,must-revalidate"
+
+          # `sw.js` por ÚLTIMO, depois do index.html: um cliente que pegasse o sw.js
+          # novo com o index.html antigo ainda no ar faria o pré-cache de uma casca
+          # que aponta para assets já removidos pelo `--delete` e travaria a instalação.
+          for f in sw.js registerSW.js; do
+            if [ -f "../dist/$f" ]; then
+              aws s3 cp "../dist/$f" "s3://$BUCKET/$f" \
+                --cache-control "no-cache,must-revalidate"
+            fi
+          done
 
           aws cloudfront create-invalidation \
             --distribution-id "$DIST" \

@@ -70,7 +70,7 @@ describe('AccountMenu: "Instalar o app" (PP-687)', () => {
 
   it('em navegador sem suporte e fora do iOS, o item não aparece', async () => {
     await openMenu()
-    expect(screen.getByRole('menuitem', { name: 'Minha conta' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Meu painel' })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Instalar o app' })).not.toBeInTheDocument()
   })
 

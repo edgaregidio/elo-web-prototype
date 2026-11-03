@@ -15,4 +15,11 @@ describe('statement-view', () => {
     expect(new Set(labels).size).toBe(8)
     for (const s of STATEMENT_STATUSES) expect(statementTone(s)).toBeTruthy()
   })
+
+  it('só REJECTED é vermelho; OPEN e CLOSED são neutros', () => {
+    expect(statementTone('REJECTED')).toBe('red')
+    expect(statementTone('OPEN')).toBe('slate')
+    expect(statementTone('CLOSED')).toBe('slate')
+    expect(statementTone('PAID')).toBe('green')
+  })
 })

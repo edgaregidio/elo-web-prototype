@@ -58,6 +58,9 @@ describe('batch-queue-store', () => {
     store.remove('v1')
     expect(store.getSnapshot().map((i) => i.id)).toEqual(['v2'])
     store.clear()
+    // v2 já foi baixado: "Limpar fila" não apaga o resultado dele.
+    expect(store.getSnapshot().map((i) => i.id)).toEqual(['v2'])
+    store.clearResolved()
     expect(store.getSnapshot()).toEqual([])
     expect(window.sessionStorage.getItem(KEY)).toBeNull()
   })

@@ -1,3 +1,4 @@
+import { LIST_IDS } from '../../components/list/list-ids'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { PageHeader } from '../../components/@core/PageHeader'
@@ -122,6 +123,7 @@ export function Extratos() {
         ]}
       />
       <DataTable
+        listId={LIST_IDS.partnerStatements}
         columns={columns}
         data={query.data?.items ?? []}
         total={query.data?.total ?? 0}

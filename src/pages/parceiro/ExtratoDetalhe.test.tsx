@@ -59,6 +59,7 @@ function renderPage() {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return client
 }
 
 describe('ExtratoDetalhe', () => {
@@ -164,6 +165,21 @@ describe('ExtratoDetalhe', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
     expect(await screen.findByText('Check-ins')).toBeInTheDocument()
     expect(vi.mocked(getStatementDetail)).toHaveBeenCalledTimes(2)
+  })
+
+  it('refetch que falha com o detalhe em cache mantém a página', async () => {
+    vi.mocked(getStatementDetail).mockResolvedValueOnce(detail())
+    const client = renderPage()
+    expect(await screen.findByText('Check-ins')).toBeInTheDocument()
+
+    vi.mocked(getStatementDetail).mockRejectedValueOnce(
+      httpError('statement.get', 500, { technicalMessage: 'boom' }),
+    )
+    await client.invalidateQueries()
+    await waitFor(() => expect(vi.mocked(getStatementDetail)).toHaveBeenCalledTimes(2))
+
+    expect(screen.getByText('Check-ins')).toBeInTheDocument()
+    expect(screen.queryByText('Não foi possível carregar o extrato')).not.toBeInTheDocument()
   })
 
   it('404 mostra a mensagem do dicionário de statement.get', async () => {

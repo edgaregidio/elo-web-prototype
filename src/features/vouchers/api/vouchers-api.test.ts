@@ -27,6 +27,18 @@ describe('vouchersApi', () => {
     vi.mocked(downloadFile).mockReset()
   })
 
+  it('deve mandar empresa e salas (repetidas) do recorte (PP-106)', () => {
+    vi.mocked(apiRequest).mockResolvedValue({ items: [], total: 0, limit: 1, offset: 0 })
+    void listVouchers({ company: 'c1', salesUnit: ['u1', 'u2'], limit: 1 })
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/vouchers?company=c1&salesUnit=u1&salesUnit=u2&limit=1',
+      {
+        op: 'voucher.list',
+      },
+    )
+  })
+
   it('leva o filtro de tipo de beneficiário para a query da listagem', () => {
     void listVouchers({ beneficiaryKind: 'COMPANY' })
 
@@ -60,6 +72,20 @@ describe('vouchersApi', () => {
     const cru = await listVouchers()
     expect(cru.items).toEqual([])
     expect(cru.totals).toBeUndefined()
+  })
+
+  it('leva o filtro de tipo de valor (quantitative) para a query, e só quando definido', () => {
+    void listVouchers({ quantitative: true })
+    void listVouchers({ quantitative: false })
+    void listVouchers({})
+
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/vouchers?quantitative=true', {
+      op: 'voucher.list',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/vouchers?quantitative=false', {
+      op: 'voucher.list',
+    })
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/vouchers', { op: 'voucher.list' })
   })
 
   it('mapeia as rotas de consulta de vouchers', () => {

@@ -82,6 +82,41 @@ describe('useListState', () => {
     expect(result.current.sort).toBe('code')
   })
 
+  /**
+   * PP-425: clicar o cabeçalho de uma coluna DIFERENTE da que está ordenando
+   * agora deve trocar de coluna e começar crescente — nunca continuar
+   * alternando a direção da coluna anterior. `toggleSort` só compara `key`
+   * contra o `sort` atual (`current === key ? '-key' : key`), então qualquer
+   * chave diferente já cai no ramo ascendente — mas isso nunca tinha um
+   * teste cobrindo DUAS chaves diferentes em sequência.
+   */
+  it('toggleSort trocando de coluna começa crescente na nova, não alterna a anterior', () => {
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+    act(() => result.current.toggleSort('code'))
+    expect(result.current.sort).toBe('code')
+    act(() => result.current.toggleSort('status'))
+    expect(result.current.sort).toBe('status')
+    act(() => result.current.toggleSort('status'))
+    expect(result.current.sort).toBe('-status')
+    // Voltando para `code`: também crescente, não retoma o `-code` de antes
+    // de trocar — a troca de coluna não guarda estado por coluna.
+    act(() => result.current.toggleSort('code'))
+    expect(result.current.sort).toBe('code')
+  })
+
+  /**
+   * O primeiro clique numa coluna nova, sem nenhum `?sort=` ainda na URL —
+   * `sort` cai no `config.defaultSort` (aqui `-issuedAt`, nunca a chave que
+   * acabou de ser clicada), então o PRIMEIRO toggle de qualquer coluna
+   * sempre começa crescente, igual ao caso acima com uma coluna já clicada.
+   */
+  it('o primeiro toggleSort, sem sort ainda na URL, começa crescente mesmo com um defaultSort diferente', () => {
+    const { result } = renderHook(() => useListState(CONFIG), { wrapper })
+    expect(result.current.sort).toBe('-issuedAt')
+    act(() => result.current.toggleSort('beneficiary.name'))
+    expect(result.current.sort).toBe('beneficiary.name')
+  })
+
   it('counts only non-default, non-quick filters and clears them', () => {
     const { result } = renderHook(() => useListState(CONFIG), { wrapper })
     act(() => result.current.setFilter('status', 'CONSUMED'))
@@ -522,5 +557,36 @@ describe('useListState — initial (valor gravado de verdade na URL)', () => {
     act(() => navigateRef.current!('/financeiro/detalhado'))
 
     expect(result.current.filters).toMatchObject({ status: 'CONSUMED', period: '2026-09' })
+  })
+
+  it('maxLimit limita o limit lido da URL a [1, maxLimit] e mantém a página', () => {
+    const over = renderHook(() => useListState({ ...CONFIG, maxLimit: 100 }), {
+      wrapper: wrapperWithEntry('/vouchers?limit=200&page=3'),
+    })
+    expect(over.result.current.limit).toBe(100)
+    expect(over.result.current.page).toBe(3)
+    expect(over.result.current.queryParams).toMatchObject({ limit: 100, offset: 200 })
+
+    const negative = renderHook(() => useListState({ ...CONFIG, maxLimit: 100 }), {
+      wrapper: wrapperWithEntry('/vouchers?limit=-5'),
+    })
+    expect(negative.result.current.limit).toBe(1)
+  })
+
+  it('page fracionária na URL vira inteiro (o offset nunca sai fracionário)', () => {
+    const { result } = renderHook(() => useListState(CONFIG), {
+      wrapper: wrapperWithEntry('/vouchers?page=2.5&limit=10'),
+    })
+    expect(result.current.page).toBe(2)
+    expect(result.current.queryParams).toMatchObject({ offset: 10 })
+  })
+
+  it('page que não é um inteiro seguro (Infinity, 1e20) volta à 1', () => {
+    for (const raw of ['Infinity', '1e20']) {
+      const { result } = renderHook(() => useListState(CONFIG), {
+        wrapper: wrapperWithEntry(`/vouchers?page=${raw}&limit=10`),
+      })
+      expect(result.current.page).toBe(1)
+    }
   })
 })

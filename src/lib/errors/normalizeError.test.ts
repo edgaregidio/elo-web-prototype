@@ -171,6 +171,37 @@ describe('normalizeError — revogação lógica de concessão (PP-384/PP-385)',
   })
 })
 
+describe('normalizeError — validação de vouchers (PP-555)', () => {
+  it.each([
+    ['validation.read', 400, 'VALIDATION', 'Não foi possível ler este voucher'],
+    ['validation.read', 403, 'FORBIDDEN', 'não tem permissão para ler vouchers'],
+    ['validation.read', 429, 'RATE_LIMIT', 'Muitas leituras em sequência'],
+    ['validation.consume', 400, 'VALIDATION', 'Não foi possível confirmar a baixa'],
+    ['validation.consume', 403, 'FORBIDDEN', 'não tem permissão para dar baixa'],
+    ['validation.consume', 413, 'VALIDATION', 'O lote passou de 100 vouchers'],
+    ['validation.consume', 429, 'RATE_LIMIT', 'Muitas baixas em sequência'],
+  ] as const)('%s %i: texto da operação, sem texto técnico', (op, status, kind, trecho) => {
+    const result = normalizeError(
+      httpError(op, status, { technicalMessage: 'ThrottlerException POST /validations 413' }),
+    )
+    expect(result.kind).toBe(kind)
+    expect(result.message).toContain(trecho)
+    expect(result.message).not.toMatch(/Exception|POST|\/validations|\b(400|403|413|429)\b/)
+  })
+
+  it('os 403 de leitura e de baixa são textos distintos', () => {
+    const leitura = normalizeError(httpError('validation.read', 403, { technicalMessage: 'x' }))
+    const baixa = normalizeError(httpError('validation.consume', 403, { technicalMessage: 'x' }))
+    expect(leitura.message).not.toBe(baixa.message)
+  })
+
+  it('413 de baixa tem texto próprio; em outra rota segue o genérico', () => {
+    const baixa = normalizeError(httpError('validation.consume', 413, { technicalMessage: 'x' }))
+    const outra = normalizeError(httpError('voucher.list', 413, { technicalMessage: 'x' }))
+    expect(baixa.message).not.toBe(outra.message)
+  })
+})
+
 describe('normalizeError — preferência de notificação bloqueada (PP-89)', () => {
   it('400 NOTIFICATION_PREFERENCE_LOCKED vira VALIDATION com o texto do catálogo', () => {
     const result = normalizeError(

@@ -93,6 +93,8 @@ jobs:
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
           VITE_API_TIMEOUT_MS: '15000'
+          # Entra no bundle; vem do environment (staging true, prod false até o OK da GAV).
+          VITE_PARTNER_WEB: ${{ vars.VITE_PARTNER_WEB }}
         run: npm run build
 
       - uses: hashicorp/setup-terraform@v3
@@ -188,6 +190,8 @@ jobs:
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
           VITE_API_TIMEOUT_MS: '15000'
+          # Entra no bundle; vem do environment (staging true, prod false até o OK da GAV).
+          VITE_PARTNER_WEB: ${{ vars.VITE_PARTNER_WEB }}
         run: npm run build
 
       - uses: hashicorp/setup-terraform@v3

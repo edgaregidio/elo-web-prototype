@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import {
   Routes,
   Route,
@@ -73,7 +73,15 @@ import GavUserPage from './pages/GavUserPage'
 import { useQuery } from '@tanstack/react-query'
 import { queryKeys } from './lib/query/query-keys'
 import { getUser } from './features/users/api/users-api'
-import { getFirstAllowedRoute } from './features/auth/permissions/first-allowed-route'
+import { getFirstAllowedRoute, PARTNER_HOME } from './features/auth/permissions/first-allowed-route'
+import { usePartnerArea } from './features/auth/permissions/use-partner-area'
+import { env } from '../config/env'
+import { PartnerHome } from './pages/parceiro/PartnerHome'
+import { PartnerPlaceholder } from './pages/parceiro/PartnerPlaceholder'
+import { Validar } from './pages/parceiro/Validar'
+import { Consultar } from './pages/parceiro/Consultar'
+import { PARTNER_ROUTES } from './features/partner/partner-routes'
+import { RestrictedCard } from './features/partner/components/RestrictedCard'
 import { requirementForPath } from './features/auth/permissions/route-permissions'
 import { PARTNERS_LIST, PARTNERS_READ } from './components/@core/nav-items'
 import { COMPANY_PARAM, PERIOD_PARAM, UNIT_PARAM } from './features/context/context-params'
@@ -245,15 +253,19 @@ function LegacyBeneficiariesRedirect() {
 export function RequirePermission({
   requirement,
   redirectTo,
+  fallback,
 }: {
   requirement: PermissionRequirement
   redirectTo?: string
+  /** Sem a permissão, mostra isto no lugar de redirecionar (PP-535). */
+  fallback?: ReactNode
 }) {
   // `RequireMembership`, por fora de toda rota que usa isto, já segura o
   // render até o catálogo carregar (e mostra o erro com "Tentar de novo"):
   // aqui `can` nunca vê o catálogo em loading/erro.
   const { can } = usePermission()
   if (!can(requirement)) {
+    if (fallback !== undefined) return <>{fallback}</>
     return <Navigate to={redirectTo ?? '/'} replace />
   }
 
@@ -269,6 +281,29 @@ export function RequirePermission({
 function RequireCentral() {
   const { isCentral } = usePermission()
   if (!isCentral) return <Navigate to="/" replace />
+  return <Outlet />
+}
+
+/**
+ * Área do parceiro (`/parceiro/*`, PP-526): só conta de estabelecimento. Uma
+ * conta central que digita o endereço volta para `/`, a Início dela. Mesmo
+ * sinal (`isCentral`) de `RequireCentral`.
+ */
+function RequireEstablishment() {
+  const { isCentral } = usePermission()
+  if (isCentral) return <Navigate to="/" replace />
+  return <Outlet />
+}
+
+/**
+ * Em volta das rotas do painel central. Com a área do parceiro ligada
+ * (`usePartnerArea`), uma conta de estabelecimento não abre nenhuma delas —
+ * nem a Início `/` — e cai em `/parceiro`. Flag desligada, ou conta central:
+ * passa direto, sem mudar nada.
+ */
+function CentralArea() {
+  const partnerArea = usePartnerArea()
+  if (partnerArea) return <Navigate to={PARTNER_HOME} replace />
   return <Outlet />
 }
 
@@ -312,6 +347,7 @@ function PublicOnlyRoute() {
 function ResetPasswordRoute() {
   const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
+  const partnerArea = usePartnerArea()
   const location = useLocation()
   if (isInitializing) return null
   const kind: OpenSessionKind | null = isAuthenticated
@@ -323,7 +359,7 @@ function ResetPasswordRoute() {
   if (readResetToken(location)) return <SignedInResetNotice kind={kind} />
   // Sem token no link não há o que preservar: nada de oferecer "Sair".
   if (kind === 'pending') return <Navigate to="/trocar-senha" replace />
-  return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+  return <Navigate to={getFirstAllowedRoute(hasPermission, { partnerArea })} replace />
 }
 
 /**
@@ -340,11 +376,14 @@ function LegacyResetLink() {
 function ForcedPasswordChangeRoute() {
   const { isAuthenticated, isInitializing, pendingPasswordChange } = useAuth()
   const { hasPermission } = usePermission()
+  const partnerArea = usePartnerArea()
 
   if (isInitializing) return null
   if (pendingPasswordChange) return <ForcedPasswordChangePage />
   // Troca concluída: `completePasswordChange` já abriu a sessão.
-  if (isAuthenticated) return <Navigate to={getFirstAllowedRoute(hasPermission)} replace />
+  if (isAuthenticated) {
+    return <Navigate to={getFirstAllowedRoute(hasPermission, { partnerArea })} replace />
+  }
   return <Navigate to="/login" replace />
 }
 
@@ -437,181 +476,232 @@ export function MainRoutes() {
                 sem gate de permissão: a API autentica e não exige flag. */}
             <Route path="notificacoes" element={<Notifications />} />
             <Route element={<RequireMembership />}>
-              <Route index element={<Home />} />
+              {/* Área do parceiro (PP-526): só registrada com VITE_PARTNER_WEB
+                  ligada — desligada, `/parceiro` nem existe. */}
+              {env.partnerWeb && (
+                <Route path="parceiro" element={<RequireEstablishment />}>
+                  <Route index element={<PartnerHome />} />
+                  {/* PP-535: sem a flag, o cartão de acesso restrito no lugar
+                      do redirecionamento. As telas são placeholders até os
+                      cards seguintes. */}
+                  {PARTNER_ROUTES.map((route) => (
+                    <Route
+                      key={route.path}
+                      element={
+                        <RequirePermission
+                          requirement={route.requirement}
+                          fallback={<RestrictedCard description={route.restrictedDescription} />}
+                        />
+                      }
+                    >
+                      <Route
+                        path={route.path.slice('/parceiro/'.length)}
+                        element={
+                          route.path === '/parceiro/validar' ? (
+                            <Validar />
+                          ) : route.path === '/parceiro/consultar' ? (
+                            <Consultar />
+                          ) : (
+                            <PartnerPlaceholder title={route.menu.label} />
+                          )
+                        }
+                      />
+                    </Route>
+                  ))}
+                  {/* Subcaminho desconhecido volta para o início da área. Também
+                      faz `/parceiro/*` casar uma rota: sem sessão, o
+                      `ProtectedRoute` guarda o `from` (o `*` de fora não guarda). */}
+                  <Route path="*" element={<Navigate to={PARTNER_HOME} replace />} />
+                </Route>
+              )}
 
-              {/* Vouchers */}
-              <Route element={<RequirePermission requirement="canReadQrCodeAndCode" />}>
-                <Route path="vouchers" element={<Vouchers />} />
-                <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
-              </Route>
-              <Route element={<RequirePermission requirement="canValidateVouchers" />}>
-                <Route path="consultar" element={<Verification />} />
-              </Route>
+              {/* Painel central: com a área do parceiro ligada, uma conta de
+                  estabelecimento cai em /parceiro (`CentralArea`). */}
+              <Route element={<CentralArea />}>
+                <Route index element={<Home />} />
 
-              {/* Estrutura (PP-107) */}
-              <Route element={<RequirePermission requirement="canViewCompanyStructure" />}>
-                <Route path="estrutura" element={<Structure />} />
-              </Route>
+                {/* Vouchers */}
+                <Route element={<RequirePermission requirement="canReadQrCodeAndCode" />}>
+                  <Route path="vouchers" element={<Vouchers />} />
+                  <Route path="vouchers/:idOrCode" element={<VoucherDetails />} />
+                </Route>
+                <Route element={<RequirePermission requirement="canValidateVouchers" />}>
+                  <Route path="consultar" element={<Verification />} />
+                </Route>
 
-              {/* Perfis (contas internas Pagana) */}
-              <Route element={<RequirePermission requirement={{ pagana: true }} />}>
-                <Route path="perfis" element={<Profiles />} />
-                <Route path="perfis/novo" element={<ProfileForm />} />
-                <Route path="perfis/:id" element={<ProfileForm />} />
-              </Route>
+                {/* Estrutura (PP-107) */}
+                <Route element={<RequirePermission requirement="canViewCompanyStructure" />}>
+                  <Route path="estrutura" element={<Structure />} />
+                </Route>
 
-              {/* Sincronização com o TSE (PP-345): recorte global (superadmin
+                {/* Perfis (contas internas Pagana) */}
+                <Route element={<RequirePermission requirement={{ pagana: true }} />}>
+                  <Route path="perfis" element={<Profiles />} />
+                  <Route path="perfis/novo" element={<ProfileForm />} />
+                  <Route path="perfis/:id" element={<ProfileForm />} />
+                </Route>
+
+                {/* Sincronização com o TSE (PP-345): recorte global (superadmin
                   Pagana COM a flag) OU política (`canConfigureCompanySync` +
                   leitura da estrutura) — o requisito mora em ROUTE_PERMISSIONS,
                   o mesmo que o menu usa. `allOf: []` nunca libera. */}
-              <Route
-                element={
-                  <RequirePermission
-                    requirement={requirementForPath('/sync-config') ?? { allOf: [] }}
-                  />
-                }
-              >
-                <Route path="sync-config" element={<SyncConfig />} />
-              </Route>
+                <Route
+                  element={
+                    <RequirePermission
+                      requirement={requirementForPath('/sync-config') ?? { allOf: [] }}
+                    />
+                  }
+                >
+                  <Route path="sync-config" element={<SyncConfig />} />
+                </Route>
 
-              {/* Reenviar do TSE por chave (PP-344): superadmin Pagana COM a flag —
+                {/* Reenviar do TSE por chave (PP-344): superadmin Pagana COM a flag —
                   a API exige as duas, como em /sync-config. Fora de
                   ROUTE_PERMISSIONS de propósito: nunca é tela de pouso. */}
-              <Route element={<RequirePermission requirement={{ pagana: true }} />}>
-                <Route element={<RequirePermission requirement="canReplayTseRecords" />}>
-                  <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
+                <Route element={<RequirePermission requirement={{ pagana: true }} />}>
+                  <Route element={<RequirePermission requirement="canReplayTseRecords" />}>
+                    <Route path="sincronizacao/reenviar-tse" element={<TseReplay />} />
+                  </Route>
                 </Route>
-              </Route>
 
-              {/* Auditoria e exceções (PP-108) */}
-              <Route
-                element={<RequirePermission requirement={requirementForPath('/auditoria')!} />}
-              >
-                <Route path="auditoria" element={<AuditPage />} />
-              </Route>
-              <Route element={<RequirePermission requirement={requirementForPath('/excecoes')!} />}>
-                <Route path="excecoes" element={<ExceptionsPage />} />
-                <Route path="excecoes/:id" element={<ExceptionDetailPage />} />
-              </Route>
+                {/* Auditoria e exceções (PP-108) */}
+                <Route
+                  element={<RequirePermission requirement={requirementForPath('/auditoria')!} />}
+                >
+                  <Route path="auditoria" element={<AuditPage />} />
+                </Route>
+                <Route
+                  element={<RequirePermission requirement={requirementForPath('/excecoes')!} />}
+                >
+                  <Route path="excecoes" element={<ExceptionsPage />} />
+                  <Route path="excecoes/:id" element={<ExceptionDetailPage />} />
+                </Route>
 
-              {/* Brindes (PP-100): uma página por preset. São componentes
+                {/* Brindes (PP-100): uma página por preset. São componentes
                   distintos, então trocar entre elas já remonta a lista. */}
-              <Route element={<RequirePermission requirement="canManageMasterData" />}>
-                <Route path="brindes/pj" element={<BrindesPj />} />
-                <Route path="brindes/casais" element={<BrindesCasais />} />
-                <Route path="brindes/funcionarios" element={<BrindesFuncionarios />} />
-                <Route path="beneficiaries" element={<LegacyBeneficiariesRedirect />} />
-              </Route>
+                <Route element={<RequirePermission requirement="canManageMasterData" />}>
+                  <Route path="brindes/pj" element={<BrindesPj />} />
+                  <Route path="brindes/casais" element={<BrindesCasais />} />
+                  <Route path="brindes/funcionarios" element={<BrindesFuncionarios />} />
+                  <Route path="beneficiaries" element={<LegacyBeneficiariesRedirect />} />
+                </Route>
 
-              {/* Parceiros. A lista (GET /establishments) exige canManageMasterData
+                {/* Parceiros. A lista (GET /establishments) exige canManageMasterData
                   na API; o detalhe segue com PARTNERS_READ, que também aceita
                   canReviewStatements (FINANCEIRO) — o único outro flag que
                   GET /establishments/:id aceita no backend (nav-items.ts).
                   "Benefícios" saiu do menu e da rota (PP-101, decisão do dono do
                   produto): o caminho antigo cai na lista de parceiros. */}
-              <Route element={<RequirePermission requirement={PARTNERS_LIST} />}>
-                <Route path="parceiros" element={<Partners />} />
-              </Route>
-              {/* `<Navigate>` puro, não `RedirectTo` (PP-101, revisão #88,
+                <Route element={<RequirePermission requirement={PARTNERS_LIST} />}>
+                  <Route path="parceiros" element={<Partners />} />
+                </Route>
+                {/* `<Navigate>` puro, não `RedirectTo` (PP-101, revisão #88,
                   achado 6 do round 2): mudou de ENTIDADE, não só de caminho —
                   `RedirectTo` preserva a query, e os filtros da tela antiga de
                   Benefícios (`segment`, `q`, `page`) colidem com os de Parceiros
                   (`segment` aqui é do PARCEIRO, não do benefício), produzindo
                   uma lista filtrada que o usuário não pediu. */}
-              <Route path="parceiros/beneficios" element={<LegacyBenefitsRedirect />} />
-              <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
-                {/* Uma rota por aba (PP-102); "usuarios" exige canManageUsers
+                <Route path="parceiros/beneficios" element={<LegacyBenefitsRedirect />} />
+                <Route element={<RequirePermission requirement={PARTNERS_READ} />}>
+                  {/* Uma rota por aba (PP-102); "usuarios" exige canManageUsers
                     dentro da própria aba. */}
-                <Route path="parceiros/:partnerId" element={<PartnerPageRoute />}>
-                  <Route index element={<PartnerOverviewRoute />} />
-                  <Route path="financeiro" element={<PartnerFinancialRoute />} />
-                  <Route path="beneficios" element={<PartnerBenefitsRoute />} />
-                  <Route path="usuarios" element={<PartnerUsersRoute />} />
-                  <Route path="configuracoes" element={<PartnerSettingsRoute />} />
-                  <Route path="*" element={<PartnerTabFallback />} />
+                  <Route path="parceiros/:partnerId" element={<PartnerPageRoute />}>
+                    <Route index element={<PartnerOverviewRoute />} />
+                    <Route path="financeiro" element={<PartnerFinancialRoute />} />
+                    <Route path="beneficios" element={<PartnerBenefitsRoute />} />
+                    <Route path="usuarios" element={<PartnerUsersRoute />} />
+                    <Route path="configuracoes" element={<PartnerSettingsRoute />} />
+                    <Route path="*" element={<PartnerTabFallback />} />
+                  </Route>
                 </Route>
-              </Route>
 
-              {/* Solicitações de permissão temporária: só conta central (a
+                {/* Solicitações de permissão temporária: só conta central (a
                   lista viria sempre vazia para um parceiro). */}
-              <Route element={<RequirePermission requirement="canManageUsers" />}>
-                <Route element={<RequireCentral />}>
-                  <Route path="solicitacoes" element={<GrantRequests />} />
+                <Route element={<RequirePermission requirement="canManageUsers" />}>
+                  <Route element={<RequireCentral />}>
+                    <Route path="solicitacoes" element={<GrantRequests />} />
+                  </Route>
                 </Route>
-              </Route>
 
-              {/* Relatórios */}
-              <Route element={<RequirePermission requirement="canViewMonthlyHistory" />}>
-                <Route
-                  path="relatorios"
-                  element={
-                    <Suspense fallback={<ReportsFallback />}>
-                      <ReportsPage />
-                    </Suspense>
-                  }
-                />
-              </Route>
+                {/* Relatórios */}
+                <Route element={<RequirePermission requirement="canViewMonthlyHistory" />}>
+                  <Route
+                    path="relatorios"
+                    element={
+                      <Suspense fallback={<ReportsFallback />}>
+                        <ReportsPage />
+                      </Suspense>
+                    }
+                  />
+                </Route>
 
-              {/* Extrato detalhado (PP-72) */}
-              <Route element={<RequirePermission requirement="canViewDetailedStatement" />}>
-                <Route path="financeiro/detalhado" element={<DetailedStatement />} />
-              </Route>
+                {/* Extrato detalhado (PP-72) */}
+                <Route element={<RequirePermission requirement="canViewDetailedStatement" />}>
+                  <Route path="financeiro/detalhado" element={<DetailedStatement />} />
+                </Route>
 
-              {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
+                {/* Fechamento mensal (PP-73). Mesma flag que a rota de lote da API
                   exige — a tela não inventa um gate próprio. */}
-              <Route element={<RequirePermission requirement="canReviewStatements" />}>
-                {/* Fila financeira (PP-428 parte C): abas por status, filtros de
+                <Route element={<RequirePermission requirement="canReviewStatements" />}>
+                  {/* Fila financeira (PP-428 parte C): abas por status, filtros de
                     parceiro/período/empresa e seleção múltipla com contagem/soma. */}
-                <Route path="financeiro" element={<FinanceQueue />} />
-                <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
-                {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
+                  <Route path="financeiro" element={<FinanceQueue />} />
+                  <Route path="financeiro/fechamento" element={<MonthlyClosing />} />
+                  {/* Conta do parceiro (PP-142). A mesma flag do fechamento: quem revisa
                     extratos é quem lê e ajusta a conta. */}
-                <Route path="financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
-                {/* Página do extrato (PP-428 parte B): as ações do ciclo (iniciar
+                  <Route
+                    path="financeiro/parceiros/:partnerId/conta"
+                    element={<PartnerAccount />}
+                  />
+                  {/* Página do extrato (PP-428 parte B): as ações do ciclo (iniciar
                     análise, aprovar, rejeitar, pagar) que eram só do popover
                     "Gestão da Fatura" da aba Financeiro do parceiro. */}
-                <Route
-                  path="financeiro/extratos/:establishmentId/:period"
-                  element={<StatementDetailPage />}
-                />
-              </Route>
-
-              {/* Administração */}
-              <Route element={<RequirePermission requirement="canManageUsers" />}>
-                <Route path="usuarios" element={<Users />} />
-                {/* Mesmo gate do botão "Novo usuário GAV": canManageUsers é flag de
-                    parceiro também, e um admin de parceiro não cria conta central. */}
-                <Route element={<RequirePermission requirement="canManageMasterData" />}>
-                  <Route path="usuarios/gav/novo" element={<GavUserPage />} />
+                  <Route
+                    path="financeiro/extratos/:establishmentId/:period"
+                    element={<StatementDetailPage />}
+                  />
                 </Route>
-                <Route path="usuarios/novo/*" element={<UserFormRoute />} />
-                <Route path="usuarios/:userId/*" element={<UserDetailRoute />} />
-              </Route>
 
-              {/* Caminhos antigos: redirecionam mantendo query e hash. */}
-              {/* O Dashboard antigo saiu (PP-106): o resumo do mês mora no Início. */}
-              <Route path="dashboard" element={<RedirectTo to="/" />} />
-              <Route path="partners" element={<RedirectTo to="/parceiros" />} />
-              <Route
-                path="partners/:partnerId"
-                element={<RedirectTo to="/parceiros/:partnerId" />}
-              />
-              {/* Mesmo motivo do redirect de parceiros/beneficios acima: entidade
+                {/* Administração */}
+                <Route element={<RequirePermission requirement="canManageUsers" />}>
+                  <Route path="usuarios" element={<Users />} />
+                  {/* Mesmo gate do botão "Novo usuário GAV": canManageUsers é flag de
+                    parceiro também, e um admin de parceiro não cria conta central. */}
+                  <Route element={<RequirePermission requirement="canManageMasterData" />}>
+                    <Route path="usuarios/gav/novo" element={<GavUserPage />} />
+                  </Route>
+                  <Route path="usuarios/novo/*" element={<UserFormRoute />} />
+                  <Route path="usuarios/:userId/*" element={<UserDetailRoute />} />
+                </Route>
+
+                {/* Caminhos antigos: redirecionam mantendo query e hash. */}
+                {/* O Dashboard antigo saiu (PP-106): o resumo do mês mora no Início. */}
+                <Route path="dashboard" element={<RedirectTo to="/" />} />
+                <Route path="partners" element={<RedirectTo to="/parceiros" />} />
+                <Route
+                  path="partners/:partnerId"
+                  element={<RedirectTo to="/parceiros/:partnerId" />}
+                />
+                {/* Mesmo motivo do redirect de parceiros/beneficios acima: entidade
                   diferente, `<Navigate>` puro em vez de `RedirectTo`. */}
-              <Route path="benefits" element={<LegacyBenefitsRedirect />} />
-              <Route path="verification" element={<RedirectTo to="/consultar" />} />
-              <Route path="users" element={<RedirectTo to="/usuarios" />} />
-              <Route path="users/:userId" element={<RedirectTo to="/usuarios/:userId" />} />
-              <Route path="users/:userId/edit" element={<RedirectTo to="/usuarios/:userId" />} />
-              <Route path="users/gav/new" element={<RedirectTo to="/usuarios/gav/novo" />} />
-              <Route path="users/partner/new" element={<RedirectTo to="/usuarios/novo" />} />
-              <Route path="users/partner/:userId" element={<RedirectTo to="/usuarios/:userId" />} />
-              <Route path="create" element={<RedirectTo to="/usuarios/novo" />} />
-              <Route path="createuser" element={<RedirectTo to="/usuarios/novo" />} />
-              <Route path="profiles" element={<RedirectTo to="/perfis" />} />
-              <Route path="profiles/new" element={<RedirectTo to="/perfis/novo" />} />
-              <Route path="profiles/:id" element={<RedirectTo to="/perfis/:id" />} />
-              <Route path="grant-requests" element={<RedirectTo to="/solicitacoes" />} />
+                <Route path="benefits" element={<LegacyBenefitsRedirect />} />
+                <Route path="verification" element={<RedirectTo to="/consultar" />} />
+                <Route path="users" element={<RedirectTo to="/usuarios" />} />
+                <Route path="users/:userId" element={<RedirectTo to="/usuarios/:userId" />} />
+                <Route path="users/:userId/edit" element={<RedirectTo to="/usuarios/:userId" />} />
+                <Route path="users/gav/new" element={<RedirectTo to="/usuarios/gav/novo" />} />
+                <Route path="users/partner/new" element={<RedirectTo to="/usuarios/novo" />} />
+                <Route
+                  path="users/partner/:userId"
+                  element={<RedirectTo to="/usuarios/:userId" />}
+                />
+                <Route path="create" element={<RedirectTo to="/usuarios/novo" />} />
+                <Route path="createuser" element={<RedirectTo to="/usuarios/novo" />} />
+                <Route path="profiles" element={<RedirectTo to="/perfis" />} />
+                <Route path="profiles/new" element={<RedirectTo to="/perfis/novo" />} />
+                <Route path="profiles/:id" element={<RedirectTo to="/perfis/:id" />} />
+                <Route path="grant-requests" element={<RedirectTo to="/solicitacoes" />} />
+              </Route>
             </Route>
           </Route>
 

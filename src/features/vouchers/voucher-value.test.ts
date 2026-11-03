@@ -4,6 +4,7 @@ import {
   formatVoucherValue,
   isQuantitativeBenefit,
   isQuantitativeVoucher,
+  formatPartnerVoucherValue,
 } from './voucher-value'
 
 describe('isQuantitativeVoucher', () => {
@@ -57,5 +58,32 @@ describe('formatQuantitativeCount', () => {
 
   it('mais de um fica no plural', () => {
     expect(formatQuantitativeCount(3)).toBe('3 quantitativos')
+  })
+})
+
+describe('formatPartnerVoucherValue (área do parceiro)', () => {
+  it('cortesia com valor 0 mostra "Cortesia"', () => {
+    expect(formatPartnerVoucherValue({ valueCents: 0, quantitativeReference: true })).toBe(
+      'Cortesia',
+    )
+  })
+
+  it('valor 0 sem cortesia mostra R$ 0,00', () => {
+    expect(formatPartnerVoucherValue({ valueCents: 0, quantitativeReference: false })).toMatch(
+      /R\$\s0,00/,
+    )
+  })
+
+  it('campo ausente é voucher comum, formatado em pt-BR a partir dos centavos', () => {
+    expect(formatPartnerVoucherValue({ valueCents: 123456 })).toMatch(/R\$\s1\.234,56/)
+  })
+})
+
+describe('isQuantitativeVoucher (nomes da API e do extrato)', () => {
+  it('aceita os dois nomes e trata ausência como voucher comum', () => {
+    expect(isQuantitativeVoucher({ quantitativeReference: true })).toBe(true)
+    expect(isQuantitativeVoucher({ quantitativeReferenceSnapshot: true })).toBe(true)
+    expect(isQuantitativeVoucher({})).toBe(false)
+    expect(isQuantitativeVoucher(undefined)).toBe(false)
   })
 })

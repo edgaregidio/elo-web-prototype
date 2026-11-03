@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Copy, FileText, Mail, Plus, Ticket } from 'lucide-react'
+import { FileText, Mail, Plus, Ticket } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
@@ -23,6 +23,7 @@ import { downloadVoucherTicket } from '../features/vouchers/download-voucher-tic
 import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/can-issue-directly'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { VoucherCode } from '../features/vouchers/components/VoucherCode'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import {
   COURTESY_LABEL,
@@ -147,7 +148,6 @@ export function Vouchers() {
     canIssueDirectlyFor(user, canIssueVouchers) &&
     (isPagana || hasPermission('canGenerateCorporateGifts'))
   const { period, setPeriod } = useWorkContext()
-  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
   // Um link antigo com `?period=` (o filtro avançado desta tela antes do
   // cabeçalho de contexto) é traduzido para `?periodo=` pelo
@@ -212,7 +212,7 @@ export function Vouchers() {
   const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {
     notify.success(
       'Voucher emitido com sucesso!',
-      `Voucher #${voucher.code || voucher.id.slice(0, 8)} gerado para ${beneficiary.name}.`,
+      `Voucher #${voucher.code ?? voucher.id.slice(0, 8)} gerado para ${beneficiary.name}.`,
     )
   }
 
@@ -224,20 +224,6 @@ export function Vouchers() {
     setShowIssueModal(true)
   }
 
-  const handleCopyCode = async (id: string, code: string) => {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopiedCodeId(id)
-      notify.success(
-        'Código copiado!',
-        `O voucher ${code} foi copiado para a área de transferência.`,
-      )
-      setTimeout(() => setCopiedCodeId(null), 2000)
-    } catch {
-      notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
-    }
-  }
-
   const columns = useMemo<ColumnDef<Voucher, unknown>[]>(
     () => [
       {
@@ -246,7 +232,6 @@ export function Vouchers() {
         meta: { sortKey: 'code', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => {
           const v = row.original
-          const code = v.code || v.id.slice(0, 8)
           const consumed = isConsumedStatus(v.status)
           return (
             <div className="flex items-center gap-3">
@@ -254,31 +239,11 @@ export function Vouchers() {
                 <Ticket size={18} />
               </div>
               <div>
-                <div className="flex items-center gap-2 font-mono font-black text-text-base">
-                  <Link
-                    to={`/vouchers/${v.id}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="hover:text-primary"
-                  >
-                    {code}
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      void handleCopyCode(v.id, code)
-                    }}
-                    className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
-                    title="Copiar código"
-                    aria-label="Copiar código"
-                  >
-                    {copiedCodeId === v.id ? (
-                      <Check size={14} className="text-green-500" />
-                    ) : (
-                      <Copy size={14} />
-                    )}
-                  </button>
-                </div>
+                <VoucherCode
+                  code={v.code}
+                  to={`/vouchers/${v.id}`}
+                  className="font-black text-text-base"
+                />
                 <p className="text-xs font-medium text-text-muted">
                   Emitido em: {formatDate(v.issuedAt)}
                 </p>
@@ -390,7 +355,7 @@ export function Vouchers() {
         ),
       },
     ],
-    [copiedCodeId, canIssueVouchers],
+    [canIssueVouchers],
   )
 
   return (

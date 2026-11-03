@@ -89,6 +89,11 @@ export const API_OPERATIONS = [
   'syncPolicy.status',
   'syncPolicy.writeCompany',
   'syncPolicy.writeUnit',
+  // validação de vouchers no balcão (PP-555). `POST /validations`:
+  // chamadas pela tela Validar: `read` (PP-611) e `consume` (PP-618).
+  'validation.read',
+  /** Baixa unitária e em lote: mesma rota, mesma operação. */
+  'validation.consume',
   // caixa de notificações do usuário (PP-24/PP-89/PP-91)
   'notification.list',
   'notification.markRead',

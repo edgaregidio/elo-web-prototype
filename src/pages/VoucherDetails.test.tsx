@@ -480,6 +480,15 @@ describe('VoucherDetails', () => {
     expect(writeText).toHaveBeenCalledWith('K7M2QX')
   })
 
+  it('resposta sem code: cabeçalho mostra "—" e não há botão de copiar', async () => {
+    const { code: _omitido, ...semCode } = VOUCHER
+    void _omitido
+    vi.mocked(getVoucher).mockResolvedValue(semCode as typeof VOUCHER)
+    renderPage()
+    expect(await screen.findByRole('heading', { name: '—' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copiar código' })).toBeNull()
+  })
+
   it('operador, método, conexão e "emitido por" vêm da linha do tempo, quando disponível', async () => {
     vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
     vi.mocked(getVoucherTimeline).mockResolvedValue({

@@ -1,6 +1,7 @@
 import { clearStoredListStates } from '../../../lib/list-state-storage'
 import type { AuthTokens } from '../types/auth.types'
 import { getUserFromToken } from './token-storage'
+import { sessionEndNoticeFor, type SessionEndNoticeText } from '../session-end-notices'
 
 const ACCESS_TOKEN_KEY = 'pagana_access_token'
 const REFRESH_TOKEN_KEY = 'pagana_refresh_token'
@@ -101,8 +102,76 @@ export function saveTokens(tokens: AuthTokens): void {
   localStorage.setItem(GENERATION_KEY, String(readGeneration() + 1))
 }
 
+/** Um aviso de fim de sessão na fila do `/login`; `at` em epoch ms. */
+export interface SessionEndNotice extends SessionEndNoticeText {
+  at: number
+}
+
+/**
+ * A fila de avisos fica no `sessionStorage`: é desta aba (o `/login` de outra
+ * aba é avisado pelo evento `storage` do par, como sempre) e some ao fechá-la,
+ * mas sobrevive a um reload enquanto o login não a mostrou.
+ */
+const NOTICES_KEY = 'pagana_session_end_notices'
+export const MAX_SESSION_END_NOTICES = 3
+/** Disparado nesta aba a cada aviso enfileirado: o `/login` aberto o mostra na hora. */
+export const SESSION_END_NOTICES_EVENT = 'pagana:session-end-notices'
+
+function isNotice(value: unknown): value is SessionEndNotice {
+  const notice = value as Partial<SessionEndNotice> | null
+  return (
+    typeof notice?.title === 'string' &&
+    typeof notice.message === 'string' &&
+    typeof notice.at === 'number'
+  )
+}
+
+function readNotices(): SessionEndNotice[] {
+  try {
+    const parsed: unknown = JSON.parse(sessionStorage.getItem(NOTICES_KEY) ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter(isNotice) : []
+  } catch {
+    return []
+  }
+}
+
+function writeNotices(notices: SessionEndNotice[]): void {
+  try {
+    if (notices.length) sessionStorage.setItem(NOTICES_KEY, JSON.stringify(notices))
+    else sessionStorage.removeItem(NOTICES_KEY)
+  } catch {
+    // Sem storage (modo privado, cota): o aviso se perde, o fim de sessão não.
+  }
+}
+
+/**
+ * Enfileira um aviso para o `/login`. O mesmo motivo (mesmo título e texto) já
+ * na fila não entra de novo — diria o mesmo; cheia, sai o mais antigo.
+ */
+export function pushSessionEndNotice(notice: SessionEndNoticeText, at = Date.now()): void {
+  const queue = readNotices()
+  if (queue.some((n) => n.title === notice.title && n.message === notice.message)) return
+  writeNotices(
+    [...queue, { title: notice.title, message: notice.message, at }].slice(
+      -MAX_SESSION_END_NOTICES,
+    ),
+  )
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_END_NOTICES_EVENT))
+}
+
+/** Tira e devolve todos os avisos da fila, do mais antigo ao mais novo. */
+export function takeSessionEndNotices(): SessionEndNotice[] {
+  const queue = readNotices()
+  writeNotices([])
+  return queue
+}
+
 export function clearTokens(reason: SessionEndReason = 'logout'): void {
   clearStoredListStates()
+  // O aviso desta aba para o `/login` (o logout voluntário não deixa nenhum).
+  // As outras abas seguem pelo evento `storage` abaixo, como antes.
+  const notice = sessionEndNoticeFor(reason)
+  if (notice) pushSessionEndNotice(notice)
   // Motivo e generation ANTES de remover o par: quem reage ao evento
   // `storage` da remoção já os encontra.
   localStorage.setItem(END_REASON_KEY, reason)

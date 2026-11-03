@@ -1,3 +1,4 @@
+import { VoucherCode } from './VoucherCode'
 import { Fragment, useMemo, type ReactNode } from 'react'
 import { BENEFICIARY_KIND_LABELS } from '../../beneficiaries/types/beneficiary.types'
 import type { VoucherTotals } from '../api/vouchers-api'
@@ -33,7 +34,8 @@ export interface ConsumedVoucherColumn {
 function renderCell(id: ConsumedVoucherColumnId, voucher: Voucher): ReactNode {
   switch (id) {
     case 'code':
-      return voucher.code
+      // Sem `canConsumeByCode` a API omite o código (PP-593): traço, sem botão de copiar.
+      return <VoucherCode code={voucher.code} className="font-black" />
     case 'issuedAt':
       return formatDate(voucher.issuedAt)
     case 'consumedAt':

@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
-  Check,
-  Copy,
   Building2,
   CalendarDays,
+  Check,
   Clock,
+  Copy,
   FileText,
   Gift,
   Mail,
@@ -36,13 +36,13 @@ import {
   type OptionalSection,
 } from '../features/vouchers/hooks/use-optional-section'
 import { VoucherNotificationsTable } from '../features/vouchers/components/VoucherNotificationsTable'
+import { VoucherCode } from '../features/vouchers/components/VoucherCode'
 import { VoucherValidationsTable } from '../features/vouchers/components/VoucherValidationsTable'
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
 import { ValueHiddenBadge } from '../features/vouchers/components/ValueHiddenBadge'
 import { VoucherValue } from '../features/vouchers/components/VoucherValue'
-import { isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import { useScheduledInvalidation } from '../features/vouchers/hooks/use-scheduled-invalidation'
 import {
   describeActor,
@@ -58,6 +58,7 @@ import {
 } from '../features/vouchers/voucher-status'
 import type { TimelineItem } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
+import { formatVoucherValue, isQuantitativeVoucher } from '../features/vouchers/voucher-value'
 import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 
@@ -162,12 +163,9 @@ export function VoucherDetails() {
     setModalRoute(idOrCode)
     setEmailModal(null)
   }
-  const [copied, setCopied] = useState(false)
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [copiedTseId, setCopiedTseId] = useState(false)
   const copiedTseIdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const unrecordedNoteId = useId()
-  useEffect(() => () => clearTimeout(copiedTimer.current), [])
   useEffect(() => () => clearTimeout(copiedTseIdTimer.current), [])
 
   const voucherQuery = useQuery({
@@ -293,18 +291,6 @@ export function VoucherDetails() {
     !quantitative && options.length > 0 && !options.includes(v.valueSnapshotCents)
   const isThisVoucherValue = (cents: number) => !quantitative && cents === v.valueSnapshotCents
 
-  const handleCopyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(v.code)
-      setCopied(true)
-      notify.success('Código copiado!', `O voucher ${v.code} foi copiado.`)
-      clearTimeout(copiedTimer.current)
-      copiedTimer.current = setTimeout(() => setCopied(false), 2000)
-    } catch {
-      notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
-    }
-  }
-
   const handleCopyTseId = async (tseId: string) => {
     try {
       await navigator.clipboard.writeText(tseId)
@@ -347,20 +333,12 @@ export function VoucherDetails() {
                   {/* PP-25: o selo de referência quantitativa mora no valor
                       (`VoucherValue`, "—" + selo), não repetido aqui. */}
                 </div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">
-                    {v.code}
-                  </h1>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyCode()}
-                    title="Copiar código"
-                    aria-label="Copiar código"
-                    className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
-                  >
-                    {copied ? <Check size={18} className="text-green-500" /> : <Copy size={18} />}
-                  </button>
-                </div>
+                <VoucherCode
+                  as="h1"
+                  code={v.code}
+                  iconSize={18}
+                  className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none"
+                />
                 <p className="text-sm text-text-muted font-medium mt-3">
                   Valor oficial:{' '}
                   <span className="font-black text-text-base">
@@ -452,7 +430,7 @@ export function VoucherDetails() {
                 </div>
                 {valueOutOfOptions && (
                   <p className="mt-2 text-[11px] font-medium text-text-muted">
-                    Valor do voucher (fora da lista atual): {formatCentsBRL(v.valueSnapshotCents)}
+                    Valor do voucher (fora da lista atual): {formatVoucherValue(v)}
                   </p>
                 )}
               </div>

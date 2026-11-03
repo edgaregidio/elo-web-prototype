@@ -227,8 +227,11 @@ export function createBatchQueueStore(
     },
     clear() {
       notice = null
-      const inFlight = items.filter((item) => item.status === 'sending')
-      if (items.length > inFlight.length) commit(inFlight)
+      // Em voo e `done` ficam: o primeiro ainda precisa de onde pousar a resposta; o
+      // segundo é baixa feita, com resultado que o operador ainda não viu ("Concluir"
+      // é quem os tira). "Limpar fila" só descarta o que ainda não foi baixado.
+      const kept = items.filter((item) => item.status === 'sending' || item.status === 'done')
+      if (items.length > kept.length) commit(kept)
       else listeners.forEach((listener) => listener())
     },
     dispose() {

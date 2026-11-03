@@ -5,6 +5,7 @@ import { AccountMenu } from './AccountMenu'
 import { ThemeToggleButton } from './ThemeToggleButton'
 import { GlobalSearch } from './GlobalSearch'
 import { ContextBar } from '../../features/context/ContextBar'
+import { NotificationBell } from '../../features/notifications/components/NotificationBell'
 
 interface NavbarProps {
   toggleMobile: () => void
@@ -70,6 +71,8 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
         </button>
 
         <ThemeToggleButton theme={theme} toggleTheme={toggleTheme} />
+        {/* O sino da caixa de notificações (PP-91). */}
+        <NotificationBell />
 
         <AccountMenu theme={theme} toggleTheme={toggleTheme} />
       </div>

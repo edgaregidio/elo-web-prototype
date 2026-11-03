@@ -57,7 +57,9 @@ export function ExtratoDetalhe() {
     )
   }
 
-  if (query.isError || !query.data) {
+  // Só sem dados: um refetch que falha (foco, rede) com o detalhe em cache não
+  // pode trocar a página nem desmontar o envio da NF em andamento.
+  if (!query.data) {
     return (
       <div className="flex flex-col gap-6 px-1 pb-10">
         <PageHeader breadcrumb={[...baseCrumbs, { label: 'Extrato' }]} title="Extrato" />
@@ -112,7 +114,7 @@ export function ExtratoDetalhe() {
       </div>
       <RejectionReasonCard detail={detail} />
       <StatementTotals detail={detail} showValues={showValues} />
-      <InvoiceUploadCard statement={detail} />
+      <InvoiceUploadCard key={detail.id} statement={detail} />
       {detail.attachment && (
         <section aria-label="Nota fiscal" className="flex flex-col gap-2">
           <AttachmentLink

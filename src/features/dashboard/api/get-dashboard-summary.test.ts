@@ -23,6 +23,21 @@ describe('getDashboardSummary', () => {
     })
   })
 
+  it('deve enviar empresa, salas (repetidas) e parceiro do recorte', async () => {
+    await getDashboardSummary({
+      from: '2026-06',
+      to: '2026-06',
+      company: 'c1',
+      salesUnit: ['u1', 'u2'],
+      establishment: 'e1',
+    })
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/dashboard/summary?from=2026-06&to=2026-06&establishment=e1&company=c1&salesUnit=u1&salesUnit=u2',
+      { op: 'dashboard.summary' },
+    )
+  })
+
   it('deve omitir a query string quando não houver intervalo', async () => {
     await getDashboardSummary()
 

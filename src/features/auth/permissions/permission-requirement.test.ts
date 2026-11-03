@@ -79,4 +79,28 @@ describe('canUseRequirement', () => {
       expect(canUseRequirement({ anyOf: [] }, user, catalog)).toBe(false)
     })
   })
+
+  it('{ exposesMonetaryTotals: true } passa se o usuário tem alguma flag do catálogo com esse atributo', () => {
+    expect(
+      canUseRequirement(
+        { exposesMonetaryTotals: true },
+        { permissions: ['canReviewStatements'], pagana: false },
+        catalog,
+      ),
+    ).toBe(true)
+  })
+
+  it('{ exposesMonetaryTotals: true } falha se nenhuma flag do usuário tem esse atributo', () => {
+    expect(
+      canUseRequirement(
+        { exposesMonetaryTotals: true },
+        { permissions: ['canIssueVouchers', 'canAttachFilesToGav'], pagana: false },
+        catalog,
+      ),
+    ).toBe(false)
+  })
+
+  it('{ exposesMonetaryTotals: true } falha sem usuário', () => {
+    expect(canUseRequirement({ exposesMonetaryTotals: true }, null, catalog)).toBe(false)
+  })
 })

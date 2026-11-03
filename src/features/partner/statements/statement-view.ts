@@ -20,11 +20,10 @@ export function statementTone(status: StatementStatus): BadgeTone {
     case 'APPROVED':
       return 'green'
     case 'REJECTED':
-    case 'OPEN':
-    case 'CLOSED':
       return 'red'
     case 'PENDING_ATTACHMENT':
       return 'amber'
+    // OPEN e CLOSED são estados normais do ciclo, não problema: neutros.
     default:
       return 'slate'
   }

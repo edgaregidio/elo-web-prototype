@@ -1,0 +1,84 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { renderHook, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { listNotifications } from '../api/notifications-api'
+import { UNREAD_POLL_MS, useUnreadCount } from './use-unread-count'
+import { AuthContext } from '../../auth/context/auth-context'
+import type { User } from '../../auth/types/auth.types'
+import { createTestQueryClient, paganaUser, testAuthValue } from '../../../test/renderWithProviders'
+import { httpError } from '../../../lib/errors/factory'
+
+vi.mock('../api/notifications-api', () => ({
+  listNotifications: vi.fn(),
+  markRead: vi.fn(),
+  markAllRead: vi.fn(),
+}))
+
+const page = (unreadCount: number) => ({ items: [], total: 0, limit: 1, offset: 0, unreadCount })
+
+/** Monta o hook com o usuário trocável (o logout é `rerender` com `null`). */
+function setup(initialUser: User | null) {
+  const queryClient = createTestQueryClient()
+  queryClient.setDefaultOptions({
+    queries: { ...queryClient.getDefaultOptions().queries, refetchOnMount: true },
+  })
+  let user = initialUser
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={testAuthValue(user)}>{children}</AuthContext.Provider>
+    </QueryClientProvider>
+  )
+  const view = renderHook(() => useUnreadCount(), { wrapper })
+  return {
+    ...view,
+    logout: () => {
+      user = null
+      view.rerender()
+    },
+  }
+}
+
+describe('useUnreadCount — decisão D (31/10); a pausa do par recusado é do api-client (noRenew)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
+  })
+
+  it('o poll vai com noRenew', async () => {
+    vi.mocked(listNotifications).mockResolvedValue(page(2))
+    setup(paganaUser())
+    await waitFor(() =>
+      expect(listNotifications).toHaveBeenCalledWith(
+        { unread: true, limit: 1 },
+        expect.objectContaining({ noRenew: true, skipHealthNotification: true }),
+      ),
+    )
+  })
+
+  it('o logout para o poll', async () => {
+    vi.mocked(listNotifications).mockResolvedValue(page(1))
+    const { logout } = setup(paganaUser())
+    await waitFor(() => expect(listNotifications).toHaveBeenCalledTimes(1))
+    await vi.advanceTimersByTimeAsync(UNREAD_POLL_MS)
+    expect(listNotifications).toHaveBeenCalledTimes(2)
+
+    logout()
+    await vi.advanceTimersByTimeAsync(3 * UNREAD_POLL_MS)
+    expect(listNotifications).toHaveBeenCalledTimes(2)
+  })
+
+  it('um erro que não é de sessão (500) não para o poll', async () => {
+    vi.mocked(listNotifications).mockRejectedValue(
+      httpError('notification.list', 500, { technicalMessage: 'falhou' }),
+    )
+    const { result } = setup(paganaUser())
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    const calls = vi.mocked(listNotifications).mock.calls.length
+    await vi.advanceTimersByTimeAsync(UNREAD_POLL_MS)
+    expect(vi.mocked(listNotifications).mock.calls.length).toBeGreaterThan(calls)
+  })
+})

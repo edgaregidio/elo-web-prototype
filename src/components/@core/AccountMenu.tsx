@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { AlertCircle, LogOut, Moon, Sun, UserCog } from 'lucide-react'
+import { AlertCircle, Bell, LogOut, Moon, Sun, UserCog } from 'lucide-react'
 import { useAuth } from '../../features/auth/context/use-auth'
 import { ScopeSummary } from '../../features/auth/components/ScopeSummary'
 import { useEscapeKey } from '../../hooks/use-escape-key'
@@ -166,12 +166,25 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
             role="menuitem"
             onClick={() => {
               setIsOpen(false)
-              navigate('/conta')
+              navigate('/meu-painel')
             }}
             className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-bold text-text-base hover:bg-primary/10 cursor-pointer"
           >
             <UserCog size={16} />
-            Minha conta
+            Meu painel
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setIsOpen(false)
+              navigate('/notificacoes')
+            }}
+            className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-bold text-text-base hover:bg-primary/10 cursor-pointer"
+          >
+            <Bell size={16} />
+            Notificações
           </button>
 
           <button

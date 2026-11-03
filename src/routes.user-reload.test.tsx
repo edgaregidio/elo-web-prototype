@@ -10,7 +10,7 @@ import { queryKeys } from './lib/query/query-keys'
 // a rota monta, e não o que cada uma busca. Separado de `routes.test.tsx`, que
 // substitui `usePermission` e a rede inteira por dublês.
 vi.mock('./pages/GavUserPage', () => ({ default: () => <h1>Formulário GAV</h1> }))
-vi.mock('./pages/UserCreatePage', () => ({ default: () => <h1>Formulário de parceiro</h1> }))
+vi.mock('./pages/user/UserPage', () => ({ UserPage: () => <h1>Formulário de parceiro</h1> }))
 vi.mock('./features/users/api/users-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./features/users/api/users-api')>()),
   getUser: vi.fn(),

@@ -7,7 +7,9 @@ import { clearTokens, saveTokens } from '../features/auth/storage/token-store'
 import { paganaUser, renderWithProviders, withCapabilities } from '../test/renderWithProviders'
 import { listProfiles } from '../features/profiles/api/profiles-api'
 import { createUser, getUser, updateUser } from '../features/users/api/users-api'
-import UserCreatePage from './UserCreatePage'
+import { listUserGrants } from '../features/users/api/user-access-api'
+import type { PermissionGrant } from '../features/users/types/user.types'
+import { UserPage as UserCreatePage } from './user/UserPage'
 
 const routerMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -66,6 +68,20 @@ vi.mock('../features/users/api/users-api', () => ({
   issueTemporaryPassword: vi.fn(),
 }))
 
+// A aba "Concessões" (Tarefa 7) usa o `UserGrantsPanel` de verdade, que busca
+// a lista de concessões e o catálogo de permissões por conta própria —
+// `listUserGrants`/`listPermissions` resolvem vazio por padrão para que os
+// testes que só abrem a aba não precisem configurar isso em cada um.
+vi.mock('../features/users/api/user-access-api', () => ({
+  listUserGrants: vi.fn(() => Promise.resolve([])),
+  grantUserPermissions: vi.fn(),
+  revokeUserPermission: vi.fn(),
+}))
+
+vi.mock('../features/auth/api/permissions-api', () => ({
+  listPermissions: vi.fn(() => Promise.resolve([])),
+}))
+
 vi.mock('../features/establishments/api/establishments-api', () => ({
   getEstablishment: vi.fn(() => Promise.resolve({ id: 'est-1', name: 'Parceiro Um' })),
   listEstablishments: vi.fn(() => Promise.resolve({ items: [], total: 0, limit: 0, offset: 0 })),
@@ -75,17 +91,50 @@ vi.mock('../components/@core/CustomToast', () => ({
   notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
 
+// A aba "Senha" (Tarefa 5) vive numa rota própria: o campo de senha não está
+// mais na mesma tela do nome/e-mail (aba "Dados do usuário"), então todo
+// fluxo de criação precisa navegar até ela para preencher a senha e voltar
+// para "Dados do usuário" antes de clicar Salvar (o botão só existe lá).
+function irParaAbaSenha() {
+  fireEvent.click(screen.getByRole('link', { name: 'Senha' }))
+}
+
+function irParaAbaDados() {
+  fireEvent.click(screen.getByRole('link', { name: 'Dados do usuário' }))
+}
+
+// A aba "Permissões" (Tarefa 6) é onde mora o seletor de perfil
+// (`ProfilePicker`, PP-367) e o seu Salvar próprio.
+async function irParaAbaPermissoes() {
+  fireEvent.click(await screen.findByRole('link', { name: 'Permissões' }))
+}
+
+// A aba "Concessões" (Tarefa 7): o `UserGrantsPanel` com a lista das
+// concessões em vigor e a revogação.
+async function irParaAbaConcessoes() {
+  fireEvent.click(await screen.findByRole('link', { name: 'Concessões' }))
+}
+
+// A aba "Histórico de concessões" (Tarefa 8) é a irmã da "Concessões": o
+// MESMO `UserGrantsPanel`, com `variant: 'history'` — lista completa, sem
+// o filtro "só ativas" da aba Concessões.
+async function irParaAbaHistorico() {
+  fireEvent.click(await screen.findByRole('link', { name: 'Histórico de concessões' }))
+}
+
 async function preencherECriar() {
-  await screen.findByRole('option', { name: 'Operador de Balcão' })
+  await screen.findByPlaceholderText('Digite o nome')
   fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
     target: { value: 'Ana Operadora' },
   })
   fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
     target: { value: 'ana@gav.com.br' },
   })
+  irParaAbaSenha()
   fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
     target: { value: 'senha-forte-123' },
   })
+  irParaAbaDados()
   fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
   await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1))
 }
@@ -183,13 +232,13 @@ describe('UserCreatePage — criar', () => {
       }),
     })
 
-    await screen.findByRole('option', { name: 'Operador de Balcão' })
+    await screen.findByPlaceholderText('Digite o nome')
     expect(screen.queryByText('GAV Central')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByPlaceholderText('+55 11 99999-9999'), {
       target: { value: '+55 11 99999-9999' },
     })
-    const appAccessSwitch = screen.getByRole('switch', { name: /alternar acesso ao aplicativo/i })
+    const appAccessSwitch = screen.getByRole('switch', { name: 'Alternar acesso ao aplicativo' })
     expect(appAccessSwitch).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(appAccessSwitch)
     expect(appAccessSwitch).toHaveAttribute('aria-checked', 'false')
@@ -204,6 +253,65 @@ describe('UserCreatePage — criar', () => {
     )
   })
 
+  // PP-367 (main, sync T27): perfil restrito é só da Pagana. Na criação, a
+  // pré-seleção pega o primeiro perfil que o operador pode atribuir — antes
+  // era sempre o primeiro da lista, mesmo restrito.
+  it('PP-367: na criação, quem não é Pagana começa no primeiro perfil atribuível, não no restrito', async () => {
+    vi.mocked(listProfiles).mockResolvedValueOnce([
+      {
+        id: 'role-restrito',
+        name: 'PARTNER_SUPER',
+        label: 'Super Parceiro',
+        description: '',
+        kind: 'partner',
+        immutable: true,
+        restricted: true,
+        permissions: ['canValidateVouchers'],
+      },
+      {
+        id: 'role-operator',
+        name: 'PARTNER_OPERATOR',
+        label: 'Operador de Balcão',
+        description: '',
+        kind: 'partner',
+        immutable: true,
+        permissions: ['canValidateVouchers'],
+      },
+    ])
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        pagana: false,
+        permissions: ['canManageUsers'],
+        establishmentId: 'est-1',
+      }),
+    })
+    await irParaAbaPermissoes()
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-operator'))
+    expect(screen.getByRole('option', { name: /Super Parceiro/ })).toBeDisabled()
+  })
+
+  it('PP-367: na criação, a Pagana pode começar no perfil restrito', async () => {
+    vi.mocked(listProfiles).mockResolvedValueOnce([
+      {
+        id: 'role-restrito',
+        name: 'PARTNER_SUPER',
+        label: 'Super Parceiro',
+        description: '',
+        kind: 'partner',
+        immutable: true,
+        restricted: true,
+        permissions: ['canValidateVouchers'],
+      },
+    ])
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers', 'canManageMasterData'] }),
+    })
+    await irParaAbaPermissoes()
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-restrito'))
+  })
+
   it('exige a seleção de parceiro para administrador mestre', async () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({
@@ -212,16 +320,18 @@ describe('UserCreatePage — criar', () => {
       }),
     })
 
-    await screen.findByRole('option', { name: 'Operador de Balcão' })
+    await screen.findByPlaceholderText('Digite o nome')
     fireEvent.change(screen.getByPlaceholderText('Digite o nome'), {
       target: { value: 'Ana Operadora' },
     })
     fireEvent.change(screen.getByPlaceholderText('Digite o e-mail'), {
       target: { value: 'ana@gav.com.br' },
     })
+    irParaAbaSenha()
     fireEvent.change(screen.getByPlaceholderText('Mínimo 8 caracteres'), {
       target: { value: 'senha-forte-123' },
     })
+    irParaAbaDados()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() =>
@@ -407,6 +517,10 @@ describe('UserCreatePage — editar', () => {
     )
   })
 
+  // Sync T27: os casos de perfil do PP-367/PP-358/PP-504 (main) portados para
+  // a tela em abas do PP-287 (release). O seletor de perfil (`ProfilePicker`)
+  // e o seu Salvar moram na aba "Permissões"; desde o PP-367 o perfil governa
+  // o usuário, então não há mais "Aplicar concessões do perfil salvo".
   it('trocar Operador por Administrador do Parceiro mostra o diff e o PATCH leva roleId', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
     vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
@@ -419,6 +533,7 @@ describe('UserCreatePage — editar', () => {
       }),
     })
 
+    await irParaAbaPermissoes()
     const select = await screen.findByRole('combobox', { name: 'Perfil' })
     await waitFor(() => expect(select).toHaveValue('role-operator'))
     // A página lê os perfis de /profiles (não mais de /roles).
@@ -431,11 +546,13 @@ describe('UserCreatePage — editar', () => {
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
+    // O Salvar da aba Permissões manda só `roleId`, nunca os campos da aba Dados.
     await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(updateUser).mock.calls[0][1]).toMatchObject({ roleId: 'role-admin' })
+    expect(updateUser).toHaveBeenCalledWith('user-1', { roleId: 'role-admin' })
     await waitFor(() =>
       expect(notify.success).toHaveBeenCalledWith('Usuário atualizado', expect.any(String)),
     )
+    // PP-367: sem o aviso de "ação separada" — a página volta para a lista.
     expect(notify.warning).not.toHaveBeenCalled()
     await waitFor(() => expect(routerMocks.navigate).toHaveBeenCalledWith('/usuarios'))
   })
@@ -446,6 +563,7 @@ describe('UserCreatePage — editar', () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({ permissions: ['canManageUsers', 'canManageMasterData'] }),
     })
+    await irParaAbaPermissoes()
     await screen.findByRole('option', { name: 'Administrador Parceiro' })
     expect(screen.queryByText('Aplicar permissões do perfil')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Aplicar concessões/ })).not.toBeInTheDocument()
@@ -471,11 +589,57 @@ describe('UserCreatePage — editar', () => {
         capabilities: withCapabilities(),
       }),
     })
+    await irParaAbaPermissoes()
     const select = await screen.findByRole('combobox', { name: 'Perfil' })
     await waitFor(() => expect(select).toHaveValue('role-operator'))
     fireEvent.change(select, { target: { value: 'role-admin' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Erro ao atualizar', message))
+  })
+
+  // Revisão final (PP-287): o split em abas introduziu uma regressão — a
+  // tela única antiga mandava Dados e Permissões no MESMO PATCH, então um
+  // perfil trocado nunca se perdia. Com Salvars separados, trocar o perfil
+  // na aba Permissões, ir para Dados (confirmando o aviso da Tarefa 9) e
+  // salvar só Dados não pode descartar a troca de perfil em silêncio.
+  it('trocar o perfil sem salvar e depois salvar Dados não descarta a troca: fica na página e avisa', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
+    vi.mocked(updateUser).mockResolvedValueOnce(
+      loadedPartnerUser('role-operator', { name: 'Nome Atualizado' }),
+    )
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    await irParaAbaPermissoes()
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-operator'))
+    fireEvent.change(select, { target: { value: 'role-admin' } })
+    // Não clica no Salvar da aba Permissões: a troca fica pendente.
+
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    irParaAbaDados()
+    confirmSpy.mockRestore()
+
+    fireEvent.change(await screen.findByPlaceholderText('Digite o nome'), {
+      target: { value: 'Nome Atualizado' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(updateUser).toHaveBeenCalledWith('user-1', { name: 'Nome Atualizado' })
+    expect(routerMocks.navigate).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Alteração de perfil não salva',
+        expect.stringMatching(/aba Permissões/i),
+      ),
+    )
   })
 
   it('não salva a edição com o parceiro apagado, para não promover a conta à central', async () => {
@@ -513,6 +677,7 @@ describe('UserCreatePage — editar', () => {
       }),
     })
 
+    await irParaAbaPermissoes()
     await screen.findByRole('option', { name: 'Operador de Balcão' })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
@@ -533,6 +698,7 @@ describe('UserCreatePage — editar', () => {
       }),
     })
 
+    await irParaAbaPermissoes()
     await screen.findByRole('option', { name: 'Operador de Balcão' })
     const select = screen.getByRole('combobox', { name: 'Perfil' })
     expect(select).toBeDisabled()
@@ -540,6 +706,7 @@ describe('UserCreatePage — editar', () => {
     expect(screen.getByText(/O próprio perfil e suas concessões/)).toBeInTheDocument()
     expect(updateUser).not.toHaveBeenCalled()
   })
+
   it('atribui o primeiro perfil a uma conta sem perfil, sem diff nem aviso de sessões', async () => {
     routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
     vi.mocked(getUser).mockResolvedValue({
@@ -551,6 +718,7 @@ describe('UserCreatePage — editar', () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({ establishmentId: 'est-1', capabilities: withCapabilities() }),
     })
+    await irParaAbaPermissoes()
     const select = await screen.findByRole('combobox', { name: 'Perfil' })
     fireEvent.change(select, { target: { value: 'role-admin' } })
     expect(screen.queryByText(/sessões deste usuário/)).not.toBeInTheDocument()
@@ -566,6 +734,7 @@ describe('UserCreatePage — editar', () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),
     })
+    await irParaAbaPermissoes()
     await screen.findByRole('option', { name: 'Administrador Parceiro' })
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: 'Perfil' })).toHaveValue('role-admin'),
@@ -582,6 +751,7 @@ describe('UserCreatePage — editar', () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),
     })
+    await irParaAbaPermissoes()
     await screen.findByRole('option', { name: 'Operador Antigo (arquivado)' })
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: 'Perfil' })).toHaveValue('role-old'),
@@ -599,6 +769,7 @@ describe('UserCreatePage — editar', () => {
         capabilities: withCapabilities(),
       }),
     })
+    await irParaAbaPermissoes()
     const select = await screen.findByRole('combobox', { name: 'Perfil' })
     await waitFor(() => expect(select).toHaveValue('role-operator'))
     fireEvent.change(select, { target: { value: 'role-admin' } })
@@ -607,6 +778,166 @@ describe('UserCreatePage — editar', () => {
     await waitFor(() => expect(select).toBeDisabled())
   })
 
+  // Revisão final (PP-287): "conceder permissão avulsa" é exclusiva do GAV
+  // (`UserConcessoesTab` passa `allowIndividualGrant={false}`). Sync T27: o
+  // cartão "Aplicar perfil" também saiu (PP-367, a rota responde 410) — a aba
+  // Concessões da conta de parceiro fica só com a lista e a revogação.
+  it('aba Concessões do parceiro: sem aplicar perfil e sem permissão avulsa, só a lista', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),
+    })
+
+    await irParaAbaConcessoes()
+    await screen.findByText('Concessões', { selector: 'h2' })
+    expect(screen.queryByRole('button', { name: /Aplicar concessões/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Conceder permissão avulsa')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Conceder permissão' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('combobox', { name: /permissão para adicionar/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('aba Histórico lista concessões expiradas que a aba Concessões esconde', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
+    // `mockResolvedValue` (não `Once`): a aba Concessões e a aba Histórico
+    // compartilham a MESMA `queryKey` (`queryKeys.users.grants`), então
+    // trocar de aba remonta o `UserGrantsPanel` e refaz o fetch
+    // (`staleTime: 0` no QueryClient de teste) — precisa resolver de novo.
+    const expiredGrants: PermissionGrant[] = [
+      {
+        permission: 'canValidateVouchers',
+        expiresAt: new Date(Date.now() - 86_400_000).toISOString(),
+        grantedVia: null,
+        grantedBy: null,
+      },
+    ]
+    vi.mocked(listUserGrants).mockResolvedValue({
+      items: expiredGrants,
+      total: expiredGrants.length,
+      limit: 50,
+      offset: 0,
+    })
+
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers'], establishmentId: 'est-1' }),
+    })
+
+    // Na aba Concessões (variant: 'manage'), o filtro "só ativas" esconde essa
+    // concessão expirada.
+    await irParaAbaConcessoes()
+    await screen.findByText('Concessões', { selector: 'h2' })
+    expect(screen.queryByText(/expirou em/i)).not.toBeInTheDocument()
+
+    // Na aba Histórico (variant: 'history'), a MESMA concessão aparece — a
+    // lista não é filtrada.
+    await irParaAbaHistorico()
+    expect(await screen.findByText(/expirou em/i)).toBeInTheDocument()
+  })
+
+  // PP-378 (main, sync T27): na tela única da main o botão de conversão
+  // ficava depois dos dados e antes do Salvar; na tela em abas ele mora na
+  // aba "Dados do usuário", e só na edição.
+  it('PP-378: "Converter para usuário GAV" aparece na aba Dados da edição, não nas outras', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers', 'canManageMasterData'] }),
+    })
+
+    expect(
+      await screen.findByRole('button', { name: 'Converter para usuário GAV' }),
+    ).toBeInTheDocument()
+    await irParaAbaPermissoes()
+    await screen.findByRole('combobox', { name: 'Perfil' })
+    expect(
+      screen.queryByRole('button', { name: 'Converter para usuário GAV' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('PP-378: na criação não há botão de conversão', async () => {
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({ permissions: ['canManageUsers', 'canManageMasterData'] }),
+    })
+    await screen.findByPlaceholderText('Digite o nome')
+    expect(screen.queryByRole('button', { name: /Converter para usuário/ })).not.toBeInTheDocument()
+  })
+
+  // Revisão do sync T27: o espelho do "Alteração de perfil não salva" da aba
+  // Dados. Salvar o perfil não pode descartar em silêncio um dado editado e
+  // não salvo na aba Dados — antes do PP-367 o Salvar do perfil nunca saía da
+  // página; agora sai, e por isso precisa desta trava.
+  it('editar Dados sem salvar e depois salvar o perfil não descarta os dados: fica na página e avisa', async () => {
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-operator'))
+    vi.mocked(updateUser).mockResolvedValueOnce(loadedPartnerUser('role-admin'))
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+
+    fireEvent.change(await screen.findByDisplayValue('Ana Operadora'), {
+      target: { value: 'Nome não salvo' },
+    })
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await irParaAbaPermissoes()
+    confirmSpy.mockRestore()
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-operator'))
+    fireEvent.change(select, { target: { value: 'role-admin' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+
+    await waitFor(() => expect(updateUser).toHaveBeenCalledTimes(1))
+    expect(updateUser).toHaveBeenCalledWith('user-1', { roleId: 'role-admin' })
+    await waitFor(() =>
+      expect(notify.warning).toHaveBeenCalledWith(
+        'Alteração nos dados não salva',
+        expect.stringMatching(/aba Dados do usuário/i),
+      ),
+    )
+    expect(routerMocks.navigate).not.toHaveBeenCalled()
+  })
+
+  // PP-504 (main): o gatilho real é a TROCA de perfil, pela aba Permissões.
+  it('PP-504: trocar o perfil recusado por PERMISSION_REQUIRED_BY_GRANTED lista as adicionais afetadas', async () => {
+    saveTokens({ accessToken: 'access', refreshToken: 'refresh' })
+    onTestFinished(() => clearTokens())
+    routerMocks.useParams.mockReturnValue({ userId: 'user-1' })
+    vi.mocked(getUser).mockResolvedValue(loadedPartnerUser('role-admin'))
+    vi.mocked(updateUser).mockRejectedValueOnce(
+      new ApiError({
+        message: 'x',
+        status: 409,
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+        responseBody: { code: 'PERMISSION_REQUIRED_BY_GRANTED', permissions: ['canIssueVouchers'] },
+      }),
+    )
+    renderWithProviders(<UserCreatePage />, {
+      user: paganaUser({
+        permissions: ['canManageUsers', 'canManageMasterData'],
+        capabilities: withCapabilities(),
+      }),
+    })
+    await irParaAbaPermissoes()
+    const select = await screen.findByRole('combobox', { name: 'Perfil' })
+    await waitFor(() => expect(select).toHaveValue('role-admin'))
+    fireEvent.change(select, { target: { value: 'role-operator' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Erro ao atualizar',
+        expect.stringContaining('Emitir vouchers'),
+      ),
+    )
+    expect(updateUser).toHaveBeenCalledWith('user-1', { roleId: 'role-operator' })
+  })
+
+  // Por último: troca o mock de `listProfiles` para o resto do arquivo.
   it('sem `permissions` nos perfis: sem lista nem diff, e o aviso de sessões continua', async () => {
     vi.mocked(listProfiles).mockResolvedValue(
       (await vi.mocked(listProfiles)()).map(({ permissions: _omit, ...rest }) => rest),
@@ -616,6 +947,7 @@ describe('UserCreatePage — editar', () => {
     renderWithProviders(<UserCreatePage />, {
       user: paganaUser({ permissions: ['canManageUsers', 'canManageMasterData'] }),
     })
+    await irParaAbaPermissoes()
     const select = await screen.findByRole('combobox', { name: 'Perfil' })
     await waitFor(() => expect(select).toHaveValue('role-operator'))
     fireEvent.change(select, { target: { value: 'role-admin' } })

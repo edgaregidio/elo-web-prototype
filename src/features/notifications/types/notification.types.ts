@@ -29,6 +29,26 @@ export const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
   PASSWORD_RESET_BY_ADMIN: 'Senha redefinida',
 }
 
+/**
+ * Os tipos que chegam a um estabelecimento (PP-626), na ordem do catálogo:
+ * extrato fechado, aprovado, NF recusada, pago, exceção julgada e NF removida.
+ * "NF recebida" é da central (`STATEMENT_SUBMITTED`) e `PAYABLE_PAID` ainda não
+ * tem produtor; os demais são da GAV.
+ */
+export const PARTNER_NOTIFICATION_TYPES: readonly NotificationType[] = [
+  'STATEMENT_PENDING_ATTACHMENT',
+  'STATEMENT_APPROVED',
+  'STATEMENT_REJECTED',
+  'STATEMENT_PAID',
+  'EXCEPTION_ADJUDICATED',
+  'STATEMENT_ATTACHMENT_REMOVED',
+]
+
+/** Os tipos do seletor e das preferências para o modo em uso. */
+export function notificationTypesFor(partner: boolean): readonly NotificationType[] {
+  return partner ? PARTNER_NOTIFICATION_TYPES : NOTIFICATION_TYPES
+}
+
 /** O rótulo pt-BR de um tipo; um tipo que este web não conhece aparece cru. */
 export function notificationTypeLabel(type: string): string {
   return NOTIFICATION_TYPE_LABEL[type as NotificationType] ?? type

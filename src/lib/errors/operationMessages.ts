@@ -26,6 +26,17 @@ export const OPERATION_MESSAGES = {
     401: 'E-mail ou senha incorretos.',
   },
 
+  // PP-747. O 400 do `PATCH /auth/me` é o `@IsPhoneNumber('BR')` recusando o
+  // telefone (o corpo só leva avatarKey e phone): a tela já valida antes, então
+  // chegar aqui é um número que a API não aceita como celular.
+  'auth.updateMe': {
+    400: 'A API não aceitou esse telefone. Confira o DDD e o número do celular.',
+  },
+  // O mesmo `PATCH /auth/me`, só com `avatarKey`: o 400 é da foto, não do telefone.
+  'auth.updateMeAvatar': {
+    400: 'Não foi possível salvar a foto. Escolha outra imagem e tente de novo.',
+  },
+
   // PP-248. O 429 do pedido de link de validação não traz `code` (é o limite
   // por hora da conta): o texto genérico de "muitas tentativas" não diz que o
   // que se esgotou foram os LINKS. A tela soma o `Retry-After` quando vem.
@@ -101,6 +112,40 @@ export const OPERATION_MESSAGES = {
     429: EXPORT_RATE_LIMITED,
   },
 
+  // A conta do parceiro (PP-577; portado do App, PP-143). O 403 SEM código é o
+  // operador de balcão — ou qualquer perfil sem `canViewPartnerStatementPage`.
+  // Com `FORBIDDEN_ESTABLISHMENT` o código vence e a frase é a de
+  // `sharedMessages.ts`.
+  'account.summary': {
+    403: 'A conta do parceiro não está disponível para o seu perfil.',
+    404: 'Não encontramos a conta deste estabelecimento.',
+  },
+
+  'account.entries': {
+    403: 'A conta do parceiro não está disponível para o seu perfil.',
+    404: 'Não encontramos a conta deste estabelecimento.',
+  },
+
+  // PP-555. Textos de `POST /validations` (a leitura desde o PP-611, a baixa desde o PP-618).
+  // Os 403 sem `code` não dizem qual permissão falta, e o genérico não
+  // diz O QUE falta nem a quem pedir. O 403 com `CODE_CONSUME_FORBIDDEN` (código
+  // digitado) é da camada 1 e não passa por aqui.
+  'validation.read': {
+    // Corpo malformado: o usuário não tem como agir além de repetir ou acionar o suporte.
+    400: 'Não foi possível ler este voucher. Tente de novo; se continuar, fale com o suporte.',
+    403: 'Seu usuário não tem permissão para ler vouchers. Peça ao administrador para revisar suas permissões.',
+    429: 'Muitas leituras em sequência. Aguarde alguns segundos e tente de novo.',
+  },
+
+  'validation.consume': {
+    400: 'Não foi possível confirmar a baixa. Revise os vouchers e tente de novo; se continuar, fale com o suporte.',
+    403: 'Seu usuário não tem permissão para dar baixa em vouchers. Peça ao administrador para revisar suas permissões.',
+    // Baixa unitária e em lote dividem a operação: o texto vale para as duas e
+    // explica o limite de 100 vouchers do lote.
+    413: 'O pedido de baixa é grande demais. Em lote são até 100 vouchers por vez: confirme em partes menores.',
+    429: 'Muitas baixas em sequência. Aguarde alguns segundos e tente de novo.',
+  },
+
   // O mesmo orçamento de export de `voucher.export` (429 com `Retry-After`).
   'statement.export': {
     404: 'Extrato não encontrado.',
@@ -156,6 +201,48 @@ export const OPERATION_MESSAGES = {
     422: 'Formato de arquivo não aceito.',
   },
 
+  // Equipe do estabelecimento (PP-734): portado do App. 409
+  // `TEMPORARY_PASSWORD_PENDING` (sem texto próprio em `sharedMessages.ts` nesta
+  // base): a API recusa exigir troca quando a senha atual é temporária, vigente
+  // OU vencida; o texto cobre os dois casos.
+  'team.resetPassword': {
+    409: 'A senha atual deste operador é temporária e ainda precisa ser trocada por ele. Se ela já venceu, gere uma nova senha temporária.',
+  },
+
+  // Equipe do estabelecimento (PP-734): 409 `USER_INACTIVE` (sem texto próprio em
+  // `sharedMessages.ts` nesta base), o único 409 desta rota; uma conta
+  // desativada não entra, então a senha não serviria.
+  'team.temporaryPassword': {
+    409: 'Reative a conta do operador antes de gerar uma senha temporária.',
+    429: 'Muitas senhas geradas em sequência. Aguarde um pouco e tente de novo.',
+  },
+
+  // Equipe do estabelecimento (PP-729): o operador aberto por id não existe (ou
+  // não é deste estabelecimento). O 403 `TARGET_NOT_OPERATOR` tem texto próprio
+  // no catálogo por `code`.
+  'team.get': {
+    404: 'Operador não encontrado.',
+  },
+
+  // Equipe do estabelecimento (PP-647): portado de `team.create` do App. Com
+  // `temporaryPassword: true` a API recusa uma senha menor que o mínimo da
+  // temporária (`TEMPORARY_PASSWORD_TOO_SHORT`, sem texto próprio em
+  // `sharedMessages.ts` nesta base); a tela valida o mínimo antes, então isto
+  // só aparece se o servidor mudar o mínimo no meio.
+  'team.create': {
+    400: 'Revise os dados do operador: algum campo não foi aceito.',
+    // O e-mail repetido (`EMAIL_TAKEN`) chega com código e o código vence; este
+    // cobre o resto (ex.: perfil de operador com permissões incompletas).
+    409: 'Não foi possível criar o operador por um conflito com os dados informados ou com a configuração do perfil de operador deste estabelecimento. Confira os dados e, se continuar, fale com o suporte.',
+  },
+
+  // Foto de perfil (PP-736): o mesmo texto do `upload.presign` nos limites de
+  // tamanho e formato; o tipo e o tamanho já são conferidos no navegador antes.
+  'upload.avatarPresign': {
+    413: 'O arquivo é grande demais. Envie um arquivo menor.',
+    422: 'Formato de arquivo não aceito.',
+  },
+
   // Reenvio do TSE por chave (PP-344). Os códigos `TSE_REPLAY_*` do voucher-api
   // são desta tela só e NÃO moram em `sharedMessages.ts` (compartilhado com o
   // App, que nunca chama estas rotas): cada um tem um status próprio por
@@ -187,6 +274,19 @@ export const OPERATION_MESSAGES = {
     502: 'O gav-tse recusou a consulta do andamento. O reenvio, se aceito, continua rodando.',
     // TSE_REPLAY_UNAVAILABLE
     503: 'Não foi possível atualizar o andamento agora — o reenvio continua.',
+  },
+
+  // PP-91 — caixa de notificações. O 404 de marcar lida é "não é sua" ou já
+  // sumiu; para quem clicou, a lista só precisa ser relida.
+  'notification.markRead': {
+    404: 'Esta notificação não está mais na sua caixa. A lista foi atualizada.',
+  },
+
+  // O 400 da escrita de preferências sem `code`: um tipo ou canal fora do
+  // catálogo (o canal bloqueado tem código próprio, `NOTIFICATION_PREFERENCE_LOCKED`,
+  // em `sharedMessages`). A ação é reler a matriz, e a tela já faz isso no erro.
+  'notification.updatePreferences': {
+    400: 'Não foi possível salvar as preferências: a lista de tipos pode ter mudado. Recarregamos a tela, confira e tente de novo.',
   },
 
   // PP-345 — escrita da política de sincronização. Os 422 desta rota são

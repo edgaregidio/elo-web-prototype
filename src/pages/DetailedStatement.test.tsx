@@ -125,6 +125,17 @@ describe('DetailedStatement — gate de permissão (5.2)', () => {
 })
 
 describe('DetailedStatement — colunas e ordem (5.3)', () => {
+  it('resposta sem code: a coluna Código mostra "—" e a linha continua com cliente e valor', async () => {
+    const { code: _omitido, ...semCode } = voucher({ id: 'v1', code: 'X' })
+    void _omitido
+    mockListVouchers.mockResolvedValue(page([semCode as Voucher]))
+    renderTela()
+
+    const traco = await screen.findByText('—', { selector: '[data-slot="voucher-code-empty"]' })
+    expect(traco.closest('tr')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Copiar código' })).toBeNull()
+  })
+
   it('apresenta as seis colunas do contrato, nessa ordem', async () => {
     mockListVouchers.mockResolvedValue(page([voucher({ id: 'v1', code: 'ABC-123' })]))
     renderTela()
@@ -374,12 +385,11 @@ describe('DetailedStatement — referência quantitativa (5.6)', () => {
     renderTela()
 
     const linha = (await screen.findByText('QTD-1')).closest('tr')!
-    expect(within(linha).getByText(/refer[êe]ncia quantitativa/i)).toBeInTheDocument()
+    expect(within(linha).getByText('Cortesia')).toBeInTheDocument()
     expect(within(linha).queryByText(/R\$/)).not.toBeInTheDocument()
 
-    // Contada à parte: o total financeiro é só a linha financeira.
-    expect(screen.getByText(/1 voucher\(s\) de referência quantitativa/i)).toBeInTheDocument()
-    expect(screen.getByText(/Total do recorte \(2 vouchers\)/i)).toBeInTheDocument()
+    // Contada à parte (PP-25): N só financeiro, Q ao lado.
+    expect(screen.getByText(/Total do recorte \(1 voucher · 1 quantitativo\)/i)).toBeInTheDocument()
   })
 })
 
@@ -742,5 +752,72 @@ describe('DetailedStatement — chegada pelo atalho do Fechamento (PP-323)', () 
     expect(ultimoRecorte()).toMatchObject({ period: '2026-08', status: 'CONSUMED' })
     expect(screen.queryByRole('button', { name: 'Remover filtro Parceiro' })).toBeNull()
     expect(document.body).not.toHaveTextContent('undefined')
+  })
+})
+
+describe('DetailedStatement — referência quantitativa (5.6, PP-95)', () => {
+  it('a linha mostra "—" com o selo, destacada, e a contagem vai à parte no rodapé', async () => {
+    mockListVouchers.mockResolvedValue(
+      page(
+        [
+          voucher({ id: 'v1', code: 'FIN-1', valueSnapshotCents: 15000 }),
+          voucher({
+            id: 'v2',
+            code: 'QTD-1',
+            valueSnapshotCents: 0,
+            quantitativeReference: true,
+          }),
+        ],
+        { count: 2, sumCents: 15000, quantitativeCount: 1 },
+        2,
+      ),
+    )
+    renderTela()
+
+    const linha = (await screen.findByText('QTD-1')).closest('tr')!
+    expect(within(linha).getByText('Cortesia')).toBeInTheDocument()
+    expect(within(linha).getByText('—')).toBeInTheDocument()
+    expect(within(linha).queryByText(/R\$/)).not.toBeInTheDocument()
+    expect(linha).toHaveAttribute('data-slot', 'quantitative-row')
+    expect(linha.className).toContain('bg-quantitative')
+
+    const financeira = screen.getByText('FIN-1').closest('tr')!
+    expect(financeira.className).not.toContain('bg-quantitative')
+
+    // N e Q não se sobrepõem: `count` da API inclui o quantitativo.
+    expect(screen.getByText(/Total do recorte \(1 voucher · 1 quantitativo\)/i)).toBeInTheDocument()
+    // O total continua só o financeiro.
+    expect(screen.getByText(/R\$\s*150,00/, { selector: 'p' })).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/R\$\s*0,00/)
+  })
+
+  it('sem quantitativo, o rodapé não fala deles', async () => {
+    mockListVouchers.mockResolvedValue(
+      page(
+        [voucher({ id: 'v1', code: 'FIN-1', valueSnapshotCents: 15000 })],
+        { count: 1, sumCents: 15000, quantitativeCount: 0 },
+        1,
+      ),
+    )
+    renderTela()
+
+    await screen.findByText('FIN-1')
+    expect(screen.getByText(/Total do recorte \(1 voucher\)/i)).toBeInTheDocument()
+    expect(screen.queryByText(/quantitativo/i)).not.toBeInTheDocument()
+  })
+  it('N e Q do rodapé saem os dois em pt-BR (review da PR #140)', async () => {
+    mockListVouchers.mockResolvedValue(
+      page(
+        [voucher({ id: 'v1', code: 'P-1' })],
+        { count: 3702, sumCents: 1920000, quantitativeCount: 1234 },
+        3702,
+      ),
+    )
+    renderTela()
+
+    await screen.findByText('P-1')
+    expect(
+      screen.getByText(/Total do recorte \(2\.468 vouchers · 1\.234 quantitativos\)/i),
+    ).toBeInTheDocument()
   })
 })

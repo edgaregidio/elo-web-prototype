@@ -10,6 +10,8 @@ export interface BenefitSummary {
   valueOptionsCents?: number[]
   /** @deprecated Use `valueOptionsCents`. */
   valueTierCents?: number | null
+  /** Benefício de referência quantitativa (PP-94). Ver `Benefit.quantitativeReference`. */
+  quantitativeReference?: boolean
 }
 
 export interface BeneficiarySummary {
@@ -26,7 +28,8 @@ export interface EstablishmentSummary {
 
 export interface Voucher {
   id: string
-  code: string
+  /** Ausente sem `canConsumeByCode` (PP-593): use `VoucherCode`, nunca interpole. */
+  code?: string
   status: VoucherStatus
   origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE' | 'TSE_SYNC'
   benefit?: BenefitSummary
@@ -57,8 +60,21 @@ export interface Voucher {
    * O nome é o do contrato da API (`VoucherResponseDto.quantitativeReference`).
    * A web lia `quantitativeReferenceSnapshot` (a coluna da entidade), que a
    * API nunca mandou: toda cortesia aparecia como paga (review high PP-26).
+   * Opcional porque uma API anterior ao PP-94 não o envia; a ausência vale
+   * "com valor". Leia por `isQuantitativeVoucher`.
    */
+  /**
+   * Nome da flag no extrato do parceiro (coluna da entidade). A API de vouchers manda
+   * `quantitativeReference`; leia sempre por `isQuantitativeVoucher`, que aceita os dois.
+   */
+  quantitativeReferenceSnapshot?: boolean
   quantitativeReference?: boolean
+  /**
+   * Se o valor aparece no PDF e no e-mail entregues ao cliente (PP-156). Só
+   * informativo para a central, que sempre vê o valor. Ausente antes do
+   * PP-156 chegar à API; a ausência não mostra selo nenhum.
+   */
+  showsValue?: boolean
   /**
    * O `idcasal` do casal no TSE (PP-381/PP-382) — não o uuid interno de
    * `beneficiary.id`, nem o `tseId` do PRÓPRIO voucher (`GET
@@ -130,12 +146,7 @@ export interface VoucherNotification {
 export type ValidationAction = 'VALIDATE' | 'CONSUME' | 'READ'
 export type ValidationMethod = 'QR' | 'CODE' | 'MANUAL'
 export type ValidationOutcome =
-  | 'SUCCESS'
-  | 'ALREADY_CONSUMED'
-  | 'EXPIRED'
-  | 'WRONG_ESTABLISHMENT'
-  | 'UNKNOWN_CODE'
-  | 'BLOCKED'
+  'SUCCESS' | 'ALREADY_CONSUMED' | 'EXPIRED' | 'WRONG_ESTABLISHMENT' | 'UNKNOWN_CODE' | 'BLOCKED'
 
 export interface VoucherValidation {
   id: string

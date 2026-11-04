@@ -23,6 +23,7 @@ export const LEGACY_PERMISSION_LABELS: Readonly<Record<string, string>> = {
   canGenerateCorporateGifts: 'Gerar brindes corporativos',
   canRegisterManualException: 'Registrar exceção manual',
   canValidateVouchers: 'Validar vouchers',
+  canConsumeByCode: 'Dar baixa por código',
   canIssueVouchers: 'Emitir vouchers',
   canManageUsers: 'Gerenciar usuários',
   canSetUserPasswords: 'Definir senha de outros usuários',

@@ -28,6 +28,15 @@ vi.mock('../../features/auth/context/use-auth', () => ({
   useAuth: () => ({ user: mockUser, logout: mockLogout }),
 }))
 
+// O sino (PP-91) consulta a caixa: nada de rede num teste do cabeçalho.
+vi.mock('../../features/notifications/api/notifications-api', () => ({
+  listNotifications: vi.fn(() =>
+    Promise.resolve({ items: [], total: 0, limit: 10, offset: 0, unreadCount: 0 }),
+  ),
+  markRead: vi.fn(),
+  markAllRead: vi.fn(),
+}))
+
 function LocationProbe() {
   const location = useLocation()
   return <div data-testid="location">{location.pathname}</div>
@@ -154,6 +163,23 @@ describe('Navbar', () => {
     expect(screen.getByTitle('Atualizar dados da tela')).toBeInTheDocument()
   })
 
+  // PP-91: o sino não é decorativo — tem nome acessível com o contador e
+  // abre um painel de verdade, entre o "Atualizar" e o menu da conta.
+  it('o sino é real: nome acessível com o contador e abre o painel', async () => {
+    mockUser = { ...userWithName('Maria Souza'), notifications: { unreadCount: 2 } }
+    renderNavbar()
+    const user = userEvent.setup()
+
+    const bell = screen.getByRole('button', { name: 'Notificações, 2 não lidas' })
+    const refresh = screen.getByTitle('Atualizar dados da tela')
+    const account = screen.getByRole('button', { name: 'Menu da conta' })
+    expect(refresh.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(bell.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await user.click(bell)
+    expect(await screen.findByRole('dialog', { name: 'Notificações' })).toBeInTheDocument()
+  })
+
   describe('iniciais do avatar', () => {
     it('duas palavras usa a inicial das duas primeiras: "Maria Souza" → "MS"', () => {
       mockUser = userWithName('Maria Souza')
@@ -236,12 +262,16 @@ describe('Navbar', () => {
       const { user } = await openAccountMenu()
 
       const menu = screen.getByRole('menu', { name: 'Menu da conta' })
-      const [themeItem, accountItem, logoutItem] = within(menu).getAllByRole('menuitem')
+      const [themeItem, accountItem, notificationsItem, logoutItem] =
+        within(menu).getAllByRole('menuitem')
 
       expect(themeItem).toHaveFocus()
 
       await user.keyboard('{ArrowDown}')
       expect(accountItem).toHaveFocus()
+
+      await user.keyboard('{ArrowDown}')
+      expect(notificationsItem).toHaveFocus()
 
       await user.keyboard('{ArrowDown}')
       expect(logoutItem).toHaveFocus()
@@ -251,6 +281,16 @@ describe('Navbar', () => {
 
       await user.keyboard('{ArrowUp}')
       expect(logoutItem).toHaveFocus()
+    })
+
+    it('"Notificações" leva a /notificacoes (PP-91)', async () => {
+      renderNavbar()
+      const { user } = await openAccountMenu()
+
+      const menu = screen.getByRole('menu', { name: 'Menu da conta' })
+      await user.click(within(menu).getByRole('menuitem', { name: 'Notificações' }))
+
+      expect(await screen.findByTestId('location')).toHaveTextContent('/notificacoes')
     })
 
     it('Tab fecha o menu', async () => {
@@ -274,5 +314,24 @@ describe('Navbar', () => {
       expect(screen.queryByText('Deseja realmente sair?')).not.toBeInTheDocument()
       expect(mockLogout).not.toHaveBeenCalled()
     })
+  })
+
+  it('PP-749: "Alternar tema" chama toggleTheme, com o ícone do tema que vai entrar', async () => {
+    const toggleTheme = vi.fn()
+    const user = userEvent.setup()
+    const { unmount } = renderNavbar({ theme: 'light', toggleTheme })
+    await user.click(screen.getByRole('button', { name: 'Alternar tema' }))
+    expect(toggleTheme).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Alternar tema' })).toHaveAttribute(
+      'title',
+      'Tema escuro',
+    )
+    unmount()
+
+    renderNavbar({ theme: 'dark' })
+    expect(screen.getByRole('button', { name: 'Alternar tema' })).toHaveAttribute(
+      'title',
+      'Tema claro',
+    )
   })
 })

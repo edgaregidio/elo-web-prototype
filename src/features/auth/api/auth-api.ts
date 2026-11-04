@@ -98,6 +98,20 @@ export async function getMeApi(
 }
 
 /**
+ * PP-736/PP-747. `PATCH /auth/me` (a própria conta): `avatarKey` (chave
+ * devolvida pelo presign) e `phone` (E.164); `null` apaga o campo. Só os
+ * campos presentes vão no corpo.
+ */
+export async function updateMeApi(body: {
+  avatarKey?: string | null
+  phone?: string | null
+}): Promise<User> {
+  // O 400 da foto (chave inválida) não é o do telefone: cada um tem o próprio texto.
+  const op = 'avatarKey' in body && !('phone' in body) ? 'auth.updateMeAvatar' : 'auth.updateMe'
+  return apiRequest<User>('/auth/me', { op, method: 'PATCH', body })
+}
+
+/**
  * PP-40. Público; a API responde sempre o mesmo 202 (anti-enumeração).
  * Pelo e-mail, valor CRU: quem apara e ignora a caixa é a API, com a mesma
  * regra do login. PP-424: como no login, o e-mail vai no campo `login`

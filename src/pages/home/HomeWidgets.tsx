@@ -11,6 +11,7 @@ import { formatCell } from '../../features/reports/report-columns'
 import { FINANCE_QUEUE_TABS, financeQueueHref } from '../../features/statements/finance-queue-tabs'
 import { STATEMENT_STATUS_LABELS } from '../../features/statements/types/statement.types'
 import type { Voucher } from '../../features/vouchers/types/voucher.types'
+import { QuantitativeNote } from '../../features/partners/statement-flow/QuantitativeNote'
 import { VOUCHER_STATUS_BADGE } from '../../features/vouchers/voucher-status'
 import { useNow } from '../../hooks/use-now'
 import { formatCentsBRL, formatDate, formatDateTime } from '../../lib/format'
@@ -69,7 +70,7 @@ function Metric({
 }: {
   label: string
   value: string
-  note?: string | null
+  note?: ReactNode
   href?: string
   pending?: boolean
 }) {
@@ -147,7 +148,18 @@ function SummaryMetric({ id }: { id: HomeWidgetId }) {
   switch (id) {
     case 'issued':
       return (
-        <Metric label="Vouchers emitidos" value={t ? int(t.issuedCount) : DASH} pending={pending} />
+        // Decisão do dono (PP-25, 30/10): a mesma regra de Consumidos — só o
+        // financeiro, com as emissões quantitativas à parte na nota.
+        <Metric
+          label="Vouchers emitidos"
+          value={t ? int(t.financialIssuedCount) : DASH}
+          note={
+            t && t.quantitativeIssuedCount > 0 ? (
+              <QuantitativeNote count={t.quantitativeIssuedCount} />
+            ) : null
+          }
+          pending={pending}
+        />
       )
     case 'consumed':
       return (
@@ -155,9 +167,9 @@ function SummaryMetric({ id }: { id: HomeWidgetId }) {
           label="Vouchers consumidos"
           value={t ? int(t.consumedCount) : DASH}
           note={
-            t && t.quantitativeConsumedCount > 0
-              ? `+ ${int(t.quantitativeConsumedCount)} quantitativos`
-              : null
+            t && t.quantitativeConsumedCount > 0 ? (
+              <QuantitativeNote count={t.quantitativeConsumedCount} />
+            ) : null
           }
           pending={pending}
         />

@@ -46,7 +46,6 @@ vi.mock('./hooks/use-permission', () => ({
   }),
 }))
 
-
 const server = setupServer(
   http.post('*/auth/login', () =>
     HttpResponse.json({ accessToken: MOCK_ACCESS_TOKEN, refreshToken: 'refresh-1' }),

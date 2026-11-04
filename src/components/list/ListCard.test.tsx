@@ -1,5 +1,9 @@
 import { screen, fireEvent } from '@testing-library/react'
-import { getCoreRowModel, useLegacyTable as useReactTable, type LegacyColumnDef } from '@tanstack/react-table/legacy'
+import {
+  getCoreRowModel,
+  useLegacyTable as useReactTable,
+  type LegacyColumnDef,
+} from '@tanstack/react-table/legacy'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithLocation } from '../../test/renderWithProviders'
 import { ListCard } from './ListCard'
@@ -13,7 +17,12 @@ interface Row {
 
 const BASE_COLUMNS: LegacyColumnDef<Row, unknown>[] = [
   { id: 'name', header: 'Nome', cell: ({ row }) => row.original.name, meta: { cardRole: 'title' } },
-  { id: 'status', header: 'Status', cell: ({ row }) => row.original.status, meta: { cardRole: 'highlight' } },
+  {
+    id: 'status',
+    header: 'Status',
+    cell: ({ row }) => row.original.status,
+    meta: { cardRole: 'highlight' },
+  },
   { id: 'email', header: 'E-mail', cell: ({ row }) => row.original.email },
   {
     id: 'actions',
@@ -41,7 +50,9 @@ function Harness({
     getCoreRowModel: getCoreRowModel(),
     state: { columnVisibility },
   })
-  return <ListCard row={table.getRowModel().rows[0]} onRowClick={onRowClick} getRowHref={getRowHref} />
+  return (
+    <ListCard row={table.getRowModel().rows[0]} onRowClick={onRowClick} getRowHref={getRowHref} />
+  )
 }
 
 describe('ListCard (PP-469)', () => {
@@ -76,8 +87,18 @@ describe('ListCard (PP-469)', () => {
     // filtros de highlight/actions, 'Maria' renderizaria duas vezes: uma no
     // slot de título, outra na seção de ações.
     const columns: LegacyColumnDef<Row, unknown>[] = [
-      { id: 'name', header: 'Nome', cell: ({ row }) => row.original.name, meta: { cardRole: 'actions' } },
-      { id: 'status', header: 'Status', cell: ({ row }) => row.original.status, meta: { cardRole: 'highlight' } },
+      {
+        id: 'name',
+        header: 'Nome',
+        cell: ({ row }) => row.original.name,
+        meta: { cardRole: 'actions' },
+      },
+      {
+        id: 'status',
+        header: 'Status',
+        cell: ({ row }) => row.original.status,
+        meta: { cardRole: 'highlight' },
+      },
     ]
     renderWithLocation(<Harness columns={columns} />)
     expect(screen.getAllByText('Maria')).toHaveLength(1)
@@ -90,9 +111,7 @@ describe('ListCard (PP-469)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
     expect(onRowClick).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('Maria'))
-    expect(onRowClick).toHaveBeenCalledWith(
-      expect.objectContaining({ id: '1', name: 'Maria' }),
-    )
+    expect(onRowClick).toHaveBeenCalledWith(expect.objectContaining({ id: '1', name: 'Maria' }))
   })
 
   describe('revisão final PP-469', () => {
@@ -116,9 +135,7 @@ describe('ListCard (PP-469)', () => {
 
     it('com getRowHref, Ctrl+clique no corpo do card abre nova aba e não navega in-app', () => {
       const open = vi.spyOn(window, 'open').mockReturnValue(null)
-      const { location } = renderWithLocation(
-        <Harness getRowHref={(r) => `/pessoas/${r.id}`} />,
-      )
+      const { location } = renderWithLocation(<Harness getRowHref={(r) => `/pessoas/${r.id}`} />)
       const before = location().pathname
       fireEvent.click(screen.getByText('maria@x.com'), { ctrlKey: true })
       expect(open).toHaveBeenCalledWith('/pessoas/1', '_blank', 'noopener')

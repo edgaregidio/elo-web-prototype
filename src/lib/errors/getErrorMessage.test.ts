@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { getErrorMessage } from './getErrorMessage'
 import { normalizeError } from './normalizeError'
 import { httpError } from './factory'
-import { CLIENT_CODE_MESSAGES, GENERIC_MESSAGE, STATUS_MESSAGES } from './sharedMessages'
+import {
+  API_CODE_MESSAGES,
+  CLIENT_CODE_MESSAGES,
+  GENERIC_MESSAGE,
+  STATUS_MESSAGES,
+} from './sharedMessages'
 
 describe('getErrorMessage — cadeia de resolução', () => {
   it('código de negócio conhecido tem precedência sobre tudo', () => {
@@ -94,7 +99,12 @@ describe('getErrorMessage — cadeia de resolução', () => {
 describe('getErrorMessage — perfil e conta de parceiro (PP-358)', () => {
   it.each([
     ['user.update', 409, 'PROFILE_ARCHIVED', 'Este perfil foi arquivado e não pode ser atribuído.'],
-    ['user.create', 400, 'PROFILE_KIND_MISMATCH', 'Este perfil não é compatível com o tipo desta conta.'],
+    [
+      'user.create',
+      400,
+      'PROFILE_KIND_MISMATCH',
+      'Este perfil não é compatível com o tipo desta conta.',
+    ],
     [
       'user.update',
       403,
@@ -113,14 +123,45 @@ describe('getErrorMessage — perfil e conta de parceiro (PP-358)', () => {
       'GAV_ONLY_FLAG_ON_PARTNER',
       'Contas de parceiro não podem ter permissões exclusivas da GAV, nem pelo perfil nem por concessão. Nada foi gravado.',
     ],
-  ] as const)('%s %i %s: o código vence o texto do status, sem vazar o texto do servidor', (op, status, code, expected) => {
-    const message = getErrorMessage(
-      normalizeError(httpError(op, status, { technicalMessage: 'raw backend text', code })),
-    )
+  ] as const)(
+    '%s %i %s: o código vence o texto do status, sem vazar o texto do servidor',
+    (op, status, code, expected) => {
+      const message = getErrorMessage(
+        normalizeError(httpError(op, status, { technicalMessage: 'raw backend text', code })),
+      )
 
-    expect(message).toBe(expected)
-    expect(message).not.toBe(STATUS_MESSAGES[status])
-    expect(message).not.toContain('raw backend text')
-    expect(message).not.toContain(code)
-  })
+      expect(message).toBe(expected)
+      expect(message).not.toBe(STATUS_MESSAGES[status])
+      expect(message).not.toContain('raw backend text')
+      expect(message).not.toContain(code)
+    },
+  )
+})
+
+describe('getErrorMessage — códigos alcançados pelo Partner Web (PP-545)', () => {
+  it.each([
+    ['voucher.get', 403, 'CODE_CONSUME_FORBIDDEN'],
+    ['user.create', 400, 'TEMPORARY_PASSWORD_TOO_SHORT'],
+    ['user.update', 400, 'EMAIL_REQUIRED'],
+    ['user.update', 400, 'EMAIL_CHANGE_CONFLICTING_INTENT'],
+    ['auth.me', 401, 'SESSION_INACTIVE'],
+    ['auth.passwordResetConfirm', 400, 'PASSWORD_RESET_TOKEN_INVALID'],
+    ['statement.attach', 409, 'STATEMENT_ATTACHMENT_EXISTS'],
+    ['statement.attach', 403, 'STATEMENT_ATTACHMENT_FORBIDDEN'],
+    ['statement.attach', 422, 'STATEMENT_ATTACHMENT_KEY_OUT_OF_SCOPE'],
+    ['voucher.export', 422, 'VOUCHER_EXPORT_ROW_LIMIT_EXCEEDED'],
+    ['account.export', 422, 'ACCOUNT_EXPORT_ROW_LIMIT_EXCEEDED'],
+  ] as const)(
+    '%s %i %s: o código vence o status, sem vazar o texto técnico nem o próprio código',
+    (op, status, code) => {
+      const message = getErrorMessage(
+        normalizeError(httpError(op, status, { technicalMessage: 'raw backend text', code })),
+      )
+
+      expect(message).toBe(API_CODE_MESSAGES[code])
+      expect(message).not.toBe(STATUS_MESSAGES[status])
+      expect(message).not.toContain('raw backend text')
+      expect(message).not.toContain(code)
+    },
+  )
 })

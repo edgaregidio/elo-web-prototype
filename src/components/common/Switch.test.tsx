@@ -54,14 +54,14 @@ describe('Switch', () => {
     render(
       <Switch
         aria-label="Marcar como senha temporária"
-        label={<span>Marcar como senha temporária — vale por 2 horas e precisa de 12 caracteres.</span>}
+        label={
+          <span>Marcar como senha temporária — vale por 2 horas e precisa de 12 caracteres.</span>
+        }
         checked={false}
         onChange={() => {}}
       />,
     )
-    expect(
-      screen.getByRole('switch', { name: 'Marcar como senha temporária' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Marcar como senha temporária' })).toBeInTheDocument()
     expect(screen.getByText(/vale por 2 horas/)).toBeInTheDocument()
   })
 })

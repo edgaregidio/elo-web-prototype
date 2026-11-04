@@ -43,8 +43,20 @@ export function claimStoredListStates(ownerId: string): void {
   }
 }
 
+const sessionEndCleanups = new Set<() => void>()
+
+/**
+ * Register a cleanup that runs whenever the authenticated session ends (the
+ * same moments as `clearStoredListStates`): for session-scoped state that does
+ * not live under `LIST_STATE_PREFIX`, like the batch queue's in-memory copy.
+ */
+export function onSessionEndCleanup(cleanup: () => void): void {
+  sessionEndCleanups.add(cleanup)
+}
+
 /** Forget every route's filters when the authenticated session ends. */
 export function clearStoredListStates(): void {
+  sessionEndCleanups.forEach((cleanup) => cleanup())
   try {
     const storage = window.sessionStorage
     for (let index = storage.length - 1; index >= 0; index--) {

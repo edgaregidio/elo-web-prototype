@@ -19,6 +19,8 @@ export const API_OPERATIONS = [
   'auth.refresh',
   'auth.logout',
   'auth.me',
+  'auth.updateMe',
+  'auth.updateMeAvatar',
   'auth.changePassword',
   'auth.passwordResetRequest',
   'auth.passwordResetConfirm',
@@ -76,8 +78,16 @@ export const API_OPERATIONS = [
   'establishment.get',
   'establishment.update',
   'establishment.facets',
+  // equipe do estabelecimento (PP-646)
+  'team.list',
+  'team.get',
+  'team.create',
+  'team.update',
+  'team.resetPassword',
+  'team.temporaryPassword',
   // uploads
   'upload.presign',
+  'upload.avatarPresign',
   /** O PUT direto no storage com a URL assinada — não passa pela API. */
   'upload.put',
   // configuração global de sincronização (superadmin Pagana)
@@ -92,6 +102,17 @@ export const API_OPERATIONS = [
   'syncPolicy.status',
   'syncPolicy.writeCompany',
   'syncPolicy.writeUnit',
+  // validação de vouchers no balcão (PP-555). `POST /validations`:
+  // chamadas pela tela Validar: `read` (PP-611) e `consume` (PP-618).
+  'validation.read',
+  /** Baixa unitária e em lote: mesma rota, mesma operação. */
+  'validation.consume',
+  // caixa de notificações do usuário (PP-24/PP-89/PP-91)
+  'notification.list',
+  'notification.markRead',
+  'notification.markAllRead',
+  'notification.preferences',
+  'notification.updatePreferences',
   // PP-107 — fila de pendências da árvore de estrutura
   'structure.pending',
   // observabilidade

@@ -161,11 +161,14 @@ export function SecurityEventsTab() {
             fetchOptions: async (search: string) => {
               if (!search) return { items: [], total: 0, limit: PICKER_PAGE_SIZE, offset: 0 }
               const res = await listVouchers({ search, limit: PICKER_PAGE_SIZE })
-              return { ...res, items: res.items.map((v) => ({ value: v.id, label: v.code })) }
+              return {
+                ...res,
+                items: res.items.map((v) => ({ value: v.id, label: v.code ?? v.id.slice(0, 8) })),
+              }
             },
             fetchById: async (id: string) => {
               const voucher = await getVoucher(id)
-              return { value: voucher.id, label: voucher.code }
+              return { value: voucher.id, label: voucher.code ?? voucher.id.slice(0, 8) }
             },
           },
           { type: 'date', name: 'occurredFrom', label: 'Ocorrido de' },

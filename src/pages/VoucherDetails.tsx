@@ -1,16 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
-  Check,
-  Copy,
   Building2,
   CalendarDays,
+  Check,
   Clock,
+  Copy,
   FileText,
   Gift,
   Mail,
+  Printer,
   Ticket,
   User as UserIcon,
 } from 'lucide-react'
@@ -36,10 +37,13 @@ import {
   type OptionalSection,
 } from '../features/vouchers/hooks/use-optional-section'
 import { VoucherNotificationsTable } from '../features/vouchers/components/VoucherNotificationsTable'
+import { VoucherCode } from '../features/vouchers/components/VoucherCode'
 import { VoucherValidationsTable } from '../features/vouchers/components/VoucherValidationsTable'
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { ValueHiddenBadge } from '../features/vouchers/components/ValueHiddenBadge'
+import { VoucherValue } from '../features/vouchers/components/VoucherValue'
 import { useScheduledInvalidation } from '../features/vouchers/hooks/use-scheduled-invalidation'
 import {
   describeActor,
@@ -55,7 +59,13 @@ import {
 } from '../features/vouchers/voucher-status'
 import type { TimelineItem } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
+import {
+  formatPartnerVoucherValue,
+  formatVoucherValue,
+  isQuantitativeVoucher,
+} from '../features/vouchers/voucher-value'
 import { formatCentsBRL, formatDate, formatDateTime } from '../lib/format'
+import { formatDateTimeSaoPaulo } from '../features/partner/today/day-bounds'
 import { queryKeys } from '../lib/query/query-keys'
 
 export function DetailCard({ title, children }: { title: string; children: ReactNode }) {
@@ -135,10 +145,32 @@ function currentConsumption(events: TimelineItem[]): TimelineItem | undefined {
   )
 }
 
-export function VoucherDetails() {
-  const { idOrCode = '' } = useParams<{ idOrCode: string }>()
+interface VoucherDetailsProps {
+  /**
+   * `/parceiro/vouchers/:id` (PP-543): o detalhe no escopo do estabelecimento da
+   * sessão. Esconde o que é da GAV (bloco de estabelecimento, trilha para
+   * `/vouchers`, reenvio de e-mail), não pede Envios sem `canIssueVouchers` nem
+   * TSE sem `canViewAudit`, e oferece o comprovante impresso do voucher consumido.
+   */
+  partnerScope?: boolean
+}
+
+/** Para onde "Voltar" leva no escopo do parceiro: a origem em `location.state.from`, senão "Hoje". */
+function partnerBackTarget(state: unknown): string {
+  const from = (state as { from?: unknown } | null)?.from
+  return typeof from === 'string' && from.startsWith('/parceiro/') ? from : '/parceiro/hoje'
+}
+
+export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {}) {
+  const params = useParams<{ idOrCode: string; id: string }>()
+  const idOrCode = params.idOrCode ?? params.id ?? ''
+  const location = useLocation()
+  const backTo = partnerScope ? partnerBackTarget(location.state) : '/vouchers'
   const { hasPermission, can } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
+  // Sem a permissão a API responderia 403: no escopo do parceiro nem se pergunta.
+  const canSeeNotifications = !partnerScope || canIssue
+  const canSeeTse = !partnerScope || hasPermission('canViewAudit')
   // `/parceiros/:partnerId` exige PARTNERS_READ (routes.tsx); sem essa
   // permissão o link levaria a um redirect silencioso para "/"
   // (RequirePermission → <Navigate to="/" replace/>), mesmo padrão que
@@ -159,12 +191,9 @@ export function VoucherDetails() {
     setModalRoute(idOrCode)
     setEmailModal(null)
   }
-  const [copied, setCopied] = useState(false)
-  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [copiedTseId, setCopiedTseId] = useState(false)
   const copiedTseIdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const unrecordedNoteId = useId()
-  useEffect(() => () => clearTimeout(copiedTimer.current), [])
   useEffect(() => () => clearTimeout(copiedTseIdTimer.current), [])
 
   const voucherQuery = useQuery({
@@ -186,7 +215,7 @@ export function VoucherDetails() {
   const notifications = useOptionalSection(
     queryKeys.vouchers.notifications(voucherId),
     () => getVoucherNotifications(voucherId),
-    hasVoucher,
+    hasVoucher && canSeeNotifications,
   )
   const validations = useOptionalSection(
     queryKeys.vouchers.validations(voucherId),
@@ -196,7 +225,7 @@ export function VoucherDetails() {
   const tse = useOptionalSection(
     queryKeys.vouchers.tse(voucherId),
     () => getVoucherTse(voucherId),
-    hasVoucher,
+    hasVoucher && canSeeTse,
   )
 
   if (voucherQuery.isPending) {
@@ -205,12 +234,14 @@ export function VoucherDetails() {
   if (voucherQuery.error instanceof ApiError && voucherQuery.error.status === 404) {
     return (
       <div className="p-10 text-center">
-        <p className="font-bold text-text-base">Voucher não encontrado.</p>
+        <p className="font-bold text-text-base">
+          {partnerScope ? 'Não encontramos nenhum brinde.' : 'Voucher não encontrado.'}
+        </p>
         <p className="mt-1 text-sm text-text-muted">
           Ele não existe ou está fora do escopo do seu acesso.
         </p>
-        <Link to="/vouchers" className="mt-3 inline-block font-black text-primary">
-          Voltar para vouchers
+        <Link to={backTo} className="mt-3 inline-block font-black text-primary">
+          {partnerScope ? 'Voltar' : 'Voltar para vouchers'}
         </Link>
       </div>
     )
@@ -220,8 +251,8 @@ export function VoucherDetails() {
     return (
       <div className="p-10 text-center">
         <p className="font-bold text-text-base">Você está sem permissão para ver este voucher.</p>
-        <Link to="/vouchers" className="mt-3 inline-block font-black text-primary">
-          Voltar para vouchers
+        <Link to={backTo} className="mt-3 inline-block font-black text-primary">
+          {partnerScope ? 'Voltar' : 'Voltar para vouchers'}
         </Link>
       </div>
     )
@@ -282,25 +313,13 @@ export function VoucherDetails() {
   const tseBaixa = consumedEvent ? isTseBaixa(consumedEvent) : false
   // Origem que esta Web ainda não conhece aparece crua, não em branco.
   const origin = v.origin ? (VOUCHER_ORIGIN_LABELS[v.origin] ?? v.origin) : '—'
-  // Referência quantitativa: a linha existe para ser CONTADA, nunca somada —
-  // mesmo critério de DetailedStatement.tsx (PP-94, `quantitativeReference`).
-  const isQuantitative = v.quantitativeReference === true
-  // A lista do benefício pode ter mudado depois da emissão. Cortesia não tem
-  // valor em R$: nunca "fora da lista atual: R$ 0,00".
+  // A lista do benefício pode ter mudado depois da emissão. Um quantitativo
+  // não tem valor a comparar: o carimbo é do voucher, e o benefício pode ter
+  // ganho valores depois (o TSE reclassifica) — nada de "R$ 0,00" aqui.
+  const quantitative = isQuantitativeVoucher(v)
   const valueOutOfOptions =
-    !isQuantitative && options.length > 0 && !options.includes(v.valueSnapshotCents)
-
-  const handleCopyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(v.code)
-      setCopied(true)
-      notify.success('Código copiado!', `O voucher ${v.code} foi copiado.`)
-      clearTimeout(copiedTimer.current)
-      copiedTimer.current = setTimeout(() => setCopied(false), 2000)
-    } catch {
-      notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
-    }
-  }
+    !quantitative && options.length > 0 && !options.includes(v.valueSnapshotCents)
+  const isThisVoucherValue = (cents: number) => !quantitative && cents === v.valueSnapshotCents
 
   const handleCopyTseId = async (tseId: string) => {
     try {
@@ -323,13 +342,26 @@ export function VoucherDetails() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <header className="flex flex-col gap-6">
+      <header className="flex flex-col gap-6 print:hidden">
+        {partnerScope && (
+          <nav aria-label="Trilha" className="text-xs font-bold text-text-muted print:hidden">
+            <Link to="/parceiro" className="hover:text-primary">
+              Início
+            </Link>
+            {' › '}
+            <Link to="/parceiro/hoje" className="hover:text-primary">
+              Hoje
+            </Link>
+            {' › '}
+            <span className="text-text-base">Voucher</span>
+          </nav>
+        )}
         <Link
-          to="/vouchers"
-          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
+          to={backTo}
+          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors print:hidden"
         >
           <ArrowLeft size={16} />
-          Voltar para vouchers
+          {partnerScope ? 'Voltar' : 'Voltar para vouchers'}
         </Link>
 
         <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 shadow-sm overflow-hidden relative">
@@ -341,78 +373,94 @@ export function VoucherDetails() {
               <div className="min-w-0">
                 <div className="mb-2 flex flex-wrap gap-1.5">
                   <StatusBadge tone={badge.tone} label={badge.label} />
-                  {isQuantitative && (
-                    <StatusBadge tone="slate" label="Referência quantitativa" />
-                  )}
+                  {/* PP-25: o selo de referência quantitativa mora no valor
+                      (`VoucherValue`, "—" + selo), não repetido aqui. */}
                 </div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-3xl md:text-4xl font-black tracking-tighter font-mono text-text-base leading-none">
-                    {v.code}
+                {partnerScope && !v.code ? (
+                  // Sem `canConsumeByCode` a API não envia o código: o voucher é
+                  // identificado por casal e brinde, não por um "—".
+                  <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none break-words">
+                    {v.beneficiary?.name ??
+                      v.beneficiaryName ??
+                      v.benefit?.name ??
+                      v.benefitName ??
+                      'Voucher'}
                   </h1>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyCode()}
-                    title="Copiar código"
-                    aria-label="Copiar código"
-                    className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
-                  >
-                    {copied ? <Check size={18} className="text-green-500" /> : <Copy size={18} />}
-                  </button>
-                </div>
+                ) : (
+                  <VoucherCode
+                    as="h1"
+                    code={v.code}
+                    iconSize={18}
+                    className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none"
+                  />
+                )}
                 <p className="text-sm text-text-muted font-medium mt-3">
-                  {isQuantitative ? (
-                    'Sem valor em R$ (referência quantitativa)'
-                  ) : (
-                    <>
-                      Valor oficial:{' '}
-                      <span className="font-black text-text-base">
-                        {formatCentsBRL(v.valueSnapshotCents)}
-                      </span>
-                    </>
+                  Valor oficial:{' '}
+                  <span className="font-black text-text-base">
+                    <VoucherValue voucher={v} />
+                  </span>
+                  {/* Quantitativo não tem valor a ocultar: só o selo dele. */}
+                  {v.showsValue === false && !quantitative && (
+                    <span className="ml-2 align-middle">
+                      <ValueHiddenBadge />
+                    </span>
                   )}
                   {' · '}Origem: {origin}
                 </p>
               </div>
             </div>
 
-            {canIssue && (
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={!renderable}
-                  onClick={() => void downloadVoucherTicket(v)}
-                  title={
-                    renderable
-                      ? 'Baixar ticket em PDF'
-                      : 'PDF disponível somente para status emitido/disponível'
-                  }
-                  className={actionClass(renderable)}
-                >
-                  <FileText size={16} /> Baixar PDF
-                </button>
-                <button
-                  type="button"
-                  disabled={!renderable}
-                  onClick={() => {
-                    modalNonce.current += 1
-                    setEmailModal({ id: v.id, nonce: modalNonce.current })
-                  }}
-                  title={
-                    renderable
-                      ? 'Reenviar ticket por e-mail'
-                      : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
-                  }
-                  className={actionClass(renderable)}
-                >
-                  <Mail size={16} /> Reenviar e-mail
-                </button>
+            {(canIssue || (partnerScope && isConsumed)) && (
+              <div className="flex flex-wrap gap-2 print:hidden">
+                {canIssue && (!partnerScope || renderable) && (
+                  <button
+                    type="button"
+                    disabled={!renderable}
+                    onClick={() => void downloadVoucherTicket(v)}
+                    title={
+                      renderable
+                        ? 'Baixar ticket em PDF'
+                        : 'PDF disponível somente para status emitido/disponível'
+                    }
+                    className={actionClass(renderable)}
+                  >
+                    <FileText size={16} /> Baixar PDF
+                  </button>
+                )}
+                {canIssue && !partnerScope && (
+                  <button
+                    type="button"
+                    disabled={!renderable}
+                    onClick={() => {
+                      modalNonce.current += 1
+                      setEmailModal({ id: v.id, nonce: modalNonce.current })
+                    }}
+                    title={
+                      renderable
+                        ? 'Reenviar ticket por e-mail'
+                        : 'Apenas vouchers disponíveis/emitidos podem ser enviados'
+                    }
+                    className={actionClass(renderable)}
+                  >
+                    <Mail size={16} /> Reenviar e-mail
+                  </button>
+                )}
+                {partnerScope && isConsumed && (
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className={actionClass(true)}
+                  >
+                    <Printer size={16} /> Imprimir comprovante
+                  </button>
+                )}
               </div>
             )}
           </div>
         </div>
       </header>
 
-      <section className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      <section className="grid grid-cols-1 xl:grid-cols-3 gap-6 print:hidden">
         <div className="xl:col-span-1 flex flex-col gap-6">
           <DetailCard title="Benefício">
             <InfoRow
@@ -420,18 +468,22 @@ export function VoucherDetails() {
               label="Benefício"
               value={v.benefit?.name ?? v.benefitName ?? '—'}
             />
-            <InfoRow
-              icon={<Building2 size={16} />}
-              label="Estabelecimento"
-              value={v.establishment?.name ?? v.establishmentName ?? '—'}
-            />
-            {v.establishment?.id && canViewPartner && (
-              <Link
-                to={partnerBasePath(v.establishment.id)}
-                className="inline-block text-xs font-black text-primary hover:underline"
-              >
-                Ver parceiro
-              </Link>
+            {!partnerScope && (
+              <>
+                <InfoRow
+                  icon={<Building2 size={16} />}
+                  label="Estabelecimento"
+                  value={v.establishment?.name ?? v.establishmentName ?? '—'}
+                />
+                {v.establishment?.id && canViewPartner && (
+                  <Link
+                    to={partnerBasePath(v.establishment.id)}
+                    className="inline-block text-xs font-black text-primary hover:underline"
+                  >
+                    Ver parceiro
+                  </Link>
+                )}
+              </>
             )}
             {options.length > 0 && (
               <div>
@@ -442,15 +494,15 @@ export function VoucherDetails() {
                   {options.map((c) => (
                     <MiniMetric
                       key={c}
-                      label={c === v.valueSnapshotCents ? 'Deste voucher' : 'Opção'}
+                      label={isThisVoucherValue(c) ? 'Deste voucher' : 'Opção'}
                       value={formatCentsBRL(c)}
-                      highlight={c === v.valueSnapshotCents}
+                      highlight={isThisVoucherValue(c)}
                     />
                   ))}
                 </div>
                 {valueOutOfOptions && (
                   <p className="mt-2 text-[11px] font-medium text-text-muted">
-                    Valor do voucher (fora da lista atual): {formatCentsBRL(v.valueSnapshotCents)}
+                    Valor do voucher (fora da lista atual): {formatVoucherValue(v)}
                   </p>
                 )}
               </div>
@@ -553,11 +605,13 @@ export function VoucherDetails() {
                       : 'Ainda não consumido'
                 }
               />
-              <InfoRow
-                icon={<Building2 size={16} />}
-                label="Estabelecimento"
-                value={v.establishment?.name ?? '—'}
-              />
+              {!partnerScope && (
+                <InfoRow
+                  icon={<Building2 size={16} />}
+                  label="Estabelecimento"
+                  value={v.establishment?.name ?? '—'}
+                />
+              )}
               {/* O período não leva ao extrato: não há rota de extrato por período
                   no router desta Web (spec §4.2 prevê o link). */}
               <InfoRow
@@ -624,17 +678,60 @@ export function VoucherDetails() {
           <OptionalCard title="Linha do tempo" section={timeline}>
             {(data) => <VoucherTimeline timeline={data} />}
           </OptionalCard>
-          <OptionalCard title="Envios" section={notifications}>
-            {(data) => <VoucherNotificationsTable items={data} />}
-          </OptionalCard>
-          <OptionalCard title="Validações" section={validations}>
-            {(data) => <VoucherValidationsTable items={data} />}
-          </OptionalCard>
-          <OptionalCard title="TSE" section={tse}>
-            {(data) => <VoucherTseCard info={data} />}
-          </OptionalCard>
+          {canSeeNotifications && (
+            <OptionalCard title="Envios" section={notifications}>
+              {(data) => <VoucherNotificationsTable items={data} />}
+            </OptionalCard>
+          )}
+          {/* Validações é leitura da GAV: fora do escopo do parceiro. */}
+          {!partnerScope && (
+            <OptionalCard title="Validações" section={validations}>
+              {(data) => <VoucherValidationsTable items={data} />}
+            </OptionalCard>
+          )}
+          {canSeeTse && (
+            <OptionalCard title="TSE" section={tse}>
+              {(data) => <VoucherTseCard info={data} />}
+            </OptionalCard>
+          )}
         </div>
       </section>
+
+      {partnerScope && isConsumed && (
+        <section
+          aria-label="Comprovante"
+          className="print-receipt hidden print:block p-6 text-black"
+        >
+          <h2 className="text-xl font-black">Comprovante de entrega</h2>
+          <dl className="mt-4 space-y-2 text-sm">
+            <div>
+              <dt className="font-bold">Cliente</dt>
+              <dd>{v.beneficiary?.name ?? v.beneficiaryName ?? '—'}</dd>
+            </div>
+            <div>
+              <dt className="font-bold">Brinde</dt>
+              <dd>{v.benefit?.name ?? v.benefitName ?? '—'}</dd>
+            </div>
+            <div>
+              <dt className="font-bold">Valor</dt>
+              <dd>
+                {formatPartnerVoucherValue({
+                  valueCents: v.valueSnapshotCents,
+                  quantitativeReference: isQuantitativeVoucher(v),
+                })}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-bold">Consumido em</dt>
+              <dd>{v.consumedAt ? formatDateTimeSaoPaulo(v.consumedAt) : 'Não registrado'}</dd>
+            </div>
+            <div>
+              <dt className="font-bold">Estabelecimento</dt>
+              <dd>{v.establishment?.name ?? v.establishmentName ?? '—'}</dd>
+            </div>
+          </dl>
+        </section>
+      )}
 
       {emailModal?.id === v.id && (
         <SendVoucherEmailModal

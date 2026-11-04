@@ -44,6 +44,15 @@ export interface ListVouchersParams {
   salesUnit?: string[]
   /** Filtra pelo CARIMBO do voucher, nunca pelo tipo atual do beneficiário. */
   beneficiaryKind?: BeneficiaryKind
+  /** Contém o texto, sem caixa (PP-598). */
+  beneficiaryEmail?: string
+  /** Telefone do casal em E.164 (`+5562999999999`); sem normalizar, a API responde 400 (PP-598). */
+  beneficiaryPhone?: string
+  /**
+   * Tipo de valor (PP-94/PP-95): `true` só os de referência quantitativa,
+   * `false` só os com valor. Omitido, não restringe.
+   */
+  quantitative?: boolean
   /**
    * Um valor, ou mais de um para pedir vários (PP-415: "Disponíveis" pede
    * `['ISSUED', 'AVAILABLE']` — os dois têm o mesmo rótulo na lista). O
@@ -103,6 +112,9 @@ function appendVoucherFilters(
     | 'establishment'
     | 'status'
     | 'beneficiaryKind'
+    | 'beneficiaryEmail'
+    | 'beneficiaryPhone'
+    | 'quantitative'
     | 'period'
     | 'issuedFrom'
     | 'issuedTo'
@@ -118,6 +130,11 @@ function appendVoucherFilters(
     }
   }
   if (params.beneficiaryKind) searchParams.set('beneficiaryKind', params.beneficiaryKind)
+  if (params.beneficiaryEmail) searchParams.set('beneficiaryEmail', params.beneficiaryEmail)
+  if (params.beneficiaryPhone) searchParams.set('beneficiaryPhone', params.beneficiaryPhone)
+  if (params.quantitative !== undefined) {
+    searchParams.set('quantitative', String(params.quantitative))
+  }
   if (params.period) searchParams.set('period', params.period)
   if (params.issuedFrom) searchParams.set('issuedFrom', params.issuedFrom)
   if (params.issuedTo) searchParams.set('issuedTo', params.issuedTo)
@@ -206,10 +223,9 @@ export async function getVoucherNotifications(id: string): Promise<VoucherNotifi
 }
 
 export async function getVoucherValidations(id: string): Promise<VoucherValidation[]> {
-  return apiRequest<VoucherValidation[]>(
-    voucherPath('voucher.validations', id, '/validations'),
-    { op: 'voucher.validations' },
-  )
+  return apiRequest<VoucherValidation[]>(voucherPath('voucher.validations', id, '/validations'), {
+    op: 'voucher.validations',
+  })
 }
 
 export async function getVoucherTse(id: string): Promise<VoucherTseInfo> {

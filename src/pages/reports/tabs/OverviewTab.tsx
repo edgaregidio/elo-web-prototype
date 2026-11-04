@@ -33,7 +33,7 @@ export function OverviewTab({ ctx }: { ctx: ReportContext }) {
           { key: 'consumed', header: 'Consumidos', kind: 'int', value: (r) => r.consumed },
           {
             key: 'quantitativeCount',
-            header: 'Quantitativos',
+            header: 'Cortesias',
             kind: 'int',
             value: (r) => r.quantitativeCount,
           },

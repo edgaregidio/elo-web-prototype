@@ -39,7 +39,10 @@ export function VoucherNotificationsTable({ items }: { items: VoucherNotificatio
               <td className="py-2 pr-3 text-text-muted">{n.template}</td>
               {/* Envio automático sem destinatário registrado vem com "". */}
               <td className="py-2 pr-3 text-text-base">
-                <TruncatedText value={n.recipient || 'Não registrado'} maxWidthClass="max-w-[200px]" />
+                <TruncatedText
+                  value={n.recipient || 'Não registrado'}
+                  maxWidthClass="max-w-[200px]"
+                />
               </td>
               <td className="py-2 pr-3">
                 <StatusBadge tone={toneOf(n.status)} label={labelOf(n.status)} />

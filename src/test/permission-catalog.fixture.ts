@@ -5,15 +5,15 @@ import type {
 
 /**
  * O que a API responde em `GET /permissions` e `GET /permissions/categories`
- * no pagana-catalog-apps `release/pp-19-catalogo-v2` em 9778eeec (PRs #542 e
- * #547, ADR-0034, mais o merge da main de 04/11 com PP-26, PP-545, PP-590 e
- * PP-138): 56 chaves v2 em 17 categorias e as 26 legadas (`canCancelVouchers`
- * ainda falta, vem com a PP-139). Igual à
+ * no pagana-catalog-apps `release/pp-19-catalogo-v2` em befcd9ad (PRs #542 e
+ * #547, ADR-0034, mais o merge da main de 04/11 com a PP-139, PP-26, PP-545,
+ * PP-590 e PP-138): 56 chaves v2 em 17 categorias e as 27 legadas, com
+ * `canCancelVouchers` (PP-131) mapeada para `voucher.cancel`. Igual à
  * saída de `permissionCatalogueResponse()` / `permissionCategoriesResponse()`
  * nesse commit. Para regenerar: no catalog, no commit novo, crie um spec
  * descartável em `apps/voucher-api/tests/unit/` que grave
  * `JSON.stringify` das duas funções num arquivo, rode
- * `pnpm exec jest --selectProjects unit <spec>` na raiz (o projeto de jest já
+ * `pnpm exec jest --selectProjects unit --testPathPattern <spec>` na raiz (o projeto de jest já
  * resolve os decorators do Nest), apague o spec e cole o JSON aqui, atualizando
  * o commit acima.
  */
@@ -1050,6 +1050,19 @@ export const API_PERMISSION_CATALOG: RemotePermissionDefinition[] = [
     requires: [],
     deprecated: true,
     replacedBy: ['grantRequest.decide'],
+  },
+  {
+    name: 'canCancelVouchers',
+    category: null,
+    scope: 'gav',
+    channel: 'web',
+    exposesMonetaryTotals: false,
+    exposesPersonalData: false,
+    description:
+      'Cancel a voucher issued by the central, with a mandatory reason — restricted, no reissue. A partner cancellation continues to go through the TSE while it remains the source of truth.',
+    requires: [],
+    deprecated: true,
+    replacedBy: ['voucher.cancel'],
   },
   {
     name: 'canReplayTseRecords',

@@ -33,6 +33,18 @@ vi.mock('../../auth/context/use-auth', () => ({
   }),
 }))
 
+vi.mock('../../notifications/api/notifications-api', () => ({
+  listNotifications: vi.fn(async () => ({
+    items: [],
+    total: 0,
+    limit: 10,
+    offset: 0,
+    unreadCount: 0,
+  })),
+  markRead: vi.fn(),
+  markAllRead: vi.fn(),
+}))
+
 const mounts = vi.hoisted(() => ({ count: 0 }))
 function Page() {
   useEffect(() => {
@@ -122,5 +134,12 @@ describe('PartnerShell (PP-557)', () => {
     render(tree())
     const header = screen.getByRole('banner')
     expect(within(header).getByRole('button', { name: 'Alternar tema' })).toBeInTheDocument()
+  })
+
+  it('PP-625: o cabeçalho do parceiro tem o sino de notificações', () => {
+    state.partner = true
+    render(tree())
+    const header = screen.getByRole('banner')
+    expect(within(header).getByRole('button', { name: /^Notificações/ })).toBeInTheDocument()
   })
 })

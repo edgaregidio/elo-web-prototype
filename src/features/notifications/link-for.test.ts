@@ -228,3 +228,86 @@ describe('linkFor (spec PP-24 §3)', () => {
     })
   })
 })
+
+describe('linkFor · modo parceiro (PP-625)', () => {
+  const partner = { partner: true } as const
+  const withLinks = (type: string, web: string | null, over: Partial<NotificationItem> = {}) =>
+    item({ type, links: { web, app: null }, ...over })
+
+  it.each([
+    'STATEMENT_PENDING_ATTACHMENT',
+    'STATEMENT_APPROVED',
+    'STATEMENT_REJECTED',
+    'STATEMENT_PAID',
+    'STATEMENT_ATTACHMENT_REMOVED',
+    'EXCEPTION_ADJUDICATED',
+  ])('%s prefere links.web do item', (type) => {
+    expect(
+      linkFor(
+        withLinks(type, '/parceiro/extratos/st-9', {
+          data: { establishmentId: 'est-1', period: '2026-09' },
+        }),
+        partner,
+      ),
+    ).toBe('/parceiro/extratos/st-9')
+  })
+
+  it('nunca aponta para a GAV, mesmo com establishmentId e período no data e permissão de revisar', () => {
+    const href = linkFor(
+      item({
+        type: 'STATEMENT_APPROVED',
+        data: { establishmentId: 'est-1', period: '2026-09' },
+        relatedEntityId: 'st-1',
+      }),
+      { partner: true, canReach: () => true },
+    )
+    expect(href).toBe('/parceiro/extratos/st-1')
+  })
+
+  it('sem links (API antiga), cai em relatedEntityType + relatedEntityId', () => {
+    expect(
+      linkFor(item({ type: 'STATEMENT_PAID', relatedEntityId: 'st-7' }), partner),
+    ).toBe('/parceiro/extratos/st-7')
+  })
+
+  it('links.web nulo cai no fallback por entidade', () => {
+    expect(linkFor(withLinks('STATEMENT_PAID', null, { relatedEntityId: 'st-7' }), partner)).toBe(
+      '/parceiro/extratos/st-7',
+    )
+  })
+
+  it('exceção sem links: o id relacionado é o da EXCEÇÃO, então vai à lista de extratos', () => {
+    expect(
+      linkFor(
+        item({ type: 'EXCEPTION_ADJUDICATED', relatedEntityType: 'EXCEPTION', relatedEntityId: 'ex-1' }),
+        partner,
+      ),
+    ).toBe('/parceiro/extratos')
+  })
+
+  it('sem entidade nenhuma, o último fallback é /parceiro/extratos', () => {
+    expect(
+      linkFor(item({ type: 'STATEMENT_REJECTED', relatedEntityId: null }), partner),
+    ).toBe('/parceiro/extratos')
+  })
+
+  it.each(['https://evil.example/x', '//evil.example/x', '/financeiro/fechamento', '/parceiro/../excecoes/1'])(
+    'ignora links.web fora de /parceiro/ (%s)',
+    (web) => {
+      expect(
+        linkFor(withLinks('STATEMENT_PAID', web, { relatedEntityId: 'st-7' }), partner),
+      ).toBe('/parceiro/extratos/st-7')
+    },
+  )
+
+  it('tipos fora de extrato/exceção seguem a regra de sempre também no modo parceiro', () => {
+    expect(linkFor(item({ type: 'PASSWORD_RESET_BY_ADMIN' }), partner)).toBe('/meu-painel/seguranca')
+  })
+
+  it('no modo central (sem partner), links.web é ignorado e nada muda', () => {
+    const base = item({ type: 'STATEMENT_APPROVED', data: {} })
+    expect(linkFor({ ...base, links: { web: '/parceiro/extratos/st-9', app: null } })).toBe(
+      linkFor(base),
+    )
+  })
+})

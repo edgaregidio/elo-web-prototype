@@ -37,6 +37,39 @@ const CLOSING: PermissionRequirement = requirementForPath('/financeiro/fechament
 const VOUCHERS: PermissionRequirement = requirementForPath('/vouchers') ?? NOBODY
 const EXCEPTIONS: PermissionRequirement = requirementForPath('/excecoes') ?? NOBODY
 
+const PARTNER_STATEMENTS = '/parceiro/extratos'
+
+/** Os tipos que chegam ao parceiro e abrem um extrato (ou a lista deles). */
+const PARTNER_TYPES = new Set([...STATEMENT_TYPES, 'EXCEPTION_ADJUDICATED'])
+
+/**
+ * `links.web` só vale quando é um caminho interno do Partner Web: começa por
+ * `/parceiro/`, sem `//`, `..` nem esquema. O valor vem da API, mas vira
+ * `navigate(...)`: nada fora da área do parceiro (nem outro domínio) passa.
+ */
+function safePartnerPath(web: string | null | undefined): string | null {
+  if (!web || !web.startsWith('/parceiro/')) return null
+  if (web.includes('//') || web.includes('..') || web.includes('\\') || web.includes(':')) {
+    return null
+  }
+  return web
+}
+
+/**
+ * Destino no modo parceiro (`scope.kind === 'establishment'`, PP-625): nunca
+ * uma tela da GAV. Primeiro `links.web` do item (PP-627); depois a entidade
+ * relacionada, quando é um extrato; por fim a lista de extratos. O id de uma
+ * EXCEÇÃO não é id de extrato, então ele nunca entra na URL.
+ */
+function partnerLinkFor(item: NotificationItem): string | null {
+  const fromApi = safePartnerPath(item.links?.web)
+  if (fromApi) return fromApi
+  if (item.relatedEntityType === 'STATEMENT' && item.relatedEntityId) {
+    return `${PARTNER_STATEMENTS}/${encodeURIComponent(item.relatedEntityId)}`
+  }
+  return PARTNER_STATEMENTS
+}
+
 /**
  * Para onde o clique numa notificação leva (spec PP-24, §3). `null` quando
  * não há destino que a pessoa abra — um tipo que este web não conhece, um
@@ -54,8 +87,9 @@ const EXCEPTIONS: PermissionRequirement = requirementForPath('/excecoes') ?? NOB
  */
 export function linkFor(
   item: NotificationItem,
-  { canReach = () => true }: { canReach?: CanReach } = {},
+  { canReach = () => true, partner = false }: { canReach?: CanReach; partner?: boolean } = {},
 ): string | null {
+  if (partner && PARTNER_TYPES.has(item.type)) return partnerLinkFor(item)
   const data = item.data ?? {}
   const closing = canReach(CLOSING) ? '/financeiro/fechamento' : null
 

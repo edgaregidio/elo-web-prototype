@@ -53,6 +53,17 @@ export interface NotificationItem {
   relatedEntityId: string | null
   readAt: string | null
   createdAt: string
+  /**
+   * Destinos por cliente (PP-627). `web` é um caminho do Partner Web, só nos
+   * tipos do parceiro; `app` é sempre `null` por ora. Opcional: uma API
+   * anterior ao PP-627 não manda o campo.
+   */
+  links?: NotificationLinks
+}
+
+export interface NotificationLinks {
+  web: string | null
+  app: string | null
 }
 
 export interface ListNotificationsParams {

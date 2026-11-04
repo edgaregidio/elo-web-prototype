@@ -38,6 +38,10 @@ function newestCreatedAt(items: readonly NotificationItem[]): string | undefined
 
 function NotificationPanel({ close, unread }: { close: () => void; unread: number }) {
   const navigate = useNavigate()
+  // Conta de parceiro (`scope.kind === 'establishment'`): os destinos são os do
+  // Partner Web, nunca telas da GAV (PP-625).
+  const { user } = useAuth()
+  const partner = user?.establishment != null
   const queryClient = useQueryClient()
   const params = { limit: PANEL_LIMIT }
   const query = useQuery({
@@ -68,7 +72,7 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
   // marca lida e o painel fica aberto: a pessoa vê o item virar lido.
   const handleItemClick = (item: NotificationItem) => {
     if (!item.readAt) markRead.mutate(item.id)
-    const href = linkFor(item, { canReach })
+    const href = linkFor(item, { canReach, partner })
     if (!href) return
     close()
     navigate(href)

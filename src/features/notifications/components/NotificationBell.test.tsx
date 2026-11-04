@@ -12,6 +12,12 @@ import {
 } from '../../../test/renderWithProviders'
 import { queryKeys } from '../../../lib/query/query-keys'
 
+// `VITE_PARTNER_WEB` ligada: o modo parceiro (PP-625) exige a flag.
+vi.mock('../../../../config/env', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../config/env')>()
+  return { env: { ...actual.env, partnerWeb: true } }
+})
+
 vi.mock('../api/notifications-api', () => ({
   listNotifications: vi.fn(),
   markRead: vi.fn(),

@@ -13,6 +13,7 @@ import type { NotificationItem } from '../types/notification.types'
 import { badgeText, unreadLabel } from '../unread-label'
 import { NotificationTypeIcon } from './NotificationTypeIcon'
 import { useCanReach } from '../hooks/use-can-reach'
+import { usePartnerMode } from '../hooks/use-partner-mode'
 
 const PANEL_LIMIT = 10
 
@@ -40,8 +41,7 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
   const navigate = useNavigate()
   // Conta de parceiro (`scope.kind === 'establishment'`): os destinos são os do
   // Partner Web, nunca telas da GAV (PP-625).
-  const { user } = useAuth()
-  const partner = user?.establishment != null
+  const partner = usePartnerMode()
   const queryClient = useQueryClient()
   const params = { limit: PANEL_LIMIT }
   const query = useQuery({

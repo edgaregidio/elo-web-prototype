@@ -43,16 +43,15 @@ const PARTNER_STATEMENTS = '/parceiro/extratos'
 const PARTNER_TYPES = new Set([...STATEMENT_TYPES, 'EXCEPTION_ADJUDICATED'])
 
 /**
- * `links.web` só vale quando é um caminho interno do Partner Web: começa por
- * `/parceiro/`, sem `//`, `..` nem esquema. O valor vem da API, mas vira
- * `navigate(...)`: nada fora da área do parceiro (nem outro domínio) passa.
+ * `links.web` só vale quando é exatamente a lista de extratos do parceiro ou um
+ * extrato dela (`/parceiro/extratos[/:id]`, id sem barra, ponto, `%` nem
+ * query). O valor vem da API mas vira `navigate(...)`: uma lista de permissão
+ * estrita dispensa raciocinar sobre `//`, `..`, `%2e%2e` e esquemas.
  */
+const PARTNER_PATH = /^\/parceiro\/extratos(\/[A-Za-z0-9_-]+)?$/
+
 function safePartnerPath(web: string | null | undefined): string | null {
-  if (!web || !web.startsWith('/parceiro/')) return null
-  if (web.includes('//') || web.includes('..') || web.includes('\\') || web.includes(':')) {
-    return null
-  }
-  return web
+  return web && PARTNER_PATH.test(web) ? web : null
 }
 
 /**

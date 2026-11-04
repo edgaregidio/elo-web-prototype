@@ -25,7 +25,7 @@ import {
  * é exatamente esse o mecanismo. Ver design.md — Decisão 4.
  */
 
-const CANONICAL_DIGEST = '573cfd668e0f9'
+const CANONICAL_DIGEST = '5e5092885ff6d'
 
 const EXPECTED_API_CODES = [
   'ACCOUNT_ADJUSTMENT_NOTE_INVALID',

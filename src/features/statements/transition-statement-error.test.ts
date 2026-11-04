@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../lib/api/api-error'
+import { API_CODE_MESSAGES } from '../../lib/errors/sharedMessages'
 import { describeStatementTransitionError } from './transition-statement-error'
 
 function apiError(status: number, code?: string, serverMessage?: string) {
@@ -30,6 +31,17 @@ describe('describeStatementTransitionError', () => {
     )
 
     expect(description).toMatch(/nota fiscal/i)
+  })
+
+  it('422 STATEMENT_BILLED_TO_UNDEFINED aponta a empresa de faturamento, não o motivo da rejeição', () => {
+    const { description } = describeStatementTransitionError(
+      apiError(422, 'STATEMENT_BILLED_TO_UNDEFINED', 'Cannot APPROVE statement s-1'),
+      'APPROVE',
+    )
+
+    expect(description).toBe(API_CODE_MESSAGES.STATEMENT_BILLED_TO_UNDEFINED)
+    expect(description).not.toMatch(/motivo/i)
+    expect(description).not.toContain('Cannot APPROVE')
   })
 
   it('422 sem código é a rejeição sem motivo', () => {

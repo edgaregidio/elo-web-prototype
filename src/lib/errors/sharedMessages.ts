@@ -80,6 +80,16 @@ export const API_CODE_MESSAGES = {
   STATEMENT_ILLEGAL_TRANSITION:
     'Esta ação não é permitida na situação atual do extrato. Atualize para ver a situação mais recente.',
   STATEMENT_ATTACHMENT_REQUIRED: 'Anexe a nota fiscal antes de enviar o extrato.',
+  /**
+   * ADR-0026 (PP-70): 422 do `APPROVE` quando o extrato não tem empresa
+   * faturada resolvível — nem a configurada no parceiro, nem uma emissora
+   * única no período. Vem do `PATCH /statements/{id}` e, por item, do lote
+   * `POST /statements/transitions`. Quem destrava é a GAV, configurando a
+   * empresa de faturamento do parceiro (PP-371). O app não aprova extrato: a
+   * mensagem está aqui para manter o contrato com a Web.
+   */
+  STATEMENT_BILLED_TO_UNDEFINED:
+    'Este extrato não tem CNPJ de faturamento definido. Configure a empresa de faturamento do parceiro antes de aprovar.',
   VOUCHER_NOT_RENDERABLE:
     'Este voucher não está mais válido, então não é possível gerar o comprovante.',
   BENEFICIARY_HAS_NO_EMAIL:
@@ -306,8 +316,6 @@ export const API_CODE_MESSAGES = {
   PROFILE_IN_USE:
     'Este perfil ainda está em uso por contas ou concessões. Troque o perfil delas antes de arquivá-lo.',
   SALES_UNIT_REQUIRED: 'Escolha a sala de vendas do casal.',
-  STATEMENT_BILLED_TO_UNDEFINED:
-    'Este extrato não tem empresa de faturamento definida. Defina uma antes de aprovar.',
   STRUCTURE_MISMATCH:
     'A sala de vendas escolhida não pertence à empresa emissora. Escolha um par que combine.',
   SYNC_CONFIG_DOCUMENT_TOO_LARGE:

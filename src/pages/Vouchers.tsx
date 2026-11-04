@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Copy, FileText, Mail, Plus, Ticket } from 'lucide-react'
+import { FileText, Mail, Plus, Ticket } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PageHeader } from '../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
@@ -13,6 +13,7 @@ import { TruncatedText } from '../components/list/TruncatedText'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { useWorkContext } from '../features/context/use-work-context'
 import type { Beneficiary } from '../features/beneficiaries/types/beneficiary.types'
+import { normalizeCouplePhoneToE164 } from '../features/beneficiaries/types/couple-phone'
 import { BENEFICIARY_KIND_LABELS } from '../features/beneficiaries/types/beneficiary.types'
 import {
   getEstablishment,
@@ -23,6 +24,7 @@ import { downloadVoucherTicket } from '../features/vouchers/download-voucher-tic
 import type { ListVouchersParams } from '../features/vouchers/api/vouchers-api'
 import { canIssueDirectly as canIssueDirectlyFor } from '../features/vouchers/can-issue-directly'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { VoucherCode } from '../features/vouchers/components/VoucherCode'
 import { IssueVoucherModal } from '../features/vouchers/components/IssueVoucherModal'
 import {
   COURTESY_LABEL,
@@ -137,6 +139,8 @@ function formatPeriodLabel(period: string): string {
   return `${month}/${year}`
 }
 
+const INVALID_PHONE_MESSAGE = 'Informe um celular brasileiro com DDD, ex.: (62) 99999-9999.'
+
 export function Vouchers() {
   const { user, hasPermission } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
@@ -147,7 +151,6 @@ export function Vouchers() {
   // aplicam essa regra.
   const canIssueDirectly = canIssueDirectlyFor(user, canIssueVouchers)
   const { period, setPeriod } = useWorkContext()
-  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
 
   // Um link antigo com `?period=` (o filtro avançado desta tela antes do
   // cabeçalho de contexto) é traduzido para `?periodo=` pelo
@@ -164,6 +167,8 @@ export function Vouchers() {
       'status',
       'establishment',
       'beneficiaryKind',
+      'email',
+      'telefone',
       'valueType',
       'issuedFrom',
       'issuedTo',
@@ -186,11 +191,19 @@ export function Vouchers() {
   // valor — ausência do param já significa "todos os status". O período não
   // é filtro próprio desta tela: `?periodo=` do contexto de trabalho (PP-98,
   // cabeçalho) é a única fonte — sem um segundo `?period=` local.
-  //
+  // `email` e `telefone` são as chaves da URL; a API os chama de
+  // `beneficiaryEmail`/`beneficiaryPhone` (PP-598) e só entende o telefone em
+  // E.164. Um telefone que não normaliza (vindo de uma URL compartilhada, já
+  // que o painel não o deixa chegar lá) não vai à API: a consulta fica parada
+  // e o erro aparece acima da lista.
+  const rawPhone = list.filters.telefone?.trim()
+  const phoneE164 = rawPhone ? normalizeCouplePhoneToE164(rawPhone) : null
+  const phoneInvalid = Boolean(rawPhone) && phoneE164 === null
+
   // `valueType` é o nome do filtro "Tipo de valor" na URL (sem valor =
   // "Todos"); a API recebe o booleano `quantitative`.
   const apiParams = useMemo(() => {
-    const { status, valueType, ...rest } = list.queryParams
+    const { status, valueType, email, telefone, ...rest } = list.queryParams
     const params: ListVouchersParams = { ...rest }
     if (status !== undefined && status !== 'ALL') {
       params.status =
@@ -216,18 +229,26 @@ export function Vouchers() {
     }
     if (valueType === 'quantitative') params.quantitative = true
     if (valueType === 'financial') params.quantitative = false
+    if (typeof email === 'string' && email.trim()) params.beneficiaryEmail = email.trim()
+    // Telefone inválido não vai à API (a consulta fica parada), mas o valor entra na
+    // chave: sem ele a chave seria a da lista sem filtro e o cache mostraria as
+    // linhas sem filtro sob o aviso de telefone inválido.
+    if (typeof telefone === 'string' && telefone.trim()) {
+      params.beneficiaryPhone = phoneE164 ?? telefone.trim()
+    }
     return params
-  }, [list.queryParams, period])
+  }, [list.queryParams, period, phoneE164])
 
   const vouchersQuery = useQuery({
     queryKey: queryKeys.vouchers.list({ ...apiParams }),
     queryFn: () => listVouchers(apiParams),
+    enabled: !phoneInvalid,
   })
 
   const handleVoucherIssued = (voucher: Voucher, beneficiary: Beneficiary) => {
     notify.success(
       'Voucher emitido com sucesso!',
-      `Voucher #${voucher.code || voucher.id.slice(0, 8)} gerado para ${beneficiary.name}.`,
+      `Voucher #${voucher.code ?? voucher.id.slice(0, 8)} gerado para ${beneficiary.name}.`,
     )
   }
 
@@ -239,20 +260,6 @@ export function Vouchers() {
     setShowIssueModal(true)
   }
 
-  const handleCopyCode = async (id: string, code: string) => {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopiedCodeId(id)
-      notify.success(
-        'Código copiado!',
-        `O voucher ${code} foi copiado para a área de transferência.`,
-      )
-      setTimeout(() => setCopiedCodeId(null), 2000)
-    } catch {
-      notify.error('Erro ao copiar', 'Não foi possível copiar o código do voucher.')
-    }
-  }
-
   const columns = useMemo<ColumnDef<Voucher, unknown>[]>(
     () => [
       {
@@ -261,7 +268,6 @@ export function Vouchers() {
         meta: { sortKey: 'code', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => {
           const v = row.original
-          const code = v.code || v.id.slice(0, 8)
           const consumed = isConsumedStatus(v.status)
           return (
             <div className="flex items-center gap-3">
@@ -269,31 +275,11 @@ export function Vouchers() {
                 <Ticket size={18} />
               </div>
               <div>
-                <div className="flex items-center gap-2 font-mono font-black text-text-base">
-                  <Link
-                    to={`/vouchers/${v.id}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="hover:text-primary"
-                  >
-                    {code}
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      void handleCopyCode(v.id, code)
-                    }}
-                    className="p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
-                    title="Copiar código"
-                    aria-label="Copiar código"
-                  >
-                    {copiedCodeId === v.id ? (
-                      <Check size={14} className="text-green-500" />
-                    ) : (
-                      <Copy size={14} />
-                    )}
-                  </button>
-                </div>
+                <VoucherCode
+                  code={v.code}
+                  to={`/vouchers/${v.id}`}
+                  className="font-black text-text-base"
+                />
                 <p className="text-xs font-medium text-text-muted">
                   Emitido em: {formatDate(v.issuedAt)}
                 </p>
@@ -416,7 +402,7 @@ export function Vouchers() {
         ),
       },
     ],
-    [copiedCodeId, canIssueVouchers],
+    [canIssueVouchers],
   )
 
   return (
@@ -514,6 +500,19 @@ export function Vouchers() {
             label: 'Tipo de valor',
             options: [...VALUE_TYPE_OPTIONS],
           },
+          {
+            type: 'text',
+            name: 'email',
+            label: 'E-mail do casal',
+            placeholder: 'parte do e-mail',
+          },
+          {
+            type: 'text',
+            name: 'telefone',
+            label: 'Telefone do casal',
+            placeholder: '(62) 99999-9999',
+            validate: (value) => (normalizeCouplePhoneToE164(value) ? null : INVALID_PHONE_MESSAGE),
+          },
           { type: 'date', name: 'issuedFrom', label: 'Emitido de' },
           { type: 'date', name: 'issuedTo', label: 'Emitido até' },
           { type: 'date', name: 'consumedFrom', label: 'Consumido de' },
@@ -521,13 +520,19 @@ export function Vouchers() {
         ]}
       />
 
+      {phoneInvalid && (
+        <p role="alert" className="text-sm font-bold text-red-500">
+          Telefone do casal inválido: {INVALID_PHONE_MESSAGE}
+        </p>
+      )}
+
       <DataTable
         columns={columns}
         listId={LIST_IDS.vouchers}
         data={vouchersQuery.data?.items ?? []}
         total={vouchersQuery.data?.total ?? 0}
         list={list}
-        isPending={vouchersQuery.isPending}
+        isPending={vouchersQuery.isPending && !phoneInvalid}
         isError={vouchersQuery.isError}
         onRetry={() => void vouchersQuery.refetch()}
         onRowClick={(v) => navigate(`/vouchers/${v.id}`)}

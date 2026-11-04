@@ -254,11 +254,12 @@ export interface ApprovalBlockerInput {
 /**
  * O que impede a APROVAÇÃO de um extrato, além do status.
  *
- * Duas conferências que o servidor NÃO faz — ele aprova um extrato sem nota
- * fiscal e sem CNPJ faturado sem reclamar, porque nenhuma das duas é uma
- * invariante do modelo. São exigências do processo financeiro, e é a tela que
- * as carrega: aprovar libera pagamento, e pagar sem saber para qual CNPJ ou sem
- * a nota é o erro que não tem volta.
+ * São exigências do processo financeiro: aprovar libera pagamento, e pagar sem
+ * saber para qual CNPJ ou sem a nota é o erro que não tem volta. A tela as
+ * confere ANTES do pedido, para o operador ver o bloqueio sem tentar. O servidor
+ * também recusa as duas — `STATEMENT_ATTACHMENT_REQUIRED` (PP-64) e
+ * `STATEMENT_BILLED_TO_UNDEFINED` (ADR-0026), traduzidos em
+ * `batch-transition-error.ts` — para o pedido que chega sem passar por aqui.
  */
 export function approvalBlockersFor(item: ApprovalBlockerInput): string[] {
   const blockers: string[] = []

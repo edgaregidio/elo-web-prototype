@@ -10,6 +10,8 @@ export const PERMISSION_FLAGS = [
   'canGenerateCorporateGifts',
   'canRegisterManualException',
   'canValidateVouchers',
+  // baixa por código digitado (PP-590/PP-593); sem ela só o QR dá baixa.
+  'canConsumeByCode',
   'canIssueVouchers',
   'canManageUsers',
   'canApproveGrantRequests',

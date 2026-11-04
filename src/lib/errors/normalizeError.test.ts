@@ -87,6 +87,19 @@ describe('normalizeError — códigos de senha (PP-202)', () => {
   })
 })
 
+describe('normalizeError — troca voluntária de senha (PP-748)', () => {
+  it('429 de auth.changePassword tem texto de usuário (o do status), nunca o técnico', () => {
+    const result = normalizeError(
+      httpError('auth.changePassword', 429, { technicalMessage: 'ThrottlerException: Too Many' }),
+    )
+    expect(result.kind).toBe('RATE_LIMIT')
+    expect(getErrorMessage(result)).toBe(
+      'Muitas tentativas em pouco tempo. Aguarde um instante e tente de novo.',
+    )
+    expect(getErrorMessage(result)).not.toMatch(/Throttler|Too Many|429/)
+  })
+})
+
 describe('normalizeError — validação de e-mail (PP-248)', () => {
   // Cada código com o status e a rota de onde ele sai de verdade (PP-247).
   it.each([
@@ -168,6 +181,37 @@ describe('normalizeError — revogação lógica de concessão (PP-384/PP-385)',
     const result = normalizeError(httpError('user.listGrants', 404, { technicalMessage: 'x' }))
     expect(result.message).not.toContain('revogada')
     expect(result.message.trim().length).toBeGreaterThan(0)
+  })
+})
+
+describe('normalizeError — validação de vouchers (PP-555)', () => {
+  it.each([
+    ['validation.read', 400, 'VALIDATION', 'Não foi possível ler este voucher'],
+    ['validation.read', 403, 'FORBIDDEN', 'não tem permissão para ler vouchers'],
+    ['validation.read', 429, 'RATE_LIMIT', 'Muitas leituras em sequência'],
+    ['validation.consume', 400, 'VALIDATION', 'Não foi possível confirmar a baixa'],
+    ['validation.consume', 403, 'FORBIDDEN', 'não tem permissão para dar baixa'],
+    ['validation.consume', 413, 'VALIDATION', 'O pedido de baixa é grande demais'],
+    ['validation.consume', 429, 'RATE_LIMIT', 'Muitas baixas em sequência'],
+  ] as const)('%s %i: texto da operação, sem texto técnico', (op, status, kind, trecho) => {
+    const result = normalizeError(
+      httpError(op, status, { technicalMessage: 'ThrottlerException POST /validations 413' }),
+    )
+    expect(result.kind).toBe(kind)
+    expect(result.message).toContain(trecho)
+    expect(result.message).not.toMatch(/Exception|POST|\/validations|\b(400|403|413|429)\b/)
+  })
+
+  it('os 403 de leitura e de baixa são textos distintos', () => {
+    const leitura = normalizeError(httpError('validation.read', 403, { technicalMessage: 'x' }))
+    const baixa = normalizeError(httpError('validation.consume', 403, { technicalMessage: 'x' }))
+    expect(leitura.message).not.toBe(baixa.message)
+  })
+
+  it('413 de baixa tem texto próprio; em outra rota segue o genérico', () => {
+    const baixa = normalizeError(httpError('validation.consume', 413, { technicalMessage: 'x' }))
+    const outra = normalizeError(httpError('voucher.list', 413, { technicalMessage: 'x' }))
+    expect(baixa.message).not.toBe(outra.message)
   })
 })
 

@@ -254,7 +254,9 @@ describe('/trocar-senha (PP-45)', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar e entrar' }))
     expect(await screen.findByRole('button', { name: /entrar no sistema/i })).toBeInTheDocument()
     // O aviso fica no login (persistente), não num toast que some.
-    expect(screen.getByRole('alert')).toHaveTextContent('Senha alterada. Entre com a nova senha.')
+    // PP-556: o aviso do login é `role="status"`, com título.
+    expect(screen.getByRole('status')).toHaveTextContent('Senha alterada')
+    expect(screen.getByRole('status')).toHaveTextContent('Senha alterada. Entre com a nova senha.')
     expect(notify.error).not.toHaveBeenCalled()
     expect(getTokens()).toBeNull()
   })

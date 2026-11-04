@@ -6,6 +6,7 @@ import {
   confirmPasswordResetApi,
   loginApi,
   requestPasswordResetApi,
+  updateMeApi,
 } from './auth-api'
 import { ApiError } from '../../../lib/api/api-error'
 import { isPasswordChangeRequired } from '../types/auth.types'
@@ -94,6 +95,36 @@ describe('auth-api (PP-45)', () => {
       body: { login: ' Op@X.com ', password: 'p' },
       skipHealthNotification: false,
       skipAuth: true,
+    })
+  })
+
+  it('updateMeApi (PP-736) faz PATCH /auth/me só com os campos informados', () => {
+    void updateMeApi({ avatarKey: 'avatars/u1/a.jpg' })
+    expect(apiRequest).toHaveBeenCalledWith('/auth/me', {
+      op: 'auth.updateMeAvatar',
+      method: 'PATCH',
+      body: { avatarKey: 'avatars/u1/a.jpg' },
+    })
+    void updateMeApi({ avatarKey: null })
+    expect(apiRequest).toHaveBeenLastCalledWith('/auth/me', {
+      op: 'auth.updateMeAvatar',
+      method: 'PATCH',
+      body: { avatarKey: null },
+    })
+  })
+
+  it('updateMeApi (PP-747) manda o telefone em E.164 e null para apagar', () => {
+    void updateMeApi({ phone: '+5511987654321' })
+    expect(apiRequest).toHaveBeenLastCalledWith('/auth/me', {
+      op: 'auth.updateMe',
+      method: 'PATCH',
+      body: { phone: '+5511987654321' },
+    })
+    void updateMeApi({ phone: null })
+    expect(apiRequest).toHaveBeenLastCalledWith('/auth/me', {
+      op: 'auth.updateMe',
+      method: 'PATCH',
+      body: { phone: null },
     })
   })
 })

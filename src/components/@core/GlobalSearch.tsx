@@ -65,11 +65,23 @@ function voucherDestination(code: string): string {
 }
 
 function voucherItem(voucher: Voucher): ResultItem {
+  const beneficiary = voucher.beneficiary?.name ?? voucher.beneficiaryName ?? undefined
+  // Sem `canConsumeByCode` a API omite o código (PP-593): o resultado se
+  // identifica pelo casal e leva direto ao voucher.
+  if (!voucher.code) {
+    return {
+      id: `vouchers-${voucher.id}`,
+      group: 'vouchers',
+      label: beneficiary ?? 'Voucher',
+      sublabel: voucher.benefit?.name ?? voucher.benefitName ?? undefined,
+      to: `/vouchers/${voucher.id}`,
+    }
+  }
   return {
     id: `vouchers-${voucher.id}`,
     group: 'vouchers',
     label: voucher.code,
-    sublabel: voucher.beneficiary?.name ?? voucher.beneficiaryName ?? undefined,
+    sublabel: beneficiary,
     to: voucherDestination(voucher.code),
   }
 }

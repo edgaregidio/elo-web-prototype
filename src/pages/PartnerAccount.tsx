@@ -1,3 +1,4 @@
+import { COURTESY_LABEL } from '../features/vouchers/voucher-value'
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -18,15 +19,14 @@ import {
   exportFiltersFrom,
   formatEntryAmount,
   hasAccountValues,
-  readBalance,
 } from '../features/account/account'
 import { AccountAdjustmentDialog } from '../features/account/components/AccountAdjustmentDialog'
+import { AccountSummaryCard } from '../features/account/components/AccountSummaryCard'
 import type {
   AccountDirection,
   AccountEntry,
   AccountEntryKind,
   AccountExportFormat,
-  AccountSummary,
   ListAccountEntriesParams,
 } from '../features/account/types/account.types'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
@@ -71,112 +71,6 @@ const READ_ERRORS = {
   fallback: 'Não foi possível carregar a conta do parceiro.',
 } as const
 
-/**
- * Um número do cabeçalho: o valor, quando a API o devolveu, e a contagem, que ela
- * SEMPRE devolve. Sem permissão monetária o valor não existe e o cartão mostra só a
- * contagem — nunca `R$ 0,00`, que seria um valor.
- */
-function SummaryCard({
-  label,
-  value,
-  count,
-  hint,
-}: {
-  label: string
-  value?: string
-  count?: number
-  hint?: string
-}) {
-  return (
-    <div
-      data-slot="summary-card"
-      className="rounded-3xl border border-border bg-card/40 p-4 shadow-sm"
-    >
-      <span className="block text-[11px] font-black uppercase tracking-widest text-text-muted">
-        {label}
-      </span>
-      {value !== undefined && (
-        <span className="mt-1 block text-xl font-black text-text-base">{value}</span>
-      )}
-      {count !== undefined && (
-        <span className="block text-xs font-bold text-text-muted">{count} lançamento(s)</span>
-      )}
-      {hint && <span className="block text-xs font-bold text-text-muted">{hint}</span>}
-    </div>
-  )
-}
-
-/** Um saldo do resumo: rotulado pelo que significa, com o crédito da GAV dito como crédito. */
-function BalanceCard({ label, cents }: { label: string; cents: number }) {
-  const reading = readBalance(cents, label)
-  return (
-    <SummaryCard
-      label={reading.isCredit ? reading.label : label}
-      value={reading.value}
-      hint={reading.isCredit ? label : undefined}
-    />
-  )
-}
-
-function AccountSummaryBlock({ summary }: { summary: AccountSummary }) {
-  const showValues = hasAccountValues(summary)
-  const current = showValues ? readBalance(summary.currentBalanceCents as number) : null
-
-  return (
-    <div className="flex flex-col gap-3">
-      {current && (
-        <div
-          data-slot="current-balance"
-          data-credit={current.isCredit}
-          className={`rounded-[28px] border p-6 shadow-sm ${
-            current.isCredit
-              ? 'border-emerald-500/60 bg-emerald-500/10'
-              : 'border-border bg-card/40'
-          }`}
-        >
-          <span className="block text-[11px] font-black uppercase tracking-widest text-text-muted">
-            {current.label}
-          </span>
-          <span className="mt-1 block text-4xl font-black tracking-tighter text-text-base">
-            {current.value}
-          </span>
-          <span className="block text-xs font-bold text-text-muted">
-            Saldo da conta inteira em {formatDateTime(summary.asOf)}
-          </span>
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-slot="period-summary">
-        {showValues && (
-          <BalanceCard label="Saldo inicial" cents={summary.openingBalanceCents as number} />
-        )}
-        <SummaryCard
-          label="Entradas"
-          value={showValues ? formatCentsBRL(summary.creditsCents) : undefined}
-          count={summary.creditCount}
-        />
-        <SummaryCard
-          label="Saídas"
-          value={showValues ? formatCentsBRL(summary.debitsCents) : undefined}
-          count={summary.debitCount}
-        />
-        {showValues && (
-          <BalanceCard label="Saldo final" cents={summary.closingBalanceCents as number} />
-        )}
-      </div>
-
-      {summary.quantitativeCount > 0 && (
-        <p className="text-sm font-bold text-text-muted">
-          {/* "Cortesia" em toda a web (decisão do dono, 31/10). */}
-          {summary.quantitativeCount === 1
-            ? '1 cortesia neste período, contada à parte e sem valor.'
-            : `${summary.quantitativeCount.toLocaleString('pt-BR')} cortesias neste período, contadas à parte e sem valor.`}
-        </p>
-      )}
-    </div>
-  )
-}
-
 function EntryRow({ entry, showValues }: { entry: AccountEntry; showValues: boolean }) {
   const amount = formatEntryAmount(entry)
   return (
@@ -210,7 +104,7 @@ function EntryRow({ entry, showValues }: { entry: AccountEntry; showValues: bool
           <td className={`${TD_CLASS} text-right font-bold`}>
             {amount ?? (
               <span className="text-xs font-black uppercase tracking-wide text-text-muted">
-                Cortesia
+                {COURTESY_LABEL}
               </span>
             )}
           </td>
@@ -471,7 +365,7 @@ export function PartnerAccount() {
               ))}
             </div>
           ) : (
-            summaryQuery.data && <AccountSummaryBlock summary={summaryQuery.data} />
+            summaryQuery.data && <AccountSummaryCard summary={summaryQuery.data} />
           )}
 
           <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">

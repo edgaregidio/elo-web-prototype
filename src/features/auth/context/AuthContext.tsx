@@ -60,6 +60,7 @@ import {
   PasswordAlreadyChangedError,
   SessionEndedError,
 } from '../password-rules'
+import { SESSION_END_NOTICES } from '../session-end-notices'
 
 /**
  * Quanto o `/auth/me` pode segurar a entrada (login, troca obrigatória,
@@ -75,15 +76,18 @@ const PROFILE_GATE_TIMEOUT_MS = 5_000
  */
 type EndOutcome = (typeof END_REASON_OUTCOME)[keyof typeof END_REASON_OUTCOME]
 
+// Os textos vêm do mesmo catálogo da fila de avisos do login
+// (`session-end-notices.ts`): o aviso desta tela e o da fila dizem o mesmo.
 const NOTICE_BY_OUTCOME: Record<EndOutcome, string | null> = {
-  [AUTH_SESSION_EXPIRED_EVENT]: PASSWORD_MESSAGES.sessionExpired,
-  [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: PASSWORD_MESSAGES.alreadyChanged,
-  [AUTH_SESSION_ACCESS_CHANGED_EVENT]: PASSWORD_MESSAGES.accessChanged,
-  [AUTH_SESSION_DEACTIVATED_EVENT]: PASSWORD_MESSAGES.ownAccountDeactivated,
-  [AUTH_SESSION_EMAIL_CHANGED_EVENT]: PASSWORD_MESSAGES.emailChanged,
-  [AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT]: PASSWORD_MESSAGES.emailChangeUnconfirmed,
-  [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: PASSWORD_MESSAGES.accessMayHaveChanged,
-  [AUTH_SESSION_REVOKED_EVENT]: PASSWORD_MESSAGES.sessionRevoked,
+  [AUTH_SESSION_EXPIRED_EVENT]: SESSION_END_NOTICES.expired.message,
+  [AUTH_SESSION_PASSWORD_CHANGED_EVENT]: SESSION_END_NOTICES.password_changed.message,
+  [AUTH_SESSION_ACCESS_CHANGED_EVENT]: SESSION_END_NOTICES.access_changed.message,
+  [AUTH_SESSION_DEACTIVATED_EVENT]: SESSION_END_NOTICES.deactivated.message,
+  [AUTH_SESSION_EMAIL_CHANGED_EVENT]: SESSION_END_NOTICES.email_changed.message,
+  [AUTH_SESSION_EMAIL_CHANGE_UNCONFIRMED_EVENT]:
+    SESSION_END_NOTICES.email_change_unconfirmed.message,
+  [AUTH_SESSION_ACCESS_MAY_HAVE_CHANGED_EVENT]: SESSION_END_NOTICES.access_may_have_changed.message,
+  [AUTH_SESSION_REVOKED_EVENT]: SESSION_END_NOTICES.session_revoked.message,
   [AUTH_SESSION_ENDED_EVENT]: null,
 }
 
@@ -174,6 +178,8 @@ function mergeProfile(prev: User, profile: User): User {
     email: profile.email,
     role: profile.role,
     login: profile.login,
+    avatarUrl: profile.avatarUrl,
+    phone: profile.phone,
     pagana: profile.pagana,
     // PP-250: a troca de e-mail pedida por um administrador e ainda não
     // confirmada (`null` sem nenhuma).

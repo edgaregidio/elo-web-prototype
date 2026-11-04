@@ -49,7 +49,8 @@ export interface VoucherCancellation {
 
 export interface Voucher {
   id: string
-  code: string
+  /** Ausente sem `canConsumeByCode` (PP-593): use `VoucherCode`, nunca interpole. */
+  code?: string
   status: VoucherStatus
   origin?: 'INTERNAL' | 'MANUAL_EXCEPTION' | 'CORPORATE' | 'TSE_SYNC'
   benefit?: BenefitSummary
@@ -83,6 +84,11 @@ export interface Voucher {
    * Opcional porque uma API anterior ao PP-94 não o envia; a ausência vale
    * "com valor". Leia por `isQuantitativeVoucher`.
    */
+  /**
+   * Nome da flag no extrato do parceiro (coluna da entidade). A API de vouchers manda
+   * `quantitativeReference`; leia sempre por `isQuantitativeVoucher`, que aceita os dois.
+   */
+  quantitativeReferenceSnapshot?: boolean
   quantitativeReference?: boolean
   /**
    * Se o valor aparece no PDF e no e-mail entregues ao cliente (PP-156). Só

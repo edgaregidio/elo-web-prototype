@@ -13,6 +13,7 @@ import type { NotificationItem } from '../types/notification.types'
 import { badgeText, unreadLabel } from '../unread-label'
 import { NotificationTypeIcon } from './NotificationTypeIcon'
 import { useCanReach } from '../hooks/use-can-reach'
+import { usePartnerArea } from '../../auth/permissions/use-partner-area'
 
 const PANEL_LIMIT = 10
 
@@ -38,6 +39,10 @@ function newestCreatedAt(items: readonly NotificationItem[]): string | undefined
 
 function NotificationPanel({ close, unread }: { close: () => void; unread: number }) {
   const navigate = useNavigate()
+  // Conta de parceiro: o MESMO sinal que escolhe o shell (`usePartnerArea`, que
+  // vale também antes do `/auth/me`, com o usuário lido só do token). Os
+  // destinos são os do Partner Web, nunca telas da GAV (PP-625).
+  const partner = usePartnerArea()
   const queryClient = useQueryClient()
   const params = { limit: PANEL_LIMIT }
   const query = useQuery({
@@ -68,7 +73,7 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
   // marca lida e o painel fica aberto: a pessoa vê o item virar lido.
   const handleItemClick = (item: NotificationItem) => {
     if (!item.readAt) markRead.mutate(item.id)
-    const href = linkFor(item, { canReach })
+    const href = linkFor(item, { canReach, partner })
     if (!href) return
     close()
     navigate(href)

@@ -3,6 +3,7 @@ import { Menu as MenuIcon } from 'lucide-react'
 import { AccountMenu } from '../../../components/@core/AccountMenu'
 import { ThemeToggleButton } from '../../../components/@core/ThemeToggleButton'
 import { useAuth } from '../../auth/context/use-auth'
+import { NotificationBell } from '../../notifications/components/NotificationBell'
 import { PartnerNav } from './PartnerNav'
 
 /**
@@ -70,6 +71,7 @@ export function PartnerHeader({ isOpen, toggleMobile, theme, toggleTheme }: Part
         <p className="truncate text-base font-bold text-text-base">{name}</p>
       </div>
       <div className="flex items-center gap-2 sm:gap-3">
+        <NotificationBell />
         <ThemeToggleButton theme={theme} toggleTheme={toggleTheme} />
         <AccountMenu theme={theme} toggleTheme={toggleTheme} />
       </div>

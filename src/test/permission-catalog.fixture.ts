@@ -5,10 +5,10 @@ import type {
 
 /**
  * O que a API responde em `GET /permissions` e `GET /permissions/categories`
- * no pagana-catalog-apps `release/pp-19-catalogo-v2` em f1a2665f (PRs #542 e
- * #547, ADR-0034, mais o merge da main com a PP-26): 54 chaves v2 em 17
- * categorias e as 24 legadas (`canViewTenantWideStatements` chegou com a PP-26;
- * `canCancelVouchers` ainda falta, vem com a PP-139). Igual à
+ * no pagana-catalog-apps `release/pp-19-catalogo-v2` em 9778eeec (PRs #542 e
+ * #547, ADR-0034, mais o merge da main de 04/11 com PP-26, PP-545, PP-590 e
+ * PP-138): 56 chaves v2 em 17 categorias e as 26 legadas (`canCancelVouchers`
+ * ainda falta, vem com a PP-139). Igual à
  * saída de `permissionCatalogueResponse()` / `permissionCategoriesResponse()`
  * nesse commit. Para regenerar: no catalog, no commit novo, crie um spec
  * descartável em `apps/voucher-api/tests/unit/` que grave
@@ -208,11 +208,22 @@ export const API_PERMISSION_CATALOG: RemotePermissionDefinition[] = [
   {
     name: 'validation.consume',
     category: 'validation',
-    channel: 'app',
+    channel: 'both',
     exposesMonetaryTotals: false,
     exposesPersonalData: false,
     description: 'Validar e consumir voucher',
     requires: ['voucher.view'],
+    deprecated: false,
+    replacedBy: [],
+  },
+  {
+    name: 'validation.consumeByCode',
+    category: 'validation',
+    channel: 'both',
+    exposesMonetaryTotals: false,
+    exposesPersonalData: false,
+    description: 'Dar baixa em voucher pelo código digitado',
+    requires: ['validation.consume'],
     deprecated: false,
     replacedBy: [],
   },
@@ -230,7 +241,7 @@ export const API_PERMISSION_CATALOG: RemotePermissionDefinition[] = [
   {
     name: 'exception.create',
     category: 'exception',
-    channel: 'app',
+    channel: 'both',
     exposesMonetaryTotals: false,
     exposesPersonalData: false,
     description: 'Registrar exceção manual',
@@ -301,6 +312,17 @@ export const API_PERMISSION_CATALOG: RemotePermissionDefinition[] = [
     exposesPersonalData: false,
     description: 'Marcar extrato como pago',
     requires: ['statement.view'],
+    deprecated: false,
+    replacedBy: [],
+  },
+  {
+    name: 'statement.manageWindows',
+    category: 'statement',
+    channel: 'web',
+    exposesMonetaryTotals: false,
+    exposesPersonalData: false,
+    description: 'Configurar o dia de fechamento e ler as janelas de extrato',
+    requires: [],
     deprecated: false,
     replacedBy: [],
   },
@@ -746,7 +768,7 @@ export const API_PERMISSION_CATALOG: RemotePermissionDefinition[] = [
     name: 'canAttachFilesToGav',
     category: null,
     scope: 'partner',
-    channel: 'app',
+    channel: 'both',
     exposesMonetaryTotals: false,
     exposesPersonalData: false,
     description: 'Attach supporting documents to a submission destined for GAV central.',
@@ -770,7 +792,7 @@ export const API_PERMISSION_CATALOG: RemotePermissionDefinition[] = [
     name: 'canRegisterManualException',
     category: null,
     scope: 'partner',
-    channel: 'app',
+    channel: 'both',
     exposesMonetaryTotals: false,
     exposesPersonalData: false,
     description: 'Record a manual exception when a voucher cannot be validated normally.',
@@ -782,13 +804,26 @@ export const API_PERMISSION_CATALOG: RemotePermissionDefinition[] = [
     name: 'canValidateVouchers',
     category: null,
     scope: 'partner',
-    channel: 'app',
+    channel: 'both',
     exposesMonetaryTotals: false,
     exposesPersonalData: true,
     description: 'Validate and consume a voucher at the point of service.',
     requires: ['canReadQrCodeAndCode'],
     deprecated: true,
     replacedBy: ['validation.consume', 'voucher.view'],
+  },
+  {
+    name: 'canConsumeByCode',
+    category: null,
+    scope: 'partner',
+    channel: 'both',
+    exposesMonetaryTotals: false,
+    exposesPersonalData: false,
+    description:
+      'Consume a voucher by its typed code (CONSUME with method CODE on POST /validations), on top of validating vouchers.',
+    requires: ['canValidateVouchers'],
+    deprecated: true,
+    replacedBy: ['validation.consumeByCode'],
   },
   {
     name: 'canIssueVouchers',
@@ -925,6 +960,19 @@ export const API_PERMISSION_CATALOG: RemotePermissionDefinition[] = [
       'establishment.view',
       'establishment.manage',
     ],
+  },
+  {
+    name: 'canManageStatementWindows',
+    category: null,
+    scope: 'gav',
+    channel: 'web',
+    exposesMonetaryTotals: false,
+    exposesPersonalData: false,
+    description:
+      'Configure the monthly closing day of partner establishments and read their closing windows.',
+    requires: [],
+    deprecated: true,
+    replacedBy: ['statement.manageWindows'],
   },
   {
     name: 'canViewSecurityEvents',

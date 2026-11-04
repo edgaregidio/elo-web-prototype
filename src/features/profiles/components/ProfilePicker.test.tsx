@@ -79,7 +79,8 @@ describe('ProfilePicker', () => {
     expect(screen.getByText('Validar vouchers')).toBeInTheDocument()
     expect(screen.getByText('Ver trilha de auditoria')).toBeInTheDocument()
     expect(screen.queryByText('Emitir vouchers')).not.toBeInTheDocument()
-    expect(screen.getByText('Aplicativo')).toBeInTheDocument()
+    // PP-545: validar passou a valer também no portal web (channel both).
+    expect(screen.getByText('Aplicativo e portal web')).toBeInTheDocument()
   })
 
   it('PP-473: agrupa as permissões do perfil pelas categorias, na ordem da API', () => {

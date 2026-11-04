@@ -23,9 +23,9 @@ const catalog = indexCatalog(API_PERMISSION_CATALOG)
 const grantable = API_PERMISSION_CATALOG.filter(isGrantable).map((item) => item.name)
 
 describe('o contrato da API (PP-472) que a web lê', () => {
-  it('54 chaves v2 em 17 categorias, e as legadas depois', () => {
+  it('56 chaves v2 em 17 categorias, e as legadas depois', () => {
     expect(API_PERMISSION_CATEGORIES).toHaveLength(17)
-    expect(API_PERMISSION_CATALOG.filter((item) => item.deprecated === false)).toHaveLength(54)
+    expect(API_PERMISSION_CATALOG.filter((item) => item.deprecated === false)).toHaveLength(56)
   })
 
   it('só as legadas são concedíveis (PP-474 ainda recusa v2)', () => {

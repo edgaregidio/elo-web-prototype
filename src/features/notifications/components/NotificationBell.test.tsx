@@ -536,3 +536,128 @@ describe('NotificationBell', () => {
     expect(screen.queryByText('Só da Ana')).not.toBeInTheDocument()
   })
 })
+
+describe('NotificationBell · contexto de parceiro (PP-625)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+    vi.useRealTimers()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+  })
+
+  const partnerUser = (unreadCount: number) =>
+    paganaUser({
+      id: 'user-p',
+      pagana: false,
+      permissions: ['canViewPartnerStatementPage'],
+      establishmentId: 'est-1',
+      establishment: { id: 'est-1', name: 'Restaurante Mar' },
+      notifications: { unreadCount },
+    })
+
+  const partnerItem = (overrides: Partial<NotificationItem> = {}) =>
+    item({
+      links: { web: '/parceiro/extratos/st-1', app: null },
+      ...overrides,
+    })
+
+  async function openAndClick(name: RegExp, user = partnerUser(1), initial = '/parceiro/validar') {
+    const result = renderWithLocation(<NotificationBell />, {
+      user,
+      initialEntries: [initial],
+    })
+    const ui = userEvent.setup()
+    await ui.click(screen.getByRole('button', { name: /Notificações/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Notificações' })
+    await ui.click(await within(dialog).findByRole('button', { name }))
+    return result
+  }
+
+  it('mostra o contador do estabelecimento e abre o painel', async () => {
+    mockList([partnerItem()], 4)
+    renderWithProviders(<NotificationBell />, { user: partnerUser(4) })
+    expect(screen.getByRole('button', { name: 'Notificações, 4 não lidas' })).toHaveTextContent('4')
+  })
+
+  it('o clique marca lida e abre o extrato de links.web, sem passar pela GAV', async () => {
+    mockList([partnerItem()], 1)
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T12:00:00.000Z' }))
+    const { location } = await openAndClick(/NF recusada/)
+
+    expect(markRead).toHaveBeenCalledWith('n-1')
+    await waitFor(() => expect(location().pathname).toBe('/parceiro/extratos/st-1'))
+  })
+
+  it('a API sem links (anterior ao PP-627) abre o extrato pela entidade relacionada', async () => {
+    mockList([item({ relatedEntityId: 'st-5' })], 1)
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T12:00:00.000Z' }))
+    const { location } = await openAndClick(/NF recusada/)
+
+    await waitFor(() => expect(location().pathname).toBe('/parceiro/extratos/st-5'))
+  })
+
+  it('exceção julgada sem extrato resolvido vai à lista de extratos, não a /excecoes', async () => {
+    mockList(
+      [
+        item({
+          type: 'EXCEPTION_ADJUDICATED',
+          title: 'Exceção 123456 aprovada',
+          relatedEntityType: 'EXCEPTION',
+          relatedEntityId: 'ex-1',
+          links: { web: '/parceiro/extratos', app: null },
+        }),
+      ],
+      1,
+    )
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T12:00:00.000Z' }))
+    const { location } = await openAndClick(/Exceção 123456/)
+
+    await waitFor(() => expect(location().pathname).toBe('/parceiro/extratos'))
+  })
+
+  it('marcar como lida zera o ponto do item e o contador, sem recarregar', async () => {
+    const items = [partnerItem()]
+    mockList(items, 1)
+    vi.mocked(markRead).mockImplementation(async () => {
+      items[0] = { ...items[0], readAt: '2026-10-14T12:00:00.000Z' }
+      mockList(items, 0)
+      return items[0]
+    })
+    await openAndClick(/NF recusada/)
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Notificações, nenhuma não lida' })).toBeInTheDocument(),
+    )
+  })
+
+  it('o poll de 60 s só roda com a aba visível', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    mockList([], 1)
+    const queryClient = createTestQueryClient()
+    queryClient.setDefaultOptions({
+      queries: { ...queryClient.getDefaultOptions().queries, refetchOnMount: true },
+    })
+    renderWithProviders(<NotificationBell />, { user: partnerUser(1), queryClient })
+    await waitFor(() => expect(listNotifications).toHaveBeenCalledTimes(1))
+
+    // Aba oculta: o minuto passa e nada é pedido.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(180_000)
+    })
+    expect(listNotifications).toHaveBeenCalledTimes(1)
+
+    // Aba visível de novo: o poll volta.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000)
+    })
+    expect(vi.mocked(listNotifications).mock.calls.length).toBeGreaterThan(1)
+  })
+})
+

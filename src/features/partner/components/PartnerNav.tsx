@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
+  Bell,
   Home,
   Layers,
   type LucideIcon,
@@ -64,6 +65,9 @@ export function PartnerNav({ isOpen, isRetracted, toggleMobile, toggleRetract }:
         icon: ICONS[route.path] ?? Home,
         end: false,
       })),
+      // PP-626: a caixa é de toda sessão de estabelecimento, sem flag (a API só
+      // exige autenticação).
+      { to: '/notificacoes', label: 'Notificações', icon: Bell, end: false },
       // PP-748: a conta é de todo operador, sem flag; fica sempre por último.
       { to: '/meu-painel', label: 'Meu painel', icon: UserCog, end: false },
     ],

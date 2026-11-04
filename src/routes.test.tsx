@@ -849,6 +849,7 @@ describe('área do parceiro /parceiro (PP-526)', () => {
           'Validar em lote',
           'Consultar voucher',
           'Validados hoje',
+          'Notificações',
           'Meu painel',
         ])
       })
@@ -856,7 +857,7 @@ describe('área do parceiro /parceiro (PP-526)', () => {
       it('administrador: o menu mostra todos os itens', async () => {
         renderAt('/parceiro', { user: as(ADMIN_FLAGS) })
         const nav = await screen.findByRole('navigation', { name: 'Menu do parceiro' })
-        expect(within(nav).getAllByRole('link')).toHaveLength(8)
+        expect(within(nav).getAllByRole('link')).toHaveLength(9)
       })
 
       it.each(['/parceiro/extratos', '/parceiro/extratos/s1', '/parceiro/equipe'])(
@@ -892,6 +893,20 @@ describe('área do parceiro /parceiro (PP-526)', () => {
         ).toBeInTheDocument()
         expect(screen.queryByText('Disponível para o administrador do estabelecimento')).toBeNull()
       })
+
+      it.each([[OPERATOR_FLAGS], [ADMIN_FLAGS], [[] as PermissionFlag[]]])(
+        'PP-626: /notificacoes abre a caixa com o menu do parceiro, sem RestrictedCard (flags: %j)',
+        async (flags) => {
+          const { location } = renderAt('/notificacoes', { user: as(flags) })
+          const nav = await screen.findByRole('navigation', { name: 'Menu do parceiro' })
+          expect(within(nav).getByRole('link', { name: 'Notificações' })).toHaveAttribute(
+            'aria-current',
+            'page',
+          )
+          expect(location().pathname).toBe('/notificacoes')
+          expect(screen.queryByText('Disponível para o administrador do estabelecimento')).toBeNull()
+        },
+      )
 
       it('conta central não vê o menu do parceiro', async () => {
         permState.flags = ALL_FLAGS

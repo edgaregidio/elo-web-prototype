@@ -5,6 +5,7 @@ import { FileUp, History, Pencil } from 'lucide-react'
 import { Can } from '../features/auth/components/Can'
 import { PageHeader } from '../components/@core/PageHeader'
 import { DataTable, type ColumnDef } from '../components/list/DataTable'
+import { LIST_IDS } from '../components/list/list-ids'
 import { ListToolbar } from '../components/list/ListToolbar'
 import { StatusBadge } from '../components/list/StatusBadge'
 import { useListState } from '../hooks/use-list-state'
@@ -71,7 +72,7 @@ export function StatementWindows() {
       {
         id: 'partner',
         header: 'Parceiro',
-        meta: { sortKey: 'name' },
+        meta: { sortKey: 'name', essential: true, cardRole: 'title' },
         cell: ({ row }) => (
           <div>
             <p className="text-sm font-bold text-text-base">{row.original.name}</p>
@@ -231,6 +232,7 @@ export function StatementWindows() {
       />
 
       <DataTable
+        listId={LIST_IDS.statementWindows}
         columns={columns}
         data={windowsQuery.data?.items ?? []}
         total={windowsQuery.data?.total ?? 0}

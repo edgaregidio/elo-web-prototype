@@ -92,11 +92,11 @@ describe('groupPermissions', () => {
 
   it('o que não tem categoria conhecida vai para "Outras", no fim, sem ser descartado', () => {
     const extra: RemotePermissionDefinition = {
-      name: 'canCancelVouchers',
+      name: 'canFlagSintetica',
       category: null,
       channel: 'web',
       exposesMonetaryTotals: false,
-      description: 'Cancel a voucher.',
+      description: 'Synthetic flag.',
       deprecated: true,
       replacedBy: ['voucher.cancel'],
     }
@@ -106,12 +106,12 @@ describe('groupPermissions', () => {
       { ...extra, name: 'novo.chave', category: 'categoriaNova', replacedBy: [] },
     ])
     const groups = groupPermissions(
-      ['canNuncaVista', 'novo.chave', 'canCancelVouchers', 'canViewAudit'],
+      ['canNuncaVista', 'novo.chave', 'canFlagSintetica', 'canViewAudit'],
       withExtra,
       API_PERMISSION_CATEGORIES,
     )
     expect(groups.map((group) => [group.key, group.names])).toEqual([
-      ['voucher', ['canCancelVouchers']],
+      ['voucher', ['canFlagSintetica']],
       ['audit', ['canViewAudit']],
       [OTHER_GROUP_KEY, ['canNuncaVista', 'novo.chave']],
     ])
@@ -189,6 +189,14 @@ describe('rótulos', () => {
   it('toda flag declarada pela web tem rótulo pt-BR', () => {
     expect(
       PERMISSION_FLAGS.filter((flag) => !Object.hasOwn(LEGACY_PERMISSION_LABELS, flag)),
+    ).toEqual([])
+  })
+
+  it('toda legada que a API serve (inclusive as de outras releases) tem rótulo pt-BR', () => {
+    expect(
+      API_PERMISSION_CATALOG.filter(
+        (entry) => entry.deprecated && !Object.hasOwn(LEGACY_PERMISSION_LABELS, entry.name),
+      ).map((entry) => entry.name),
     ).toEqual([])
   })
 

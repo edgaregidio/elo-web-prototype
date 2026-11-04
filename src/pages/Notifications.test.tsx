@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Notifications } from './Notifications'
@@ -13,6 +13,12 @@ import type {
   NotificationPreference,
 } from '../features/notifications/types/notification.types'
 import { paganaUser, renderWithLocation } from '../test/renderWithProviders'
+
+// `VITE_PARTNER_WEB` ligada: o modo parceiro (PP-626) exige a flag.
+vi.mock('../../config/env', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../config/env')>()
+  return { env: { ...actual.env, partnerWeb: true } }
+})
 
 vi.mock('../features/notifications/api/notifications-api', () => ({
   listNotifications: vi.fn(),
@@ -463,5 +469,130 @@ describe('Notifications (página)', () => {
       renderPage('/notificacoes?aba=preferencias')
       expect(await screen.findByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
     })
+  })
+})
+
+describe('Notifications · conta de parceiro (PP-626)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const PARTNER_TYPE_LABELS = [
+    'Extrato fechado',
+    'Extrato aprovado',
+    'NF recusada',
+    'Extrato pago',
+    'Exceção decidida',
+    'NF removida',
+  ]
+  const NOT_PARTNER_LABELS = [
+    'NF recebida',
+    'Voucher cancelado',
+    'Pagamento confirmado',
+    'Senha redefinida',
+  ]
+
+  function renderPartner(initialEntry = '/notificacoes') {
+    return renderWithLocation(<Notifications />, {
+      user: paganaUser({
+        id: 'partner-a',
+        pagana: false,
+        permissions: ['canViewPartnerStatementPage'],
+        establishmentId: 'est-1',
+        establishment: { id: 'est-1', name: 'Restaurante Mar' },
+        notifications: { unreadCount: 2 },
+      }),
+      initialEntries: [initialEntry],
+    })
+  }
+
+  const partnerItem = (overrides: Partial<NotificationItem> = {}) =>
+    item({ links: { web: '/parceiro/extratos/st-1', app: null }, ...overrides })
+
+  it('o seletor de tipo lista só os seis tipos do estabelecimento', async () => {
+    mockList([partnerItem()])
+    renderPartner()
+    await screen.findByText('NF recusada — 09/2026')
+
+    const select = screen.getByLabelText('Tipo')
+    const options = within(select)
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+    expect(options).toEqual(['Todos', ...PARTNER_TYPE_LABELS])
+    for (const label of NOT_PARTNER_LABELS) expect(options).not.toContain(label)
+  })
+
+  it('a conta central segue com os 10 tipos', async () => {
+    mockList([item({})])
+    renderPage()
+    await screen.findByText('NF recusada — 09/2026')
+    expect(within(screen.getByLabelText('Tipo')).getAllByRole('option')).toHaveLength(11)
+  })
+
+  it('filtrar por tipo vai para a URL e para a consulta', async () => {
+    mockList([partnerItem()])
+    const { location } = renderPartner()
+    await screen.findByText('NF recusada — 09/2026')
+
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'STATEMENT_PAID' } })
+    expect(location().search).toBe('?type=STATEMENT_PAID')
+    await waitFor(() =>
+      expect(vi.mocked(listNotifications).mock.calls.at(-1)?.[0]).toMatchObject({
+        type: 'STATEMENT_PAID',
+      }),
+    )
+  })
+
+  it('"Abrir" marca lida e vai ao extrato do parceiro (links.web)', async () => {
+    mockList([partnerItem()])
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T13:00:00.000Z' }))
+    const { location } = renderPartner()
+    const user = userEvent.setup()
+    await screen.findByText('NF recusada — 09/2026')
+
+    await user.click(screen.getByRole('button', { name: 'Abrir NF recusada — 09/2026' }))
+
+    expect(markRead).toHaveBeenCalledWith('n-1')
+    expect(location().pathname).toBe('/parceiro/extratos/st-1')
+  })
+
+  it('marcar uma ou várias como lidas chama a API por item', async () => {
+    mockList([partnerItem({ id: 'n-1', title: 'Um' }), partnerItem({ id: 'n-2', title: 'Dois' })])
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T13:00:00.000Z' }))
+    renderPartner()
+    const user = userEvent.setup()
+    await screen.findByText('Um')
+
+    await user.click(screen.getByRole('checkbox', { name: 'Selecionar todas as não lidas da página' }))
+    await user.click(screen.getByRole('button', { name: 'Marcar como lidas (2)' }))
+
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2))
+  })
+
+  it('as preferências mostram só os seis tipos do estabelecimento', async () => {
+    mockList([])
+    const everyType = [
+      'STATEMENT_PENDING_ATTACHMENT',
+      'STATEMENT_SUBMITTED',
+      'STATEMENT_APPROVED',
+      'STATEMENT_REJECTED',
+      'STATEMENT_PAID',
+      'EXCEPTION_ADJUDICATED',
+      'VOUCHER_CANCELLED',
+      'STATEMENT_ATTACHMENT_REMOVED',
+      'PAYABLE_PAID',
+      'PASSWORD_RESET_BY_ADMIN',
+      'SOMETHING_NEW',
+    ]
+    vi.mocked(getPreferences).mockResolvedValue({
+      items: everyType.map((type) => pref({ type, channel: 'EMAIL' })),
+    })
+    renderPartner()
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Preferências' }))
+
+    for (const label of PARTNER_TYPE_LABELS) {
+      expect(await screen.findByRole('switch', { name: `${label} por e-mail` })).toBeInTheDocument()
+    }
+    for (const label of [...NOT_PARTNER_LABELS, 'SOMETHING_NEW']) {
+      expect(screen.queryByRole('switch', { name: `${label} por e-mail` })).not.toBeInTheDocument()
+    }
   })
 })

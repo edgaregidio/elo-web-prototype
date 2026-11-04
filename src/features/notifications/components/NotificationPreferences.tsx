@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { notify } from '../../../components/@core/CustomToast'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { getPreferences, putPreferences } from '../api/notifications-api'
-import { usePartnerMode } from '../hooks/use-partner-mode'
+import { usePartnerArea } from '../../auth/permissions/use-partner-area'
 import { changedPreferences, preferenceKey } from '../preferences-diff'
 import {
   NOTIFICATION_TYPES,
@@ -39,7 +39,7 @@ export function NotificationPreferences() {
   // Conta de estabelecimento (PP-626): a matriz mostra só os seis tipos que
   // chegam a ela; os da GAV (e qualquer tipo que o web ainda não conhece) ficam
   // de fora. "Salvar" só manda o que mudou, então o que não aparece não vai.
-  const partner = usePartnerMode()
+  const partner = usePartnerArea()
   const query = useQuery({
     queryKey: queryKeys.notifications.preferences(),
     queryFn: getPreferences,

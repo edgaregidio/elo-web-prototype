@@ -14,10 +14,18 @@ import type {
 } from '../features/notifications/types/notification.types'
 import { paganaUser, renderWithLocation } from '../test/renderWithProviders'
 
-// `VITE_PARTNER_WEB` ligada: o modo parceiro (PP-626) exige a flag.
+// `VITE_PARTNER_WEB` ligada: o modo parceiro (`usePartnerArea`) exige a flag.
+const envState = vi.hoisted(() => ({ partnerWeb: true }))
 vi.mock('../../config/env', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../config/env')>()
-  return { env: { ...actual.env, partnerWeb: true } }
+  return {
+    env: {
+      ...actual.env,
+      get partnerWeb() {
+        return envState.partnerWeb
+      },
+    },
+  }
 })
 
 vi.mock('../features/notifications/api/notifications-api', () => ({
@@ -260,21 +268,41 @@ describe('Notifications (página)', () => {
     expect(location().search).toBe('?ano=2026')
   })
 
-  it('conta de parceiro (sem PARTNERS_READ): o extrato não ganha "Abrir" e o clique não navega', async () => {
+  const PARTNER_TOKEN_USER = () =>
+    paganaUser({
+      id: 'partner-a',
+      pagana: false,
+      permissions: ['canViewPartnerStatementPage'],
+      establishmentId: 'est-1',
+    })
+
+  it('conta de parceiro com a área do parceiro desligada (sem PARTNERS_READ): o extrato não ganha "Abrir"', async () => {
+    envState.partnerWeb = false
+    try {
+      mockList([item({})])
+      renderWithLocation(<Notifications />, {
+        user: PARTNER_TOKEN_USER(),
+        initialEntries: ['/notificacoes'],
+      })
+      await screen.findByText('NF recusada — 09/2026')
+      expect(
+        screen.queryByRole('button', { name: 'Abrir NF recusada — 09/2026' }),
+      ).not.toBeInTheDocument()
+    } finally {
+      envState.partnerWeb = true
+    }
+  })
+
+  it('conta de parceiro com a área ligada: o extrato ganha "Abrir" e leva ao extrato do parceiro', async () => {
     mockList([item({})])
-    renderWithLocation(<Notifications />, {
-      user: paganaUser({
-        id: 'partner-a',
-        pagana: false,
-        permissions: ['canViewPartnerStatementPage'],
-        establishmentId: 'est-1',
-      }),
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T13:00:00.000Z' }))
+    const { location } = renderWithLocation(<Notifications />, {
+      user: PARTNER_TOKEN_USER(),
       initialEntries: ['/notificacoes'],
     })
     await screen.findByText('NF recusada — 09/2026')
-    expect(
-      screen.queryByRole('button', { name: 'Abrir NF recusada — 09/2026' }),
-    ).not.toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Abrir NF recusada — 09/2026' }))
+    expect(location().pathname).toBe('/parceiro/extratos/st-1')
   })
 
   it('um limit fora de [1, 100] na URL não vai à API (que responderia 400 para sempre): é limitado, e a página fica', async () => {
@@ -518,6 +546,21 @@ describe('Notifications · conta de parceiro (PP-626)', () => {
       .map((o) => o.textContent)
     expect(options).toEqual(['Todos', ...PARTNER_TYPE_LABELS])
     for (const label of NOT_PARTNER_LABELS) expect(options).not.toContain(label)
+  })
+
+  it('conta de parceiro lida só do token (sem /auth/me ainda) já vê só os seis tipos', async () => {
+    mockList([partnerItem()])
+    renderWithLocation(<Notifications />, {
+      user: paganaUser({
+        id: 'partner-a',
+        pagana: false,
+        permissions: ['canViewPartnerStatementPage'],
+        establishmentId: 'est-1',
+      }),
+      initialEntries: ['/notificacoes'],
+    })
+    await screen.findByText('NF recusada — 09/2026')
+    expect(within(screen.getByLabelText('Tipo')).getAllByRole('option')).toHaveLength(7)
   })
 
   it('a conta central segue com os 10 tipos', async () => {

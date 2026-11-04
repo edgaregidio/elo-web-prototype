@@ -13,7 +13,7 @@ import type { NotificationItem } from '../types/notification.types'
 import { badgeText, unreadLabel } from '../unread-label'
 import { NotificationTypeIcon } from './NotificationTypeIcon'
 import { useCanReach } from '../hooks/use-can-reach'
-import { usePartnerMode } from '../hooks/use-partner-mode'
+import { usePartnerArea } from '../../auth/permissions/use-partner-area'
 
 const PANEL_LIMIT = 10
 
@@ -39,9 +39,10 @@ function newestCreatedAt(items: readonly NotificationItem[]): string | undefined
 
 function NotificationPanel({ close, unread }: { close: () => void; unread: number }) {
   const navigate = useNavigate()
-  // Conta de parceiro (`scope.kind === 'establishment'`): os destinos são os do
-  // Partner Web, nunca telas da GAV (PP-625).
-  const partner = usePartnerMode()
+  // Conta de parceiro: o MESMO sinal que escolhe o shell (`usePartnerArea`, que
+  // vale também antes do `/auth/me`, com o usuário lido só do token). Os
+  // destinos são os do Partner Web, nunca telas da GAV (PP-625).
+  const partner = usePartnerArea()
   const queryClient = useQueryClient()
   const params = { limit: PANEL_LIMIT }
   const query = useQuery({

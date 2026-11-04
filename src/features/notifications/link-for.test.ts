@@ -291,7 +291,17 @@ describe('linkFor · modo parceiro (PP-625)', () => {
     ).toBe('/parceiro/extratos')
   })
 
-  it.each(['https://evil.example/x', '//evil.example/x', '/financeiro/fechamento', '/parceiro/../excecoes/1'])(
+  it.each([
+      'https://evil.example/x',
+      '//evil.example/x',
+      '/financeiro/fechamento',
+      '/parceiro/../excecoes/1',
+      '/parceiro/%2e%2e/excecoes/1',
+      '/parceiro/%2E%2E/excecoes/1',
+      '/parceiro/equipe',
+      '/parceiro/extratos/st-1/../../x',
+      '/parceiro/extratos/st-1?x=1',
+    ])(
     'ignora links.web fora de /parceiro/ (%s)',
     (web) => {
       expect(

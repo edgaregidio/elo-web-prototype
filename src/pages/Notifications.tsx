@@ -21,7 +21,7 @@ import { useListState } from '../hooks/use-list-state'
 import { formatDateTime, formatRelative } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useCanReach } from '../features/notifications/hooks/use-can-reach'
-import { usePartnerMode } from '../features/notifications/hooks/use-partner-mode'
+import { usePartnerArea } from '../features/auth/permissions/use-partner-area'
 import { LIST_IDS } from '../components/list/list-ids'
 
 const STATUS_OPTIONS = [
@@ -132,7 +132,7 @@ function NotificationInbox() {
   const navigate = useNavigate()
   // Conta de estabelecimento: só os seis tipos que chegam a ela, e destinos do
   // Partner Web (PP-626).
-  const partner = usePartnerMode()
+  const partner = usePartnerArea()
   const types = notificationTypesFor(partner)
   const list = useListState({
     filters: ['status', 'type'],

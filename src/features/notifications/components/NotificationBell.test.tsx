@@ -12,7 +12,8 @@ import {
 } from '../../../test/renderWithProviders'
 import { queryKeys } from '../../../lib/query/query-keys'
 
-// `VITE_PARTNER_WEB` ligada: o modo parceiro (PP-625) exige a flag.
+// `VITE_PARTNER_WEB` ligada: o modo parceiro usa o mesmo sinal do shell
+// (`usePartnerArea`, PP-625), que exige a flag.
 vi.mock('../../../../config/env', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../config/env')>()
   return { env: { ...actual.env, partnerWeb: true } }
@@ -577,6 +578,23 @@ describe('NotificationBell · contexto de parceiro (PP-625)', () => {
     await ui.click(await within(dialog).findByRole('button', { name }))
     return result
   }
+
+  it('conta de parceiro lida só do token (sem /auth/me ainda) já abre o extrato do parceiro', async () => {
+    mockList([item({ relatedEntityId: 'st-5' })], 1)
+    vi.mocked(markRead).mockResolvedValue(item({ readAt: '2026-10-14T12:00:00.000Z' }))
+    const { location } = await openAndClick(
+      /NF recusada/,
+      paganaUser({
+        id: 'user-p',
+        pagana: false,
+        permissions: ['canViewPartnerStatementPage'],
+        establishmentId: 'est-1',
+        notifications: { unreadCount: 1 },
+      }),
+    )
+
+    await waitFor(() => expect(location().pathname).toBe('/parceiro/extratos/st-5'))
+  })
 
   it('mostra o contador do estabelecimento e abre o painel', async () => {
     mockList([partnerItem()], 4)

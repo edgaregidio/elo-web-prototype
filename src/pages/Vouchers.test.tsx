@@ -90,6 +90,9 @@ vi.mock('../features/vouchers/api/vouchers-api', async (importOriginal) => {
     issueVoucher: vi.fn(),
     sendVoucherEmail: vi.fn(),
     downloadVoucherPdf: vi.fn(),
+    getBeneficiaryActiveVouchers: vi.fn(() =>
+      Promise.resolve({ active: [], justificationRequired: false }),
+    ),
   }
 })
 
@@ -240,43 +243,53 @@ describe('Vouchers — Novo Voucher com empresa/sala', () => {
   })
 
   describe('conta central não-Pagana', () => {
-    it('não oferece Novo Voucher sem a permissão de presente corporativo', async () => {
+    // PP-147: os dois gates (casal e PJ sem canGenerateCorporateGifts) caíram.
+    it('oferece Novo Voucher mesmo sem a permissão de presente corporativo', async () => {
       renderVouchers(<Vouchers />, {
         user: { ...central(UMA_SALA), permissions: ['canIssueVouchers'] },
       })
 
       await waitFor(() => expect(listVouchers).toHaveBeenCalled())
-      expect(screen.queryByRole('button', { name: /novo voucher/i })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /novo voucher/i })).toBeInTheDocument()
     })
 
-    it('só vê PJ na busca de beneficiário', async () => {
+    it('busca beneficiário sem filtrar por kind (vê casal e PJ, como a Pagana)', async () => {
       const user = userEvent.setup()
       renderVouchers(<Vouchers />, { user: central(UMA_SALA) })
 
       await abrirNovoVoucher(user)
       await user.click(screen.getByLabelText('Beneficiário'))
 
-      await waitFor(() =>
-        expect(listBeneficiaries).toHaveBeenCalledWith(
-          expect.objectContaining({ kind: 'COMPANY' }),
-        ),
+      await waitFor(() => expect(listBeneficiaries).toHaveBeenCalled())
+      expect(vi.mocked(listBeneficiaries).mock.calls[0][0]).not.toHaveProperty(
+        'kind',
+        expect.anything(),
       )
     })
 
-    it('se um casal for escolhido mesmo assim, avisa e não emite', async () => {
+    it('conta não-Pagana agora emite casal: exige "Sala de vendas" e manda salesUnitId', async () => {
       const user = userEvent.setup()
+      vi.mocked(issueVoucher).mockResolvedValue({ id: 'v1', code: 'ABC123' } as never)
       renderVouchers(<Vouchers />, { user: central(CINCO_SALAS) })
 
       await abrirNovoVoucher(user)
-      // O mock da busca ignora o filtro e devolve o casal — é o "algum caminho".
       await escolherBeneficiarioEBeneficio(user, /Maria e João/)
 
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'Só a Pagana emite voucher de casal pela web',
-      )
-      expect(screen.queryByLabelText('Sala de vendas')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Empresa emissora')).not.toBeInTheDocument()
+      expect(await screen.findByLabelText('Sala de vendas')).toBeInTheDocument()
       expect(botaoEmitir()).toBeDisabled()
-      expect(issueVoucher).not.toHaveBeenCalled()
+
+      await escolherOpcao(user, 'Sala de vendas', /GRAMADO - NOITE/)
+      expect(botaoEmitir()).toBeEnabled()
+      await user.click(botaoEmitir())
+
+      await waitFor(() => expect(issueVoucher).toHaveBeenCalledTimes(1))
+      expect(chamadaDeEmissao()).toEqual({
+        beneficiaryId: CASAL.id,
+        benefitId: BENEFICIO.id,
+        origin: 'INTERNAL',
+        salesUnitId: 'u-noite',
+      })
       expect(listCompanyUnits).not.toHaveBeenCalled()
     })
 
@@ -872,6 +885,61 @@ describe('Vouchers — período do contexto de trabalho (PP-98)', () => {
     )
   })
 
+  it('na aba Cancelados o período vira cancelledFrom/To (a API lê `period` pela emissão)', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-12&status=CANCELLED'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'CANCELLED',
+          cancelledFrom: '2026-12-01T00:00:00.000Z',
+          cancelledTo: '2027-01-01T00:00:00.000Z',
+          sort: '-cancelledAt',
+        }),
+      ),
+    )
+    const last = vi.mocked(listVouchers).mock.calls.at(-1)?.[0] as Record<string, unknown>
+    expect(last.period).toBeUndefined()
+  })
+
+  it('na aba Cancelados com limite explícito de data, o período não vira intervalo de cancelamento', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-10&status=CANCELLED&issuedFrom=2026-03-01'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'CANCELLED', issuedFrom: '2026-03-01' }),
+      ),
+    )
+    const last = vi.mocked(listVouchers).mock.calls.at(-1)?.[0] as Record<string, unknown>
+    // Como antes: um limite explícito numa coluna substitui o `period` na API.
+    expect(last.cancelledFrom).toBeUndefined()
+    expect(last.cancelledTo).toBeUndefined()
+    expect(last.period).toBe('2026-10')
+  })
+
+  it('na aba Cancelados um limite de CONSUMO não desliga o intervalo de cancelamento', async () => {
+    renderVouchers(<Vouchers />, {
+      user: central([]),
+      initialEntries: ['/vouchers?periodo=2026-10&status=CANCELLED&consumedFrom=2026-01-01'],
+    })
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          consumedFrom: '2026-01-01',
+          cancelledFrom: '2026-10-01T00:00:00.000Z',
+          cancelledTo: '2026-11-01T00:00:00.000Z',
+        }),
+      ),
+    )
+  })
+
   // Review do #86: o período do cabeçalho filtra a lista, então conta em
   // "Filtros · N", aparece como chip e sai no "Limpar".
   it('o período ativo conta nos filtros, vira chip e sai no Limpar', async () => {
@@ -1148,6 +1216,57 @@ describe('Vouchers — "Utilizado em"', () => {
   it('CONSUMED com consumedAt mostra a data', async () => {
     listar({ status: 'CONSUMED', consumedAt: '2026-01-15T12:00:00.000Z' })
     expect(await screen.findByText(/Utilizado em:/)).toHaveTextContent('Utilizado em: 15/01/2026')
+  })
+})
+
+describe('Vouchers — Cancelados (PP-147)', () => {
+  afterEach(() => vi.clearAllMocks())
+
+  const listar = (v: Partial<Voucher>) => {
+    vi.mocked(listVouchers).mockResolvedValue({
+      items: [{ ...VOUCHER_DISPONIVEL, ...v }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+  }
+
+  it('a aba "Cancelados" filtra por status=CANCELLED na API', async () => {
+    const user = userEvent.setup()
+    renderVouchers(<Vouchers />, { user: pagana(UMA_SALA) })
+
+    await user.click(await screen.findByRole('button', { name: 'Cancelados' }))
+
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'CANCELLED' }),
+      ),
+    )
+  })
+
+  it('linha CANCELLED mostra "Cancelado" e o motivo curto; nunca "Bloqueado"', async () => {
+    listar({
+      status: 'CANCELLED',
+      cancellation: {
+        reason: 'ELO_REPLACED',
+        at: '2026-10-20T12:00:00.000Z',
+        byUserId: null,
+        replacedBy: null,
+        justification: 'texto interno da troca',
+      },
+    })
+
+    expect(await screen.findByText('Substituído pela central')).toBeInTheDocument()
+    expect(screen.getAllByText('Cancelado').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Bloqueado', { selector: 'span' })).toBeNull()
+    expect(screen.queryByText('texto interno da troca')).toBeNull()
+  })
+
+  it('linha BLOCKED continua "Bloqueado"', async () => {
+    listar({ status: 'BLOCKED' })
+
+    expect(await screen.findByText('Bloqueado', { selector: 'span' })).toBeInTheDocument()
   })
 })
 

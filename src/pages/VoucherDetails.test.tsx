@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { VoucherDetails } from './VoucherDetails'
 import {
+  cancelVoucher,
   getVoucher,
   getVoucherNotifications,
   getVoucherTimeline,
@@ -14,6 +15,7 @@ import {
 } from '../features/vouchers/api/vouchers-api'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
 import { ApiError } from '../lib/api/api-error'
+import { VOUCHER_IN_USE_MESSAGE } from '../features/vouchers/voucher-status'
 import { notify } from '../components/@core/CustomToast'
 
 vi.mock('../features/vouchers/api/vouchers-api', () => ({
@@ -24,6 +26,7 @@ vi.mock('../features/vouchers/api/vouchers-api', () => ({
   getVoucherTse: vi.fn(),
   downloadVoucherPdf: vi.fn(),
   sendVoucherEmail: vi.fn(),
+  cancelVoucher: vi.fn(),
 }))
 
 vi.mock('../components/@core/CustomToast', () => ({
@@ -1312,6 +1315,142 @@ describe('VoucherDetails', () => {
     expect(clear.mock.calls.some((c) => c[0] === timer)).toBe(true)
     set.mockRestore()
     clear.mockRestore()
+  })
+
+  describe('cancelamento (PP-131/PP-448)', () => {
+    it('sem canCancelVouchers não há botão "Cancelar"', async () => {
+      vi.mocked(getVoucher).mockResolvedValue(VOUCHER)
+      renderPage(paganaUser({ permissions: ['canIssueVouchers'] }))
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      expect(screen.queryByRole('button', { name: /cancelar/i })).toBeNull()
+    })
+
+    it('com canCancelVouchers, o botão existe e é desabilitado fora de ISSUED/AVAILABLE', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
+      renderPage(paganaUser({ permissions: ['canCancelVouchers'] }))
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      expect(screen.getByRole('button', { name: /cancelar/i })).toBeDisabled()
+    })
+
+    it('VALIDATED (reservado no balcão): Cancelar desabilitado com a frase do VOUCHER_IN_USE', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'VALIDATED' })
+      renderPage(paganaUser({ permissions: ['canCancelVouchers'] }))
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      const botao = screen.getByRole('button', { name: /cancelar/i })
+      expect(botao).toBeDisabled()
+      expect(botao).toHaveAttribute('title', VOUCHER_IN_USE_MESSAGE)
+    })
+
+    it('AVAILABLE já vencido (a varredura ainda não passou): Cancelar desabilitado', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        status: 'AVAILABLE',
+        expiresAt: '2020-01-01T00:00:00.000Z',
+      })
+      renderPage(paganaUser({ permissions: ['canCancelVouchers'] }))
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      const botao = screen.getByRole('button', { name: /cancelar/i })
+      expect(botao).toBeDisabled()
+      expect(botao).toHaveAttribute('title', 'Voucher vencido: não pode mais ser cancelado.')
+    })
+
+    it('abre o modal, cancela e o toast de sucesso aparece', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'AVAILABLE' })
+      vi.mocked(cancelVoucher).mockResolvedValueOnce({ ...VOUCHER, status: 'CANCELLED' })
+      const sucesso = vi.spyOn(notify, 'success').mockImplementation(() => undefined as never)
+      renderPage(paganaUser({ permissions: ['canCancelVouchers'] }))
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+
+      await user.click(screen.getByRole('button', { name: /cancelar/i }))
+      await user.type(
+        await screen.findByLabelText('Motivo do cancelamento'),
+        'Cliente desistiu da viagem',
+      )
+      await user.click(screen.getByRole('button', { name: 'Cancelar voucher' }))
+
+      await waitFor(() => expect(sucesso).toHaveBeenCalled())
+      expect(screen.queryByText('Cancelar Voucher')).toBeNull()
+      sucesso.mockRestore()
+    })
+
+    it('409 no cancelamento recarrega o detalhe e o modal fecha quando o voucher deixa de ser cancelável', async () => {
+      const user = userEvent.setup()
+      vi.mocked(getVoucher)
+        .mockResolvedValueOnce({ ...VOUCHER, status: 'AVAILABLE' })
+        .mockResolvedValue({ ...VOUCHER, status: 'CONSUMED' })
+      vi.mocked(cancelVoucher).mockRejectedValueOnce(
+        new ApiError({ message: 'x', status: 409, code: 'VOUCHER_ALREADY_CONSUMED' }),
+      )
+      const erro = vi.spyOn(notify, 'error').mockImplementation(() => undefined as never)
+      renderPage(paganaUser({ permissions: ['canCancelVouchers'] }))
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+
+      await user.click(screen.getByRole('button', { name: /cancelar/i }))
+      await user.type(
+        await screen.findByLabelText('Motivo do cancelamento'),
+        'Cliente desistiu da viagem',
+      )
+      await user.click(screen.getByRole('button', { name: 'Cancelar voucher' }))
+
+      await waitFor(() => expect(screen.queryByText('Cancelar Voucher')).toBeNull())
+      expect(screen.getByRole('button', { name: /cancelar/i })).toBeDisabled()
+      erro.mockRestore()
+    })
+
+    it('voucher CANCELLED mostra motivo, data e justificativa', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        status: 'CANCELLED',
+        cancellation: {
+          reason: 'ELO_CANCELLED',
+          at: '2026-10-10T12:00:00.000Z',
+          byUserId: 'u-central',
+          replacedBy: null,
+          justification: 'Cliente desistiu da viagem',
+        },
+      })
+      renderPage()
+      await screen.findByRole('heading', { name: 'Cancelamento' })
+      expect(screen.getByText('Motivo').parentElement?.textContent).toContain(
+        'Cancelado pela central',
+      )
+      expect(screen.getByText('Justificativa')).toBeInTheDocument()
+      expect(screen.getByText('Cliente desistiu da viagem')).toBeInTheDocument()
+    })
+
+    it('voucher cancelado e substituído mostra o link para o voucher que o trocou', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        status: 'CANCELLED',
+        cancellation: {
+          reason: 'ELO_REPLACED',
+          at: '2026-10-10T12:00:00.000Z',
+          byUserId: 'u-central',
+          replacedBy: { id: 'v-novo', code: 'NEW999' },
+          justification: null,
+        },
+      })
+      renderPage()
+      await screen.findByRole('heading', { name: 'Cancelamento' })
+      expect(screen.getByRole('link', { name: /NEW999/ })).toHaveAttribute(
+        'href',
+        '/vouchers/v-novo',
+      )
+    })
+
+    it('voucher que substituiu outro mostra "Substitui o voucher X"', async () => {
+      vi.mocked(getVoucher).mockResolvedValue({
+        ...VOUCHER,
+        replaces: { id: 'v-antigo', code: 'OLD111' },
+      })
+      renderPage()
+      await screen.findByRole('heading', { name: 'K7M2QX' })
+      expect(screen.getByRole('link', { name: /OLD111/ })).toHaveAttribute(
+        'href',
+        '/vouchers/v-antigo',
+      )
+    })
   })
 })
 

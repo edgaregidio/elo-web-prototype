@@ -47,6 +47,19 @@ describe('vouchersApi', () => {
     })
   })
 
+  it('leva o intervalo de cancelamento para a query da listagem', () => {
+    void listVouchers({
+      status: 'CANCELLED',
+      cancelledFrom: '2026-12-01T00:00:00.000Z',
+      cancelledTo: '2027-01-01T00:00:00.000Z',
+    })
+
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/vouchers?status=CANCELLED&cancelledFrom=2026-12-01T00%3A00%3A00.000Z&cancelledTo=2027-01-01T00%3A00%3A00.000Z',
+      { op: 'voucher.list' },
+    )
+  })
+
   it('leva e-mail e telefone do beneficiário para a listagem (PP-598)', () => {
     void listVouchers({ beneficiaryEmail: 'maria@', beneficiaryPhone: '+5562999999999' })
 

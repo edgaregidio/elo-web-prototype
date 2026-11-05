@@ -81,6 +81,9 @@ export const queryKeys = {
     list: (params?: Record<string, unknown>) =>
       [...queryKeys.beneficiaries.lists(), params] as const,
     detail: (id: string) => [...queryKeys.beneficiaries.all, 'detail', id] as const,
+    /** PP-144: vouchers ativos do beneficiário, para a tela de emissão decidir trocar/somar. */
+    activeVouchers: (id: string) =>
+      [...queryKeys.beneficiaries.all, 'active-vouchers', id] as const,
   },
   benefits: {
     all: ['benefits'] as const,

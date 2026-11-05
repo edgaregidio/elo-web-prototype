@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
+  Ban,
   Building2,
   CalendarDays,
   Check,
@@ -42,6 +43,7 @@ import { VoucherValidationsTable } from '../features/vouchers/components/Voucher
 import { VoucherTimeline } from '../features/vouchers/components/VoucherTimeline'
 import { VoucherTseCard } from '../features/vouchers/components/VoucherTseCard'
 import { SendVoucherEmailModal } from '../features/vouchers/components/SendVoucherEmailModal'
+import { CancelVoucherModal } from '../features/vouchers/components/CancelVoucherModal'
 import { ValueHiddenBadge } from '../features/vouchers/components/ValueHiddenBadge'
 import { VoucherValue } from '../features/vouchers/components/VoucherValue'
 import { useScheduledInvalidation } from '../features/vouchers/hooks/use-scheduled-invalidation'
@@ -53,8 +55,11 @@ import {
 } from '../features/vouchers/timeline-labels'
 import { downloadVoucherTicket } from '../features/vouchers/download-voucher-ticket'
 import {
+  VOUCHER_CANCEL_REASON_LABELS,
   VOUCHER_ORIGIN_LABELS,
+  VOUCHER_IN_USE_MESSAGE,
   VOUCHER_STATUS_BADGE,
+  isActionableStatus,
   isRenderableStatus,
 } from '../features/vouchers/voucher-status'
 import type { TimelineItem } from '../features/vouchers/types/voucher.types'
@@ -168,6 +173,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
   const backTo = partnerScope ? partnerBackTarget(location.state) : '/vouchers'
   const { hasPermission, can } = usePermission()
   const canIssue = hasPermission('canIssueVouchers')
+  const canCancel = hasPermission('canCancelVouchers')
   // Sem a permissão a API responderia 403: no escopo do parceiro nem se pergunta.
   const canSeeNotifications = !partnerScope || canIssue
   const canSeeTse = !partnerScope || hasPermission('canViewAudit')
@@ -185,11 +191,13 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
   // render, comparando com o `idOrCode` anterior, sem efeito): A→B→A não
   // reabre o modal sozinho.
   const [emailModal, setEmailModal] = useState<{ id: string; nonce: number } | null>(null)
+  const [showCancelModal, setShowCancelModal] = useState(false)
   const modalNonce = useRef(0)
   const [modalRoute, setModalRoute] = useState(idOrCode)
   if (modalRoute !== idOrCode) {
     setModalRoute(idOrCode)
     setEmailModal(null)
+    setShowCancelModal(false)
   }
   const [copiedTseId, setCopiedTseId] = useState(false)
   const copiedTseIdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -276,6 +284,13 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
   const badge = VOUCHER_STATUS_BADGE[v.status] ?? { tone: 'slate' as const, label: v.status }
   const options = v.benefit ? valueOptionsOf(v.benefit) : []
   const renderable = isRenderableStatus(v.status)
+  // Cancelar segue a regra de ação, não a de ticket (hoje coincidem).
+  // A API também recusa ISSUED/AVAILABLE vencido que a varredura ainda não
+  // passou para EXPIRED (409 VOUCHER_NOT_ACTIVE).
+  // "Agora" é o instante em que o detalhe chegou (render puro): um refetch,
+  // como o do 409 do cancelamento, atualiza a referência.
+  const expired = Date.parse(v.expiresAt) <= voucherQuery.dataUpdatedAt
+  const cancellable = isActionableStatus(v.status) && !expired
   // Operador, método e online/offline vêm da linha do tempo; sem a seção
   // (403/erro/carregando), esses campos não aparecem.
   const events = timeline.status === 'ready' ? timeline.data.items : []
@@ -456,6 +471,31 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                 )}
               </div>
             )}
+            {canCancel && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!cancellable}
+                  onClick={() => setShowCancelModal(true)}
+                  title={
+                    cancellable
+                      ? 'Cancelar este voucher'
+                      : v.status === 'VALIDATED'
+                        ? VOUCHER_IN_USE_MESSAGE
+                        : isActionableStatus(v.status) && expired
+                          ? 'Voucher vencido: não pode mais ser cancelado.'
+                          : 'Apenas vouchers disponíveis/emitidos podem ser cancelados'
+                  }
+                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
+                    cancellable
+                      ? 'border-red-200 text-red-600 hover:border-red-500 hover:bg-red-50 cursor-pointer'
+                      : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+                  }`}
+                >
+                  <Ban size={16} /> Cancelar
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -590,7 +630,54 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                 value={formatDate(v.expiresAt)}
               />
             </div>
+            {v.replaces && (
+              <p className="text-xs font-semibold text-text-muted">
+                Substitui o voucher{' '}
+                <Link
+                  to={`/vouchers/${v.replaces.id}`}
+                  className="font-mono font-black text-primary hover:underline"
+                >
+                  {v.replaces.code}
+                </Link>
+              </p>
+            )}
           </DetailCard>
+
+          {v.cancellation && (
+            <DetailCard title="Cancelamento">
+              <InfoRow
+                icon={<Ban size={16} />}
+                label="Motivo"
+                value={VOUCHER_CANCEL_REASON_LABELS[v.cancellation.reason] ?? v.cancellation.reason}
+              />
+              <InfoRow
+                icon={<CalendarDays size={16} />}
+                label="Cancelado em"
+                value={v.cancellation.at ? formatDateTime(v.cancellation.at) : '—'}
+              />
+              {v.cancellation.justification && (
+                <div>
+                  <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                    Justificativa
+                  </p>
+                  <p className="text-sm font-medium text-text-base">
+                    {v.cancellation.justification}
+                  </p>
+                </div>
+              )}
+              {v.cancellation.replacedBy && (
+                <p className="text-xs font-semibold text-text-muted">
+                  Substituído pelo voucher{' '}
+                  <Link
+                    to={`/vouchers/${v.cancellation.replacedBy.id}`}
+                    className="font-mono font-black text-primary hover:underline"
+                  >
+                    {v.cancellation.replacedBy.code}
+                  </Link>
+                </p>
+              )}
+            </DetailCard>
+          )}
 
           <DetailCard title="Consumo">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -752,6 +839,10 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
             )
           }
         />
+      )}
+
+      {showCancelModal && (
+        <CancelVoucherModal voucher={v} onClose={() => setShowCancelModal(false)} />
       )}
     </div>
   )

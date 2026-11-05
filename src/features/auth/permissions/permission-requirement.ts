@@ -1,3 +1,4 @@
+import type { CatalogIndex } from './permission-catalog'
 import type { PermissionFlag } from './permissions.catalog'
 
 /**
@@ -18,30 +19,20 @@ export type PermissionRequirement =
   | { allOf: PermissionRequirement[] }
   | { exposesMonetaryTotals: true }
 
-/** Shape returned by `GET /permissions`. The API owns this vocabulary. */
-export interface RemotePermissionDefinition {
-  name: PermissionFlag
-  scope: 'gav' | 'partner'
-  channel: 'web' | 'app' | 'both'
-  exposesMonetaryTotals: boolean
-  description: string
-  /** PP-170: as permissões sem as quais esta não vale (vazio na maioria). */
-  requires?: PermissionFlag[]
-}
+/** Shape returned by `GET /permissions` — vive em `permission-catalog.ts`. */
+export type { RemotePermissionDefinition } from './permission-catalog'
 
 export function canUseRequirement(
   requirement: PermissionRequirement,
   user: { permissions: string[]; pagana?: boolean } | null | undefined,
-  catalog: ReadonlyMap<PermissionFlag, RemotePermissionDefinition>,
+  catalog: CatalogIndex,
 ): boolean {
   if (typeof requirement !== 'string' && 'pagana' in requirement) {
     return requirement.pagana && Boolean(user?.pagana)
   }
   if (typeof requirement !== 'string' && 'exposesMonetaryTotals' in requirement) {
     if (!user) return false
-    return user.permissions.some(
-      (flag) => catalog.get(flag as PermissionFlag)?.exposesMonetaryTotals,
-    )
+    return user.permissions.some((flag) => catalog.get(flag)?.exposesMonetaryTotals)
   }
   if (typeof requirement !== 'string' && 'anyOf' in requirement) {
     return requirement.anyOf.some((inner) => canUseRequirement(inner, user, catalog))

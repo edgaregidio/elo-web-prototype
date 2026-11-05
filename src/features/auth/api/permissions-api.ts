@@ -1,22 +1,27 @@
 import { apiRequest } from '../../../lib/api/api-client'
-import { PERMISSION_FLAGS } from '../permissions/permissions.catalog'
-import type { RemotePermissionDefinition } from '../permissions/permission-requirement'
+import type {
+  PermissionCategory,
+  RemotePermissionDefinition,
+} from '../permissions/permission-catalog'
 
 /**
- * The backend is the source of permission names, scopes and monetary metadata.
- * A flag this web build does not know yet is dropped (the UI never checks it),
- * so a new backend flag does not lock everyone out until the next deploy.
+ * O catálogo inteiro, como a API o serve: as duas gerações (ADR-0034) e
+ * também nomes que esta build ainda não conhece. Nada é descartado (PP-473
+ * AC3): quem não sabe agrupar um nome o põe em "Outras", e as guardas de rota
+ * só olham os nomes que declaram (`PermissionFlag`).
  */
 export async function listPermissions(): Promise<RemotePermissionDefinition[]> {
-  const permissions = await apiRequest<RemotePermissionDefinition[]>('/permissions')
-  const known = new Set<string>(PERMISSION_FLAGS)
-  const unknown = permissions
-    .map((permission) => permission.name)
-    .filter((name) => !known.has(name))
-  if (unknown.length > 0 && import.meta.env.DEV) {
-    console.warn(`A API retornou flags de permissão desconhecidas (ignoradas): ${unknown.join(', ')}`)
-  }
-  return permissions.filter((permission) =>
-    known.has(permission.name),
-  ) as RemotePermissionDefinition[]
+  return apiRequest<RemotePermissionDefinition[]>('/permissions', { op: 'permission.list' })
+}
+
+/**
+ * As categorias do catálogo v2, na ordem de apresentação
+ * (`GET /permissions/categories`). Só apresentação: uma falha aqui não avisa
+ * "sistema indisponível" (`skipHealthNotification`), a tela só não agrupa.
+ */
+export async function listPermissionCategories(): Promise<PermissionCategory[]> {
+  return apiRequest<PermissionCategory[]>('/permissions/categories', {
+    op: 'permission.categories',
+    skipHealthNotification: true,
+  })
 }

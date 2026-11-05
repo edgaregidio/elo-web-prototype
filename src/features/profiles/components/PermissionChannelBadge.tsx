@@ -1,4 +1,4 @@
-import { PERMISSION_CHANNEL_LABEL, type PermissionChannel } from '../permission-presentation'
+import { PERMISSION_CHANNEL_LABEL, type PermissionChannel } from '../permission-channel'
 
 /** O canal de uma permissão (aplicativo, portal web ou os dois), como chip. */
 export function PermissionChannelBadge({ channel }: { channel: PermissionChannel }) {

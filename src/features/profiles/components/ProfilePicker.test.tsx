@@ -1,6 +1,10 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '../../../test/renderWithProviders'
+import {
+  API_PERMISSION_CATALOG,
+  API_PERMISSION_CATEGORIES,
+} from '../../../test/permission-catalog.fixture'
 import type { PermissionProfile } from '../types/profile.types'
 import { ProfilePicker } from './ProfilePicker'
 
@@ -55,8 +59,8 @@ function setup(props: Partial<React.ComponentProps<typeof ProfilePicker>> = {}) 
       isPagana={false}
       {...props}
     />,
-    // Catálogo vazio: o canal cai na apresentação local.
-    { permissionsCatalog: [] },
+    // O catálogo e as categorias como a API os serve (PP-472).
+    { permissionsCatalog: API_PERMISSION_CATALOG, permissionCategories: API_PERMISSION_CATEGORIES },
   )
   return { onChange }
 }
@@ -75,7 +79,18 @@ describe('ProfilePicker', () => {
     expect(screen.getByText('Validar vouchers')).toBeInTheDocument()
     expect(screen.getByText('Ver trilha de auditoria')).toBeInTheDocument()
     expect(screen.queryByText('Emitir vouchers')).not.toBeInTheDocument()
-    expect(screen.getByText('Aplicativo')).toBeInTheDocument()
+    // PP-545: validar passou a valer também no portal web (channel both).
+    expect(screen.getByText('Aplicativo e portal web')).toBeInTheDocument()
+  })
+
+  it('PP-473: agrupa as permissões do perfil pelas categorias, na ordem da API', () => {
+    setup()
+    const groups = screen.getAllByTestId('permission-group')
+    // canValidateVouchers → validation.consume; canViewAudit → audit.view.
+    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual([
+      'Validação',
+      'Auditoria',
+    ])
   })
 
   it('showPermissions={false} esconde a lista', () => {

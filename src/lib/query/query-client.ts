@@ -33,6 +33,18 @@ function shouldRetryRequest(failureCount: number, error: unknown): boolean {
   return isRetryable(normalizeError(error))
 }
 
+/**
+ * O default global de erro de mutation, exportado para um teste montar um
+ * `QueryClient` com o MESMO `MutationCache` da aplicação e provar que uma
+ * mutation com `onError` próprio não dobra o toast (`meta.skipGlobalErrorToast`).
+ */
+export const presentMutationErrorGlobally: NonNullable<
+  ConstructorParameters<typeof MutationCache>[0]
+>['onError'] = (error, _variables, _context, mutation) => {
+  if (mutation.meta?.skipGlobalErrorToast || isReportedGlobally(error)) return
+  webErrorPresenter.present(normalizeError(error))
+}
+
 export const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     /**
@@ -51,10 +63,7 @@ export const queryClient = new QueryClient({
      * "Falha de conexão"/"Instabilidade no sistema" em cima do banner,
      * exatamente a duplicação que o PR quer evitar.
      */
-    onError: (error, _variables, _context, mutation) => {
-      if (mutation.meta?.skipGlobalErrorToast || isReportedGlobally(error)) return
-      webErrorPresenter.present(normalizeError(error))
-    },
+    onError: presentMutationErrorGlobally,
   }),
   defaultOptions: {
     queries: {

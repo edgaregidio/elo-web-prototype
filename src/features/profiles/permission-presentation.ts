@@ -124,6 +124,11 @@ export const PERMISSION_PRESENTATION: Record<
       'Permite reenviar ao Elo registros específicos do TSE por chave (somente superadmin Pagana).',
     channel: 'web',
   },
+  canCancelVouchers: {
+    label: 'Cancelar vouchers',
+    description: 'Permite cancelar um voucher emitido pelo Elo, com motivo obrigatório.',
+    channel: 'web',
+  },
   canViewTenantWideStatements: {
     label: 'Ver o extrato do tenant inteiro',
     description:

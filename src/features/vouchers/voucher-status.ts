@@ -24,9 +24,36 @@ export function isRenderableStatus(status: VoucherStatus): boolean {
   return status === 'ISSUED' || status === 'AVAILABLE'
 }
 
+/**
+ * Só emitido/disponível pode ser trocado (`replaceVoucherId`) ou cancelado
+ * (`POST /vouchers/{id}/cancel`): VALIDATED é reserva em andamento no balcão
+ * (409 `VOUCHER_IN_USE`) e os demais não estão ativos (409 `VOUCHER_NOT_ACTIVE`).
+ * Hoje coincide com `isRenderableStatus`, mas é outra regra — por isso tem nome.
+ */
+export function isActionableStatus(status: VoucherStatus): boolean {
+  return status === 'ISSUED' || status === 'AVAILABLE'
+}
+
+/**
+ * A frase de VALIDATED antes de agir: o aviso de troca e o botão Cancelar do
+ * detalhe. As respostas 409 `VOUCHER_IN_USE` de emitir e cancelar têm texto
+ * próprio do contexto (`issue-voucher-error.ts`, `cancel-voucher-error.ts`).
+ */
+export const VOUCHER_IN_USE_MESSAGE =
+  'Reservado no balcão: não pode ser trocado nem cancelado agora.'
+
 export const VOUCHER_ORIGIN_LABELS = {
   INTERNAL: 'Plataforma',
   MANUAL_EXCEPTION: 'Exceção manual',
   CORPORATE: 'Corporativo',
   TSE_SYNC: 'TSE',
+} as const
+
+/** PP-131/PP-144: o motivo de `voucher.cancellation.reason`. */
+export const VOUCHER_CANCEL_REASON_LABELS = {
+  ELO_CANCELLED: 'Cancelado pela central',
+  ELO_REPLACED: 'Substituído pela central',
+  TSE_REVERSED: 'Estornado no TSE',
+  TSE_INVALIDATED: 'Invalidado no TSE',
+  TSE_DELETED: 'Excluído no TSE',
 } as const

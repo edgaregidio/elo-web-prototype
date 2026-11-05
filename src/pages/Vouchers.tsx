@@ -36,6 +36,7 @@ import {
   VOUCHER_STATUS_BADGE,
   isConsumedStatus,
   isRenderableStatus,
+  VOUCHER_CANCEL_REASON_LABELS,
 } from '../features/vouchers/voucher-status'
 import { formatCentsBRL, formatDate } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
@@ -141,15 +142,14 @@ function formatPeriodLabel(period: string): string {
 const INVALID_PHONE_MESSAGE = 'Informe um celular brasileiro com DDD, ex.: (62) 99999-9999.'
 
 export function Vouchers() {
-  const { user, hasPermission, isPagana } = usePermission()
+  const { user, hasPermission } = usePermission()
   const canIssueVouchers = hasPermission('canIssueVouchers')
   const navigate = useNavigate()
-  // Casal só a Pagana emite (ver BeneficiaryList.tsx); central sem
-  // `canGenerateCorporateGifts` também não emite PJ — sem nenhum dos dois,
-  // o botão "Novo Voucher" não teria o que abrir.
-  const canIssueDirectly =
-    canIssueDirectlyFor(user, canIssueVouchers) &&
-    (isPagana || hasPermission('canGenerateCorporateGifts'))
+  // PP-147: o gate de casal (Pagana) caiu — qualquer conta central com
+  // canIssueVouchers emite casal. PJ ainda exige canGenerateCorporateGifts
+  // (a API responde 403 desde o PP-489); o modal e a lista de beneficiários
+  // aplicam essa regra.
+  const canIssueDirectly = canIssueDirectlyFor(user, canIssueVouchers)
   const { period, setPeriod } = useWorkContext()
 
   // Um link antigo com `?period=` (o filtro avançado desta tela antes do
@@ -204,14 +204,29 @@ export function Vouchers() {
   // "Todos"); a API recebe o booleano `quantitative`.
   const apiParams = useMemo(() => {
     const { status, valueType, email, telefone, ...rest } = list.queryParams
-    const params: Record<string, string | number | boolean | string[]> = { ...rest }
+    const params: ListVouchersParams = { ...rest }
     if (status !== undefined && status !== 'ALL') {
       params.status =
         typeof status === 'string' && status in STATUS_TAB_TO_API
           ? STATUS_TAB_TO_API[status]
-          : status
+          : String(status)
     }
-    if (period) params.period = period
+    // Um limite explícito de EMISSÃO substitui o `period` na API (que, para
+    // CANCELLED, lê a emissão): aí o mês não vira intervalo de cancelamento.
+    // Limite de consumo não substitui nada — soma-se ao intervalo.
+    const hasExplicitBound = Boolean(params.issuedFrom || params.issuedTo)
+    if (period && status === 'CANCELLED' && !hasExplicitBound) {
+      // A API lê `period` pela data de EMISSÃO para CANCELLED (só CONSUMED
+      // ganha a coluna própria): um voucher emitido em setembro e cancelado
+      // em outubro sumiria de outubro. O mês vira o intervalo de cancelamento,
+      // meio-aberto em UTC como o `monthRange` da API.
+      const [year, month] = period.split('-').map(Number)
+      params.cancelledFrom = new Date(Date.UTC(year, month - 1, 1)).toISOString()
+      params.cancelledTo = new Date(Date.UTC(year, month, 1)).toISOString()
+      if (params.sort === '-issuedAt') params.sort = '-cancelledAt'
+    } else if (period) {
+      params.period = period
+    }
     if (valueType === 'quantitative') params.quantitative = true
     if (valueType === 'financial') params.quantitative = false
     if (typeof email === 'string' && email.trim()) params.beneficiaryEmail = email.trim()
@@ -225,8 +240,8 @@ export function Vouchers() {
   }, [list.queryParams, period, phoneE164])
 
   const vouchersQuery = useQuery({
-    queryKey: queryKeys.vouchers.list(apiParams),
-    queryFn: () => listVouchers(apiParams as ListVouchersParams),
+    queryKey: queryKeys.vouchers.list({ ...apiParams }),
+    queryFn: () => listVouchers(apiParams),
     enabled: !phoneInvalid,
   })
 
@@ -352,12 +367,23 @@ export function Vouchers() {
             tone: 'slate' as const,
             label: row.original.status,
           }
+          const cancellation = row.original.cancellation
+          // `span` com `flex` (caixa de bloco), não `div`: no cartão (ListCard,
+          // PP-469) a célula de destaque vai dentro de um `span`, e na tabela
+          // continua se comportando como bloco dentro do `td`.
           // A lista não tem coluna de valor: o selo quantitativo vem abaixo do de status.
           return (
-            <div className="flex flex-col items-start gap-1">
+            <span className="flex flex-col items-start gap-1">
               <StatusBadge tone={badge.tone} label={badge.label} />
               {isQuantitativeVoucher(row.original) && <QuantitativeBadge />}
-            </div>
+              {cancellation && (
+                // `font-normal`: no cartão (ListCard, PP-469) a célula de
+                // destaque herda `font-bold` da linha; o motivo fica discreto.
+                <span className="text-[10px] font-normal text-text-muted">
+                  {VOUCHER_CANCEL_REASON_LABELS[cancellation.reason] ?? cancellation.reason}
+                </span>
+              )}
+            </span>
           )
         },
       },

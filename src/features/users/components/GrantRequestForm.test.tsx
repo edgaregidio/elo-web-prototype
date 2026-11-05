@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
@@ -193,6 +193,17 @@ describe('GrantRequestForm — catálogo v2 (PP-473)', () => {
       'Extratos',
       'Auditoria',
     ])
+  })
+
+  it('canCancelVouchers pode ser pedida, no grupo Vouchers', async () => {
+    renderWithProviders(<GrantRequestForm userId="u1" flags={['canCancelVouchers']} />, {
+      user: paganaUser(),
+      permissionsCatalog: API_PERMISSION_CATALOG,
+      permissionCategories: API_PERMISSION_CATEGORIES,
+    })
+    const groups = await screen.findAllByTestId('permission-group')
+    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual(['Vouchers'])
+    expect(within(groups[0]).getByRole('checkbox', { name: /Cancelar vouchers/ })).toBeEnabled()
   })
 
   it('sem categorias, a lista abre sem cabeçalhos', async () => {

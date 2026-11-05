@@ -55,6 +55,15 @@ describe('o contrato da API (PP-472) que a web lê', () => {
   })
 })
 
+describe('canCancelVouchers (PP-131/PP-448) no catálogo v2', () => {
+  it('é conhecida pela web, concedível e sai no grupo Vouchers com o rótulo pt-BR', () => {
+    expect(PERMISSION_FLAGS).toContain('canCancelVouchers')
+    expect(grantable).toContain('canCancelVouchers')
+    expect(resolveCategory('canCancelVouchers', catalog)).toBe('voucher')
+    expect(permissionLabel('canCancelVouchers', catalog)).toBe('Cancelar vouchers')
+  })
+})
+
 describe('resolveCategory', () => {
   it('v2: a própria categoria', () => {
     expect(resolveCategory('voucher.issueCorporate', catalog)).toBe('voucher')

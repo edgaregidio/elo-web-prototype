@@ -450,6 +450,23 @@ describe('ProfileForm — catálogo v2 (PP-473)', () => {
     )
   })
 
+  it('canCancelVouchers aparece em Vouchers e entra no perfil salvo', async () => {
+    vi.mocked(createProfile)
+      .mockReset()
+      .mockResolvedValue({} as PermissionProfile)
+    renderWithProviders(<ProfileForm />, withApi)
+    const vouchers = await screen.findByRole('region', { name: 'Vouchers' })
+    const cancel = within(vouchers).getByRole('checkbox', { name: /Cancelar vouchers/ })
+    expect(cancel).toBeEnabled()
+    await userEvent.type(screen.getByLabelText('Nome'), 'novo')
+    await userEvent.type(screen.getByLabelText('Rótulo'), 'Novo')
+    await userEvent.type(screen.getByLabelText('Descrição'), 'd')
+    await userEvent.click(cancel)
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }))
+    await waitFor(() => expect(createProfile).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(createProfile).mock.calls[0][0].permissions).toEqual(['canCancelVouchers'])
+  })
+
   it('marcar uma permissão marca junto o pré-requisito, travado com o motivo', async () => {
     vi.mocked(createProfile)
       .mockReset()

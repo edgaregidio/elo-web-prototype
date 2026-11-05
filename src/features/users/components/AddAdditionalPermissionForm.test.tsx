@@ -390,6 +390,20 @@ describe('AddAdditionalPermissionForm — catálogo v2 (PP-473)', () => {
     expect(within(groups[0]).getAllByText(/^Inclui: /).length).toBeGreaterThan(0)
   })
 
+  it('canCancelVouchers é oferecida no grupo Vouchers e vai no envio', async () => {
+    withApi()
+    const groups = await screen.findAllByTestId('permission-group')
+    const cancel = within(groups[0]).getByRole('checkbox', { name: /Cancelar vouchers/ })
+    expect(cancel).toBeEnabled()
+    fireEvent.click(cancel)
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar permissões' }))
+    await waitFor(() =>
+      expect(grantUserPermissions).toHaveBeenCalledWith('user-1', {
+        permissions: ['canCancelVouchers'],
+      }),
+    )
+  })
+
   it('permissão concedível que esta build não conhece aparece em "Outras", no fim', async () => {
     withApi([
       {

@@ -5,9 +5,9 @@ import type {
 
 /**
  * O que a API responde em `GET /permissions` e `GET /permissions/categories`
- * no pagana-catalog-apps `release/pp-19-catalogo-v2` em befcd9ad (PRs #542 e
- * #547, ADR-0034, mais o merge da main de 04/11 com a PP-139, PP-26, PP-545,
- * PP-590 e PP-138): 56 chaves v2 em 17 categorias e as 27 legadas, com
+ * no pagana-catalog-apps `main` em 577c13ff (merge da #553, ADR-0034, com a
+ * PP-139, PP-26, PP-545, PP-590 e PP-138): 56 chaves v2 em 17 categorias e as
+ * 27 legadas, com
  * `canCancelVouchers` (PP-131) mapeada para `voucher.cancel`. Igual à
  * saída de `permissionCatalogueResponse()` / `permissionCategoriesResponse()`
  * nesse commit. Para regenerar: no catalog, no commit novo, crie um spec

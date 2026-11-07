@@ -1,7 +1,7 @@
 import { COURTESY_LABEL } from '../features/vouchers/voucher-value'
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Download, Info, Loader2, Plus } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
@@ -43,6 +43,13 @@ const SELECT_CLASS =
   'rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base'
 
 const PAGE_SIZE = 50
+
+/** Os tipos de linha que a central recortada enxerga (PP-831): os que têm empresa/sala. */
+const SCOPED_VISIBLE_KINDS: ReadonlySet<AccountEntryKind> = new Set([
+  'VOUCHER_CONSUMED',
+  'VOUCHER_CONSUMPTION_REVERSED',
+  'STATEMENT_PAID',
+])
 
 /** O nome do parceiro, pronto para entrar num nome de arquivo. */
 function slugify(value: string): string {
@@ -159,6 +166,12 @@ export function PartnerAccount() {
     queryKey: queryKeys.account.summary(partnerId, period),
     queryFn: () => getAccountSummary(partnerId, { period }),
     enabled: Boolean(partnerId),
+    // Ao trocar o mês, o resumo anterior segura o que ele diz sobre QUEM lê —
+    // `scoped` e a presença dos valores — até o novo chegar. Sem isto, a central
+    // recortada voltava a ver "Lançar ajuste" e a coluna de saldo a cada troca.
+    // Os números dele não aparecem: enquanto é placeholder, a tela mostra o
+    // esqueleto, como antes.
+    placeholderData: keepPreviousData,
   })
 
   const entriesParams = useMemo<ListAccountEntriesParams>(
@@ -189,6 +202,10 @@ export function PartnerAccount() {
   // API recusa com `SCOPED_ACCOUNT_CANNOT_ADJUST`).
   const scoped = isScopedAccount(summaryQuery.data)
   const showBalance = showValues && !scoped
+  // O ajuste só é oferecido depois que a leitura CONFIRMOU a conta inteira: o
+  // `scoped` vem do resumo, e oferecer o botão antes dele chegar (ou com ele em
+  // erro) era oferecê-lo a quem a API recusa.
+  const canAdjust = summaryQuery.isSuccess && !scoped
   const columnCount = 3 + (showValues ? 1 : 0) + (showBalance ? 1 : 0)
 
   const readError = summaryQuery.isError
@@ -243,6 +260,14 @@ export function PartnerAccount() {
 
   const filtered = Boolean(list.filters.kind || list.filters.direction)
 
+  // A recortada só recebe as linhas atribuíveis a uma empresa/sala: oferecer
+  // "Ajuste manual" ou "Exceção aprovada" a ela daria sempre lista vazia, lida
+  // como "não aconteceu". O tipo que já está no endereço continua na lista,
+  // para o filtro não mostrar um valor que não existe nas opções.
+  const kindOptions = (Object.keys(KIND_LABELS) as AccountEntryKind[]).filter(
+    (kind) => !scoped || SCOPED_VISIBLE_KINDS.has(kind) || kind === list.filters.kind,
+  )
+
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <header className="flex flex-col gap-4">
@@ -270,7 +295,7 @@ export function PartnerAccount() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {!scoped && (
+            {canAdjust && (
               <button
                 type="button"
                 onClick={() => setAdjusting(true)}
@@ -347,7 +372,7 @@ export function PartnerAccount() {
             className={SELECT_CLASS}
           >
             <option value="">Todos</option>
-            {(Object.keys(KIND_LABELS) as AccountEntryKind[]).map((kind) => (
+            {kindOptions.map((kind) => (
               <option key={kind} value={kind}>
                 {KIND_LABELS[kind]}
               </option>
@@ -394,7 +419,7 @@ export function PartnerAccount() {
         </div>
       ) : (
         <>
-          {summaryQuery.isPending ? (
+          {summaryQuery.isPending || summaryQuery.isPlaceholderData ? (
             <div data-slot="summary-skeleton" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {Array.from({ length: 4 }, (_, i) => (
                 <div key={i} className="h-24 rounded-3xl bg-border/60 animate-pulse" />
@@ -464,7 +489,7 @@ export function PartnerAccount() {
         </>
       )}
 
-      {adjusting && !scoped && (
+      {adjusting && (
         <AccountAdjustmentDialog
           partnerId={partnerId}
           period={period}

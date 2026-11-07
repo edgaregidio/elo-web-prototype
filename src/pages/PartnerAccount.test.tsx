@@ -963,6 +963,76 @@ describe('PartnerAccount — central recortada por empresa/sala (PP-831/PP-842)'
     },
   )
 
+  it('"Lançar ajuste" só aparece depois que o resumo confirma a conta inteira', async () => {
+    mockSummary.mockReturnValue(new Promise(() => {}))
+    mockEntries.mockResolvedValue(page(LINHAS))
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+  })
+
+  it('com o resumo em erro, "Lançar ajuste" não é oferecido', async () => {
+    mockSummary.mockRejectedValue(new ApiError({ message: 'x', status: 500 }))
+    mockEntries.mockResolvedValue(page(LINHAS))
+    renderConta()
+    await screen.findByRole('alert')
+
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+  })
+
+  it('trocar o mês não devolve o ajuste, o saldo nem tira o aviso enquanto o resumo novo carrega', async () => {
+    comRecorte()
+    renderConta()
+    await screen.findByRole('note')
+
+    mockSummary.mockReturnValue(new Promise(() => {}))
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-05' } })
+    await waitFor(() =>
+      expect(mockSummary).toHaveBeenLastCalledWith('est-1', { period: '2026-05' }),
+    )
+
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Saldo após' })).not.toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent(/visão parcial/i)
+    // Os números do mês anterior não ficam na tela como se fossem do novo.
+    expect(document.querySelector('[data-slot="summary-skeleton"]')).not.toBeNull()
+  })
+
+  it('o filtro de tipo da recortada só oferece o que ela pode ver', async () => {
+    comRecorte()
+    renderConta()
+    await screen.findByRole('note')
+
+    const opcoes = within(screen.getByLabelText('Tipo'))
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+    expect(opcoes).toEqual([
+      'Todos',
+      'Consumo de voucher',
+      'Estorno de consumo',
+      'Pagamento de extrato',
+    ])
+  })
+
+  it('o tipo que já está no endereço continua entre as opções da recortada', async () => {
+    comRecorte()
+    renderConta({
+      url: `/financeiro/parceiros/est-1/conta?period=${PERIODO}&kind=MANUAL_ADJUSTMENT`,
+    })
+    await screen.findByRole('note')
+
+    expect(screen.getByLabelText('Tipo')).toHaveValue('MANUAL_ADJUSTMENT')
+  })
+
+  it('fora do recorte, o filtro de tipo oferece todos os tipos', async () => {
+    comDados()
+    renderConta()
+    await screen.findByText('A receber pelo parceiro')
+
+    expect(within(screen.getByLabelText('Tipo')).getAllByRole('option')).toHaveLength(7)
+  })
+
   it('o 403 SCOPED_ACCOUNT_CANNOT_ADJUST é dito em português no diálogo, nunca o texto cru', async () => {
     // A corrida: o diálogo abriu numa leitura que ainda não dizia `scoped`.
     comDados()

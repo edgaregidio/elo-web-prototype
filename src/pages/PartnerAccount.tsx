@@ -271,7 +271,7 @@ export function PartnerAccount() {
   const kindOutOfScope = Boolean(
     scoped &&
     list.filters.kind &&
-    list.filters.kind in KIND_LABELS &&
+    Object.hasOwn(KIND_LABELS, list.filters.kind) &&
     !SCOPED_VISIBLE_KINDS.has(list.filters.kind as AccountEntryKind),
   )
   const kindOptions = (Object.keys(KIND_LABELS) as AccountEntryKind[]).filter(
@@ -515,7 +515,9 @@ export function PartnerAccount() {
           onScopedRefusal={() => {
             // Nada foi gravado, mas o acesso mudou: o resumo (que diz `scoped`) e as
             // linhas em cache são da conta inteira, e a visão agora é recortada.
-            void queryClient.invalidateQueries({ queryKey: queryKeys.account.all(partnerId) })
+            // `reset`, não `invalidate`: os meses já visitados guardariam o resumo
+            // antigo e o serviriam como dado bom ao voltar a eles.
+            void queryClient.resetQueries({ queryKey: queryKeys.account.all(partnerId) })
           }}
         />
       )}

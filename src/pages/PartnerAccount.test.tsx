@@ -1123,6 +1123,62 @@ describe('PartnerAccount — central recortada por empresa/sala (PP-831/PP-842)'
     await waitFor(() => expect(mockEntries.mock.calls.length).toBeGreaterThan(entradasAntes))
   })
 
+  it('depois da recusa por recorte, um mês já visitado não volta com o resumo antigo', async () => {
+    comDados()
+    mockAdjust.mockRejectedValue(
+      new ApiError({
+        message: 'x',
+        status: 403,
+        responseBody: { code: 'SCOPED_ACCOUNT_CANNOT_ADJUST', message: 'scoped' },
+      }),
+    )
+    renderConta()
+    await screen.findByText('A receber pelo parceiro')
+    // Visita outro mês e volta: os dois resumos (conta inteira) ficam em cache.
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-05' } })
+    await waitFor(() =>
+      expect(mockSummary).toHaveBeenLastCalledWith('est-1', { period: '2026-05' }),
+    )
+    await screen.findByText('A receber pelo parceiro')
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: PERIODO } })
+    await screen.findByText('A receber pelo parceiro')
+
+    await userEvent.click(screen.getByRole('button', { name: /lançar ajuste/i }))
+    const dialogo = await screen.findByRole('dialog', { name: /lançar ajuste na conta/i })
+    await userEvent.click(within(dialogo).getByLabelText(/Entrada/))
+    await userEvent.type(within(dialogo).getByLabelText('Valor'), '10,00')
+    await userEvent.type(
+      within(dialogo).getByLabelText('Justificativa'),
+      'Uma justificativa válida',
+    )
+    // Daqui em diante a API responde recortado; o mês 2026-05 nem chega a responder.
+    mockSummary.mockImplementation((_id, params) =>
+      params?.period === '2026-05' ? new Promise(() => {}) : Promise.resolve(recortada()),
+    )
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Lançar ajuste' }))
+    await within(dialogo).findByRole('alert')
+    await screen.findByRole('note')
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }))
+
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-05' } })
+    await waitFor(() =>
+      expect(mockSummary).toHaveBeenLastCalledWith('est-1', { period: '2026-05' }),
+    )
+
+    expect(screen.queryByText('A receber pelo parceiro')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+  })
+
+  it('um tipo com nome de propriedade herdada (`constructor`) não é "fora do recorte"', async () => {
+    mockSummary.mockResolvedValue(recortada())
+    mockEntries.mockResolvedValue(page([]))
+    renderConta({ url: `/financeiro/parceiros/est-1/conta?period=${PERIODO}&kind=constructor` })
+
+    expect(
+      await screen.findByText('Nenhum lançamento neste período com esses filtros.'),
+    ).toBeInTheDocument()
+  })
+
   it('trocar de parceiro não herda o resumo (nem o ajuste) do parceiro anterior', async () => {
     // O inverso do perigo também vale: aqui est-1 é de conta inteira (com ajuste),
     // e o resumo de est-2 não chega. Nada de est-1 pode valer para est-2.

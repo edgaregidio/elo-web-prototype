@@ -315,11 +315,11 @@ function RequireEstablishment() {
  */
 function CentralArea() {
   const partnerArea = usePartnerArea()
-  const { pathname } = useLocation()
+  const { pathname, search, hash } = useLocation()
   if (partnerArea) {
     const idOrCode = matchPath('/vouchers/:idOrCode', pathname)?.params.idOrCode
     const target = idOrCode
-      ? `${PARTNER_HOME}/vouchers/${encodeURIComponent(idOrCode)}`
+      ? `${PARTNER_HOME}/vouchers/${encodeURIComponent(idOrCode)}${search}${hash}`
       : PARTNER_HOME
     return <Navigate to={target} replace />
   }

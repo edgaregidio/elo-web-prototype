@@ -921,6 +921,31 @@ describe('área do parceiro /parceiro (PP-526)', () => {
       },
     )
 
+    it('o redirecionamento do detalhe preserva a query e o hash do endereço (PP-828)', async () => {
+      asPartner()
+      permState.flags = [...permState.flags, 'canReadQrCodeAndCode']
+      const { location } = renderAt('/vouchers/4ER4LQ?origem=notificacao#linha-do-tempo', {
+        user: PARTNER_USER,
+      })
+      await waitFor(() =>
+        expect(location().pathname + location().search + location().hash).toBe(
+          '/parceiro/vouchers/4ER4LQ?origem=notificacao#linha-do-tempo',
+        ),
+      )
+    })
+
+    it('sem canReadQrCodeAndCode, o detalhe do parceiro mostra o cartão restrito, sem voltar ao início (PP-828)', async () => {
+      asPartner()
+      const { location } = renderAt('/vouchers/4ER4LQ', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro/vouchers/4ER4LQ'))
+      expect(
+        await screen.findByRole('heading', {
+          name: 'Disponível para o administrador do estabelecimento',
+        }),
+      ).toBeInTheDocument()
+      expect(screen.getByText(/consulta de vouchers não está liberada/i)).toBeInTheDocument()
+    })
+
     it('conta de parceiro na lista /vouchers continua indo para /parceiro (PP-828)', async () => {
       asPartner()
       const { location } = renderAt('/vouchers', { user: PARTNER_USER })

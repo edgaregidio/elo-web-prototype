@@ -6,6 +6,7 @@ import { createMemoryRouter, RouterProvider, type Location } from 'react-router-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
 import { apiRequest } from './lib/api/api-client'
+import { ApiError } from './lib/api/api-error'
 import { createLocationTracker } from './test/renderWithProviders'
 import { getUser } from './features/users/api/users-api'
 import type { User as ApiUser } from './features/users/types/user.types'
@@ -951,18 +952,37 @@ describe('área do parceiro /parceiro (PP-526)', () => {
       asPartner()
       permState.flags = [...permState.flags, 'canReadQrCodeAndCode']
       vi.mocked(apiRequest).mockClear()
-      renderAt('/vouchers/4ER4LQ', { user: PARTNER_USER })
+      const { location } = renderAt('/vouchers/4ER4LQ', { user: PARTNER_USER })
       await waitFor(() =>
         expect(apiRequest).toHaveBeenCalledWith(
           '/vouchers/4ER4LQ',
           expect.objectContaining({ op: 'voucher.get' }),
         ),
       )
+      expect(location().pathname).toBe('/parceiro/vouchers/4ER4LQ')
       expect(
         screen.queryByRole('heading', {
           name: 'Disponível para o administrador do estabelecimento',
         }),
       ).toBeNull()
+    })
+
+    it('voucher fora do escopo, pelo endereço central, mostra a mensagem do parceiro (PP-828)', async () => {
+      asPartner()
+      permState.flags = [...permState.flags, 'canReadQrCodeAndCode']
+      vi.mocked(apiRequest).mockImplementation((path: string) =>
+        path === '/vouchers/FORA01'
+          ? Promise.reject(new ApiError({ message: 'x', status: 404 }))
+          : new Promise(() => {}),
+      )
+      try {
+        const { location } = renderAt('/vouchers/FORA01', { user: PARTNER_USER })
+        expect(await screen.findByText('Não encontramos nenhum brinde.')).toBeInTheDocument()
+        expect(location().pathname).toBe('/parceiro/vouchers/FORA01')
+      } finally {
+        // Volta ao padrão do arquivo: toda chamada fica pendente.
+        vi.mocked(apiRequest).mockImplementation(() => new Promise(() => {}))
+      }
     })
 
     it('um segmento já codificado não é codificado de novo no redirecionamento (PP-828)', async () => {

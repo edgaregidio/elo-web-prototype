@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router-dom'
+import { Link, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { PartnerAccount } from './PartnerAccount'
@@ -842,5 +842,366 @@ describe('PartnerAccount — sem permissão que exponha totais (5.14)', () => {
     await screen.findByText(/K7M2QX/)
 
     expect(document.body.textContent).not.toMatch(/0,00/)
+  })
+})
+
+describe('PartnerAccount — central recortada por empresa/sala (PP-831/PP-842)', () => {
+  /**
+   * A resposta da central recortada COM permissão monetária: `scoped: true`, as
+   * somas do período, e NENHUM dos três saldos (são da conta inteira).
+   */
+  const recortada = (): AccountSummary => ({
+    establishmentId: 'est-1',
+    period: PERIODO,
+    asOf: '2026-06-30T15:00:00.000Z',
+    scoped: true,
+    creditsCents: 5000,
+    debitsCents: 0,
+    creditCount: 1,
+    debitCount: 0,
+    quantitativeCount: 0,
+  })
+
+  /** As linhas da recortada: só consumos do recorte, e sem `balanceAfterCents`. */
+  const linhasRecortadas = (): AccountEntry[] => {
+    const semSaldo: Partial<AccountEntry> = { ...entry({ id: 'e1' }) }
+    delete semSaldo.balanceAfterCents
+    return [semSaldo as AccountEntry]
+  }
+
+  const comRecorte = () => {
+    mockSummary.mockResolvedValue(recortada())
+    mockEntries.mockResolvedValue(page(linhasRecortadas()))
+  }
+
+  it('vê o valor de cada linha, mas não a coluna de saldo', async () => {
+    comRecorte()
+    renderConta()
+
+    const linha = (await screen.findByText(/K7M2QX/)).closest('tr')!
+    const cabecalhos = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim())
+    expect(cabecalhos).toEqual(['Data', 'Descrição', 'Tipo', 'Valor'])
+    const celulas = within(linha)
+      .getAllByRole('cell')
+      .map((td) => td.textContent?.replace(/\s+/g, ' ').trim())
+    expect(celulas).toHaveLength(4)
+    expect(celulas[3]).toMatch(/^\+R\$ 50,00$/)
+  })
+
+  it('não vê nenhum cartão de saldo; as entradas e saídas do período continuam', async () => {
+    comRecorte()
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+
+    expect(document.querySelector('[data-slot="current-balance"]')).not.toBeInTheDocument()
+    expect(screen.queryByText('Saldo inicial')).not.toBeInTheDocument()
+    expect(screen.queryByText('Saldo final')).not.toBeInTheDocument()
+    expect(screen.queryByText('A receber pelo parceiro')).not.toBeInTheDocument()
+    const resumo = document.querySelector('[data-slot="period-summary"]') as HTMLElement
+    expect(within(resumo).getByText('Entradas')).toBeInTheDocument()
+    expect(resumo.textContent).toMatch(/50,00/)
+    // O subtítulo não promete o saldo que ela não vê.
+    expect(screen.queryByText(/com o saldo depois dela/)).not.toBeInTheDocument()
+  })
+
+  it('não vê "Lançar ajuste"', async () => {
+    comRecorte()
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+  })
+
+  it('vê o aviso de visão parcial', async () => {
+    comRecorte()
+    renderConta()
+
+    const aviso = await screen.findByRole('note')
+    expect(aviso).toHaveTextContent(/visão parcial/i)
+    expect(aviso).toHaveTextContent(/empresas e salas do seu acesso/)
+    expect(aviso).toHaveTextContent(/sem o saldo da conta inteira/)
+  })
+
+  it('recortada sem permissão monetária: nenhum valor, nenhum ajuste, e o aviso', async () => {
+    mockSummary.mockResolvedValue({
+      establishmentId: 'est-1',
+      period: PERIODO,
+      asOf: '2026-06-30T15:00:00.000Z',
+      scoped: true,
+      creditCount: 1,
+      debitCount: 0,
+      quantitativeCount: 0,
+    })
+    mockEntries.mockResolvedValue(page(linhasRecortadas()))
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+
+    expect(document.body.textContent).not.toMatch(/R\$/)
+    const cabecalhos = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim())
+    expect(cabecalhos).toEqual(['Data', 'Descrição', 'Tipo'])
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent(/visão parcial/i)
+  })
+
+  it.each([
+    ['ausente (Pagana, parceiro, API anterior)', undefined],
+    ['false (central de tenant inteiro)', false],
+  ])(
+    'com `scoped` %s, a tela é a de sempre: saldo, "Saldo após", ajuste e nenhum aviso',
+    async (_rotulo, scoped) => {
+      mockSummary.mockResolvedValue(summary(scoped === undefined ? {} : { scoped }))
+      mockEntries.mockResolvedValue(page(LINHAS))
+      renderConta()
+      await screen.findByText(/K7M2QX/)
+
+      const cabecalhos = screen.getAllByRole('columnheader').map((th) => th.textContent?.trim())
+      expect(cabecalhos).toEqual(['Data', 'Descrição', 'Tipo', 'Valor', 'Saldo após'])
+      expect(screen.getByText('A receber pelo parceiro')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /lançar ajuste/i })).toBeInTheDocument()
+      expect(screen.queryByRole('note')).not.toBeInTheDocument()
+      expect(screen.getByText(/com o saldo depois dela/)).toBeInTheDocument()
+    },
+  )
+
+  it('"Lançar ajuste" só aparece depois que o resumo confirma a conta inteira', async () => {
+    mockSummary.mockReturnValue(new Promise(() => {}))
+    mockEntries.mockResolvedValue(page(LINHAS))
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+  })
+
+  it('com o resumo em erro, "Lançar ajuste" não é oferecido', async () => {
+    mockSummary.mockRejectedValue(new ApiError({ message: 'x', status: 500 }))
+    mockEntries.mockResolvedValue(page(LINHAS))
+    renderConta()
+    await screen.findByRole('alert')
+
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+  })
+
+  it('trocar o mês não devolve o ajuste, o saldo nem tira o aviso enquanto o resumo novo carrega', async () => {
+    comRecorte()
+    renderConta()
+    await screen.findByRole('note')
+
+    mockSummary.mockReturnValue(new Promise(() => {}))
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-05' } })
+    await waitFor(() =>
+      expect(mockSummary).toHaveBeenLastCalledWith('est-1', { period: '2026-05' }),
+    )
+
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Saldo após' })).not.toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent(/visão parcial/i)
+    // Os números do mês anterior não ficam na tela como se fossem do novo.
+    expect(document.querySelector('[data-slot="summary-skeleton"]')).not.toBeNull()
+  })
+
+  it('o filtro de tipo da recortada só oferece o que ela pode ver', async () => {
+    comRecorte()
+    renderConta()
+    await screen.findByRole('note')
+
+    const opcoes = within(screen.getByLabelText('Tipo'))
+      .getAllByRole('option')
+      .map((o) => o.textContent)
+    expect(opcoes).toEqual([
+      'Todos',
+      'Consumo de voucher',
+      'Estorno de consumo',
+      'Pagamento de extrato',
+    ])
+  })
+
+  it('o tipo que já está no endereço continua entre as opções da recortada', async () => {
+    comRecorte()
+    renderConta({
+      url: `/financeiro/parceiros/est-1/conta?period=${PERIODO}&kind=MANUAL_ADJUSTMENT`,
+    })
+    await screen.findByRole('note')
+
+    expect(screen.getByLabelText('Tipo')).toHaveValue('MANUAL_ADJUSTMENT')
+  })
+
+  it('um tipo fora do recorte, sem linhas, diz que não aparece na visão parcial — não que não houve', async () => {
+    mockSummary.mockResolvedValue(recortada())
+    mockEntries.mockResolvedValue(page([]))
+    renderConta({
+      url: `/financeiro/parceiros/est-1/conta?period=${PERIODO}&kind=MANUAL_ADJUSTMENT`,
+    })
+
+    expect(
+      await screen.findByText('Este tipo de lançamento não aparece na sua visão parcial da conta.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Nenhum lançamento neste período/)).not.toBeInTheDocument()
+  })
+
+  it('um tipo que não existe na URL não é tratado como "fora do recorte"', async () => {
+    mockSummary.mockResolvedValue(recortada())
+    mockEntries.mockResolvedValue(page([]))
+    renderConta({ url: `/financeiro/parceiros/est-1/conta?period=${PERIODO}&kind=FOO` })
+
+    expect(
+      await screen.findByText('Nenhum lançamento neste período com esses filtros.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/visão parcial da conta/)).not.toBeInTheDocument()
+  })
+
+  it('um tipo do recorte, sem linhas, segue com a frase dos filtros', async () => {
+    mockSummary.mockResolvedValue(recortada())
+    mockEntries.mockResolvedValue(page([]))
+    renderConta({
+      url: `/financeiro/parceiros/est-1/conta?period=${PERIODO}&kind=STATEMENT_PAID`,
+    })
+
+    expect(
+      await screen.findByText('Nenhum lançamento neste período com esses filtros.'),
+    ).toBeInTheDocument()
+  })
+
+  it('fora do recorte, o filtro de tipo oferece todos os tipos', async () => {
+    comDados()
+    renderConta()
+    await screen.findByText('A receber pelo parceiro')
+
+    expect(within(screen.getByLabelText('Tipo')).getAllByRole('option')).toHaveLength(7)
+  })
+
+  it('o 403 SCOPED_ACCOUNT_CANNOT_ADJUST é dito em português no diálogo, nunca o texto cru', async () => {
+    // O resumo em cache dizia conta inteira; o acesso mudou na sessão e a API recusa.
+    comDados()
+    mockAdjust.mockRejectedValue(
+      new ApiError({
+        message: 'x',
+        status: 403,
+        responseBody: {
+          code: 'SCOPED_ACCOUNT_CANNOT_ADJUST',
+          message:
+            'A company/sales-unit scoped account cannot post a manual adjustment: it moves the balance of the whole partner account',
+        },
+      }),
+    )
+    renderConta()
+    await screen.findByText(/K7M2QX/)
+    await userEvent.click(screen.getByRole('button', { name: /lançar ajuste/i }))
+    const dialogo = await screen.findByRole('dialog', { name: /lançar ajuste na conta/i })
+
+    await userEvent.click(within(dialogo).getByLabelText(/Entrada/))
+    await userEvent.type(within(dialogo).getByLabelText('Valor'), '10,00')
+    await userEvent.type(
+      within(dialogo).getByLabelText('Justificativa'),
+      'Uma justificativa válida',
+    )
+    mockSummary.mockResolvedValue(recortada())
+    const chamadasAntes = mockSummary.mock.calls.length
+    const entradasAntes = mockEntries.mock.calls.length
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Lançar ajuste' }))
+
+    const alerta = await within(dialogo).findByRole('alert')
+    expect(alerta).toHaveTextContent(/recortado por empresa ou sala/)
+    expect(alerta).toHaveTextContent(/saldo da conta inteira/)
+    expect(alerta.textContent).not.toContain('scoped account')
+    // Não é a frase genérica do 403 sem código.
+    expect(alerta.textContent).not.toContain('Seu perfil não pode lançar ajuste')
+
+    // E o resumo é relido: agora recortado, a página tira o ajuste do cabeçalho.
+    await waitFor(() => expect(mockSummary.mock.calls.length).toBeGreaterThan(chamadasAntes))
+    await waitFor(() =>
+      expect(
+        screen
+          .queryAllByRole('button', { name: /lançar ajuste/i })
+          .filter((b) => !dialogo.contains(b)),
+      ).toHaveLength(0),
+    )
+    expect(screen.getByRole('note')).toHaveTextContent(/visão parcial/i)
+    // O diálogo fica aberto com a explicação, mas travado: repetir só repetiria o 403.
+    expect(within(dialogo).getByRole('button', { name: 'Lançar ajuste' })).toBeDisabled()
+    expect(mockAdjust).toHaveBeenCalledTimes(1)
+    // O acesso mudou: as linhas em cache (da conta inteira) também são relidas.
+    await waitFor(() => expect(mockEntries.mock.calls.length).toBeGreaterThan(entradasAntes))
+  })
+
+  it('depois da recusa por recorte, um mês já visitado não volta com o resumo antigo', async () => {
+    comDados()
+    mockAdjust.mockRejectedValue(
+      new ApiError({
+        message: 'x',
+        status: 403,
+        responseBody: { code: 'SCOPED_ACCOUNT_CANNOT_ADJUST', message: 'scoped' },
+      }),
+    )
+    renderConta()
+    await screen.findByText('A receber pelo parceiro')
+    // Visita outro mês e volta: os dois resumos (conta inteira) ficam em cache.
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-05' } })
+    await waitFor(() =>
+      expect(mockSummary).toHaveBeenLastCalledWith('est-1', { period: '2026-05' }),
+    )
+    await screen.findByText('A receber pelo parceiro')
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: PERIODO } })
+    await screen.findByText('A receber pelo parceiro')
+
+    await userEvent.click(screen.getByRole('button', { name: /lançar ajuste/i }))
+    const dialogo = await screen.findByRole('dialog', { name: /lançar ajuste na conta/i })
+    await userEvent.click(within(dialogo).getByLabelText(/Entrada/))
+    await userEvent.type(within(dialogo).getByLabelText('Valor'), '10,00')
+    await userEvent.type(
+      within(dialogo).getByLabelText('Justificativa'),
+      'Uma justificativa válida',
+    )
+    // Daqui em diante a API responde recortado; o mês 2026-05 nem chega a responder.
+    mockSummary.mockImplementation((_id, params) =>
+      params?.period === '2026-05' ? new Promise(() => {}) : Promise.resolve(recortada()),
+    )
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Lançar ajuste' }))
+    await within(dialogo).findByRole('alert')
+    await screen.findByRole('note')
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }))
+
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-05' } })
+    await waitFor(() =>
+      expect(mockSummary).toHaveBeenLastCalledWith('est-1', { period: '2026-05' }),
+    )
+
+    expect(screen.queryByText('A receber pelo parceiro')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+  })
+
+  it('um tipo com nome de propriedade herdada (`constructor`) não é "fora do recorte"', async () => {
+    mockSummary.mockResolvedValue(recortada())
+    mockEntries.mockResolvedValue(page([]))
+    renderConta({ url: `/financeiro/parceiros/est-1/conta?period=${PERIODO}&kind=constructor` })
+
+    expect(
+      await screen.findByText('Nenhum lançamento neste período com esses filtros.'),
+    ).toBeInTheDocument()
+  })
+
+  it('trocar de parceiro não herda o resumo (nem o ajuste) do parceiro anterior', async () => {
+    // O inverso do perigo também vale: aqui est-1 é de conta inteira (com ajuste),
+    // e o resumo de est-2 não chega. Nada de est-1 pode valer para est-2.
+    comDados()
+    renderWithProviders(
+      <>
+        <Routes>
+          <Route path="/financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
+        </Routes>
+        <Link to={`/financeiro/parceiros/est-2/conta?period=${PERIODO}`}>ir para est-2</Link>
+      </>,
+      { user: REVISOR, initialEntries: [`/financeiro/parceiros/est-1/conta?period=${PERIODO}`] },
+    )
+    await screen.findByText('A receber pelo parceiro')
+    expect(screen.getByRole('button', { name: /lançar ajuste/i })).toBeInTheDocument()
+
+    mockSummary.mockImplementation((id) =>
+      id === 'est-2' ? new Promise(() => {}) : Promise.resolve(summary()),
+    )
+    await userEvent.click(screen.getByRole('link', { name: 'ir para est-2' }))
+    await waitFor(() => expect(mockSummary).toHaveBeenLastCalledWith('est-2', { period: PERIODO }))
+
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('A receber pelo parceiro')).not.toBeInTheDocument()
   })
 })

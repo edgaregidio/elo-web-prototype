@@ -97,6 +97,11 @@ export function AccountAdjustmentDialog({
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
             ACCOUNT_ADJUSTMENT_NOTE_INVALID: `A justificativa é obrigatória e precisa ter entre ${ADJUSTMENT_NOTE_MIN_LENGTH} e ${ADJUSTMENT_NOTE_MAX_LENGTH} caracteres.`,
+            // PP-831: a central recortada por empresa/sala não lança ajuste — ele
+            // não tem empresa e move o saldo da conta inteira. A tela já esconde o
+            // botão para ela; isto cobre a corrida (o resumo ainda não chegou).
+            SCOPED_ACCOUNT_CANNOT_ADJUST:
+              'Seu acesso é recortado por empresa ou sala, e o ajuste mexe no saldo da conta inteira do parceiro. Peça a quem vê a conta toda para lançá-lo.',
           },
           byStatus: {
             400: 'Confira o valor e a data do ajuste.',

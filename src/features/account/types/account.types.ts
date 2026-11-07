@@ -23,6 +23,17 @@ export interface AccountSummary {
   /** `YYYY-MM`. */
   period: string
   asOf: string
+  /**
+   * `true` para a central recortada por empresa/sala sem
+   * `canViewTenantWideStatements` (PP-831): as somas e contagens são só das linhas
+   * do recorte dela (consumos e pagamentos de extrato da sua estrutura — exceções e
+   * ajustes manuais ficam de fora) e os TRÊS saldos (`currentBalanceCents`,
+   * `openingBalanceCents`, `closingBalanceCents`) vêm ausentes, também com
+   * permissão monetária: são saldos da conta inteira. Nas linhas,
+   * `balanceAfterCents` também falta. Ausente ou `false` para Pagana, o parceiro e
+   * a central de tenant inteiro, que leem a conta inteira.
+   */
+  scoped?: boolean
   /** A soma de TODOS os lançamentos: o que a GAV deve ao parceiro agora (negativo = crédito da GAV). */
   currentBalanceCents?: number
   openingBalanceCents?: number
@@ -66,7 +77,7 @@ export interface AccountEntry {
   quantity: number
   /** Linha de referência quantitativa (cortesia): contada, nunca somada. */
   quantitative: boolean
-  /** O saldo DEPOIS desta linha. Ausente sem permissão monetária. */
+  /** O saldo DEPOIS desta linha. Ausente sem permissão monetária e na conta recortada. */
   balanceAfterCents?: number
   note: string | null
   createdByUserId: string | null

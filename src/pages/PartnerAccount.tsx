@@ -2,7 +2,7 @@ import { COURTESY_LABEL } from '../features/vouchers/voucher-value'
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Download, Loader2, Plus } from 'lucide-react'
+import { ArrowLeft, Download, Info, Loader2, Plus } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
 import { getEstablishment } from '../features/establishments/api/establishments-api'
@@ -19,6 +19,7 @@ import {
   exportFiltersFrom,
   formatEntryAmount,
   hasAccountValues,
+  isScopedAccount,
 } from '../features/account/account'
 import { AccountAdjustmentDialog } from '../features/account/components/AccountAdjustmentDialog'
 import { AccountSummaryCard } from '../features/account/components/AccountSummaryCard'
@@ -71,7 +72,15 @@ const READ_ERRORS = {
   fallback: 'Não foi possível carregar a conta do parceiro.',
 } as const
 
-function EntryRow({ entry, showValues }: { entry: AccountEntry; showValues: boolean }) {
+function EntryRow({
+  entry,
+  showValues,
+  showBalance,
+}: {
+  entry: AccountEntry
+  showValues: boolean
+  showBalance: boolean
+}) {
   const amount = formatEntryAmount(entry)
   return (
     <tr
@@ -100,18 +109,18 @@ function EntryRow({ entry, showValues }: { entry: AccountEntry; showValues: bool
         </span>
       </td>
       {showValues && (
-        <>
-          <td className={`${TD_CLASS} text-right font-bold`}>
-            {amount ?? (
-              <span className="text-xs font-black uppercase tracking-wide text-text-muted">
-                {COURTESY_LABEL}
-              </span>
-            )}
-          </td>
-          <td className={`${TD_CLASS} text-right font-bold`}>
-            {formatCentsBRL(entry.balanceAfterCents)}
-          </td>
-        </>
+        <td className={`${TD_CLASS} text-right font-bold`}>
+          {amount ?? (
+            <span className="text-xs font-black uppercase tracking-wide text-text-muted">
+              {COURTESY_LABEL}
+            </span>
+          )}
+        </td>
+      )}
+      {showBalance && (
+        <td className={`${TD_CLASS} text-right font-bold`}>
+          {formatCentsBRL(entry.balanceAfterCents)}
+        </td>
       )}
     </tr>
   )
@@ -172,6 +181,15 @@ export function PartnerAccount() {
   // monetária; ver `account.types.ts`. Decidido pela resposta do RESUMO, que é
   // quem diz o que este chamador pode ver, e só depois de ela chegar.
   const showValues = !(summaryQuery.isSuccess && !hasAccountValues(summaryQuery.data))
+
+  // A central recortada por empresa/sala (PP-831) vê as linhas do seu recorte,
+  // com valor quando tem permissão monetária, mas nenhum saldo: o saldo é da
+  // conta inteira e, por diferença, revelaria as outras empresas/salas. Também
+  // não lança ajuste — ele não tem empresa e move o saldo da conta inteira (a
+  // API recusa com `SCOPED_ACCOUNT_CANNOT_ADJUST`).
+  const scoped = isScopedAccount(summaryQuery.data)
+  const showBalance = showValues && !scoped
+  const columnCount = 3 + (showValues ? 1 : 0) + (showBalance ? 1 : 0)
 
   const readError = summaryQuery.isError
     ? describeApiError(summaryQuery.error, READ_ERRORS)
@@ -245,18 +263,22 @@ export function PartnerAccount() {
               {partnerName ? (
                 <span className="font-black text-text-base">{partnerName} — </span>
               ) : null}
-              Cada entrada e saída, com o saldo depois dela, como um extrato bancário.
+              {scoped
+                ? 'Cada entrada e saída do seu recorte, como um extrato bancário.'
+                : 'Cada entrada e saída, com o saldo depois dela, como um extrato bancário.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setAdjusting(true)}
-              className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-black text-white cursor-pointer"
-            >
-              <Plus size={18} /> Lançar ajuste
-            </button>
+            {!scoped && (
+              <button
+                type="button"
+                onClick={() => setAdjusting(true)}
+                className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-black text-white cursor-pointer"
+              >
+                <Plus size={18} /> Lançar ajuste
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void handleExport('pdf')}
@@ -286,6 +308,20 @@ export function PartnerAccount() {
           </div>
         </div>
       </header>
+
+      {scoped && (
+        <div
+          role="note"
+          data-slot="scoped-account-notice"
+          className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-700 dark:text-amber-400"
+        >
+          <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <p>
+            Visão parcial: aparecem só os consumos e pagamentos das empresas e salas do seu acesso,
+            sem o saldo da conta inteira.
+          </p>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1">
@@ -376,19 +412,15 @@ export function PartnerAccount() {
                     <th className={TH_CLASS}>Data</th>
                     <th className={TH_CLASS}>Descrição</th>
                     <th className={TH_CLASS}>Tipo</th>
-                    {showValues && (
-                      <>
-                        <th className={`${TH_CLASS} text-right`}>Valor</th>
-                        <th className={`${TH_CLASS} text-right`}>Saldo após</th>
-                      </>
-                    )}
+                    {showValues && <th className={`${TH_CLASS} text-right`}>Valor</th>}
+                    {showBalance && <th className={`${TH_CLASS} text-right`}>Saldo após</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
                   {entriesQuery.isPending ? (
                     Array.from({ length: 6 }, (_, i) => (
                       <tr key={i} data-slot="skeleton-row">
-                        {Array.from({ length: showValues ? 5 : 3 }, (_c, j) => (
+                        {Array.from({ length: columnCount }, (_c, j) => (
                           <td key={j} className="px-5 py-5">
                             <div className="h-4 rounded-lg bg-border/60 animate-pulse" />
                           </td>
@@ -398,7 +430,7 @@ export function PartnerAccount() {
                   ) : items.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={showValues ? 5 : 3}
+                        colSpan={columnCount}
                         data-slot="empty"
                         className="px-5 py-12 text-center text-sm font-bold text-text-muted"
                       >
@@ -409,7 +441,12 @@ export function PartnerAccount() {
                     </tr>
                   ) : (
                     items.map((entry) => (
-                      <EntryRow key={entry.id} entry={entry} showValues={showValues} />
+                      <EntryRow
+                        key={entry.id}
+                        entry={entry}
+                        showValues={showValues}
+                        showBalance={showBalance}
+                      />
                     ))
                   )}
                 </tbody>
@@ -427,7 +464,7 @@ export function PartnerAccount() {
         </>
       )}
 
-      {adjusting && (
+      {adjusting && !scoped && (
         <AccountAdjustmentDialog
           partnerId={partnerId}
           period={period}

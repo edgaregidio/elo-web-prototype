@@ -1038,6 +1038,17 @@ describe('PartnerAccount — central recortada por empresa/sala (PP-831/PP-842)'
     expect(screen.queryByText(/Nenhum lançamento neste período/)).not.toBeInTheDocument()
   })
 
+  it('um tipo que não existe na URL não é tratado como "fora do recorte"', async () => {
+    mockSummary.mockResolvedValue(recortada())
+    mockEntries.mockResolvedValue(page([]))
+    renderConta({ url: `/financeiro/parceiros/est-1/conta?period=${PERIODO}&kind=FOO` })
+
+    expect(
+      await screen.findByText('Nenhum lançamento neste período com esses filtros.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/visão parcial da conta/)).not.toBeInTheDocument()
+  })
+
   it('um tipo do recorte, sem linhas, segue com a frase dos filtros', async () => {
     mockSummary.mockResolvedValue(recortada())
     mockEntries.mockResolvedValue(page([]))
@@ -1108,8 +1119,8 @@ describe('PartnerAccount — central recortada por empresa/sala (PP-831/PP-842)'
     // O diálogo fica aberto com a explicação, mas travado: repetir só repetiria o 403.
     expect(within(dialogo).getByRole('button', { name: 'Lançar ajuste' })).toBeDisabled()
     expect(mockAdjust).toHaveBeenCalledTimes(1)
-    // Nada foi gravado: só o resumo é relido, as linhas não.
-    expect(mockEntries).toHaveBeenCalledTimes(entradasAntes)
+    // O acesso mudou: as linhas em cache (da conta inteira) também são relidas.
+    await waitFor(() => expect(mockEntries.mock.calls.length).toBeGreaterThan(entradasAntes))
   })
 
   it('trocar de parceiro não herda o resumo (nem o ajuste) do parceiro anterior', async () => {

@@ -269,7 +269,10 @@ export function PartnerAccount() {
   // Um tipo fora do recorte (vindo de um link compartilhado) volta sempre vazio:
   // dizer "nenhum lançamento" seria afirmar que não aconteceu.
   const kindOutOfScope = Boolean(
-    scoped && list.filters.kind && !SCOPED_VISIBLE_KINDS.has(list.filters.kind as AccountEntryKind),
+    scoped &&
+    list.filters.kind &&
+    list.filters.kind in KIND_LABELS &&
+    !SCOPED_VISIBLE_KINDS.has(list.filters.kind as AccountEntryKind),
   )
   const kindOptions = (Object.keys(KIND_LABELS) as AccountEntryKind[]).filter(
     (kind) => !scoped || SCOPED_VISIBLE_KINDS.has(kind) || kind === list.filters.kind,
@@ -510,10 +513,9 @@ export function PartnerAccount() {
             void queryClient.invalidateQueries({ queryKey: queryKeys.account.all(partnerId) })
           }}
           onScopedRefusal={() => {
-            // Nada foi gravado: só o resumo, que é quem diz `scoped`, precisa ser relido.
-            void queryClient.invalidateQueries({
-              queryKey: [...queryKeys.account.all(partnerId), 'summary'],
-            })
+            // Nada foi gravado, mas o acesso mudou: o resumo (que diz `scoped`) e as
+            // linhas em cache são da conta inteira, e a visão agora é recortada.
+            void queryClient.invalidateQueries({ queryKey: queryKeys.account.all(partnerId) })
           }}
         />
       )}

@@ -317,10 +317,8 @@ function CentralArea() {
   const partnerArea = usePartnerArea()
   const { pathname, search, hash } = useLocation()
   if (partnerArea) {
-    const idOrCode = matchPath('/vouchers/:idOrCode', pathname)?.params.idOrCode
-    const target = idOrCode
-      ? `${PARTNER_HOME}/vouchers/${encodeURIComponent(idOrCode)}${search}${hash}`
-      : PARTNER_HOME
+    const isVoucherDetail = matchPath('/vouchers/:idOrCode', pathname)
+    const target = isVoucherDetail ? `${PARTNER_HOME}${pathname}${search}${hash}` : PARTNER_HOME
     return <Navigate to={target} replace />
   }
   return <Outlet />

@@ -64,7 +64,13 @@ export function recentBillings(
     .slice(0, limit)
 }
 
-/** A soma, ou `null` se a lista é vazia ou algum valor não é número. */
+/**
+ * A soma, ou `null` se a lista é vazia ou algum valor não é número. Vazia é
+ * `null` aqui (e 0 em `summarizeDashboard`) de propósito: uma linha deste
+ * bloco é um faturamento, e sem extrato não há repasse a anotar ao lado da
+ * data; o cartão do mês, ao contrário, soma o período inteiro, e período sem
+ * extrato é repasse zero de verdade (para quem tem acesso).
+ */
 function sumKnownCents(values: Array<number | null | undefined>): number | null {
   if (values.length === 0) return null
   let sum = 0

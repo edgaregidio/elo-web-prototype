@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
+import { usePermission } from '../../../features/auth/hooks/use-permission'
+import { hasDashboardValueAccess } from '../../../features/dashboard/dashboard-value-access'
 import { LineSeries } from '../../../components/charts/LineSeries'
 import { getDashboardSeries } from '../../../features/reports/api/reports-api'
 import type { ReportColumn } from '../../../features/reports/report-columns'
@@ -14,9 +16,13 @@ const SERIES = [
   { key: 'expired', label: 'Vencidos' },
 ]
 
-import { summarizeSeriesRows, type SeriesRow as Row } from './series-total'
+import { seriesHasValue, summarizeSeriesRows, type SeriesRow as Row } from './series-total'
 
 export function OverviewTab({ ctx }: { ctx: ReportContext }) {
+  // PP-829: a mesma regra da API (PP-773) — contra uma API anterior, que ainda
+  // manda `consumedValueCents`, quem não tem acesso também não vê o valor.
+  const { can, isCentral } = usePermission()
+  const valueAccess = hasDashboardValueAccess(can, isCentral)
   const query = useQuery({
     queryKey: queryKeys.dashboard.series(ctx.scope as Record<string, unknown>),
     queryFn: () => getDashboardSeries(ctx.scope),
@@ -26,7 +32,7 @@ export function OverviewTab({ ctx }: { ctx: ReportContext }) {
     <ReportState query={query} isEmpty={(points) => points.length === 0}>
       {(points) => {
         const rows: Row[] = points.map((p) => ({ ...p, label: monthLabel(p.period) }))
-        const hasValue = points.some((p) => typeof p.consumedValueCents === 'number')
+        const hasValue = valueAccess && seriesHasValue(points)
         const columns: ReportColumn<Row>[] = [
           { key: 'label', header: 'Mês', kind: 'text', value: (r) => r.label },
           { key: 'issued', header: 'Emitidos', kind: 'int', value: (r) => r.issued },

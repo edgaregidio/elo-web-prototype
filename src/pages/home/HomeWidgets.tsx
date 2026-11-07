@@ -63,8 +63,8 @@ function useStructureFilteredUnavailable(structureFiltered: boolean): string | n
  * repasse vem `null`). O valor em si ainda pode faltar; quem chama confere.
  */
 function useDashboardValueVisible(structureFiltered: boolean): boolean {
-  const { can, isCentral, canViewMonetaryTotals } = usePermission()
-  return canViewMonetaryTotals && hasDashboardValueAccess(can, isCentral) && !structureFiltered
+  const { can, isCentral } = usePermission()
+  return hasDashboardValueAccess(can, isCentral) && !structureFiltered
 }
 
 /** Os grupos em que os widgets de um bloco aparecem, nesta ordem. */

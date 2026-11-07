@@ -12,7 +12,7 @@ export type SeriesRow = DashboardSeriesPoint & { label: string }
 export function summarizeSeriesRows(points: DashboardSeriesPoint[]): SeriesRow {
   const sum = (pick: (p: DashboardSeriesPoint) => number | null | undefined) =>
     points.reduce((acc, p) => acc + (pick(p) ?? 0), 0)
-  const hasValue = points.some((p) => typeof p.consumedValueCents === 'number')
+  const hasValue = seriesHasValue(points)
   return {
     label: 'Total',
     period: 'total',
@@ -23,4 +23,13 @@ export function summarizeSeriesRows(points: DashboardSeriesPoint[]): SeriesRow {
     quantitativeCount: sum((p) => p.quantitativeCount),
     consumedValueCents: hasValue ? sum((p) => p.consumedValueCents) : null,
   }
+}
+
+/**
+ * Se a série traz o valor consumido: TODO mês com número. A API manda o campo
+ * igual em todos os pontos de uma resposta; um mês sem ele faria do Total uma
+ * soma parcial apresentada como completa — então nada de valor (PP-829).
+ */
+export function seriesHasValue(points: DashboardSeriesPoint[]): boolean {
+  return points.length > 0 && points.every((p) => typeof p.consumedValueCents === 'number')
 }

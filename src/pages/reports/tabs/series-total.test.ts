@@ -34,4 +34,13 @@ describe('summarizeSeriesRows', () => {
       summarizeSeriesRows([point(), point({ period: '2026-08' })]).consumedValueCents,
     ).toBeNull()
   })
+
+  it('um mês com valor e outro sem: sem valor no Total, nunca soma parcial', () => {
+    expect(
+      summarizeSeriesRows([
+        point({ consumedValueCents: 4000 }),
+        point({ period: '2026-08', consumedValueCents: null }),
+      ]).consumedValueCents,
+    ).toBeNull()
+  })
 })

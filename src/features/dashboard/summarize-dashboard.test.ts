@@ -143,4 +143,41 @@ describe('summarizeDashboard', () => {
       summarizeDashboard([row({ issuedCount: 2, quantitativeIssuedCount: 2 })]).usageRate,
     ).toBeNull()
   })
+
+  // PP-829: a API omite `totalDueCents` sem acesso ao extrato detalhado (PP-773).
+  describe('repasse ausente (PP-829)', () => {
+    it('extrato sem o campo: repasse null, nunca zero', () => {
+      expect(
+        summarizeDashboard([row({ statements: [{ period: '2026-09', status: 'OPEN' }] })])
+          .totalDueCents,
+      ).toBeNull()
+    })
+
+    it('um extrato sem valor no meio de outros com valor: null, nunca total parcial', () => {
+      expect(
+        summarizeDashboard([
+          row({ statements: [{ period: '2026-09', status: 'OPEN', totalDueCents: 1500 }] }),
+          row({ statements: [{ period: '2026-09', status: 'OPEN', totalDueCents: null }] }),
+          row({ statements: [{ period: '2026-09', status: 'OPEN', totalDueCents: 700 }] }),
+        ]).totalDueCents,
+      ).toBeNull()
+    })
+
+    it('leitura ao vivo (`null` em todo extrato): null', () => {
+      expect(
+        summarizeDashboard([
+          row({ statements: [{ period: '2026-09', status: 'OPEN', totalDueCents: null }] }),
+        ]).totalDueCents,
+      ).toBeNull()
+    })
+
+    it('API anterior (campo presente): soma como antes', () => {
+      expect(
+        summarizeDashboard([
+          row({ statements: [{ period: '2026-09', status: 'OPEN', totalDueCents: 1500 }] }),
+          row({ statements: [{ period: '2026-09', status: 'PAID', totalDueCents: 0 }] }),
+        ]).totalDueCents,
+      ).toBe(1500)
+    })
+  })
 })

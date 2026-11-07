@@ -25,8 +25,13 @@ export interface DashboardSeriesPoint {
   consumed: number
   expired: number
   cancelled: number
-  /** `null` com recorte de empresa/sala: o repasse é por parceiro e não se divide. */
-  consumedValueCents: number | null
+  /**
+   * `null` com leitura ao vivo (recorte de empresa/sala, ou a central limitada
+   * por vínculo, PP-758): o repasse é por parceiro e não se divide. AUSENTE
+   * para quem não tem acesso ao extrato detalhado (PP-773): ausência é "sem
+   * valor", nunca zero (PP-829).
+   */
+  consumedValueCents?: number | null
   quantitativeCount: number
 }
 

@@ -8,7 +8,13 @@ export interface RecentBilling {
   active: boolean
   /** ISO 8601 — nunca nulo aqui: parceiro sem faturamento não vira linha. */
   lastConsumptionAt: string
-  totalDueCents: number
+  /**
+   * A soma do repasse dos extratos do parceiro no período, ou `null` quando
+   * não há valor a mostrar: algum extrato sem `totalDueCents` (ausente para
+   * quem não tem acesso ao extrato detalhado, PP-773; `null` na leitura ao
+   * vivo) ou nenhum extrato. Nunca um "R$ 0,00" no lugar do ausente (PP-829).
+   */
+  totalDueCents: number | null
 }
 
 /** Quantos parceiros o bloco mostra. */
@@ -48,10 +54,7 @@ export function recentBillings(
       name: entry.establishment.name,
       active: entry.active,
       lastConsumptionAt: entry.lastConsumptionAt as string,
-      totalDueCents: entry.statements.reduce(
-        (sum, statement) => sum + (statement.totalDueCents ?? 0),
-        0,
-      ),
+      totalDueCents: sumKnownCents(entry.statements.map((statement) => statement.totalDueCents)),
     }))
     .sort(
       (a, b) =>
@@ -59,4 +62,15 @@ export function recentBillings(
         a.name.localeCompare(b.name, 'pt-BR'),
     )
     .slice(0, limit)
+}
+
+/** A soma, ou `null` se a lista é vazia ou algum valor não é número. */
+function sumKnownCents(values: Array<number | null | undefined>): number | null {
+  if (values.length === 0) return null
+  let sum = 0
+  for (const value of values) {
+    if (typeof value !== 'number') return null
+    sum += value
+  }
+  return sum
 }

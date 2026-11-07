@@ -44,7 +44,7 @@ export function OverviewTab({ ctx }: { ctx: ReportContext }) {
                   key: 'consumedValueCents',
                   header: 'Valor consumido',
                   kind: 'brl' as const,
-                  value: (r: Row) => r.consumedValueCents,
+                  value: (r: Row) => r.consumedValueCents ?? null,
                 },
               ]
             : []),

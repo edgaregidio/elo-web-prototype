@@ -1,7 +1,7 @@
 import { COURTESY_LABEL } from '../features/vouchers/voucher-value'
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Download, Info, Loader2, Plus } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { PaginationControl } from '../components/common/PaginationControl'
@@ -170,8 +170,11 @@ export function PartnerAccount() {
     // `scoped` e a presença dos valores — até o novo chegar. Sem isto, a central
     // recortada voltava a ver "Lançar ajuste" e a coluna de saldo a cada troca.
     // Os números dele não aparecem: enquanto é placeholder, a tela mostra o
-    // esqueleto, como antes.
-    placeholderData: keepPreviousData,
+    // esqueleto, como antes. Só o resumo do MESMO parceiro serve: trocar de
+    // parceiro com a tela montada (só o parâmetro da rota muda) não pode herdar
+    // o `scoped` de outra conta.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === partnerId ? previous : undefined,
   })
 
   const entriesParams = useMemo<ListAccountEntriesParams>(

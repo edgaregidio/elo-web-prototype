@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, Routes } from 'react-router-dom'
+import { Link, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { paganaUser, renderWithProviders } from '../test/renderWithProviders'
 import { PartnerAccount } from './PartnerAccount'
@@ -1034,7 +1034,7 @@ describe('PartnerAccount — central recortada por empresa/sala (PP-831/PP-842)'
   })
 
   it('o 403 SCOPED_ACCOUNT_CANNOT_ADJUST é dito em português no diálogo, nunca o texto cru', async () => {
-    // A corrida: o diálogo abriu numa leitura que ainda não dizia `scoped`.
+    // O resumo em cache dizia conta inteira; o acesso mudou na sessão e a API recusa.
     comDados()
     mockAdjust.mockRejectedValue(
       new ApiError({
@@ -1058,6 +1058,8 @@ describe('PartnerAccount — central recortada por empresa/sala (PP-831/PP-842)'
       within(dialogo).getByLabelText('Justificativa'),
       'Uma justificativa válida',
     )
+    mockSummary.mockResolvedValue(recortada())
+    const chamadasAntes = mockSummary.mock.calls.length
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Lançar ajuste' }))
 
     const alerta = await within(dialogo).findByRole('alert')
@@ -1066,5 +1068,42 @@ describe('PartnerAccount — central recortada por empresa/sala (PP-831/PP-842)'
     expect(alerta.textContent).not.toContain('scoped account')
     // Não é a frase genérica do 403 sem código.
     expect(alerta.textContent).not.toContain('Seu perfil não pode lançar ajuste')
+
+    // E o resumo é relido: agora recortado, a página tira o ajuste do cabeçalho.
+    await waitFor(() => expect(mockSummary.mock.calls.length).toBeGreaterThan(chamadasAntes))
+    await waitFor(() =>
+      expect(
+        screen
+          .queryAllByRole('button', { name: /lançar ajuste/i })
+          .filter((b) => !dialogo.contains(b)),
+      ).toHaveLength(0),
+    )
+    expect(screen.getByRole('note')).toHaveTextContent(/visão parcial/i)
+  })
+
+  it('trocar de parceiro não herda o resumo (nem o ajuste) do parceiro anterior', async () => {
+    // O inverso do perigo também vale: aqui est-1 é de conta inteira (com ajuste),
+    // e o resumo de est-2 não chega. Nada de est-1 pode valer para est-2.
+    comDados()
+    renderWithProviders(
+      <>
+        <Routes>
+          <Route path="/financeiro/parceiros/:partnerId/conta" element={<PartnerAccount />} />
+        </Routes>
+        <Link to={`/financeiro/parceiros/est-2/conta?period=${PERIODO}`}>ir para est-2</Link>
+      </>,
+      { user: REVISOR, initialEntries: [`/financeiro/parceiros/est-1/conta?period=${PERIODO}`] },
+    )
+    await screen.findByText('A receber pelo parceiro')
+    expect(screen.getByRole('button', { name: /lançar ajuste/i })).toBeInTheDocument()
+
+    mockSummary.mockImplementation((id) =>
+      id === 'est-2' ? new Promise(() => {}) : Promise.resolve(summary()),
+    )
+    await userEvent.click(screen.getByRole('link', { name: 'ir para est-2' }))
+    await waitFor(() => expect(mockSummary).toHaveBeenLastCalledWith('est-2', { period: PERIODO }))
+
+    expect(screen.queryByRole('button', { name: /lançar ajuste/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('A receber pelo parceiro')).not.toBeInTheDocument()
   })
 })

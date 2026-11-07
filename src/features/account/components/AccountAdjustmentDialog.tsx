@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { queryKeys } from '../../../lib/query/query-keys'
+import { ApiError } from '../../../lib/api/api-error'
 import { createAccountAdjustment } from '../api/account-api'
 import {
   ADJUSTMENT_NOTE_MAX_LENGTH,
@@ -56,6 +58,8 @@ export function AccountAdjustmentDialog({
   // entre o clique e o re-render que desabilita o botão. A ref é síncrona.
   const submittingRef = useRef(false)
 
+  const queryClient = useQueryClient()
+
   const mutation = useMutation({
     mutationFn: () =>
       createAccountAdjustment(partnerId, {
@@ -92,14 +96,20 @@ export function AccountAdjustmentDialog({
       await mutation.mutateAsync()
       onPosted()
     } catch (err) {
+      // A recusa por recorte diz que o resumo em tela já não vale: relido, ele
+      // traz `scoped: true` e a página esconde o ajuste e os saldos.
+      if (err instanceof ApiError && err.code === 'SCOPED_ACCOUNT_CANNOT_ADJUST') {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.account.all(partnerId) })
+      }
       setRefusal(
         describeApiError(err, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
             ACCOUNT_ADJUSTMENT_NOTE_INVALID: `A justificativa é obrigatória e precisa ter entre ${ADJUSTMENT_NOTE_MIN_LENGTH} e ${ADJUSTMENT_NOTE_MAX_LENGTH} caracteres.`,
             // PP-831: a central recortada por empresa/sala não lança ajuste — ele
-            // não tem empresa e move o saldo da conta inteira. A tela já esconde o
-            // botão para ela; isto cobre a corrida (o resumo ainda não chegou).
+            // não tem empresa e move o saldo da conta inteira. A tela só oferece o
+            // botão depois que o resumo confirmou a conta inteira; chegar aqui é
+            // um resumo em cache que já não vale (o acesso mudou na sessão).
             SCOPED_ACCOUNT_CANNOT_ADJUST:
               'Seu acesso é recortado por empresa ou sala, e o ajuste mexe no saldo da conta inteira do parceiro. Peça a quem vê a conta toda para lançá-lo.',
           },

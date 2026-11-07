@@ -173,8 +173,7 @@ export function PartnerAccount() {
     // esqueleto, como antes. Só o resumo do MESMO parceiro serve: trocar de
     // parceiro com a tela montada (só o parâmetro da rota muda) não pode herdar
     // o `scoped` de outra conta.
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === partnerId ? previous : undefined,
+    placeholderData: (previous) => (previous?.establishmentId === partnerId ? previous : undefined),
   })
 
   const entriesParams = useMemo<ListAccountEntriesParams>(
@@ -267,6 +266,11 @@ export function PartnerAccount() {
   // "Ajuste manual" ou "Exceção aprovada" a ela daria sempre lista vazia, lida
   // como "não aconteceu". O tipo que já está no endereço continua na lista,
   // para o filtro não mostrar um valor que não existe nas opções.
+  // Um tipo fora do recorte (vindo de um link compartilhado) volta sempre vazio:
+  // dizer "nenhum lançamento" seria afirmar que não aconteceu.
+  const kindOutOfScope = Boolean(
+    scoped && list.filters.kind && !SCOPED_VISIBLE_KINDS.has(list.filters.kind as AccountEntryKind),
+  )
   const kindOptions = (Object.keys(KIND_LABELS) as AccountEntryKind[]).filter(
     (kind) => !scoped || SCOPED_VISIBLE_KINDS.has(kind) || kind === list.filters.kind,
   )
@@ -462,9 +466,11 @@ export function PartnerAccount() {
                         data-slot="empty"
                         className="px-5 py-12 text-center text-sm font-bold text-text-muted"
                       >
-                        {filtered
-                          ? 'Nenhum lançamento neste período com esses filtros.'
-                          : 'Nenhum lançamento neste período.'}
+                        {kindOutOfScope
+                          ? 'Este tipo de lançamento não aparece na sua visão parcial da conta.'
+                          : filtered
+                            ? 'Nenhum lançamento neste período com esses filtros.'
+                            : 'Nenhum lançamento neste período.'}
                       </td>
                     </tr>
                   ) : (
@@ -502,6 +508,12 @@ export function PartnerAccount() {
             notify.success('Ajuste lançado', 'A conta foi atualizada.')
             // A linha e o saldo vêm da API, relidos — nunca somados no cliente.
             void queryClient.invalidateQueries({ queryKey: queryKeys.account.all(partnerId) })
+          }}
+          onScopedRefusal={() => {
+            // Nada foi gravado: só o resumo, que é quem diz `scoped`, precisa ser relido.
+            void queryClient.invalidateQueries({
+              queryKey: [...queryKeys.account.all(partnerId), 'summary'],
+            })
           }}
         />
       )}

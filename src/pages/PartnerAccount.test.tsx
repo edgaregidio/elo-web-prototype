@@ -1025,6 +1025,31 @@ describe('PartnerAccount — central recortada por empresa/sala (PP-831/PP-842)'
     expect(screen.getByLabelText('Tipo')).toHaveValue('MANUAL_ADJUSTMENT')
   })
 
+  it('um tipo fora do recorte, sem linhas, diz que não aparece na visão parcial — não que não houve', async () => {
+    mockSummary.mockResolvedValue(recortada())
+    mockEntries.mockResolvedValue(page([]))
+    renderConta({
+      url: `/financeiro/parceiros/est-1/conta?period=${PERIODO}&kind=MANUAL_ADJUSTMENT`,
+    })
+
+    expect(
+      await screen.findByText('Este tipo de lançamento não aparece na sua visão parcial da conta.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Nenhum lançamento neste período/)).not.toBeInTheDocument()
+  })
+
+  it('um tipo do recorte, sem linhas, segue com a frase dos filtros', async () => {
+    mockSummary.mockResolvedValue(recortada())
+    mockEntries.mockResolvedValue(page([]))
+    renderConta({
+      url: `/financeiro/parceiros/est-1/conta?period=${PERIODO}&kind=STATEMENT_PAID`,
+    })
+
+    expect(
+      await screen.findByText('Nenhum lançamento neste período com esses filtros.'),
+    ).toBeInTheDocument()
+  })
+
   it('fora do recorte, o filtro de tipo oferece todos os tipos', async () => {
     comDados()
     renderConta()
@@ -1060,6 +1085,7 @@ describe('PartnerAccount — central recortada por empresa/sala (PP-831/PP-842)'
     )
     mockSummary.mockResolvedValue(recortada())
     const chamadasAntes = mockSummary.mock.calls.length
+    const entradasAntes = mockEntries.mock.calls.length
     await userEvent.click(within(dialogo).getByRole('button', { name: 'Lançar ajuste' }))
 
     const alerta = await within(dialogo).findByRole('alert')
@@ -1079,6 +1105,11 @@ describe('PartnerAccount — central recortada por empresa/sala (PP-831/PP-842)'
       ).toHaveLength(0),
     )
     expect(screen.getByRole('note')).toHaveTextContent(/visão parcial/i)
+    // O diálogo fica aberto com a explicação, mas travado: repetir só repetiria o 403.
+    expect(within(dialogo).getByRole('button', { name: 'Lançar ajuste' })).toBeDisabled()
+    expect(mockAdjust).toHaveBeenCalledTimes(1)
+    // Nada foi gravado: só o resumo é relido, as linhas não.
+    expect(mockEntries).toHaveBeenCalledTimes(entradasAntes)
   })
 
   it('trocar de parceiro não herda o resumo (nem o ajuste) do parceiro anterior', async () => {

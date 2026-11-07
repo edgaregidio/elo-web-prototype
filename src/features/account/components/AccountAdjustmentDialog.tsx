@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { queryKeys } from '../../../lib/query/query-keys'
+import { useMutation } from '@tanstack/react-query'
 import { ApiError } from '../../../lib/api/api-error'
 import { createAccountAdjustment } from '../api/account-api'
 import {
@@ -25,6 +24,12 @@ interface AccountAdjustmentDialogProps {
   onCancel: () => void
   /** Chamado depois que a API aceitou o ajuste. Quem chama relê a conta. */
   onPosted: () => void
+  /**
+   * A API recusou com `SCOPED_ACCOUNT_CANNOT_ADJUST` (PP-831): o resumo que a
+   * página tem diz conta inteira, mas o acesso de quem lê já é recortado. A
+   * página relê o resumo; o diálogo fica aberto, com a explicação, e trava.
+   */
+  onScopedRefusal?: () => void
 }
 
 const INPUT_CLASS =
@@ -49,16 +54,17 @@ export function AccountAdjustmentDialog({
   period,
   onCancel,
   onPosted,
+  onScopedRefusal,
 }: AccountAdjustmentDialogProps) {
   const [draft, setDraft] = useState<AdjustmentDraft>({ direction: '', amount: '', note: '' })
   const [date, setDate] = useState(() => defaultAdjustmentDate(period))
   const [refusal, setRefusal] = useState<string | null>(null)
+  // Recusado por recorte, repetir só repete o 403: o diálogo fica travado.
+  const [scopedRefused, setScopedRefused] = useState(false)
   const dialogRef = useFocusTrap(true)
   // `mutation.isPending` é o valor capturado na renderização — não cobre a janela
   // entre o clique e o re-render que desabilita o botão. A ref é síncrona.
   const submittingRef = useRef(false)
-
-  const queryClient = useQueryClient()
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -89,17 +95,16 @@ export function AccountAdjustmentDialog({
   const blocked = blockers.length > 0 || !date
 
   const submit = async () => {
-    if (blocked || submittingRef.current || mutation.isPending) return
+    if (blocked || scopedRefused || submittingRef.current || mutation.isPending) return
     submittingRef.current = true
     setRefusal(null)
     try {
       await mutation.mutateAsync()
       onPosted()
     } catch (err) {
-      // A recusa por recorte diz que o resumo em tela já não vale: relido, ele
-      // traz `scoped: true` e a página esconde o ajuste e os saldos.
       if (err instanceof ApiError && err.code === 'SCOPED_ACCOUNT_CANNOT_ADJUST') {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.account.all(partnerId) })
+        setScopedRefused(true)
+        onScopedRefusal?.()
       }
       setRefusal(
         describeApiError(err, {
@@ -245,7 +250,7 @@ export function AccountAdjustmentDialog({
             </button>
             <button
               type="submit"
-              disabled={blocked || mutation.isPending}
+              disabled={blocked || scopedRefused || mutation.isPending}
               aria-describedby={blocked ? 'adjustment-blockers' : undefined}
               className="rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >

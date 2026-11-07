@@ -563,7 +563,8 @@ export function MainRoutes() {
                   >
                     <Route path="extratos/:id" element={<ExtratoDetalhe />} />
                   </Route>
-                  {/* Detalhe de um voucher do estabelecimento (PP-543), aberto a partir de "Hoje". */}
+                  {/* Detalhe de um voucher do estabelecimento (PP-543). Abre a partir de
+                      "Hoje" e também pelo endereço central `/vouchers/:id` (PP-828). */}
                   <Route
                     element={
                       <RequirePermission
@@ -584,7 +585,8 @@ export function MainRoutes() {
               )}
 
               {/* Painel central: com a área do parceiro ligada, uma conta de
-                  estabelecimento cai em /parceiro (`CentralArea`). */}
+                  estabelecimento cai em /parceiro, ou no detalhe do voucher lá
+                  quando abriu /vouchers/:idOrCode (`CentralArea`). */}
               <Route element={<CentralArea />}>
                 <Route index element={<Home />} />
 

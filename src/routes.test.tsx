@@ -220,6 +220,7 @@ function renderAt(
       })
     },
     location: tracker.location,
+    router,
   }
 }
 
@@ -976,7 +977,22 @@ describe('área do parceiro /parceiro (PP-526)', () => {
       await waitFor(() => expect(location().pathname).toMatch(/^\/parceiro\/vouchers\/4ER4LQ\/?$/))
     })
 
-    it('um subcaminho do voucher não é o detalhe: vai para /parceiro (PP-828)', async () => {
+    it('o redirecionamento substitui a entrada do histórico: voltar não prende no detalhe (PP-828)', async () => {
+      asPartner()
+      permState.flags = [...permState.flags, 'canReadQrCodeAndCode']
+      const { location, router } = renderAt('/notificacoes', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/notificacoes'))
+      act(() => {
+        void router.navigate('/vouchers/4ER4LQ')
+      })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro/vouchers/4ER4LQ'))
+      act(() => {
+        void router.navigate(-1)
+      })
+      await waitFor(() => expect(location().pathname).toBe('/notificacoes'))
+    })
+
+    it('um subcaminho do voucher, que não é rota do painel, termina em /parceiro (PP-828)', async () => {
       asPartner()
       const { location } = renderAt('/vouchers/4ER4LQ/extra', { user: PARTNER_USER })
       await waitFor(() => expect(location().pathname).toBe('/parceiro'))

@@ -17,7 +17,8 @@ export const MINI_CHART_MONTHS = 6
  * O recorte do Início (PP-106 AC1): o período do cabeçalho (ou o mês atual)
  * e a empresa/salas do contexto. Com vínculo único a empresa não vai — o
  * token já recorta, e mandá-la marcaria o resumo como recortado
- * (`structureFiltered`), zerando o repasse sem necessidade.
+ * (`structureFiltered`), tirando o repasse sem necessidade. (A central
+ * limitada por vínculo recebe `structureFiltered` mesmo sem filtro — PP-758.)
  */
 export function useHomeScope() {
   const { period, companyId, unitIds, mode } = useWorkContext()

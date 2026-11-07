@@ -4,6 +4,7 @@ import {
   Route,
   Navigate,
   Outlet,
+  matchPath,
   useLocation,
   useNavigate,
   useSearchParams,
@@ -309,11 +310,19 @@ function RequireEstablishment() {
  * Em volta das rotas do painel central. Com a área do parceiro ligada
  * (`usePartnerArea`), uma conta de estabelecimento não abre nenhuma delas —
  * nem a Início `/` — e cai em `/parceiro`. Flag desligada, ou conta central:
- * passa direto, sem mudar nada.
+ * passa direto, sem mudar nada. O detalhe de um voucher tem par na área do
+ * parceiro: o endereço vai para ele, sem perder o voucher (PP-828).
  */
 function CentralArea() {
   const partnerArea = usePartnerArea()
-  if (partnerArea) return <Navigate to={PARTNER_HOME} replace />
+  const { pathname } = useLocation()
+  if (partnerArea) {
+    const idOrCode = matchPath('/vouchers/:idOrCode', pathname)?.params.idOrCode
+    const target = idOrCode
+      ? `${PARTNER_HOME}/vouchers/${encodeURIComponent(idOrCode)}`
+      : PARTNER_HOME
+    return <Navigate to={target} replace />
+  }
   return <Outlet />
 }
 

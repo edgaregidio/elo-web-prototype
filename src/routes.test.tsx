@@ -912,6 +912,30 @@ describe('área do parceiro /parceiro (PP-526)', () => {
       },
     )
 
+    it.each(['1b21ea17-a335-4a32-81ba-de1d01813f43', '4ER4LQ'])(
+      'conta de parceiro em /vouchers/%s vai para o detalhe na área do parceiro (PP-828)',
+      async (idOrCode) => {
+        asPartner()
+        const { location } = renderAt(`/vouchers/${idOrCode}`, { user: PARTNER_USER })
+        await waitFor(() => expect(location().pathname).toBe(`/parceiro/vouchers/${idOrCode}`))
+      },
+    )
+
+    it('conta de parceiro na lista /vouchers continua indo para /parceiro (PP-828)', async () => {
+      asPartner()
+      const { location } = renderAt('/vouchers', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro'))
+    })
+
+    it('conta central segue abrindo /vouchers/:idOrCode no painel central (PP-828)', async () => {
+      permState.flags = ALL_FLAGS
+      permState.pagana = true
+      permState.isCentral = true
+      const { location } = renderAt('/vouchers/4ER4LQ', { user: TEST_USER })
+      await screen.findByRole('navigation', { name: 'Menu principal' })
+      expect(location().pathname).toBe('/vouchers/4ER4LQ')
+    })
+
     it('subcaminho desconhecido de /parceiro volta para /parceiro', async () => {
       asPartner()
       const { location } = renderAt('/parceiro/nao-existe', { user: PARTNER_USER })

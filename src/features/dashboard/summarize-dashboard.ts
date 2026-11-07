@@ -23,8 +23,15 @@ export interface DashboardTotals {
    * (`DashboardService.summarizeOne`); `null` sem nenhum emitido financeiro.
    */
   usageRate: number | null
-  /** Repasse do período: a soma de `totalDueCents` de todos os extratos. */
-  totalDueCents: number
+  /**
+   * Repasse do período: a soma de `totalDueCents` de todos os extratos, ou
+   * `null` quando algum extrato não traz o valor — ausente (sem acesso ao
+   * extrato detalhado, PP-773) ou `null` (leitura ao vivo). Um total parcial
+   * seria um número errado; zero no lugar do ausente, um "R$ 0,00" falso
+   * (PP-829). Sem nenhum extrato, 0: não há valor faltando — quem decide se
+   * a conta pode ver esse zero é a tela (`hasDashboardValueAccess`).
+   */
+  totalDueCents: number | null
 }
 
 /**
@@ -40,7 +47,7 @@ export function summarizeDashboard(
   let consumedCount = 0
   let expiredCount = 0
   let quantitativeConsumedCount = 0
-  let totalDueCents = 0
+  let totalDueCents: number | null = 0
   for (const item of establishments) {
     issuedCount += item.issuedCount
     const quantitative = quantitativeIssuedOf(item)
@@ -49,7 +56,11 @@ export function summarizeDashboard(
     consumedCount += item.consumedCount
     expiredCount += item.expiredCount
     quantitativeConsumedCount += item.quantitativeConsumedCount ?? 0
-    for (const statement of item.statements) totalDueCents += statement.totalDueCents ?? 0
+    for (const statement of item.statements) {
+      const cents = statement.totalDueCents
+      totalDueCents =
+        totalDueCents !== null && typeof cents === 'number' ? totalDueCents + cents : null
+    }
   }
   return {
     establishmentCount: countEstablishments(establishments),

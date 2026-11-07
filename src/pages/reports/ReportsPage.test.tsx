@@ -214,7 +214,7 @@ describe('ReportsPage (PP-106)', () => {
   })
 
   it('Visão geral: período, empresa e salas vão à série; Total é a soma dos pontos', async () => {
-    flags = ['canViewMonthlyHistory', 'canReviewStatements']
+    flags = ['canViewMonthlyHistory', 'canReviewStatements', 'canViewDetailedStatement']
     Object.assign(ctxState, { companyId: 'c1', unitIds: ['u1'] })
     renderPage(`/relatorios?de=${RANGE.from}&ate=${RANGE.to}&parceiro=e1`)
     await waitFor(() =>
@@ -236,6 +236,45 @@ describe('ReportsPage (PP-106)', () => {
       'aria-label',
       expect.stringContaining('Emitidos: total 30'),
     )
+  })
+
+  it('Visão geral sem o valor (PP-773/PP-829): sem coluna "Valor consumido" e nenhum R$', async () => {
+    vi.mocked(getDashboardSeries).mockResolvedValue([
+      {
+        period: '2026-07',
+        issued: 10,
+        consumed: 4,
+        expired: 1,
+        cancelled: 0,
+        quantitativeCount: 1,
+      },
+      {
+        period: '2026-08',
+        issued: 20,
+        consumed: 8,
+        expired: 2,
+        cancelled: 0,
+        quantitativeCount: 0,
+      },
+    ])
+    renderPage(`/relatorios?de=${RANGE.from}&ate=${RANGE.to}`)
+    const table = await screen.findByRole('table')
+    expect(within(table).queryByRole('columnheader', { name: 'Valor consumido' })).toBeNull()
+    expect(table).not.toHaveTextContent(/R\$/)
+    const total = within(table).getAllByRole('row').at(-1) as HTMLElement
+    expect(
+      within(total)
+        .getAllByRole('cell')
+        .map((c) => c.textContent),
+    ).toEqual(['Total', '30', '12', '1', '3'])
+  })
+
+  it('Visão geral, central sem canViewDetailedStatement e API anterior com o valor: nenhum R$ (PP-829)', async () => {
+    flags = ['canViewMonthlyHistory', 'canReviewStatements']
+    renderPage(`/relatorios?de=${RANGE.from}&ate=${RANGE.to}`)
+    const table = await screen.findByRole('table')
+    expect(within(table).queryByRole('columnheader', { name: 'Valor consumido' })).toBeNull()
+    expect(table).not.toHaveTextContent(/R\$/)
   })
 
   it('"Cortesia" em toda a web (decisão do dono, 31/10): a coluna é "Cortesias", não "Quantitativos"', async () => {

@@ -1105,6 +1105,23 @@ describe('área do parceiro /parceiro (PP-526)', () => {
 
       await waitFor(() => expect(location().pathname + location().search).toBe('/parceiro?aba=1'))
     })
+
+    it('sem sessão em /vouchers/:idOrCode → /login e, após login, o parceiro chega ao detalhe dele (PP-828)', async () => {
+      asPartner()
+      const { location } = renderAt('/vouchers/4ER4LQ?origem=link', { authenticated: false })
+      await waitFor(() => expect(location().pathname).toBe('/login'))
+      expect((location().state as { from?: Location } | null)?.from?.pathname).toBe(
+        '/vouchers/4ER4LQ',
+      )
+
+      await entrar()
+
+      await waitFor(() =>
+        expect(location().pathname + location().search).toBe(
+          '/parceiro/vouchers/4ER4LQ?origem=link',
+        ),
+      )
+    })
   })
 
   describe('com VITE_PARTNER_WEB desligada (padrão)', () => {

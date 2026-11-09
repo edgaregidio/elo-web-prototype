@@ -58,6 +58,9 @@ export function StatementWindows() {
       closingDay: CLOSING_DAY_VALUES,
     },
     defaultSort: 'name',
+    // O teto de `limit` em `GET /statement-windows`: um `?limit=` maior na URL
+    // seria 400 permanente.
+    maxLimit: 200,
   })
 
   const apiParams = list.queryParams as ListStatementWindowsParams

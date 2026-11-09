@@ -3,6 +3,7 @@ import {
   closingDateOf,
   closingDayLabel,
   historyChangeLabel,
+  historyEntryLines,
   scheduledChangeLabel,
   sendInvoiceHref,
 } from './statement-windows'
@@ -157,5 +158,41 @@ describe('historyChangeLabel', () => {
         effectiveFrom: '2026-11',
       }),
     ).toBe('Último dia do mês → Dia 20')
+  })
+})
+
+describe('historyEntryLines (PP-355)', () => {
+  const base = {
+    changedAt: '2026-10-08T15:00:00.000Z',
+    changedBy: { id: 'u1', name: 'Ana' },
+    from: 20,
+    to: 20,
+    effectiveFrom: '2026-10',
+  }
+
+  it('encerramento antecipado não aparece como troca de dia', () => {
+    const lines = historyEntryLines({
+      ...base,
+      change: 'CLOSED_EARLY',
+      earlyClose: {
+        period: '2026-10',
+        endDate: '2026-10-08',
+        originalEndDate: '2026-10-20',
+        reason: 'Parceiro fechou a operação',
+      },
+    })
+    expect(lines.title).toBe('Outubro/2026 encerrado antes do dia')
+    expect(lines.detail).toBe(
+      'Encerrado em 08/10/2026 (fecharia em 20/10/2026) · Parceiro fechou a operação',
+    )
+  })
+
+  it('troca agendada e cancelamento seguem como antes', () => {
+    expect(historyEntryLines({ ...base, change: 'SCHEDULED', from: null }).title).toBe(
+      'Último dia do mês → Dia 20',
+    )
+    expect(historyEntryLines({ ...base, change: 'SCHEDULE_CANCELLED' }).title).toBe(
+      'Troca agendada cancelada',
+    )
   })
 })

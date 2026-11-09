@@ -74,9 +74,21 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
     queryFn: () => listCompanies({ limit: 200 }),
     enabled: isEditingBilling,
   })
+  const listedCompanies = companiesQuery.data?.items ?? []
+  const currentBilling = establishment.billingCompany
   const companyOptions = [
     { value: NO_BILLING_COMPANY, label: 'Não definido' },
-    ...(companiesQuery.data?.items ?? []).map((company) => ({
+    // A empresa atual pode estar fora da página carregada: sem ela na lista, o
+    // campo abriria vazio e pareceria "Não definido".
+    ...(currentBilling && !listedCompanies.some((c) => c.id === currentBilling.id)
+      ? [
+          {
+            value: currentBilling.id,
+            label: `${currentBilling.name} — ${formatCnpj(currentBilling.document)}`,
+          },
+        ]
+      : []),
+    ...listedCompanies.map((company) => ({
       value: company.id,
       label: company.document ? `${company.name} — ${formatCnpj(company.document)}` : company.name,
       hint: company.document ? undefined : 'sem CNPJ no TSE',
@@ -197,7 +209,11 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
               searchable
               placeholder="Buscar empresa..."
               emptyMessage={
-                companiesQuery.isPending ? 'Carregando empresas...' : 'Nenhuma empresa encontrada.'
+                companiesQuery.isError
+                  ? 'Não foi possível carregar as empresas.'
+                  : companiesQuery.isPending
+                    ? 'Carregando empresas...'
+                    : 'Nenhuma empresa encontrada.'
               }
             />
             <div className="flex gap-2">
@@ -212,7 +228,9 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
               <button
                 type="button"
                 onClick={saveBilling}
-                disabled={billingMutation.isPending}
+                // Sem a lista, o único item escolhível é "Não definido": salvar
+                // apagaria o CNPJ faturado sem o usuário ter visto as opções.
+                disabled={billingMutation.isPending || !companiesQuery.isSuccess}
                 className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {billingMutation.isPending ? 'Salvando...' : 'Salvar'}
@@ -229,11 +247,13 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 : 'Não definido'
             }
             action={
-              // O gate que `PATCH /establishments/{id}` exige; sem a flag, só leitura.
-              // Sem `requirePagana`, de propósito: a API aceita `billingCompanyId`
-              // de quem tem recorte de estrutura e recusa (403/404) a empresa fora
-              // dele — o mesmo critério de "Empresas clientes" no painel ao lado.
-              <Can perform="canManageMasterData">
+              // O gate que `PATCH /establishments/{id}` exige, mais o de
+              // `GET /companies` (`canViewCompanyStructure`), de onde saem as
+              // opções; sem as duas, só leitura. Sem `requirePagana`, de
+              // propósito: a API aceita `billingCompanyId` de quem tem recorte de
+              // estrutura e recusa (403/404) a empresa fora dele — o mesmo
+              // critério de "Empresas clientes" no painel ao lado.
+              <Can perform={['canManageMasterData', 'canViewCompanyStructure']} requireAll>
                 <button
                   type="button"
                   onClick={() => setBillingDraft(currentBillingId)}

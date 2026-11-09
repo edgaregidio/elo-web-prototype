@@ -95,3 +95,39 @@ export function sendInvoiceHref(closingWindow: StatementWindow): string | null {
 export function historyChangeLabel(entry: StatementWindowHistoryEntry): string {
   return `${closingDayLabel(entry.from)} → ${closingDayLabel(entry.to)}`
 }
+
+/** `AAAA-MM-DD` → `dd/mm/aaaa`, sem passar por `Date` (que mudaria o dia no fuso). */
+function formatIsoDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-')
+  return `${day}/${month}/${year}`
+}
+
+/** As duas linhas de uma entrada da gaveta de histórico. */
+export function historyEntryLines(entry: StatementWindowHistoryEntry): {
+  title: string
+  detail: string
+} {
+  switch (entry.change) {
+    case 'SCHEDULE_CANCELLED':
+      return {
+        title: 'Troca agendada cancelada',
+        detail: `${historyChangeLabel(entry)} · desde ${formatPeriodLabel(entry.effectiveFrom)}`,
+      }
+    case 'CLOSED_EARLY': {
+      // Encerramento antecipado (PP-355): o dia não muda, o período fecha antes.
+      const early = entry.earlyClose
+      const dates = early
+        ? ` em ${formatIsoDate(early.endDate)} (fecharia em ${formatIsoDate(early.originalEndDate)})`
+        : ''
+      return {
+        title: `${formatPeriodLabel(entry.effectiveFrom)} encerrado antes do dia`,
+        detail: `Encerrado${dates}${early?.reason ? ` · ${early.reason}` : ''}`,
+      }
+    }
+    default:
+      return {
+        title: historyChangeLabel(entry),
+        detail: `A partir de ${formatPeriodLabel(entry.effectiveFrom)}`,
+      }
+  }
+}

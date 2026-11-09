@@ -1366,6 +1366,28 @@ describe('StatementDetailPage — extrato por sala (PP-198)', () => {
     await waitFor(() => expect(getStatementDetail).toHaveBeenCalledWith('dia'))
   })
 
+  it('?nf=enviar abre o envio no extrato pedido', async () => {
+    const segundo = detail({
+      id: 'dia2',
+      status: 'PENDING_ATTACHMENT',
+      salesUnit: { id: 'u-z', name: 'ZZ' },
+    })
+    withSiblings([dia, segundo])
+    renderAt('/financeiro/extratos/est-1/2026-09?extrato=dia&nf=enviar')
+
+    expect(await screen.findByRole('heading', { name: 'Enviar Nota Fiscal' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('nf=enviar'))
+  })
+
+  it('?nf=enviar com um ?extrato fora do mês não abre o envio no extrato que caiu no lugar', async () => {
+    withSiblings([dia, noite])
+    renderAt('/financeiro/extratos/est-1/2026-09?extrato=outro&nf=enviar')
+
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledWith('dia'))
+    await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('nf=enviar'))
+    expect(screen.queryByRole('heading', { name: 'Enviar Nota Fiscal' })).toBeNull()
+  })
+
   it('o extrato sem sala, entre extratos de sala, avisa que a lista mistura as salas e não acusa divergência', async () => {
     withSiblings([dia, { ...semSala, consumedTotalCents: 1 }])
     vi.mocked(listVouchers).mockResolvedValue(

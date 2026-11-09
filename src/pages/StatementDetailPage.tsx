@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { QuantitativeNote } from '../features/partners/statement-flow/QuantitativeNote'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -232,6 +232,14 @@ function StatementMonthView({
   // conferência de soma não é feita — ela acusaria uma divergência que não
   // existe.
   const vouchersMixed = !salesUnitId && siblings.length > 1
+  // `?nf=enviar` só abre o envio no extrato PEDIDO. Um `?extrato=` que não
+  // está entre os do mês (fora do recorte de quem abre, ou de outro mês) cai
+  // no primeiro da lista, e abrir o envio ali mandaria a NF para outra sala.
+  const autoSend = openSendOnMount && (requestedId === null || current?.id === requestedId)
+  const sendRequestStale = openSendOnMount && resolveQuery.isSuccess && !autoSend
+  useEffect(() => {
+    if (sendRequestStale) clearSendRequest()
+  }, [sendRequestStale, clearSendRequest])
 
   const detailQuery = useQuery({
     queryKey: queryKeys.statements.detail(statementId ?? ''),
@@ -281,6 +289,22 @@ function StatementMonthView({
   const [approveRefusal, setApproveRefusal] = useState<string | null>(null)
   const [exporting, setExporting] = useState<StatementExportFormat | null>(null)
   const exportLockRef = useRef(false)
+
+  // A view é por parceiro e mês, e trocar de sala (`?extrato=`) não a remonta:
+  // o que é DESTE extrato — o motivo de rejeição digitado, a recusa da
+  // aprovação, um modal aberto — zera na troca, senão o motivo escrito para
+  // uma sala viria pronto no Rejeitar da outra. Durante o render, como o
+  // `selectionKey` do Fechamento: um efeito pintaria a sala nova com o estado
+  // da velha antes de zerar.
+  const [lastStatementId, setLastStatementId] = useState(statementId)
+  if (lastStatementId !== statementId) {
+    setLastStatementId(statementId)
+    setRejectionReasonInput('')
+    setRejecting(false)
+    setApproving(false)
+    setApproveRefusal(null)
+    setInvoiceToConfirm(false)
+  }
 
   const transitionMutation = useMutation({
     mutationFn: ({ action, reason }: { action: StatementTransitionAction; reason?: string }) =>
@@ -773,6 +797,9 @@ function StatementMonthView({
           )}
 
           <StatementInvoicePanel
+            // Um painel por extrato: o modo e o arquivo escolhido não passam
+            // de uma sala para a outra.
+            key={statement.id}
             statement={{
               id: statement.id,
               status: statement.status,
@@ -780,7 +807,7 @@ function StatementMonthView({
             }}
             establishmentName={establishmentQuery.data?.name}
             period={statement.period}
-            openSendOnMount={openSendOnMount}
+            openSendOnMount={autoSend}
             onAutoSendHandled={clearSendRequest}
             onChanged={(detail) =>
               queryClient.setQueryData(queryKeys.statements.detail(statement.id), detail)

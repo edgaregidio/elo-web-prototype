@@ -250,4 +250,47 @@ describe('PartnerClosingCard (PP-68)', () => {
     const row = screen.getByText('CNPJ faturado').closest('div')!.parentElement!
     expect(within(row).queryByRole('button', { name: /alterar/i })).not.toBeInTheDocument()
   })
+
+  it('sem canViewCompanyStructure, o CNPJ faturado é só leitura (as opções vêm de /companies)', () => {
+    renderCard(paganaUser({ permissions: ['canManageMasterData', 'canManageStatementWindows'] }))
+
+    const row = screen.getByText('CNPJ faturado').closest('div')!.parentElement!
+    expect(within(row).queryByRole('button', { name: /alterar/i })).not.toBeInTheDocument()
+  })
+
+  it('sem a lista de empresas, não deixa salvar (salvar apagaria o CNPJ faturado)', async () => {
+    vi.mocked(listStatementWindows).mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 })
+    vi.mocked(listCompanies).mockRejectedValue(new ApiError({ status: 500, message: 'x' }))
+    renderCard(ADMIN, {
+      ...establishment,
+      billingCompany: { id: 'co-gramado', name: 'GAV SPE Gramado', document: '11222333000181' },
+    })
+
+    const row = screen.getByText('CNPJ faturado').closest('div')!.parentElement!
+    fireEvent.click(within(row).getByRole('button', { name: /alterar/i }))
+    await waitFor(() => expect(listCompanies).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(updateEstablishment).not.toHaveBeenCalled()
+  })
+
+  it('a empresa atual aparece entre as opções mesmo fora da página carregada', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listStatementWindows).mockResolvedValue({ items: [], total: 0, limit: 10, offset: 0 })
+    vi.mocked(listCompanies).mockResolvedValue({
+      items: [company()],
+      total: 1,
+      limit: 200,
+      offset: 0,
+    })
+    renderCard(ADMIN, {
+      ...establishment,
+      billingCompany: { id: 'co-outra', name: 'GAV SPE Canela', document: '11222333000262' },
+    })
+
+    const row = screen.getByText('CNPJ faturado').closest('div')!.parentElement!
+    fireEvent.click(within(row).getByRole('button', { name: /alterar/i }))
+    await user.click(await screen.findByPlaceholderText('Buscar empresa...'))
+    expect(await screen.findByRole('option', { name: /GAV SPE Canela/ })).toBeInTheDocument()
+  })
 })

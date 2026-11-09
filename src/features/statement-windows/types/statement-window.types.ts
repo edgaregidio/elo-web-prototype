@@ -51,7 +51,19 @@ export interface StatementWindow {
   lastClosedPeriod: StatementWindowClosedPeriod | null
 }
 
-export type ClosingDayChange = 'SCHEDULED' | 'SCHEDULE_CANCELLED'
+/**
+ * `CLOSED_EARLY` (PP-355): o período `effectiveFrom` foi encerrado antes do
+ * dia; o dia não muda (`from` = `to`) e as datas vêm em `earlyClose`.
+ */
+export type ClosingDayChange = 'SCHEDULED' | 'SCHEDULE_CANCELLED' | 'CLOSED_EARLY'
+
+/** Datas `AAAA-MM-DD` do encerramento antecipado (PP-355). */
+export interface StatementWindowHistoryEarlyClose {
+  period: string
+  endDate: string
+  originalEndDate: string
+  reason: string
+}
 
 export interface StatementWindowHistoryEntry {
   changedAt: string
@@ -60,6 +72,8 @@ export interface StatementWindowHistoryEntry {
   from: number | null
   to: number | null
   effectiveFrom: string
+  /** Só em `CLOSED_EARLY`. */
+  earlyClose?: StatementWindowHistoryEarlyClose | null
 }
 
 export interface ListStatementWindowsParams {

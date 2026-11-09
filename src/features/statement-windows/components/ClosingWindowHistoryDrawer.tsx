@@ -3,10 +3,9 @@ import { RefreshCw, X } from 'lucide-react'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { useFocusTrap } from '../../../hooks/use-focus-trap'
 import { formatDateTime } from '../../../lib/format'
-import { formatPeriodLabel } from '../../../lib/period'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { listStatementWindowHistory } from '../api/statement-windows-api'
-import { historyChangeLabel } from '../statement-windows'
+import { historyEntryLines } from '../statement-windows'
 
 /** O histórico cabe numa página: trocas de dia são exceção, não rotina. */
 const HISTORY_PAGE_SIZE = 200
@@ -97,26 +96,21 @@ export function ClosingWindowHistoryDrawer({
           </p>
         ) : (
           <ol className="space-y-3">
-            {entries.map((entry) => (
-              <li
-                key={`${entry.changedAt}-${entry.change}-${entry.effectiveFrom}`}
-                className="rounded-2xl border border-border/70 bg-page/40 p-4 space-y-1"
-              >
-                <p className="text-sm font-black text-text-base">
-                  {entry.change === 'SCHEDULE_CANCELLED'
-                    ? 'Troca agendada cancelada'
-                    : historyChangeLabel(entry)}
-                </p>
-                <p className="text-xs font-medium text-text-muted">
-                  {entry.change === 'SCHEDULE_CANCELLED'
-                    ? `${historyChangeLabel(entry)} · desde ${formatPeriodLabel(entry.effectiveFrom)}`
-                    : `A partir de ${formatPeriodLabel(entry.effectiveFrom)}`}
-                </p>
-                <p className="text-xs font-medium text-text-muted">
-                  {formatDateTime(entry.changedAt)} · {entry.changedBy.name ?? 'Conta removida'}
-                </p>
-              </li>
-            ))}
+            {entries.map((entry) => {
+              const lines = historyEntryLines(entry)
+              return (
+                <li
+                  key={`${entry.changedAt}-${entry.change}-${entry.effectiveFrom}`}
+                  className="rounded-2xl border border-border/70 bg-page/40 p-4 space-y-1"
+                >
+                  <p className="text-sm font-black text-text-base">{lines.title}</p>
+                  <p className="text-xs font-medium text-text-muted">{lines.detail}</p>
+                  <p className="text-xs font-medium text-text-muted">
+                    {formatDateTime(entry.changedAt)} · {entry.changedBy.name ?? 'Conta removida'}
+                  </p>
+                </li>
+              )
+            })}
           </ol>
         )}
       </div>

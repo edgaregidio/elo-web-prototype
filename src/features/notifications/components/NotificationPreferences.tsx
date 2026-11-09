@@ -3,9 +3,11 @@ import { useMemo, useState } from 'react'
 import { notify } from '../../../components/@core/CustomToast'
 import { queryKeys } from '../../../lib/query/query-keys'
 import { getPreferences, putPreferences } from '../api/notifications-api'
+import { usePartnerArea } from '../../auth/permissions/use-partner-area'
 import { changedPreferences, preferenceKey } from '../preferences-diff'
 import {
   NOTIFICATION_TYPES,
+  PARTNER_NOTIFICATION_TYPES,
   notificationTypeLabel,
   type NotificationChannel,
   type NotificationPreference,
@@ -34,6 +36,10 @@ function orderedTypes(items: NotificationPreference[]): string[] {
  */
 export function NotificationPreferences() {
   const queryClient = useQueryClient()
+  // Conta de estabelecimento (PP-626): a matriz mostra só os seis tipos que
+  // chegam a ela; os da GAV (e qualquer tipo que o web ainda não conhece) ficam
+  // de fora. "Salvar" só manda o que mudou, então o que não aparece não vai.
+  const partner = usePartnerArea()
   const query = useQuery({
     queryKey: queryKeys.notifications.preferences(),
     queryFn: getPreferences,
@@ -85,7 +91,10 @@ export function NotificationPreferences() {
     )
   }
 
-  const types = orderedTypes(saved)
+  const ordered = orderedTypes(saved)
+  const types = partner
+    ? ordered.filter((type) => PARTNER_NOTIFICATION_TYPES.includes(type as NotificationType))
+    : ordered
 
   return (
     <div className="flex flex-col gap-4">

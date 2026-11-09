@@ -73,6 +73,7 @@ describe('PartnerNav (PP-535)', () => {
       'Validados hoje',
       'Extratos',
       'Equipe',
+      'Notificações',
       'Meu painel',
     ])
   })
@@ -86,6 +87,7 @@ describe('PartnerNav (PP-535)', () => {
       'Validar em lote',
       'Consultar voucher',
       'Validados hoje',
+      'Notificações',
       'Meu painel',
     ])
     expect(screen.queryByRole('link', { name: 'Extratos' })).not.toBeInTheDocument()
@@ -95,7 +97,7 @@ describe('PartnerNav (PP-535)', () => {
   it('validar exige o par: só canValidateVouchers esconde validar, sem esconder o resto', () => {
     state.flags = ['canValidateVouchers']
     renderNav()
-    expect(labels()).toEqual(['Início', 'Meu painel'])
+    expect(labels()).toEqual(['Início', 'Notificações', 'Meu painel'])
   })
 
   it('sem nenhuma flag sobra só o Início, e só o item da rota atual é marcado', () => {
@@ -110,6 +112,14 @@ describe('PartnerNav (PP-535)', () => {
     renderNav('/meu-painel/dados')
     const link = screen.getByRole('link', { name: 'Meu painel' })
     expect(link).toHaveAttribute('href', '/meu-painel')
+    expect(link).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('"Notificações" (PP-626) vale para qualquer sessão de estabelecimento, sem flag, e fica ativo lá', () => {
+    state.flags = []
+    renderNav('/notificacoes')
+    const link = screen.getByRole('link', { name: 'Notificações' })
+    expect(link).toHaveAttribute('href', '/notificacoes')
     expect(link).toHaveAttribute('aria-current', 'page')
   })
 })

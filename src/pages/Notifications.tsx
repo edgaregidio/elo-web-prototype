@@ -11,7 +11,7 @@ import { NotificationTypeIcon } from '../features/notifications/components/Notif
 import { useMarkManyRead, useMarkRead } from '../features/notifications/hooks/use-mark-read'
 import { linkFor } from '../features/notifications/link-for'
 import {
-  NOTIFICATION_TYPES,
+  notificationTypesFor,
   NOTIFICATION_TYPE_LABEL,
   type ListNotificationsParams,
   type NotificationItem,
@@ -21,6 +21,7 @@ import { useListState } from '../hooks/use-list-state'
 import { formatDateTime, formatRelative } from '../lib/format'
 import { queryKeys } from '../lib/query/query-keys'
 import { useCanReach } from '../features/notifications/hooks/use-can-reach'
+import { usePartnerArea } from '../features/auth/permissions/use-partner-area'
 import { LIST_IDS } from '../components/list/list-ids'
 
 const STATUS_OPTIONS = [
@@ -129,10 +130,14 @@ export function Notifications() {
 
 function NotificationInbox() {
   const navigate = useNavigate()
+  // Conta de estabelecimento: só os seis tipos que chegam a ela, e destinos do
+  // Partner Web (PP-626).
+  const partner = usePartnerArea()
+  const types = notificationTypesFor(partner)
   const list = useListState({
     filters: ['status', 'type'],
     quickFilters: ['status'],
-    filterOptions: { status: STATUS_VALUES, type: NOTIFICATION_TYPES },
+    filterOptions: { status: STATUS_VALUES, type: types },
     // A API aceita `limit` em [1, 100] e responde 400 fora disso.
     maxLimit: MAX_LIMIT,
     // Sem restaurar filtros da sessão: "Ver todas" (no sino) e o menu da conta
@@ -212,10 +217,10 @@ function NotificationInbox() {
   const open = useCallback(
     (item: NotificationItem) => {
       if (!item.readAt) markRead(item.id)
-      const href = linkFor(item, { canReach })
+      const href = linkFor(item, { canReach, partner })
       if (href) navigate(href)
     },
-    [markRead, navigate, canReach],
+    [markRead, navigate, canReach, partner],
   )
 
   const tableMeta: InboxTableMeta = {
@@ -310,7 +315,7 @@ function NotificationInbox() {
         header: 'Ação',
         meta: { align: 'right', interactive: true },
         cell: ({ row }) => {
-          const href = linkFor(row.original, { canReach })
+          const href = linkFor(row.original, { canReach, partner })
           if (href) {
             return (
               <button
@@ -338,7 +343,7 @@ function NotificationInbox() {
         },
       },
     ],
-    [canReach, markRead, open],
+    [canReach, markRead, open, partner],
   )
 
   const status = list.filters.status ?? 'todas'
@@ -383,7 +388,7 @@ function NotificationInbox() {
             className={selectClass}
           >
             <option value="">Todos</option>
-            {NOTIFICATION_TYPES.map((type) => (
+            {types.map((type) => (
               <option key={type} value={type}>
                 {NOTIFICATION_TYPE_LABEL[type]}
               </option>

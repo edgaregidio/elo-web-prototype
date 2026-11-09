@@ -34,6 +34,7 @@ import { BrindesFuncionarios } from './pages/brindes/BrindesFuncionarios'
 import { Verification } from './pages/Verification'
 import { DetailedStatement } from './pages/DetailedStatement'
 import { MonthlyClosing } from './pages/MonthlyClosing'
+import { StatementWindows } from './pages/StatementWindows'
 import { TseReplay } from './pages/TseReplay'
 import { PartnerAccount } from './pages/PartnerAccount'
 import { StatementDetailPage } from './pages/StatementDetailPage'
@@ -730,6 +731,13 @@ export function MainRoutes() {
                     path="financeiro/extratos/:establishmentId/:period"
                     element={<StatementDetailPage />}
                   />
+                </Route>
+
+                {/* Janelas de fechamento dos parceiros (PP-68). Flag própria, a mesma de
+                  todas as rotas de `/statement-windows` (PP-138): o Financeiro troca o
+                  dia sem `canManageMasterData`. */}
+                <Route element={<RequirePermission requirement="canManageStatementWindows" />}>
+                  <Route path="financeiro/janelas" element={<StatementWindows />} />
                 </Route>
 
                 {/* Administração */}

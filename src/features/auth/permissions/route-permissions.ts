@@ -121,6 +121,13 @@ export const ROUTE_PERMISSIONS: readonly RoutePermission[] = [
     menu: { label: 'Exceções' },
     landingPriority: 12,
   },
+  {
+    path: '/financeiro/janelas',
+    // A flag de todas as rotas de `/statement-windows` (PP-138).
+    requirement: 'canManageStatementWindows',
+    menu: { label: 'Janelas de fechamento' },
+    landingPriority: 13,
+  },
   // PP-345 — sincronização com o TSE: o recorte global (PP-235) e a política
   // por empresa/unidade no mesmo lugar. Abre para quem pode UM dos dois, cada
   // seção editável só com a sua permissão. O recorte exige o que a API exige

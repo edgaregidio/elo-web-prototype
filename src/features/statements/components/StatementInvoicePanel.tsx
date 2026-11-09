@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Download, Eye, FileUp, RefreshCw, Trash2 } from 'lucide-react'
 import { Can } from '../../auth/components/Can'
+import { usePermission } from '../../auth/hooks/use-permission'
 import { notify } from '../../../components/@core/CustomToast'
 import { useEscapeKey } from '../../../hooks/use-escape-key'
 import { useFocusTrap } from '../../../hooks/use-focus-trap'
@@ -47,6 +48,14 @@ interface StatementInvoicePanelProps {
    * quem usa este painel.
    */
   onModalOpenChange?: (open: boolean) => void
+  /**
+   * Abre o envio já na montagem, se o envio é legal e quem está na tela pode
+   * anexar — o atalho "Enviar NF" das janelas de fechamento (PP-68,
+   * `?nf=enviar`). `onAutoSendHandled` avisa uma vez, tenha o envio aberto ou
+   * não, para quem montou limpar o pedido.
+   */
+  openSendOnMount?: boolean
+  onAutoSendHandled?: () => void
 }
 
 /** Estados em que `DELETE /statements/{id}/attachment` é legal (espelha o backend, PP-64). */
@@ -109,6 +118,11 @@ function formatAttachedAt(iso: string): string {
 
 type Mode = 'closed' | 'send' | 'delete' | 'replace'
 
+/** `POST /statements/{id}/attachment` legal e ainda sem NF (a segunda é 409, PP-64). */
+function isSendLegal({ status, attachment }: StatementInvoicePanelStatement): boolean {
+  return (status === 'PENDING_ATTACHMENT' || status === 'REJECTED') && attachment === null
+}
+
 /**
  * Bloco "Nota fiscal" de um extrato — ver, baixar, enviar, excluir e
  * substituir (PP-67). Reutilizável: a tela de fechamento em lote (PP-73) abre
@@ -120,9 +134,23 @@ export function StatementInvoicePanel({
   period,
   onChanged,
   onModalOpenChange,
+  openSendOnMount = false,
+  onAutoSendHandled,
 }: StatementInvoicePanelProps) {
   const queryClient = useQueryClient()
-  const [mode, setMode] = useState<Mode>('closed')
+  const { hasPermission } = usePermission()
+  // O mesmo gate do botão "Enviar NF" abaixo.
+  const canUpload = hasPermission('canAttachFilesToGav') || hasPermission('canReviewStatements')
+  // O modo inicial, não um efeito: o painel só monta com o extrato em mãos.
+  const [mode, setMode] = useState<Mode>(() =>
+    openSendOnMount && canUpload && isSendLegal(statement) ? 'send' : 'closed',
+  )
+  const autoSendHandled = useRef(false)
+  useEffect(() => {
+    if (!openSendOnMount || autoSendHandled.current) return
+    autoSendHandled.current = true
+    onAutoSendHandled?.()
+  }, [openSendOnMount, onAutoSendHandled])
   const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [deleteReason, setDeleteReason] = useState('')
@@ -150,7 +178,7 @@ export function StatementInvoicePanel({
   const hasKey = attachment !== null
   const deleteLegal = hasKey && DELETE_ELIGIBLE_STATUSES.includes(status)
   const postLegal = status === 'PENDING_ATTACHMENT' || status === 'REJECTED'
-  const canSend = postLegal && !hasKey
+  const canSend = isSendLegal(statement)
   // O anexo foi gravado mas o extrato nunca chegou a `SUBMIT` — ex.: a chamada
   // de envio falhou depois do `attachStatementDocument`. Sem este botão, a
   // única saída era excluir e subir o arquivo de novo. Só com o arquivo de
@@ -258,7 +286,8 @@ export function StatementInvoicePanel({
     describeApiError(err, {
       byCode: {
         STATEMENT_ATTACHMENT_FORBIDDEN: 'Seu usuário não pode enviar NF',
-        STATEMENT_ATTACHMENT_EXISTS: 'Já existe uma NF neste extrato; exclua-a antes de enviar outra',
+        STATEMENT_ATTACHMENT_EXISTS:
+          'Já existe uma NF neste extrato; exclua-a antes de enviar outra',
       },
       byStatus: {
         403: 'Seu usuário não pode enviar NF',

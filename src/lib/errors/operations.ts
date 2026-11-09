@@ -59,6 +59,10 @@ export const API_OPERATIONS = [
   'statement.removeAttachment',
   'statement.batchTransition',
   'statement.export',
+  // statement windows (janelas de fechamento, PP-138)
+  'statementWindow.list',
+  'statementWindow.update',
+  'statementWindow.history',
   // account (conta do parceiro)
   'account.summary',
   'account.entries',

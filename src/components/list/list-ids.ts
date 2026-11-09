@@ -23,6 +23,8 @@ export const LIST_IDS = {
   partnerStatements: 'partner-statements',
   // PP-514 — equipe do estabelecimento (`/parceiro/equipe`).
   partnerTeam: 'partner-team',
+  // PP-68 — janelas de fechamento dos parceiros (`/financeiro/janelas`).
+  statementWindows: 'statement-windows',
 } as const
 
 export type ListId = (typeof LIST_IDS)[keyof typeof LIST_IDS]

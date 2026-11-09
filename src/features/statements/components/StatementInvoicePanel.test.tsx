@@ -468,3 +468,54 @@ describe('StatementInvoicePanel', () => {
     fetchSpy.mockRestore()
   })
 })
+
+describe('openSendOnMount (atalho "Enviar NF" das janelas de fechamento, PP-68)', () => {
+  function renderAutoSend(
+    statement: StatementInvoicePanelStatement,
+    permissions: string[] = ['canReviewStatements'],
+  ) {
+    const onAutoSendHandled = vi.fn()
+    renderWithProviders(
+      <StatementInvoicePanel
+        statement={statement}
+        onChanged={vi.fn()}
+        openSendOnMount
+        onAutoSendHandled={onAutoSendHandled}
+      />,
+      { user: paganaUser({ permissions }) },
+    )
+    return { onAutoSendHandled }
+  }
+
+  it('abre o envio já na montagem quando o extrato aguarda a NF', async () => {
+    const { onAutoSendHandled } = renderAutoSend({
+      id: 's1',
+      status: 'PENDING_ATTACHMENT',
+      attachment: null,
+    })
+
+    expect(screen.getByRole('heading', { name: 'Enviar Nota Fiscal' })).toBeInTheDocument()
+    await waitFor(() => expect(onAutoSendHandled).toHaveBeenCalledTimes(1))
+  })
+
+  it('não abre quando o extrato já tem NF, mas avisa que tratou o pedido', async () => {
+    const { onAutoSendHandled } = renderAutoSend({
+      id: 's1',
+      status: 'SUBMITTED',
+      attachment: { key: 'k', present: true },
+    })
+
+    expect(screen.queryByRole('heading', { name: 'Enviar Nota Fiscal' })).not.toBeInTheDocument()
+    await waitFor(() => expect(onAutoSendHandled).toHaveBeenCalledTimes(1))
+  })
+
+  it('não abre para quem não pode anexar', async () => {
+    const { onAutoSendHandled } = renderAutoSend(
+      { id: 's1', status: 'PENDING_ATTACHMENT', attachment: null },
+      ['canViewPartnerStatementPage'],
+    )
+
+    expect(screen.queryByRole('heading', { name: 'Enviar Nota Fiscal' })).not.toBeInTheDocument()
+    await waitFor(() => expect(onAutoSendHandled).toHaveBeenCalledTimes(1))
+  })
+})

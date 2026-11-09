@@ -176,6 +176,17 @@ export const OPERATION_MESSAGES = {
     422: 'Informe o motivo para concluir esta ação.',
   },
 
+  // O 404 das rotas por parceiro junta inexistente, desativado e fora do
+  // recorte de quem chama — de propósito, na API (PP-138).
+  'statementWindow.update': {
+    400: 'Dia de fechamento inválido.',
+    404: 'Parceiro não encontrado.',
+  },
+
+  'statementWindow.history': {
+    404: 'Parceiro não encontrado.',
+  },
+
   'benefit.update': {
     400: 'Estabelecimento informado não existe.',
     404: 'Benefício não encontrado.',

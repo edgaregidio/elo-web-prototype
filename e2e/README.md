@@ -15,9 +15,15 @@ Na primeira vez em uma máquina: `npx playwright install chromium`.
 
 ## Pré-requisitos
 
-- Beneficiário PJ "E2E Pagana" cadastrado em staging.
-- O e-mail cadastrado no "E2E Pagana" tem de ser uma caixa que o time controla: o fluxo 2 envia um e-mail de verdade a cada execução.
-- No GitHub, no environment **`elo-staging-e2e`** (Settings › Environments; não o `elo-staging`, que é a identidade do deploy): `E2E_PASSWORD` como secret e `E2E_BASE_URL` como variável. Sem eles a execução falha na config. O environment não deve ter revisor obrigatório: a execução agendada ficaria esperando aprovação.
+Conferidos no banco de staging em 09/11/2026. Um reset de staging apaga os dados abaixo; refaça-os antes de culpar o teste.
+
+- **Usuários de teste:** `teste.gramado@pagana.com.br` (PRE, 7 salas: as 5 de Gramado, CANELA - NASA e TREINAMENTO; o fluxo 1 confere a contagem) e `teste.central@pagana.com.br` (vínculo nas 6 empresas, perfil FINANCEIRO com as permissões adicionais de emitir vouchers e gerenciar usuários), com a mesma senha.
+- **`canConsumeByCode` no `teste.central`** (permissão adicional): desde a PP-593 o código do voucher só aparece para quem a tem. Sem ela, o fluxo 2 não lê o código no toast nem acha o voucher na busca, e o fluxo 3 não consulta.
+- **Beneficiário PJ "E2E Pagana"**: inventado, só no Elo de staging (criado direto no banco em 09/11/2026: a web não cadastra PJ, que chega pelo espelho do TSE). Fica **sem e-mail de propósito**: staging envia e-mail de verdade, e o fluxo 2 não reenvia o ticket.
+- **Voucher `YSTBJR`** (fluxo 3): casal da PRE, consumido no LUGANO. Consumido não muda mais de estado.
+- **Parceiro `LUGANO` com extrato mensal** (fluxo 4): é o parceiro do filtro de sincronização de staging.
+- No GitHub, no environment **`elo-staging-e2e`** (Settings › Environments; não o `elo-staging`, que é a identidade do deploy): `E2E_PASSWORD` como secret e `E2E_BASE_URL` (`https://elo.stg.pagana.com.br`) como variável. Sem eles a execução falha na config. O environment não deve ter revisor obrigatório: a execução agendada ficaria esperando aprovação.
+- O job roda no runner `codebuild-gha-docker`: `playwright install --with-deps` instala as libs do Chromium pelo apt como root, e o runner `-default` (Lambda) não tem root.
 
 ## 06 · Ciclo de caixa com a pistola (`06-validar-pistola.spec.ts`, PP-670)
 
@@ -32,6 +38,6 @@ Pré-requisitos (sem eles o spec é pulado, não falha):
 ## Observações
 
 - Um worker só, sem paralelismo: staging é compartilhado.
-- O fluxo 2 (emissão) roda sem retry de propósito, mesmo na CI: cada tentativa emite um voucher real.
+- O fluxo 2 (emissão) roda sem retry de propósito, mesmo na CI: cada tentativa emite um voucher real para o "E2E Pagana".
 - O vitest exclui `e2e/**` e o `tsc -b` não inclui esta pasta; os tipos são checados no `verify.yml` (toda PR e todo deploy) com `npx tsc -p e2e/tsconfig.json --noEmit`, que também roda localmente.
 - Relatórios em `playwright-report/` e `test-results/` (ignorados pelo git).

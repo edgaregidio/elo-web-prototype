@@ -193,9 +193,24 @@ export function readBalance(cents: number, name = 'A receber pelo parceiro'): Ba
  * Decidido pela AUSÊNCIA da chave, nunca por um valor padrão — ver
  * `account.types.ts`. A resposta de quem não tem permissão monetária traz as
  * contagens e nenhuma destas chaves.
+ *
+ * Olha também `creditsCents`, e não só o saldo atual: a central recortada
+ * (`scoped`, PP-831) tem permissão monetária e recebe as somas do período, mas
+ * NENHUM saldo. Decidir só por `currentBalanceCents` escondia dela o valor das
+ * linhas, que ela pode ver.
  */
 export function hasAccountValues(summary: AccountSummary | undefined): boolean {
-  return typeof summary?.currentBalanceCents === 'number'
+  return (
+    typeof summary?.currentBalanceCents === 'number' || typeof summary?.creditsCents === 'number'
+  )
+}
+
+/**
+ * A resposta é a da central recortada por empresa/sala (PP-831)? Só `true`
+ * explícito conta: ausente (API anterior) ou `false` é a conta inteira.
+ */
+export function isScopedAccount(summary: AccountSummary | undefined): boolean {
+  return summary?.scoped === true
 }
 
 /**

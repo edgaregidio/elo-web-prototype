@@ -75,6 +75,19 @@ describe('statementsApi', () => {
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/statements?status=APPROVED', op)
   })
 
+  it('leva empresa e uma ou várias salas (PP-197/PP-198)', () => {
+    void listStatements({ company: 'co-1', salesUnit: ['u-1', 'u-2'] })
+    void listStatements({ salesUnit: 'u-3' })
+
+    const op = { op: 'statement.list' }
+    expect(apiRequest).toHaveBeenNthCalledWith(
+      1,
+      '/statements?company=co-1&salesUnit=u-1&salesUnit=u-2',
+      op,
+    )
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/statements?salesUnit=u-3', op)
+  })
+
   it('mapeia transição de status e anexo de notas fiscais', () => {
     void transitionStatement('stmt-123', { action: 'MARK_PAID' })
     void attachStatementDocument('stmt-123', { key: 'uploads/nf.pdf' })

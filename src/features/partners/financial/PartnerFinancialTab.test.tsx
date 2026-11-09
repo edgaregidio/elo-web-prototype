@@ -237,7 +237,7 @@ describe('PartnerFinancialTab', () => {
     render('/parceiros/p1/financeiro', ['canManageMasterData', 'canReviewStatements'])
     await screen.findByText('09/2026')
     const link = screen.getByRole('link', { name: /09\/2026/ })
-    expect(link).toHaveAttribute('href', '/financeiro/extratos/p1/2026-09')
+    expect(link).toHaveAttribute('href', '/financeiro/extratos/p1/2026-09?extrato=b')
   })
 
   it('sem canReviewStatements, a linha não é clicável', async () => {
@@ -388,5 +388,106 @@ describe('PartnerFinancialTab', () => {
         'lg:table-cell',
       )
     })
+  })
+})
+
+describe('PartnerFinancialTab — extratos por sala (PP-198)', () => {
+  const GAV = { id: 'co-1', name: 'GAV SPE Gramado', acronym: 'GAV', document: '11222333000181' }
+  const BILLED = { companyId: 'co-1', name: 'GAV SPE Gramado', cnpj: '11222333000181' }
+  const SETEMBRO = [
+    st({
+      id: 'noite',
+      salesUnit: { id: 'u-noite', name: 'GRAMADO - NOITE' },
+      company: GAV,
+      billedTo: BILLED,
+      totalDueCents: 20000,
+      hasAttachment: true,
+    }),
+    st({
+      id: 'dia',
+      salesUnit: { id: 'u-dia', name: 'GRAMADO - DIA' },
+      company: GAV,
+      billedTo: BILLED,
+      totalDueCents: 10000,
+      hasAttachment: false,
+    }),
+    st({ id: 'sem', salesUnit: null, company: GAV, billedTo: BILLED, totalDueCents: 5000 }),
+  ]
+  const AGOSTO = st({
+    id: 'ago',
+    period: '2026-08',
+    salesUnit: { id: 'u-dia', name: 'GRAMADO - DIA' },
+    company: GAV,
+    billedTo: BILLED,
+    totalDueCents: 7000,
+  })
+
+  function slots(name: string): HTMLElement[] {
+    return Array.from(document.querySelectorAll<HTMLElement>(`[data-slot="${name}"]`))
+  }
+
+  it('o mês com vários extratos vira um grupo com o total do parceiro e uma linha por sala', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([...SETEMBRO, AGOSTO]))
+    render()
+    await screen.findByText('Este parceiro tem 3 extratos neste mês, um por sala')
+
+    const body = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => r.textContent ?? '')
+    expect(body).toHaveLength(5)
+    expect(body[0]).toContain('09/2026')
+    expect(body[0]).toMatch(/350,00/)
+    // Na ordem das salas, o extrato sem sala por último.
+    expect(body[1]).toContain('GRAMADO - DIA')
+    expect(body[1]).toContain('GAV · CNPJ 11.222.333/0001-81')
+    expect(body[1]).toMatch(/100,00/)
+    expect(body[1]).toContain('Não')
+    expect(body[2]).toContain('GRAMADO - NOITE')
+    expect(body[2]).toContain('Sim')
+    expect(body[3]).toContain('Sem sala')
+    // O mês com um extrato só fica como sempre: sem cabeçalho de grupo.
+    expect(body[4]).toContain('08/2026')
+    expect(body[4]).toContain('GRAMADO - DIA')
+    expect(slots('month-total')).toHaveLength(1)
+    expect(slots('month-group-note')).toHaveLength(1)
+  })
+
+  it('cada extrato do grupo tem o próprio link, com a sala no nome; a linha do mês não abre nada', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page(SETEMBRO))
+    render('/parceiros/p1/financeiro', ['canManageMasterData', 'canReviewStatements'])
+    await screen.findByText('Este parceiro tem 3 extratos neste mês, um por sala')
+
+    expect(screen.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
+      '/financeiro/extratos/p1/2026-09?extrato=dia',
+      '/financeiro/extratos/p1/2026-09?extrato=noite',
+      '/financeiro/extratos/p1/2026-09?extrato=sem',
+    ])
+    // Três "09/2026" iguais não diriam qual é qual: a sala entra no nome acessível.
+    expect(screen.getByRole('link', { name: '09/2026 — GRAMADO - NOITE' })).toHaveAttribute(
+      'href',
+      '/financeiro/extratos/p1/2026-09?extrato=noite',
+    )
+    expect(screen.getByRole('link', { name: '09/2026 — Sem sala' })).toBeInTheDocument()
+  })
+
+  it('a paginação é por mês: um mês nunca sai partido entre duas páginas', async () => {
+    vi.mocked(listStatements).mockResolvedValue(page([...SETEMBRO, AGOSTO]))
+    render('/parceiros/p1/financeiro?limit=1&page=1')
+    await screen.findByText('Este parceiro tem 3 extratos neste mês, um por sala')
+
+    // O grupo inteiro de setembro (cabeçalho + 3 salas), e agosto fica para a página 2.
+    expect(screen.getAllByRole('row').slice(1)).toHaveLength(4)
+    expect(screen.queryByText('08/2026')).toBeNull()
+  })
+
+  it('sem permissão monetária, nem o total do mês aparece', async () => {
+    monetary = false
+    vi.mocked(listStatements).mockResolvedValue(page(SETEMBRO))
+    render()
+    await screen.findByText('Este parceiro tem 3 extratos neste mês, um por sala')
+
+    expect(slots('month-total')).toHaveLength(0)
+    expect(screen.queryByText(/350,00/)).toBeNull()
   })
 })

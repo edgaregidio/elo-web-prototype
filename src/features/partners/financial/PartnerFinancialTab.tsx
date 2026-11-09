@@ -13,7 +13,9 @@ import {
   type StatementListItem,
   type StatementStatus,
 } from '../../statements/types/statement.types'
+import { billingLabel, salesUnitLabel, sortBySalesUnit } from '../../statements/sales-unit'
 import { attachmentAvailability } from '../../statements/statement-mappers'
+import { statementPagePath } from '../../statements/statement-routes'
 import { fetchAllStatements } from '../fetch-all-statements'
 import { InvoiceStatus } from '../statement-flow/InvoiceStatus'
 import { QuantitativeNote } from '../statement-flow/QuantitativeNote'
@@ -32,6 +34,63 @@ function hasInvoice(s: StatementListItem): boolean {
 function formatPeriod(period: string): string {
   const [year, month] = period.split('-')
   return month ? `${month}/${year}` : period
+}
+
+/**
+ * Uma linha da tabela (PP-198). O extrato é por sala (PP-197), então um mês
+ * pode ter vários: o mês com mais de um ganha uma linha `month` com o total
+ * do parceiro, seguida de uma linha por extrato; o mês com um só fica como
+ * sempre foi, uma linha `statement` sem cabeçalho nem subtotal.
+ */
+type TabRow =
+  | { kind: 'month'; period: string; count: number; shown: number; totalDueCents: number }
+  | { kind: 'statement'; statement: StatementListItem; grouped: boolean }
+
+/**
+ * Os extratos agrupados por mês, do mais novo ao mais antigo, e a página
+ * corrente — paginada por MÊS, para um mês nunca sair partido entre duas
+ * páginas com o total de um lado e as salas do outro.
+ *
+ * O filtro de status (`matches`) escolhe as LINHAS, não o mês: a linha
+ * `month` conta e soma todos os extratos do mês, porque o total dela é o
+ * fechamento do parceiro, e um subtotal do recorte seria lido como ele.
+ * Pelo mesmo motivo o agrupamento olha o mês inteiro — um mês de três salas
+ * com uma só no filtro continua mostrando que há três.
+ */
+function groupByMonth(
+  statements: StatementListItem[],
+  matches: (s: StatementListItem) => boolean,
+  page: number,
+  limit: number,
+): { months: number; rows: TabRow[] } {
+  const byPeriod = new Map<string, StatementListItem[]>()
+  for (const s of statements) {
+    byPeriod.set(s.period, [...(byPeriod.get(s.period) ?? []), s])
+  }
+  const periods = [...byPeriod.keys()]
+    .filter((period) => byPeriod.get(period)?.some(matches))
+    .sort((a, b) => b.localeCompare(a))
+  const start = (page - 1) * limit
+  const rows = periods.slice(start, start + limit).flatMap((period): TabRow[] => {
+    const month = byPeriod.get(period) ?? []
+    const shown = month.filter(matches)
+    if (month.length === 1) return [{ kind: 'statement', statement: month[0], grouped: false }]
+    return [
+      {
+        kind: 'month',
+        period,
+        count: month.length,
+        shown: shown.length,
+        totalDueCents: month.reduce((sum, s) => sum + s.totalDueCents, 0),
+      },
+      ...sortBySalesUnit(shown).map((statement): TabRow => ({
+        kind: 'statement',
+        statement,
+        grouped: true,
+      })),
+    ]
+  })
+  return { months: periods.length, rows }
 }
 
 export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
@@ -66,28 +125,67 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
     return [...found].sort((a, b) => b.localeCompare(a))
   }, [allQuery.data, year])
 
-  const rows = useMemo(() => {
-    const filtered = (allQuery.data?.items ?? []).filter(
-      (s) => (!year || s.period.startsWith(year)) && (!status || s.status === status),
-    )
-    const sorted = filtered.sort((a, b) => b.period.localeCompare(a.period))
-    const start = (list.page - 1) * list.limit
-    return { sorted, page: sorted.slice(start, start + list.limit) }
+  const grouped = useMemo(() => {
+    const inYear = (allQuery.data?.items ?? []).filter((s) => !year || s.period.startsWith(year))
+    return groupByMonth(inYear, (s) => !status || s.status === status, list.page, list.limit)
   }, [allQuery.data, year, status, list.page, list.limit])
 
-  const columns = useMemo<ColumnDef<StatementListItem, unknown>[]>(
+  const columns = useMemo<ColumnDef<TabRow, unknown>[]>(
     () => [
       {
         id: 'period',
         header: 'Período',
         // Identifica a linha: nunca pode ser ocultada, senão o seletor deixaria
-        // a tabela sem nenhuma coluna (PP-468).
+        // a tabela sem nenhuma coluna (PP-468). É também a célula do link da
+        // linha (`getRowHref`), que só a linha de extrato tem.
         meta: { essential: true, cardRole: 'title' },
-        cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">
-            {formatPeriod(row.original.period)}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const r = row.original
+          if (r.kind === 'month') {
+            return (
+              <span className="text-sm font-black text-text-base">{formatPeriod(r.period)}</span>
+            )
+          }
+          // Nas linhas de um mês agrupado o período já está no cabeçalho do
+          // grupo: a linha recua e some de ênfase, e o nome acessível ganha a
+          // sala — três "09/2026" iguais não diriam qual é qual.
+          return (
+            <span
+              aria-label={
+                r.grouped
+                  ? `${formatPeriod(r.statement.period)} — ${salesUnitLabel(r.statement)}`
+                  : undefined
+              }
+              className={`text-sm font-bold ${r.grouped ? 'pl-4 text-text-muted' : 'text-text-base'}`}
+            >
+              {formatPeriod(r.statement.period)}
+            </span>
+          )
+        },
+      },
+      {
+        id: 'salesUnit',
+        header: 'Sala / CNPJ',
+        // A sala e, embaixo, contra quem ela fatura (PP-198). Na linha do mês,
+        // o aviso de que o mês tem vários extratos.
+        cell: ({ row }) => {
+          const r = row.original
+          if (r.kind === 'month') {
+            return (
+              <span data-slot="month-group-note" className="text-sm font-bold text-text-muted">
+                Este parceiro tem {r.count} extratos neste mês, um por sala
+                {r.shown < r.count && ` — ${r.shown} com este status`}
+              </span>
+            )
+          }
+          const billing = billingLabel(r.statement)
+          return (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-bold">{salesUnitLabel(r.statement)}</span>
+              {billing && <span className="font-mono text-xs text-text-muted">{billing}</span>}
+            </div>
+          )
+        },
       },
       {
         id: 'status',
@@ -95,17 +193,21 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         meta: { cardRole: 'highlight' },
         // O mesmo componente da página do extrato, para o status nunca
         // aparecer com cor/rótulo diferente entre as duas telas.
-        cell: ({ row }) => <InvoiceStatus status={row.original.status} />,
+        cell: ({ row }) =>
+          row.original.kind === 'statement' ? (
+            <InvoiceStatus status={row.original.statement.status} />
+          ) : null,
       },
       {
         id: 'vouchers',
         header: 'Vouchers',
-        cell: ({ row }) => (
-          <span className="text-sm">
-            {row.original.consumedCount}
-            <QuantitativeNote count={row.original.quantitativeCount ?? 0} />
-          </span>
-        ),
+        cell: ({ row }) =>
+          row.original.kind === 'statement' ? (
+            <span className="text-sm">
+              {row.original.statement.consumedCount}
+              <QuantitativeNote count={row.original.statement.quantitativeCount ?? 0} />
+            </span>
+          ) : null,
       },
       {
         id: 'exceptions',
@@ -113,24 +215,37 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         // Contagem secundária (normalmente zero), mesma coluna da fila de
         // Financeiro: some primeiro em telas estreitas (PP-470).
         meta: { priority: 'low' },
-        cell: ({ row }) => <span className="text-sm">{row.original.exceptionsApprovedCount}</span>,
+        cell: ({ row }) =>
+          row.original.kind === 'statement' ? (
+            <span className="text-sm">{row.original.statement.exceptionsApprovedCount}</span>
+          ) : null,
       },
       {
         id: 'total',
         header: 'Total',
         meta: { requires: { exposesMonetaryTotals: true }, cardRole: 'highlight' },
-        cell: ({ row }) => (
-          <span className="text-sm font-bold">{formatCentsBRL(row.original.totalDueCents)}</span>
-        ),
+        // Na linha do mês, o total do parceiro: a soma dos extratos das
+        // salas, que é o fechamento do mês (decisão do dono, 08/10).
+        cell: ({ row }) =>
+          row.original.kind === 'month' ? (
+            <span data-slot="month-total" className="text-sm font-black">
+              {formatCentsBRL(row.original.totalDueCents)}
+            </span>
+          ) : (
+            <span className="text-sm font-bold">
+              {formatCentsBRL(row.original.statement.totalDueCents)}
+            </span>
+          ),
       },
       {
         id: 'invoice',
         header: 'NF',
         // Pela disponibilidade (PP-62), nunca por `present`, que some em
         // `UNAVAILABLE`: "o storage não respondeu" não é "sem NF".
-        cell: ({ row }) => (
-          <span className="text-sm">{hasInvoice(row.original) ? 'Sim' : 'Não'}</span>
-        ),
+        cell: ({ row }) =>
+          row.original.kind === 'statement' ? (
+            <span className="text-sm">{hasInvoice(row.original.statement) ? 'Sim' : 'Não'}</span>
+          ) : null,
       },
       {
         id: 'statusChangedAt',
@@ -138,11 +253,12 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         // Timestamp secundário ao próprio status (já visível na coluna
         // 'Status'): some primeiro em telas estreitas (PP-470).
         meta: { priority: 'low' },
-        cell: ({ row }) => (
-          <span className="text-sm text-text-muted">
-            {formatDate(row.original.statusChangedAt)}
-          </span>
-        ),
+        cell: ({ row }) =>
+          row.original.kind === 'statement' ? (
+            <span className="text-sm text-text-muted">
+              {formatDate(row.original.statement.statusChangedAt)}
+            </span>
+          ) : null,
       },
     ],
     [],
@@ -190,15 +306,22 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
       <DataTable
         columns={columns}
         listId={LIST_IDS.partnerFinancial}
-        data={rows.page}
-        total={rows.sorted.length}
+        data={grouped.rows}
+        total={grouped.months}
         list={list}
         isPending={allQuery.isPending}
         isError={allQuery.isError}
         onRetry={() => void allQuery.refetch()}
         emptyMessage="Nenhum extrato encontrado."
+        // Cada linha de extrato abre o SEU extrato (`?extrato=`, PP-198); a
+        // linha do mês não abre nada — o `''` é "sem link" para o DataTable.
         getRowHref={
-          canOpenStatement ? (row) => `/financeiro/extratos/${partnerId}/${row.period}` : undefined
+          canOpenStatement
+            ? (row) =>
+                row.kind === 'statement'
+                  ? statementPagePath(partnerId, row.statement.period, row.statement.id)
+                  : ''
+            : undefined
         }
       />
 

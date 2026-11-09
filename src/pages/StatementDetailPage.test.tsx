@@ -116,7 +116,7 @@ describe('StatementDetailPage', () => {
     expect(listStatements).toHaveBeenCalledWith({
       establishment: 'est-1',
       period: '2026-09',
-      limit: 1,
+      limit: 50,
     })
     expect(getStatementDetail).toHaveBeenCalledWith('s1')
   })
@@ -725,7 +725,7 @@ describe('StatementDetailPage — seletor de período e mês vazio (PP-59)', () 
       expect(listStatements).toHaveBeenLastCalledWith({
         establishment: 'est-1',
         period: '2026-07',
-        limit: 1,
+        limit: 50,
       }),
     )
   })
@@ -1218,5 +1218,208 @@ describe('StatementDetailPage — baixar extrato (PP-283)', () => {
     renderExport({ status: 'CLOSED' })
     await screen.findByRole('button', { name: 'Baixar PDF' })
     expect(document.querySelector('[data-slot="export-partial-notice"]')).toBeNull()
+  })
+})
+
+describe('StatementDetailPage — extrato por sala (PP-198)', () => {
+  const GAV = { id: 'co-1', name: 'GAV SPE Gramado', acronym: 'GAV', document: '11222333000181' }
+  const BILLED = { companyId: 'co-1', name: 'GAV SPE Gramado', cnpj: '11222333000181' }
+  const DIA = { id: 'u-dia', name: 'GRAMADO - DIA' }
+  const NOITE = { id: 'u-noite', name: 'GRAMADO - NOITE' }
+  const REVISOR = paganaUser({ permissions: ['canReviewStatements'] })
+  const SEM_PERMISSAO = paganaUser({ permissions: ['canViewPartnerStatementPage'] })
+
+  /** Os extratos do mês, como `GET /statements` os devolve — fora da ordem das salas. */
+  function withSiblings(rows: StatementDetail[]) {
+    vi.mocked(listStatements).mockResolvedValue({
+      items: rows,
+      total: rows.length,
+      limit: 50,
+      offset: 0,
+    })
+    vi.mocked(getStatementDetail).mockImplementation((id) =>
+      Promise.resolve(rows.find((r) => r.id === id) ?? rows[0]),
+    )
+  }
+
+  function renderAt(url = '/financeiro/extratos/est-1/2026-09', user = REVISOR) {
+    return renderWithProviders(
+      <>
+        <Routes>
+          <Route
+            path="/financeiro/extratos/:establishmentId/:period"
+            element={<StatementDetailPage />}
+          />
+        </Routes>
+        <LocationProbe />
+      </>,
+      { user, initialEntries: [url] },
+    )
+  }
+
+  function billingSlot(): HTMLElement | null {
+    return document.querySelector<HTMLElement>('[data-slot="statement-billing"]')
+  }
+
+  const noite = detail({
+    id: 'noite',
+    status: 'IN_REVIEW',
+    salesUnit: NOITE,
+    company: GAV,
+    billedTo: BILLED,
+    attachment: { key: 'nf.pdf', status: 'PRESENT' },
+  })
+  const dia = detail({
+    id: 'dia',
+    status: 'PENDING_ATTACHMENT',
+    salesUnit: DIA,
+    company: GAV,
+    billedTo: BILLED,
+  })
+  const semSala = detail({
+    id: 'sem',
+    status: 'IN_REVIEW',
+    salesUnit: null,
+    company: GAV,
+    billedTo: BILLED,
+  })
+
+  it('o cabeçalho mostra a sala e contra quem a nota é faturada', async () => {
+    withSiblings([dia])
+    renderAt()
+
+    await waitFor(() => expect(billingSlot()).not.toBeNull())
+    expect(billingSlot()).toHaveTextContent('Sala:GRAMADO - DIA')
+    expect(billingSlot()).toHaveTextContent('Faturar contra:GAV · CNPJ 11.222.333/0001-81')
+    // Um extrato só no mês: nada de lista de irmãos.
+    expect(screen.queryByRole('navigation', { name: 'Outros extratos deste mês' })).toBeNull()
+  })
+
+  it('o extrato sem sala diz "Sem sala"; uma API sem sala nem empresa não mostra o bloco', async () => {
+    withSiblings([semSala])
+    const first = renderAt()
+    expect(await screen.findByText('Sem sala')).toBeInTheDocument()
+    first.unmount()
+
+    withSiblings([detail({ id: 'antigo', billedTo: null })])
+    renderAt()
+    await screen.findByText('Extrato de Setembro')
+    expect(billingSlot()).toBeNull()
+  })
+
+  it('sem ?extrato abre o primeiro na ordem das salas e lista os outros', async () => {
+    withSiblings([semSala, noite, dia])
+    renderAt()
+
+    const nav = await screen.findByRole('navigation', { name: 'Outros extratos deste mês' })
+    expect(nav).toHaveTextContent('Este parceiro tem 3 extratos neste mês, um por sala.')
+    const links = within(nav).getAllByRole('link')
+    expect(links.map((l) => l.getAttribute('href'))).toEqual([
+      '/financeiro/extratos/est-1/2026-09?extrato=dia',
+      '/financeiro/extratos/est-1/2026-09?extrato=noite',
+      '/financeiro/extratos/est-1/2026-09?extrato=sem',
+    ])
+    expect(links[0]).toHaveAttribute('aria-current', 'page')
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledWith('dia'))
+  })
+
+  it('?extrato abre aquele extrato, e os vouchers são só os da sala dele', async () => {
+    withSiblings([dia, noite])
+    renderAt('/financeiro/extratos/est-1/2026-09?extrato=noite')
+
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledWith('noite'))
+    expect(getStatementDetail).not.toHaveBeenCalledWith('dia')
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          establishment: 'est-1',
+          period: '2026-09',
+          salesUnit: ['u-noite'],
+        }),
+      ),
+    )
+    const nav = screen.getByRole('navigation', { name: 'Outros extratos deste mês' })
+    expect(within(nav).getByRole('link', { name: /GRAMADO - NOITE/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
+  it('clicar num irmão troca de extrato sem sair do mês', async () => {
+    const user = userEvent.setup()
+    withSiblings([dia, noite])
+    renderAt()
+
+    const nav = await screen.findByRole('navigation', { name: 'Outros extratos deste mês' })
+    await user.click(within(nav).getByRole('link', { name: /GRAMADO - NOITE/ }))
+
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/financeiro/extratos/est-1/2026-09?extrato=noite',
+    )
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledWith('noite'))
+  })
+
+  it('um ?extrato que não é deste mês cai no primeiro, em vez de uma página vazia', async () => {
+    withSiblings([noite, dia])
+    renderAt('/financeiro/extratos/est-1/2026-09?extrato=outro')
+
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledWith('dia'))
+  })
+
+  it('?nf=enviar abre o envio no extrato pedido', async () => {
+    const segundo = detail({
+      id: 'dia2',
+      status: 'PENDING_ATTACHMENT',
+      salesUnit: { id: 'u-z', name: 'ZZ' },
+    })
+    withSiblings([dia, segundo])
+    renderAt('/financeiro/extratos/est-1/2026-09?extrato=dia&nf=enviar')
+
+    expect(await screen.findByRole('heading', { name: 'Enviar Nota Fiscal' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('nf=enviar'))
+  })
+
+  it('?nf=enviar com um ?extrato fora do mês não abre o envio no extrato que caiu no lugar', async () => {
+    withSiblings([dia, noite])
+    renderAt('/financeiro/extratos/est-1/2026-09?extrato=outro&nf=enviar')
+
+    await waitFor(() => expect(getStatementDetail).toHaveBeenCalledWith('dia'))
+    await waitFor(() => expect(screen.getByTestId('location')).not.toHaveTextContent('nf=enviar'))
+    expect(screen.queryByRole('heading', { name: 'Enviar Nota Fiscal' })).toBeNull()
+  })
+
+  it('o extrato sem sala, entre extratos de sala, avisa que a lista mistura as salas e não acusa divergência', async () => {
+    withSiblings([dia, { ...semSala, consumedTotalCents: 1 }])
+    vi.mocked(listVouchers).mockResolvedValue(
+      vouchersPage([voucher()], { count: 1, sumCents: 40000, quantitativeCount: 0 }),
+    )
+    renderAt('/financeiro/extratos/est-1/2026-09?extrato=sem')
+
+    await waitFor(() => expect(listVouchers).toHaveBeenCalled())
+    expect(vi.mocked(listVouchers).mock.calls.at(-1)?.[0]).not.toHaveProperty('salesUnit')
+    expect(
+      await screen.findByText(/a lista mostra os vouchers do parceiro no mês/),
+    ).toBeInTheDocument()
+    await screen.findByText('Extrato de Setembro')
+    expect(document.querySelector('[data-slot="total-divergence"]')).toBeNull()
+  })
+
+  it('aprovar vale só para o extrato aberto, e o resumo diz qual sala', async () => {
+    const user = userEvent.setup()
+    withSiblings([dia, noite])
+    renderAt('/financeiro/extratos/est-1/2026-09?extrato=noite')
+
+    await user.click(await screen.findByRole('button', { name: /aprovar extrato/i }))
+    const dialog = await screen.findByRole('dialog', { name: /Aprovar extratos/i })
+    expect(within(dialog).getByText(/1 extrato · 1 parceiro · 1 sala/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/GRAMADO - NOITE/)).toBeInTheDocument()
+  })
+
+  it('sem canReviewStatements não há botões de aprovação, mesmo com irmãos', async () => {
+    withSiblings([dia, noite])
+    renderAt('/financeiro/extratos/est-1/2026-09?extrato=noite', SEM_PERMISSAO)
+
+    await screen.findByRole('navigation', { name: 'Outros extratos deste mês' })
+    expect(screen.queryByRole('button', { name: /aprovar extrato/i })).toBeNull()
   })
 })

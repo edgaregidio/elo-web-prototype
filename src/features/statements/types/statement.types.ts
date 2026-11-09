@@ -75,6 +75,31 @@ export interface StatementListItem {
   /** A empresa faturada (PP-66). `null` quando não há como resolvê-la. */
   billedTo?: BilledTo | null
   billedToSource?: BilledToSource | null
+  /**
+   * A sala do extrato (PP-197): um extrato por (parceiro, período, sala).
+   * `null` no extrato sem sala; ausente numa API anterior ao PP-197.
+   */
+  salesUnit?: StatementSalesUnit | null
+  /** A empresa da sala — contra quem o extrato é faturado enquanto não fecha (PP-197). */
+  company?: StatementCompany
+}
+
+/** A sala de um extrato (PP-197). */
+export interface StatementSalesUnit {
+  id: string
+  name: string
+}
+
+/**
+ * A empresa de um extrato (PP-197). Num extrato FECHADO quem manda é
+ * `billedTo`, o valor congelado no fechamento; esta é a de hoje.
+ */
+export interface StatementCompany {
+  id: string
+  name: string
+  acronym: string | null
+  /** CNPJ sem formatação, como no cadastro. `null` quando a empresa não tem. */
+  document: string | null
 }
 
 /** Quem anexou a NF (PP-64/PP-67) — a central da GAV ou o próprio parceiro. */
@@ -136,12 +161,17 @@ export interface StatementDetail {
   /** A empresa faturada (PP-66). `null` quando não há como resolvê-la. */
   billedTo?: BilledTo | null
   billedToSource?: BilledToSource | null
+  /** Ver `StatementListItem.salesUnit`. */
+  salesUnit?: StatementSalesUnit | null
+  company?: StatementCompany
 }
 
 export interface ListStatementsParams {
   establishment?: string
-  /** PP-428: a rede de parceiros desta empresa, pela classificação atual (PP-105 parte A). */
+  /** Os extratos faturados contra esta empresa — os de todas as salas dela (PP-197). */
   company?: string
+  /** Uma ou várias salas; array vira `salesUnit=A&salesUnit=B`. O extrato sem sala nunca casa. */
+  salesUnit?: string | string[]
   period?: string
   /** Intervalo de competência (YYYY-MM): `periodFrom` inclusivo, `periodTo` EXCLUSIVO. */
   periodFrom?: string
@@ -191,8 +221,13 @@ export interface RemoveStatementAttachmentInput {
   reason?: string
 }
 
-/** De onde o CNPJ faturado foi resolvido (PP-66). */
-export type BilledToSource = 'ESTABLISHMENT' | 'ISSUER_COMPANY'
+/**
+ * De onde o CNPJ faturado foi resolvido (PP-66). `SALES_UNIT_COMPANY` é a
+ * empresa da sala; `ESTABLISHMENT_COMPANY`, a primeira empresa vinculada ao
+ * parceiro, no extrato sem sala e sem configuração (PP-197).
+ */
+export type BilledToSource =
+  'ESTABLISHMENT' | 'ISSUER_COMPANY' | 'SALES_UNIT_COMPANY' | 'ESTABLISHMENT_COMPANY'
 
 /**
  * A empresa faturada de um extrato (PP-66).

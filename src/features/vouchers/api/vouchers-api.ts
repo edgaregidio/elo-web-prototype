@@ -134,6 +134,7 @@ function appendVoucherFilters(
     | 'beneficiaryPhone'
     | 'quantitative'
     | 'period'
+    | 'salesUnit'
     | 'issuedFrom'
     | 'issuedTo'
     | 'consumedFrom'

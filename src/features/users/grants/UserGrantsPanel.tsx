@@ -14,12 +14,13 @@ import {
 } from 'lucide-react'
 import { grantUserPermissions, revokeUserPermission } from '../api/user-access-api'
 import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
-import {
-  PERMISSION_CHANNEL_LABEL,
-  PERMISSION_PRESENTATION,
-} from '../../profiles/permission-presentation'
+import type { PermissionName } from '../../auth/permissions/permission-catalog'
+import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
+import { PERMISSION_CHANNEL_LABEL } from '../../profiles/permission-channel'
+import { additionalGrantErrorMessages, revokeGrantErrorMessages } from '../grant-errors'
 import { normalizeError } from '../../../lib/errors'
 import { getGrantStatus } from './grant-status'
+import type { PermissionGrant } from '../types/user.types'
 import { listAllUserGrants } from '../live-grants'
 import { userGrantsKey } from '../user-grants'
 import { queryKeys } from '../../../lib/query/query-keys'
@@ -57,6 +58,22 @@ export interface UserGrantsPanelProps {
   allowIndividualGrant: boolean
 }
 
+/**
+ * De onde veio a concessão, como em UserGrantsHistory e `grantOriginText`.
+ * Desde o PP-362/PP-503 `grantedVia` guarda `manual` ou `request:<id>`, nunca
+ * um nome de perfil, e quem diz a origem é `origin`. `legacy` não tem origem
+ * confiável (`user.types.ts`: pode ser um nome de perfil antigo ou um
+ * `request:` que a API não reconhece): sem selo, e o id do pedido nunca
+ * aparece. Só a API antiga, sem `origin`, cai no `grantedVia` de antes, que
+ * era o nome do perfil.
+ */
+function originLabel(grant: PermissionGrant): string | null {
+  if (grant.origin?.kind === 'manual') return 'Concessão manual'
+  if (grant.origin?.kind === 'request') return 'Por pedido aprovado'
+  if (grant.origin) return null
+  return grant.grantedVia ? `Perfil: ${grant.grantedVia}` : 'Individual'
+}
+
 function toIsoExpiresAt(value: string): string | undefined {
   if (!value.trim()) return undefined
   const date = new Date(value)
@@ -78,6 +95,9 @@ export function UserGrantsPanel({
   allowIndividualGrant,
 }: UserGrantsPanelProps) {
   const queryClient = useQueryClient()
+  // Rótulo e canal vêm do catálogo da API (PP-473), como no resto da tela de
+  // usuário: o mapa local `permission-presentation.ts` saiu com o catálogo v2.
+  const { labelOf, namedLabelOf, channelOf } = usePermissionPresentation()
   const [permissionGrantFlag, setPermissionGrantFlag] = useState<PermissionFlag | ''>('')
   const [permissionGrantExpiresAt, setPermissionGrantExpiresAt] = useState('')
 
@@ -118,8 +138,8 @@ export function UserGrantsPanel({
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            PERMISSION_PREREQUISITE_MISSING:
-              'Esta permissão depende de outra concessão que ainda não está ativa.',
+            // O 409 traz `permissions`: a mensagem nomeia quais (PP-473).
+            ...additionalGrantErrorMessages(error, namedLabelOf),
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise a permissão e tente novamente.',
@@ -129,7 +149,7 @@ export function UserGrantsPanel({
   })
 
   const revokePermissionMutation = useMutation({
-    mutationFn: (permission: PermissionFlag) => revokeUserPermission(userId, permission),
+    mutationFn: (permission: PermissionName) => revokeUserPermission(userId, permission),
     meta: { skipGlobalErrorToast: true },
     onSuccess: async () => {
       await invalidateGrants()
@@ -141,8 +161,7 @@ export function UserGrantsPanel({
         describeApiError(error, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
-            PERMISSION_REQUIRED_BY_GRANTED:
-              'Esta permissão é pré-requisito de outra concessão ativa.',
+            ...revokeGrantErrorMessages(error, namedLabelOf),
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise a concessão e tente novamente.',
@@ -229,12 +248,12 @@ export function UserGrantsPanel({
       <div className="mt-8 space-y-3">
         {visible.map((grant, index) => {
           const { status, label: statusLabel, dateText } = getGrantStatus(grant)
-          const presentation = PERMISSION_PRESENTATION[grant.permission] ?? {
-            label: grant.permission,
-            description: 'Permissão do sistema',
-            channel: grant.channel ?? 'both',
-          }
-          const channel = grant.channel ?? presentation.channel ?? 'both'
+          const label = labelOf(grant.permission)
+          const origin = originLabel(grant)
+          // Catálogo primeiro, canal da concessão depois (a mesma regra de
+          // `permissionChannel`); sem nenhum dos dois, sem selo — nunca um
+          // "os dois" inventado (como em UserGrantsHistory).
+          const channel = channelOf(grant.permission, grant.channel)
 
           return (
             <div
@@ -258,27 +277,36 @@ export function UserGrantsPanel({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h4 className="font-bold text-text-base text-sm sm:text-base truncate">
-                      {presentation.label}
+                      {label}
                     </h4>
                     <span className="font-mono text-[11px] text-text-muted/80">
                       {grant.permission}
                     </span>
                   </div>
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
-                      {channel === 'web' ? (
-                        <Monitor size={12} />
-                      ) : channel === 'app' ? (
-                        <Smartphone size={12} />
-                      ) : (
-                        <Layers size={12} />
+                  {(channel || origin) && (
+                    <div
+                      data-testid="grant-chips"
+                      className="mt-2.5 flex flex-wrap items-center gap-2"
+                    >
+                      {channel && (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
+                          {channel === 'web' ? (
+                            <Monitor size={12} />
+                          ) : channel === 'app' ? (
+                            <Smartphone size={12} />
+                          ) : (
+                            <Layers size={12} />
+                          )}
+                          {PERMISSION_CHANNEL_LABEL[channel]}
+                        </span>
                       )}
-                      {PERMISSION_CHANNEL_LABEL[channel]}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
-                      {grant.grantedVia ? `Perfil: ${grant.grantedVia}` : 'Individual'}
-                    </span>
-                  </div>
+                      {origin && (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted">
+                          {origin}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="flex items-center justify-between gap-4 shrink-0">
@@ -291,11 +319,11 @@ export function UserGrantsPanel({
                 {variant === 'manage' && isPagana && status === 'active' && (
                   <button
                     type="button"
-                    aria-label={`Remover ${presentation.label}`}
+                    aria-label={`Remover ${label}`}
                     disabled={revokePermissionMutation.isPending}
                     onClick={() => revokePermissionMutation.mutate(grant.permission)}
                     className="flex size-9 items-center justify-center rounded-xl border border-border"
-                    title={`Remover ${presentation.label}`}
+                    title={`Remover ${label}`}
                   >
                     <Trash2 size={16} />
                   </button>

@@ -1,6 +1,4 @@
 import { ApiError } from '../../lib/api/api-error'
-import { PERMISSION_FLAGS, type PermissionFlag } from '../auth/permissions/permissions.catalog'
-import { PERMISSION_PRESENTATION } from '../profiles/permission-presentation'
 import { named } from '../../lib/named-list'
 
 /**
@@ -10,22 +8,39 @@ import { named } from '../../lib/named-list'
  * permissões que a tela precisa nomear. Só entram aqui códigos que a API emite.
  */
 
-const KNOWN = new Set<string>(PERMISSION_FLAGS)
+/**
+ * Como nomear uma permissão: `usePermissionPresentation().namedLabelOf`,
+ * quando há catálogo. `undefined` = nada a nomeia (só sobraria o código).
+ */
+export type PermissionLabelOf = (name: string) => string | undefined
 
-/** Os rótulos das permissões do corpo do erro; flag que o web não conhece é ignorada. */
-function flagLabelsOf(error: unknown): string[] {
+/**
+ * Os rótulos das permissões do corpo do erro: o legado, ou o `description`
+ * que o catálogo da API serve para um nome que esta build não conhece. Um nome
+ * que nada sabe nomear (o rótulo voltaria cru) fica de fora — a mensagem
+ * nunca mostra código.
+ */
+function flagLabelsOf(error: unknown, labelOf: PermissionLabelOf): string[] {
   if (!(error instanceof ApiError)) return []
   const body = (error.responseBody ?? {}) as { permissions?: unknown }
-  if (!Array.isArray(body.permissions)) return []
-  return body.permissions
-    .filter((flag): flag is PermissionFlag => typeof flag === 'string' && KNOWN.has(flag))
-    .map((flag) => PERMISSION_PRESENTATION[flag]?.label)
+  return permissionLabelsOf(body.permissions, labelOf)
+}
+
+/**
+ * Os rótulos de uma lista de permissões vinda de um corpo de erro (qualquer
+ * coisa que não seja lista vira vazio). Também usado pelo editor de perfil.
+ */
+export function permissionLabelsOf(list: unknown, labelOf: PermissionLabelOf): string[] {
+  if (!Array.isArray(list)) return []
+  return list
+    .filter((flag): flag is string => typeof flag === 'string' && flag !== '')
+    .map((flag) => labelOf(flag))
     .filter((label): label is string => Boolean(label))
 }
 
 /** `POST /users/{id}/grants`: 409 cobertas/pré-requisito e 403 de parceiro. */
-export function additionalGrantErrorMessages(error: unknown) {
-  const labels = flagLabelsOf(error)
+export function additionalGrantErrorMessages(error: unknown, labelOf: PermissionLabelOf) {
+  const labels = flagLabelsOf(error, labelOf)
   return {
     PERMISSION_COVERED_BY_PROFILE:
       labels.length > 0
@@ -45,8 +60,8 @@ export function additionalGrantErrorMessages(error: unknown) {
  * mesma escrita): as mesmas recusas, mas o aprovador não tem seleção para
  * mudar — o caminho é recusar o pedido e, se ainda fizer sentido, pedir outro.
  */
-export function grantRequestApprovalErrorMessages(error: unknown) {
-  const labels = flagLabelsOf(error)
+export function grantRequestApprovalErrorMessages(error: unknown, labelOf: PermissionLabelOf) {
+  const labels = flagLabelsOf(error, labelOf)
   return {
     PERMISSION_COVERED_BY_PROFILE:
       labels.length > 0
@@ -62,8 +77,8 @@ export function grantRequestApprovalErrorMessages(error: unknown) {
 }
 
 /** `DELETE /users/{id}/grants/{permission}`: 409 quando outra ativa depende dela. */
-export function revokeGrantErrorMessages(error: unknown) {
-  const labels = flagLabelsOf(error)
+export function revokeGrantErrorMessages(error: unknown, labelOf: PermissionLabelOf) {
+  const labels = flagLabelsOf(error, labelOf)
   return {
     PERMISSION_REQUIRED_BY_GRANTED:
       labels.length > 0
@@ -76,8 +91,8 @@ export function revokeGrantErrorMessages(error: unknown) {
  * `PATCH /users/{id}` com `roleId`: trocar o perfil deixaria adicionais ativas
  * sem o pré-requisito. A API recusa e não grava nada.
  */
-export function profileSwitchErrorMessages(error: unknown) {
-  const labels = flagLabelsOf(error)
+export function profileSwitchErrorMessages(error: unknown, labelOf: PermissionLabelOf) {
+  const labels = flagLabelsOf(error, labelOf)
   return {
     PERMISSION_REQUIRED_BY_GRANTED:
       labels.length > 0

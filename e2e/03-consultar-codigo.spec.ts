@@ -9,8 +9,11 @@ test.use({ storageState: authFile('central') })
 // src/routes.tsx): título "Consultar voucher", campo com placeholder
 // "CÓDIGO BRINDE", botão "ESCANEAR", recibo com "Código Voucher" e, no erro,
 // "Código não encontrado no sistema GAV.".
-// 8583G2: voucher de casal já emitido em staging (brief de escopo, 15/09).
-const CODE = '8583G2'
+// YSTBJR: voucher de casal da PRE, CONSUMIDO no LUGANO em 12/10/2026 — um
+// voucher consumido não muda mais de estado, então serve de fixture estável
+// (o anterior, 8583G2, era da PAR e sumiu quando ela foi apagada de staging).
+// Consultar por código exige `canConsumeByCode` no teste.central (PP-593).
+const CODE = 'YSTBJR'
 
 test('consultar código (teste.central)', async ({ page }) => {
   await test.step('abrir Consultar', async () => {

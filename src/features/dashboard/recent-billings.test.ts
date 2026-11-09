@@ -82,4 +82,44 @@ describe('recentBillings', () => {
       ['Ativo', true],
     ])
   })
+
+  // PP-829: ausente (PP-773) ou `null` (leitura ao vivo) não vira zero.
+  describe('repasse ausente (PP-829)', () => {
+    const withStatements = (
+      statements: EstablishmentDashboardSummary['statements'],
+    ): EstablishmentDashboardSummary => ({
+      ...partner('Bar', '2026-08-01T10:00:00.000Z'),
+      statements,
+    })
+
+    it('extrato sem o campo: null', () => {
+      const [row] = recentBillings([withStatements([{ period: '2026-08', status: 'OPEN' }])])
+      expect(row.totalDueCents).toBeNull()
+    })
+
+    it('um extrato sem valor entre outros com valor: null, nunca total parcial', () => {
+      const [row] = recentBillings([
+        withStatements([
+          { period: '2026-07', status: 'PAID', totalDueCents: 1200 },
+          { period: '2026-08', status: 'OPEN', totalDueCents: null },
+        ]),
+      ])
+      expect(row.totalDueCents).toBeNull()
+    })
+
+    it('sem nenhum extrato: null (não há valor a mostrar)', () => {
+      const [row] = recentBillings([withStatements([])])
+      expect(row.totalDueCents).toBeNull()
+    })
+
+    it('campo presente em todos: a soma', () => {
+      const [row] = recentBillings([
+        withStatements([
+          { period: '2026-07', status: 'PAID', totalDueCents: 1200 },
+          { period: '2026-08', status: 'OPEN', totalDueCents: 0 },
+        ]),
+      ])
+      expect(row.totalDueCents).toBe(1200)
+    })
+  })
 })

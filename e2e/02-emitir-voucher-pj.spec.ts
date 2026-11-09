@@ -7,16 +7,20 @@ test.use({ storageState: authFile('central') })
 
 // Seletores lidos de:
 // - src/pages/Vouchers.tsx: botão "Novo Voucher", abas de status ("Todos"),
-//   busca "Pesquisar por código, benefício, beneficiário ou parceiro...",
-//   ação da linha "Enviar ticket do voucher por e-mail", modal "Enviar Voucher
-//   por E-mail" com "Confirmar Envio", toasts "Voucher emitido com sucesso!"
-//   (descrição "Voucher #CÓDIGO gerado para NOME.") e "E-mail enfileirado!".
+//   busca "Pesquisar por código, benefício, beneficiário ou parceiro..." e o
+//   toast "Voucher emitido com sucesso!" (descrição "Voucher #CÓDIGO gerado
+//   para NOME.").
 // - src/features/vouchers/components/IssueVoucherModal.tsx: combobox
 //   "Beneficiário", "Empresa emissora" (vínculo em mais de uma empresa) e
 //   "Selecione o Benefício"; botão "Emitir Voucher".
 // - src/components/common/Combobox.tsx: Headless UI (role combobox/option).
 // Emite um voucher REAL em staging, sempre para o PJ "E2E Pagana" — que é
-// pré-requisito do ambiente e nunca é criado por este teste.
+// pré-requisito do ambiente e nunca é criado por este teste. É um PJ
+// inventado, só do Elo de staging, SEM e-mail de propósito: staging manda
+// e-mail de verdade, e o teste não reenvia o ticket (decisão de 09/11/2026).
+// O código no toast e a busca por código exigem `canConsumeByCode` no
+// teste.central (PP-593); sem ele o toast traz o prefixo do id e a busca não
+// acha a linha.
 const BENEFICIARY = 'E2E Pagana'
 
 /**
@@ -29,11 +33,11 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-// Sem retry neste arquivo: cada execução emite um voucher real e envia um
-// e-mail de verdade; repetir na CI (retries: 1 na config) emitiria outro.
+// Sem retry neste arquivo: cada execução emite um voucher real; repetir na CI
+// (retries: 1 na config) emitiria outro.
 test.describe.configure({ retries: 0 })
 
-test('emitir voucher PJ e reenviar e-mail (teste.central)', async ({ page }) => {
+test('emitir voucher PJ (teste.central)', async ({ page }) => {
   await test.step('abrir Vouchers e o modal Novo Voucher', async () => {
     await page.goto('/vouchers')
     await expect(page.getByRole('heading', { level: 1, name: 'Vouchers' })).toBeVisible()
@@ -56,7 +60,7 @@ test('emitir voucher PJ e reenviar e-mail (teste.central)', async ({ page }) => 
     await expect(
       option,
       `Beneficiário PJ "${BENEFICIARY}" não encontrado no ambiente. Ele é pré-requisito do e2e ` +
-        '(cadastre-o em Brindes › PJ); este teste não o cria.',
+        '(ver e2e/README.md); este teste não o cria.',
     ).toBeVisible({ timeout: 15_000 })
     await option.click()
     await expect(field).toHaveValue(BENEFICIARY)
@@ -66,7 +70,7 @@ test('emitir voucher PJ e reenviar e-mail (teste.central)', async ({ page }) => 
     const benefit = page.getByRole('combobox', { name: 'Selecione o Benefício' })
     await expect(benefit).toBeEnabled()
 
-    // teste.central tem vínculo em mais de uma empresa (7): o modal sempre
+    // teste.central tem vínculo em mais de uma empresa (6): o modal sempre
     // pede a empresa que carimba o voucher, para este usuário. Decidido pelo
     // usuário fixo do teste, não por uma corrida contra o carregamento das
     // empresas (que mostra "Carregando empresas..." antes do combobox) — uma
@@ -101,28 +105,21 @@ test('emitir voucher PJ e reenviar e-mail (teste.central)', async ({ page }) => 
     await expect(description).toBeVisible()
     const match = (await description.innerText()).match(/#(\S+) gerado/)
     code = match?.[1] ?? ''
-    expect(code, 'o toast de emissão deveria trazer o código do voucher').not.toBe('')
+    // O código de voucher tem 6 caracteres; sem `canConsumeByCode` o toast
+    // mostra os 8 primeiros do id no lugar, e a busca abaixo não acharia nada.
+    expect(
+      code,
+      'o toast deveria trazer o código de 6 caracteres (teste.central precisa de canConsumeByCode)',
+    ).toMatch(/^[A-Z0-9]{6}$/)
   })
 
-  // Criado depois do toast: `hasText` captura o valor de `code` na hora.
-  const voucherRow = () => page.getByRole('row').filter({ hasText: code })
-
   await test.step('o voucher aparece na lista', async () => {
+    const voucherRow = page.getByRole('row').filter({ hasText: code })
     await page.getByRole('button', { name: 'Todos', exact: true }).click()
     await page
       .getByPlaceholder('Pesquisar por código, benefício, beneficiário ou parceiro...')
       .fill(code)
-    await expect(voucherRow()).toBeVisible({ timeout: 20_000 })
-    await expect(voucherRow()).toContainText(BENEFICIARY)
-  })
-
-  await test.step('reenviar o e-mail do voucher', async () => {
-    await voucherRow().getByRole('button', { name: 'Enviar ticket do voucher por e-mail' }).click()
-    await expect(page.getByText('Enviar Voucher por E-mail')).toBeVisible()
-    await page.getByRole('button', { name: 'Confirmar Envio' }).click()
-    await expect(
-      page.getByText('E-mail enfileirado!'),
-      `o envio deveria ser aceito (o "${BENEFICIARY}" precisa ter e-mail cadastrado)`,
-    ).toBeVisible({ timeout: 20_000 })
+    await expect(voucherRow).toBeVisible({ timeout: 20_000 })
+    await expect(voucherRow).toContainText(BENEFICIARY)
   })
 })

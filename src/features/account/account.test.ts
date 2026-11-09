@@ -7,6 +7,7 @@ import {
   exportFiltersFrom,
   formatEntryAmount,
   hasAccountValues,
+  isScopedAccount,
   occurredAtForAdjustment,
   parseReaisToCents,
   readBalance,
@@ -184,6 +185,32 @@ describe('hasAccountValues', () => {
   it('resposta sem nenhuma chave de valor (só contagens): não há valores', () => {
     const countsOnly: AccountSummary = { ...base, creditCount: 7, debitCount: 2 }
     expect(hasAccountValues(countsOnly)).toBe(false)
+  })
+
+  it('central recortada (PP-831): somas do período sem saldo nenhum — há valores', () => {
+    expect(hasAccountValues({ ...base, scoped: true, creditsCents: 0, debitsCents: 0 })).toBe(true)
+  })
+
+  it('central recortada sem permissão monetária: não há valores', () => {
+    expect(hasAccountValues({ ...base, scoped: true })).toBe(false)
+  })
+})
+
+describe('isScopedAccount', () => {
+  const base: AccountSummary = {
+    establishmentId: 'e',
+    period: '2026-06',
+    asOf: '2026-06-30T00:00:00.000Z',
+    creditCount: 0,
+    debitCount: 0,
+    quantitativeCount: 0,
+  }
+
+  it('só `scoped: true` explícito é a conta recortada', () => {
+    expect(isScopedAccount({ ...base, scoped: true })).toBe(true)
+    expect(isScopedAccount({ ...base, scoped: false })).toBe(false)
+    expect(isScopedAccount(base)).toBe(false)
+    expect(isScopedAccount(undefined)).toBe(false)
   })
 })
 

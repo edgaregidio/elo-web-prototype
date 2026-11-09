@@ -6,6 +6,7 @@ import { createMemoryRouter, RouterProvider, type Location } from 'react-router-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MainRoutes } from './routes'
 import { apiRequest } from './lib/api/api-client'
+import { ApiError } from './lib/api/api-error'
 import { createLocationTracker } from './test/renderWithProviders'
 import { getUser } from './features/users/api/users-api'
 import type { User as ApiUser } from './features/users/types/user.types'
@@ -220,6 +221,7 @@ function renderAt(
       })
     },
     location: tracker.location,
+    router,
   }
 }
 
@@ -917,6 +919,125 @@ describe('área do parceiro /parceiro (PP-526)', () => {
       },
     )
 
+    it.each(['1b21ea17-a335-4a32-81ba-de1d01813f43', '4ER4LQ'])(
+      'conta de parceiro em /vouchers/%s vai para o detalhe na área do parceiro (PP-828)',
+      async (idOrCode) => {
+        asPartner()
+        const { location } = renderAt(`/vouchers/${idOrCode}`, { user: PARTNER_USER })
+        await waitFor(() => expect(location().pathname).toBe(`/parceiro/vouchers/${idOrCode}`))
+      },
+    )
+
+    it('o redirecionamento do detalhe preserva a query e o hash do endereço (PP-828)', async () => {
+      asPartner()
+      permState.flags = [...permState.flags, 'canReadQrCodeAndCode']
+      const { location } = renderAt('/vouchers/4ER4LQ?origem=notificacao#linha-do-tempo', {
+        user: PARTNER_USER,
+      })
+      await waitFor(() =>
+        expect(location().pathname + location().search + location().hash).toBe(
+          '/parceiro/vouchers/4ER4LQ?origem=notificacao#linha-do-tempo',
+        ),
+      )
+    })
+
+    it('sem canReadQrCodeAndCode, o detalhe do parceiro mostra o cartão restrito, sem voltar ao início (PP-828)', async () => {
+      asPartner()
+      const { location } = renderAt('/vouchers/4ER4LQ', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro/vouchers/4ER4LQ'))
+      expect(
+        await screen.findByRole('heading', {
+          name: 'Disponível para o administrador do estabelecimento',
+        }),
+      ).toBeInTheDocument()
+      expect(screen.getByText(/consulta de vouchers não está liberada/i)).toBeInTheDocument()
+    })
+
+    it('com canReadQrCodeAndCode, o endereço central chega ao detalhe e pede o voucher à API (PP-828)', async () => {
+      asPartner()
+      permState.flags = [...permState.flags, 'canReadQrCodeAndCode']
+      vi.mocked(apiRequest).mockClear()
+      const { location } = renderAt('/vouchers/4ER4LQ', { user: PARTNER_USER })
+      await waitFor(() =>
+        expect(apiRequest).toHaveBeenCalledWith(
+          '/vouchers/4ER4LQ',
+          expect.objectContaining({ op: 'voucher.get' }),
+        ),
+      )
+      expect(location().pathname).toBe('/parceiro/vouchers/4ER4LQ')
+      expect(
+        screen.queryByRole('heading', {
+          name: 'Disponível para o administrador do estabelecimento',
+        }),
+      ).toBeNull()
+    })
+
+    it('voucher fora do escopo, pelo endereço central, mostra a mensagem do parceiro (PP-828)', async () => {
+      asPartner()
+      permState.flags = [...permState.flags, 'canReadQrCodeAndCode']
+      vi.mocked(apiRequest).mockImplementation((path: string) =>
+        path === '/vouchers/FORA01'
+          ? Promise.reject(new ApiError({ message: 'x', status: 404 }))
+          : new Promise(() => {}),
+      )
+      try {
+        const { location } = renderAt('/vouchers/FORA01', { user: PARTNER_USER })
+        expect(await screen.findByText('Não encontramos nenhum brinde.')).toBeInTheDocument()
+        expect(location().pathname).toBe('/parceiro/vouchers/FORA01')
+      } finally {
+        // Volta ao padrão do arquivo: toda chamada fica pendente.
+        vi.mocked(apiRequest).mockImplementation(() => new Promise(() => {}))
+      }
+    })
+
+    it('um segmento já codificado não é codificado de novo no redirecionamento (PP-828)', async () => {
+      asPartner()
+      const { location } = renderAt('/vouchers/4ER4LQ%20', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro/vouchers/4ER4LQ%20'))
+    })
+
+    it('a barra final no endereço também chega ao detalhe do parceiro (PP-828)', async () => {
+      asPartner()
+      const { location } = renderAt('/vouchers/4ER4LQ/', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toMatch(/^\/parceiro\/vouchers\/4ER4LQ\/?$/))
+    })
+
+    it('o redirecionamento substitui a entrada do histórico: voltar não prende no detalhe (PP-828)', async () => {
+      asPartner()
+      permState.flags = [...permState.flags, 'canReadQrCodeAndCode']
+      const { location, router } = renderAt('/notificacoes', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/notificacoes'))
+      act(() => {
+        void router.navigate('/vouchers/4ER4LQ')
+      })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro/vouchers/4ER4LQ'))
+      act(() => {
+        void router.navigate(-1)
+      })
+      await waitFor(() => expect(location().pathname).toBe('/notificacoes'))
+    })
+
+    it('um subcaminho do voucher, que não é rota do painel, termina em /parceiro (PP-828)', async () => {
+      asPartner()
+      const { location } = renderAt('/vouchers/4ER4LQ/extra', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro'))
+    })
+
+    it('conta de parceiro na lista /vouchers continua indo para /parceiro (PP-828)', async () => {
+      asPartner()
+      const { location } = renderAt('/vouchers', { user: PARTNER_USER })
+      await waitFor(() => expect(location().pathname).toBe('/parceiro'))
+    })
+
+    it('conta central segue abrindo /vouchers/:idOrCode no painel central (PP-828)', async () => {
+      permState.flags = ALL_FLAGS
+      permState.pagana = true
+      permState.isCentral = true
+      const { location } = renderAt('/vouchers/4ER4LQ', { user: TEST_USER })
+      await screen.findByRole('navigation', { name: 'Menu principal' })
+      expect(location().pathname).toBe('/vouchers/4ER4LQ')
+    })
+
     it('subcaminho desconhecido de /parceiro volta para /parceiro', async () => {
       asPartner()
       const { location } = renderAt('/parceiro/nao-existe', { user: PARTNER_USER })
@@ -992,6 +1113,14 @@ describe('área do parceiro /parceiro (PP-526)', () => {
       renderAt('/consultar', { user: PARTNER_USER })
       await screen.findByRole('navigation', { name: 'Menu principal' })
       expect(screen.queryByRole('navigation', { name: 'Menu do parceiro' })).toBeNull()
+    })
+
+    it('(PP-828) sem a flag, a conta de parceiro segue em /vouchers/:idOrCode no painel', async () => {
+      asPartner()
+      permState.flags = [...permState.flags, 'canReadQrCodeAndCode']
+      const { location } = renderAt('/vouchers/4ER4LQ', { user: PARTNER_USER })
+      await screen.findByRole('navigation', { name: 'Menu principal' })
+      expect(location().pathname).toBe('/vouchers/4ER4LQ')
     })
 
     it('/parceiro não existe: a conta de parceiro cai em /', async () => {

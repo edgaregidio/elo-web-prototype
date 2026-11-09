@@ -16,8 +16,11 @@ test.use({ trace: 'off' })
 // - src/components/@core/AccountMenu.tsx + src/features/auth/components/ScopeSummary.tsx:
 //   o menu da conta mostra "EMPRESA · N salas" e o popover "Escopo da conta"
 //   lista as salas.
-// Escopo esperado (brief PP-escopo, staging): teste.gramado = PAR, as 5 salas
-// de Gramado. O nome da empresa é lido do próprio app, não fixado aqui.
+// Escopo esperado em staging (conferido no banco em 09/11/2026, depois que a
+// PAR foi apagada em 01–02/10): teste.gramado = PRE, 7 salas — as 5 de
+// Gramado, CANELA - NASA e TREINAMENTO. O nome da empresa é lido do próprio
+// app, não fixado aqui.
+const ROOMS = 7
 test('login e escopo no cabeçalho (teste.gramado)', async ({ page }) => {
   await test.step('login', async () => {
     await login(page, USERS.gramado)
@@ -34,15 +37,17 @@ test('login e escopo no cabeçalho (teste.gramado)', async ({ page }) => {
     const menu = page.getByRole('menu', { name: 'Menu da conta' })
     await expect(menu).toBeVisible()
 
-    // ScopeSummary: um vínculo só → "EMPRESA · 5 salas" (ou a sala, se for uma).
+    // ScopeSummary: um vínculo só → "EMPRESA · N salas" (ou a sala, se for uma).
     const scopeButton = menu.getByRole('button', { name: / · / })
     await expect(scopeButton, 'o menu da conta deveria mostrar o escopo do usuário').toBeVisible()
     const scopeLabel = (await scopeButton.innerText()).trim()
     companyName = scopeLabel.split(' · ')[0]?.trim() ?? ''
     expect(companyName, `rótulo de escopo inesperado: "${scopeLabel}"`).not.toBe('')
-    // Confere as 5 salas de verdade, não só que o rótulo tem um " · " — um
-    // escopo com 1 ou 3 salas também bateria no `scopeButton` acima.
-    expect(scopeLabel, `rótulo de escopo inesperado: "${scopeLabel}"`).toMatch(/ · 5 salas$/)
+    // Confere a contagem de salas de verdade, não só que o rótulo tem um
+    // " · " — um escopo com 1 ou 3 salas também bateria no `scopeButton` acima.
+    expect(scopeLabel, `rótulo de escopo inesperado: "${scopeLabel}"`).toMatch(
+      new RegExp(` · ${ROOMS} salas$`),
+    )
 
     await scopeButton.click()
     const scopeDialog = page.getByRole('dialog', { name: 'Escopo da conta' })
@@ -50,8 +55,8 @@ test('login e escopo no cabeçalho (teste.gramado)', async ({ page }) => {
     await expect(scopeDialog.getByText(companyName, { exact: true })).toBeVisible()
     await expect(scopeDialog.getByText('GRAMADO - DIA', { exact: true })).toBeVisible()
     // ScopeSummary.tsx: cada sala é um `<li>` dentro do `<ul>` aninhado no
-    // `<li>` da empresa — `li ul li` pega as 5 salas, não o `<li>` da empresa.
-    await expect(scopeDialog.locator('li ul li')).toHaveCount(5)
+    // `<li>` da empresa — `li ul li` pega as salas, não o `<li>` da empresa.
+    await expect(scopeDialog.locator('li ul li')).toHaveCount(ROOMS)
     await page.keyboard.press('Escape')
   })
 

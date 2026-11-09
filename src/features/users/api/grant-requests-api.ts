@@ -1,6 +1,6 @@
 import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
-import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import type { PermissionName } from '../../auth/permissions/permission-catalog'
 
 export const GRANT_REQUEST_STATUSES = [
   'PENDING',
@@ -16,7 +16,7 @@ export type GrantRequestStatus = (typeof GRANT_REQUEST_STATUSES)[number]
 export interface GrantRequest {
   id: string
   userId: string
-  permissions: PermissionFlag[]
+  permissions: PermissionName[]
   expiresAt: string
   justification: string
   requestedBy: string
@@ -27,7 +27,7 @@ export interface GrantRequest {
 }
 
 export interface CreateGrantRequestInput {
-  permissions: PermissionFlag[]
+  permissions: PermissionName[]
   expiresAt: string
   justification: string
 }

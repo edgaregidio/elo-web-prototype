@@ -1,10 +1,10 @@
 import { useId } from 'react'
 import { diffProfilePermissions } from '../profile-diff'
-import { PERMISSION_PRESENTATION } from '../permission-presentation'
-import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
+import type { PermissionName } from '../../auth/permissions/permission-catalog'
 import type { PermissionProfile } from '../types/profile.types'
-import { usePermissionChannel } from '../permission-channel'
 import { PermissionChannelBadge } from './PermissionChannelBadge'
+import { PermissionGroups } from './PermissionGroups'
 
 interface ProfilePickerProps {
   profiles: readonly PermissionProfile[]
@@ -29,12 +29,12 @@ const RESTRICTED_REASON =
   'Perfis restritos incluem administração de empresa. Só a Pagana pode atribuir esses perfis.'
 export const SESSIONS_ENDED_NOTICE = 'As sessões deste usuário serão encerradas ao salvar.'
 
-function PermissionRow({ flag }: { flag: PermissionFlag }) {
-  const presentation = PERMISSION_PRESENTATION[flag]
-  const channel = usePermissionChannel()(flag)
+function PermissionRow({ flag }: { flag: PermissionName }) {
+  const { labelOf, channelOf } = usePermissionPresentation()
+  const channel = channelOf(flag)
   return (
     <li className="flex items-center justify-between gap-3 text-sm text-text-base">
-      <span className="min-w-0 break-words">{presentation?.label ?? flag}</span>
+      <span className="min-w-0 break-words">{labelOf(flag)}</span>
       {channel && <PermissionChannelBadge channel={channel} />}
     </li>
   )
@@ -47,10 +47,11 @@ function DiffList({
   tone,
 }: {
   title: string
-  flags: PermissionFlag[]
+  flags: PermissionName[]
   testId: string
   tone: string
 }) {
+  const { labelOf } = usePermissionPresentation()
   if (flags.length === 0) return null
   return (
     <div data-testid={testId}>
@@ -58,7 +59,7 @@ function DiffList({
       <ul className="mt-1 space-y-1">
         {flags.map((flag) => (
           <li key={flag} className="text-sm text-text-base">
-            {PERMISSION_PRESENTATION[flag]?.label ?? flag}
+            {labelOf(flag)}
           </li>
         ))}
       </ul>
@@ -78,6 +79,7 @@ export function ProfilePicker({
   showPermissions = true,
 }: ProfilePickerProps) {
   const reasonId = useId()
+  const presentation = usePermissionPresentation()
   const options = profiles.filter((profile) => profile.kind === kind)
   const selected = options.find((profile) => profile.id === value)
   const current = currentRoleId
@@ -164,11 +166,18 @@ export function ProfilePicker({
           ) : selected.permissions.length === 0 ? (
             <p className="mt-2 text-sm text-text-muted">Este perfil não tem permissões.</p>
           ) : (
-            <ul className="mt-2 space-y-1.5">
-              {selected.permissions.map((flag) => (
-                <PermissionRow key={flag} flag={flag} />
-              ))}
-            </ul>
+            <PermissionGroups
+              groups={presentation.group(selected.permissions)}
+              className="mt-2 space-y-3"
+            >
+              {(group) => (
+                <ul className="space-y-1.5">
+                  {group.names.map((flag) => (
+                    <PermissionRow key={flag} flag={flag} />
+                  ))}
+                </ul>
+              )}
+            </PermissionGroups>
           )}
         </section>
       )}

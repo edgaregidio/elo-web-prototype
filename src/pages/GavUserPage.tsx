@@ -8,8 +8,7 @@ import { useAuth } from '../features/auth/context/use-auth'
 import { EmailVerifiedBadge } from '../features/auth/components/EmailVerifiedBadge'
 import { sameUserId } from '../features/users/same-user-id'
 import { handleOwnWriteError } from '../features/users/own-write-error'
-import { usePermissionsCatalog } from '../features/auth/hooks/use-permissions-catalog'
-import type { PermissionFlag } from '../features/auth/permissions/permissions.catalog'
+import type { PermissionName } from '../features/auth/permissions/permission-catalog'
 import { listProfiles } from '../features/profiles/api/profiles-api'
 import { ConvertUserButton } from '../features/users/components/ConvertUserButton'
 import { UserPasswordActions } from '../features/users/components/UserPasswordActions'
@@ -55,6 +54,7 @@ import { useLiveGrants } from '../features/users/live-grants'
 import { grantStatusOf, userGrantsKey } from '../features/users/user-grants'
 import { AdditionalPermissionsSection } from '../features/users/components/AdditionalPermissionsSection'
 import { profileSwitchErrorMessages } from '../features/users/grant-errors'
+import { usePermissionPresentation } from '../features/auth/hooks/use-permission-presentation'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../lib/api/describe-api-error'
 
 interface MembershipDraft {
@@ -93,6 +93,7 @@ function GavUserForm({ userId }: { userId?: string }) {
   const { search } = useLocation()
   const queryClient = useQueryClient()
   const { hasPermission, isPagana, user: currentUser } = usePermission()
+  const permissionPresentation = usePermissionPresentation()
   const canManageStructure = hasPermission('canManageCompanyMembers')
   // Quem edita a PRÓPRIA conta não mexe no próprio acesso (perfil, situação,
   // concessões, vínculos, cidades): se desativar, rebaixar ou se conceder algo,
@@ -148,11 +149,12 @@ function GavUserForm({ userId }: { userId?: string }) {
     () => (profilesQuery.data ?? []).filter((profile) => profile.kind === 'gav'),
     [profilesQuery.data],
   )
-  const permissionsCatalog = usePermissionsCatalog(true)
-  // Todas as flags do catálogo, não só as de escopo `gav`: escopo `partner`
-  // quer dizer "também concedível a parceiro", e são essas que os perfis GAV
-  // Operacional e Financeiro carregam (`canIssueVouchers`, por exemplo).
-  const gavPermissions = useMemo(() => permissionsCatalog.data ?? [], [permissionsCatalog.data])
+  // Todas as concedíveis do catálogo, não só as de escopo `gav`: escopo
+  // `partner` quer dizer "também concedível a parceiro", e são essas que os
+  // perfis GAV Operacional e Financeiro carregam (`canIssueVouchers`, por
+  // exemplo). Nada se esconde por `scope` (PP-473 AC4); as chaves v2 ficam de
+  // fora só porque a API ainda não as concede (PP-474).
+  const { grantable: gavPermissions } = permissionPresentation
   const companiesQuery = useQuery({
     queryKey: ['companies', 'for-gav-user'],
     queryFn: listAllCompanies,
@@ -231,7 +233,7 @@ function GavUserForm({ userId }: { userId?: string }) {
     const listed = listedProfile?.permissions
     if (listed) return listed
     const additional = new Set(userAdditional ?? [])
-    const deduced = ((userPermissions ?? []) as PermissionFlag[]).filter(
+    const deduced = ((userPermissions ?? []) as PermissionName[]).filter(
       (flag) => !additional.has(flag),
     )
     const covered = (liveGrantRows ?? [])
@@ -571,7 +573,7 @@ function GavUserForm({ userId }: { userId?: string }) {
             ...USER_WRITE_CODE_MESSAGES,
             ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
             // PP-504: trocar o perfil deixaria uma adicional ativa sem pré-requisito.
-            ...profileSwitchErrorMessages(error),
+            ...profileSwitchErrorMessages(error, permissionPresentation.namedLabelOf),
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Revise os dados e tente novamente.',
@@ -860,7 +862,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                 {!isEditingSelf && (
                   <GrantRequestForm
                     userId={userId!}
-                    flags={gavPermissions.map((permission) => permission.name)}
+                    flags={gavPermissions}
                     profileFlags={profileFlags}
                   />
                 )}

@@ -3,6 +3,7 @@ import { Scissors, ShieldCheck, XCircle } from 'lucide-react'
 import { getVoucher } from '../features/vouchers/api/vouchers-api'
 import { CodeLookup } from '../features/validation/components/CodeLookup'
 import type { Voucher } from '../features/vouchers/types/voucher.types'
+import { VOUCHER_CANCEL_REASON_LABELS } from '../features/vouchers/voucher-status'
 import { QuantitativeBadge } from '../features/vouchers/components/QuantitativeBadge'
 import { VoucherCode } from '../features/vouchers/components/VoucherCode'
 import { PageHeader } from '../components/@core/PageHeader'
@@ -28,6 +29,7 @@ const getStatusBadge = (status: Voucher['status']) => {
     case 'EXPIRED':
       return { label: 'Expirado', color: 'text-red-600' }
     case 'CANCELLED':
+      return { label: 'Cancelado', color: 'text-red-600' }
     case 'BLOCKED':
       return { label: 'Bloqueado', color: 'text-red-600' }
     default:
@@ -104,6 +106,26 @@ function VoucherTicket({ voucher }: { voucher: Voucher }) {
             {voucher.establishment?.name ?? voucher.establishmentName ?? 'GAV Central'}
           </p>
         </div>
+
+        {voucher.cancellation && (
+          // Só motivo curto e data: a justificativa e o código do
+          // voucher substituto não saem desta tela (o código é
+          // credencial).
+          <div>
+            <p className="text-[9px] font-black text-red-600/60 uppercase tracking-widest leading-none">
+              Motivo
+            </p>
+            <p className="text-sm font-bold text-red-600 uppercase mt-1">
+              {VOUCHER_CANCEL_REASON_LABELS[voucher.cancellation.reason] ??
+                voucher.cancellation.reason}
+            </p>
+            {voucher.cancellation.at && (
+              <p className="text-xs font-bold text-red-600/80 mt-1">
+                Cancelado em {formatDate(voucher.cancellation.at)}
+              </p>
+            )}
+          </div>
+        )}
 
         {voucher.consumedAt && (
           <div className="flex items-center gap-2">

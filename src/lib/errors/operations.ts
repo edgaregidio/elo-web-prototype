@@ -47,6 +47,7 @@ export const API_OPERATIONS = [
   'voucher.validations',
   'voucher.tse',
   'voucher.issue',
+  'voucher.cancel',
   'voucher.sendEmail',
   'voucher.pdf',
   'voucher.export',
@@ -67,6 +68,9 @@ export const API_OPERATIONS = [
   'account.entries',
   'account.adjust',
   'account.export',
+  // catálogo de permissões (PP-472/PP-473)
+  'permission.list',
+  'permission.categories',
   // catalog
   'benefit.list',
   'benefit.get',
@@ -75,6 +79,7 @@ export const API_OPERATIONS = [
   'beneficiary.list',
   'beneficiary.get',
   'beneficiary.update',
+  'beneficiary.activeVouchers',
   'establishment.list',
   'establishment.get',
   'establishment.update',

@@ -7,10 +7,10 @@ import { ApiError } from '../../../lib/api/api-error'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import { normalizeError } from '../../../lib/errors'
 import { queryKeys } from '../../../lib/query/query-keys'
-import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
-import { PERMISSION_PRESENTATION } from '../../profiles/permission-presentation'
-import { usePermissionChannel } from '../../profiles/permission-channel'
+import type { PermissionName } from '../../auth/permissions/permission-catalog'
+import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
 import { PermissionChannelBadge } from '../../profiles/components/PermissionChannelBadge'
+import { PermissionGroups } from '../../profiles/components/PermissionGroups'
 import { revokeUserPermission } from '../api/user-access-api'
 import type { PermissionGrant } from '../types/user.types'
 import { revokeGrantErrorMessages } from '../grant-errors'
@@ -24,7 +24,7 @@ interface AdditionalPermissionsSectionProps {
   /** Nome da conta, para o texto da confirmação. */
   userName?: string
   /** As permissões do perfil atual da conta (o que não se pode adicionar). */
-  profileFlags: readonly PermissionFlag[]
+  profileFlags: readonly PermissionName[]
   /** Revogar é do superadmin Pagana, e nunca sobre a própria conta. */
   canRevoke: boolean
   /** Falso na própria conta: o acesso próprio não se altera nesta tela. */
@@ -53,7 +53,7 @@ export function AdditionalPermissionsSection({
 }: AdditionalPermissionsSectionProps) {
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState<{
-    permission: PermissionFlag
+    permission: PermissionName
     label: string
     lapsed: boolean
   } | null>(null)
@@ -61,6 +61,21 @@ export function AdditionalPermissionsSection({
 
   const grantsQuery = useLiveGrants(userId)
   const rows = useMemo(() => grantsQuery.data ?? [], [grantsQuery.data])
+  const presentation = usePermissionPresentation()
+  // PP-473: as concessões em grupos, como no seletor (ordem da API, "Outras" no fim).
+  // Cada linha vai para o grupo da sua permissão, na ordem em que a API a
+  // mandou (sem categorias, a lista fica exatamente como veio).
+  const groups = presentation.group([...new Set(rows.map((grant) => grant.permission))])
+  const groupOf = new Map(groups.flatMap((group) => group.names.map((name) => [name, group.key])))
+  const rowsByGroup = new Map<string, { grant: PermissionGrant; index: number }[]>()
+  rows.forEach((grant, index) => {
+    // Toda permissão tem grupo; se um dia faltar, a linha vai para o último
+    // (nunca some com o botão de revogar).
+    const key = groupOf.get(grant.permission) ?? groups.at(-1)?.key ?? ''
+    const bucket = rowsByGroup.get(key)
+    if (bucket) bucket.push({ grant, index })
+    else rowsByGroup.set(key, [{ grant, index }])
+  })
   // Estável entre renders: o formulário memoriza o que já é tido sobre ela.
   const activeGrants = useMemo(
     () =>
@@ -86,7 +101,7 @@ export function AdditionalPermissionsSection({
    * releitura separa: a permissão sumiu das vivas (ACTIVE+EXPIRED, o que a API
    * revoga) quer dizer que outra aba ou outro administrador já revogou.
    */
-  const alreadyRevoked = async (permission: PermissionFlag): Promise<boolean> => {
+  const alreadyRevoked = async (permission: PermissionName): Promise<boolean> => {
     try {
       const live = await queryClient.fetchQuery({
         queryKey: additionalGrantsKey(userId),
@@ -101,7 +116,7 @@ export function AdditionalPermissionsSection({
 
   const revoke = useMutation({
     // `lapsed` viaja na variável: o diálogo (e o `confirming`) fecha antes do toast.
-    mutationFn: ({ permission }: { permission: PermissionFlag; lapsed: boolean }) =>
+    mutationFn: ({ permission }: { permission: PermissionName; lapsed: boolean }) =>
       revokeUserPermission(userId, permission, reason.trim() || undefined),
     meta: { skipGlobalErrorToast: true },
     onSuccess: async (_data, { lapsed }) => {
@@ -127,7 +142,10 @@ export function AdditionalPermissionsSection({
       notify.error(
         'Não foi possível revogar a permissão',
         describeApiError(error, {
-          byCode: { ...COMMON_API_ERROR_MESSAGES, ...revokeGrantErrorMessages(error) },
+          byCode: {
+            ...COMMON_API_ERROR_MESSAGES,
+            ...revokeGrantErrorMessages(error, presentation.namedLabelOf),
+          },
           byStatus: {
             403: 'Seu usuário não tem permissão para revogar concessões.',
             404: 'Não encontramos este usuário ou esta concessão. Atualize a página e tente de novo.',
@@ -166,21 +184,27 @@ export function AdditionalPermissionsSection({
             </button>
           </div>
         )}
-        {rows.map((grant, index) => (
-          <AdditionalRow
-            key={grant.id ?? `${grant.permission}:${index}`}
-            grant={grant}
-            canRevoke={canRevoke}
-            busy={revoke.isPending}
-            onRevoke={(label) =>
-              setConfirming({
-                permission: grant.permission,
-                label,
-                lapsed: grantStatusOf(grant) === 'EXPIRED',
-              })
-            }
-          />
-        ))}
+        <PermissionGroups groups={groups}>
+          {(group) => (
+            <div className="space-y-3">
+              {(rowsByGroup.get(group.key) ?? []).map(({ grant, index }) => (
+                <AdditionalRow
+                  key={grant.id ?? `${grant.permission}:${index}`}
+                  grant={grant}
+                  canRevoke={canRevoke}
+                  busy={revoke.isPending}
+                  onRevoke={(label) =>
+                    setConfirming({
+                      permission: grant.permission,
+                      label,
+                      lapsed: grantStatusOf(grant) === 'EXPIRED',
+                    })
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </PermissionGroups>
         {grantsQuery.isSuccess && rows.length === 0 && (
           <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm font-medium text-text-muted">
             Nenhuma permissão adicional.
@@ -288,8 +312,10 @@ function AdditionalRow({
 }) {
   const status = grantStatusOf(grant)
   const expired = status === 'EXPIRED'
-  const label = PERMISSION_PRESENTATION[grant.permission]?.label ?? 'Permissão do sistema'
-  const channel = usePermissionChannel()(grant.permission, grant.channel)
+  const { namedLabelOf, channelOf } = usePermissionPresentation()
+  // Sem nada que a nomeie (catálogo carregando ou fora dele), nunca o código cru.
+  const label = namedLabelOf(grant.permission) ?? 'Permissão do sistema'
+  const channel = channelOf(grant.permission, grant.channel)
   const expiresAt = formatGrantDate(grant.expiresAt)
   const origin = grantOriginText(grant)
   const first = firstGrantedText(grant)

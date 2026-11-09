@@ -22,6 +22,7 @@ vi.mock('../features/auth/hooks/use-permission', () => ({
   usePermission: () => ({
     user: currentUser,
     isPagana: Boolean(currentUser?.pagana),
+    isCentral: Boolean(currentUser) && !currentUser?.establishmentId,
     hasPermission: (flag: string) => currentFlags.includes(flag),
     hasAnyPermission: (flags: string[]) => flags.some((f) => currentFlags.includes(f)),
     hasAllPermissions: (flags: string[]) => flags.every((f) => currentFlags.includes(f)),
@@ -293,8 +294,9 @@ describe('Home — Início por perfil (PP-98)', () => {
     expect(within(section).queryByText(/R\$/)).not.toBeInTheDocument()
   })
 
-  it('com canViewMonetaryTotals, o resumo mostra o repasse em "R$"', async () => {
-    currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+  it('com canViewMonetaryTotals e extrato detalhado, o resumo mostra o repasse em "R$"', async () => {
+    // PP-773/PP-829: a central só recebe o valor com `canViewDetailedStatement`.
+    currentFlags = ['canManageUsers', 'canViewMonthlyHistory', 'canViewDetailedStatement']
     currentCanViewMonetaryTotals = true
     vi.mocked(getDashboardSummary).mockResolvedValueOnce({
       range: { from: '2026-09', to: '2026-09' },
@@ -526,7 +528,7 @@ describe('Home — Início por perfil (PP-98)', () => {
 
   describe('PP-106 — Início com os números do contexto', () => {
     it('Administrativo: indicadores do mês, com empresa e salas do contexto, e ativos só os ativos (AC2)', async () => {
-      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory', 'canViewDetailedStatement']
       currentCanViewMonetaryTotals = true
       Object.assign(ctx, { companyId: 'c1', unitIds: ['u1'] })
       vi.mocked(getDashboardSummary).mockResolvedValue({
@@ -603,7 +605,7 @@ describe('Home — Início por perfil (PP-98)', () => {
     })
 
     it('com recorte de empresa/sala, o repasse do mês diz que está indisponível (D-T16-12)', async () => {
-      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory', 'canViewDetailedStatement']
       currentCanViewMonetaryTotals = true
       Object.assign(ctx, { companyId: 'c1' })
       vi.mocked(getDashboardSummary).mockResolvedValue({
@@ -684,7 +686,12 @@ describe('Home — Início por perfil (PP-98)', () => {
     })
 
     it('Admin + Financeiro: "Repasse do mês" aparece uma vez só (blocos somados, sem repetir)', async () => {
-      currentFlags = ['canManageUsers', 'canViewMonthlyHistory', 'canReviewStatements']
+      currentFlags = [
+        'canManageUsers',
+        'canViewMonthlyHistory',
+        'canReviewStatements',
+        'canViewDetailedStatement',
+      ]
       currentCanViewMonetaryTotals = true
       renderHome()
       await sectionOf('Financeiro')
@@ -696,7 +703,7 @@ describe('Home — Início por perfil (PP-98)', () => {
     })
 
     it('Financeiro: repasse, pendente de pagamento, aging e extratos mudados recentemente', async () => {
-      currentFlags = ['canReviewStatements', 'canViewMonthlyHistory']
+      currentFlags = ['canReviewStatements', 'canViewMonthlyHistory', 'canViewDetailedStatement']
       currentCanViewMonetaryTotals = true
       vi.mocked(getAging).mockResolvedValue({
         rows: [
@@ -851,6 +858,159 @@ describe('Home — Início por perfil (PP-98)', () => {
         company: 'c1',
         salesUnit: ['u1'],
       })
+    })
+  })
+
+  // PP-829 (parte web do PP-773): a API OMITE `totalDueCents` para quem não
+  // tem acesso ao extrato detalhado. Ausência é traço, nunca "R$ 0,00".
+  describe('PP-829 — valor ausente no resumo', () => {
+    const billed = (statements: EstablishmentDashboardSummary['statements']) =>
+      establishment({ lastConsumptionAt: '2026-09-10T12:00:00.000Z', statements })
+
+    async function adminMetric(label: string): Promise<HTMLElement> {
+      const section = await sectionOf('Administrativo')
+      await waitFor(() =>
+        expect(within(section).getByText('Vouchers emitidos')).toBeInTheDocument(),
+      )
+      return within(section).getByText(label).closest('div') as HTMLElement
+    }
+
+    it('API nova sem o campo: "Repasse do mês" e faturamentos recentes sem nenhum R$', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory', 'canViewDetailedStatement']
+      currentCanViewMonetaryTotals = true
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: false,
+        establishments: [billed([{ period: '2026-09', status: 'PAID' }])],
+      })
+      renderHome()
+      const section = await sectionOf('Administrativo')
+      await waitFor(() =>
+        expect(within(section).getByText('Estabelecimento 1')).toBeInTheDocument(),
+      )
+      const payout = await adminMetric('Repasse do mês')
+      expect(within(payout).getByText('—')).toBeInTheDocument()
+      expect(section).not.toHaveTextContent(/R\$/)
+    })
+
+    it('central sem canViewDetailedStatement, API antiga com o campo: nenhum R$ (erra para esconder)', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      currentCanViewMonetaryTotals = true
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: false,
+        establishments: [billed([{ period: '2026-09', status: 'PAID', totalDueCents: 5000 }])],
+      })
+      renderHome()
+      const section = await sectionOf('Administrativo')
+      await waitFor(() =>
+        expect(within(section).getByText('Estabelecimento 1')).toBeInTheDocument(),
+      )
+      // Sem acesso ao valor, o cartão nem entra: seria um "—" permanente.
+      expect(within(section).queryByText('Repasse do mês')).toBeNull()
+      expect(section).not.toHaveTextContent(/R\$/)
+    })
+
+    it('central sem canViewDetailedStatement e período sem extrato: nenhum "R$ 0,00"', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      currentCanViewMonetaryTotals = true
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: false,
+        establishments: [establishment({ statements: [] })],
+      })
+      renderHome()
+      const section = await sectionOf('Administrativo')
+      await adminMetric('Vouchers emitidos')
+      expect(within(section).queryByText('Repasse do mês')).toBeNull()
+      expect(section).not.toHaveTextContent(/R\$/)
+    })
+
+    it('com acesso e período sem extrato: o zero é real e aparece', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory', 'canViewDetailedStatement']
+      currentCanViewMonetaryTotals = true
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: false,
+        establishments: [establishment({ statements: [] })],
+      })
+      renderHome()
+      const payout = await adminMetric('Repasse do mês')
+      await waitFor(() => expect(payout).toHaveTextContent(/R\$\s*0,00/))
+    })
+
+    it('com acesso, API antiga ou nova com o campo: o valor aparece no cartão e nos faturamentos', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory', 'canViewDetailedStatement']
+      currentCanViewMonetaryTotals = true
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: false,
+        establishments: [billed([{ period: '2026-09', status: 'PAID', totalDueCents: 5000 }])],
+      })
+      renderHome()
+      const section = await sectionOf('Administrativo')
+      const payout = await adminMetric('Repasse do mês')
+      await waitFor(() => expect(payout).toHaveTextContent(/R\$\s*50,00/))
+      const billing = within(section).getByText('Estabelecimento 1').closest('li') as HTMLElement
+      expect(billing).toHaveTextContent(/R\$\s*50,00/)
+    })
+
+    it('central limitada por vínculo, sem filtro (PP-758): o aviso fala do vínculo, não de recorte', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory', 'canViewDetailedStatement']
+      currentCanViewMonetaryTotals = true
+      // O caso real: vínculo único (modo fixo) — a empresa está no contexto,
+      // mas não vai à API, e mesmo assim a resposta vem `structureFiltered`.
+      Object.assign(ctx, { mode: 'fixed', companyId: 'c1' })
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: true,
+        establishments: [billed([{ period: '2026-09', status: 'OPEN', totalDueCents: null }])],
+      })
+      renderHome()
+      await waitFor(() =>
+        expect(getDashboardSummary).toHaveBeenCalledWith({ from: '2026-09', to: '2026-09' }),
+      )
+      const section = await sectionOf('Administrativo')
+      const payout = await adminMetric('Repasse do mês')
+      await waitFor(() =>
+        expect(payout).toHaveTextContent(
+          /Indisponível pelo vínculo da sua conta a empresas\/salas/,
+        ),
+      )
+      expect(payout).not.toHaveTextContent(/recorte/)
+      const active = within(section)
+        .getByText('Estabelecimentos ativos')
+        .closest('div') as HTMLElement
+      expect(active).toHaveTextContent(/Indisponível pelo vínculo da sua conta a empresas\/salas/)
+      expect(section).not.toHaveTextContent(/R\$/)
+    })
+
+    it('Financeiro sem canViewDetailedStatement: sem "Repasse do mês"', async () => {
+      currentFlags = ['canReviewStatements', 'canViewMonthlyHistory']
+      currentCanViewMonetaryTotals = true
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: false,
+        establishments: [billed([{ period: '2026-09', status: 'PAID', totalDueCents: 5000 }])],
+      })
+      renderHome()
+      const section = await sectionOf('Financeiro')
+      await waitFor(() => expect(getDashboardSeries).toHaveBeenCalled())
+      expect(within(section).queryByText('Repasse do mês')).toBeNull()
+    })
+
+    it('conta de estabelecimento com canViewMonthlyHistory: vê o próprio valor (regra da API)', async () => {
+      currentFlags = ['canManageUsers', 'canViewMonthlyHistory']
+      currentUser = centralUser({ establishmentId: 'est-1', permissions: currentFlags })
+      currentCanViewMonetaryTotals = true
+      vi.mocked(getDashboardSummary).mockResolvedValue({
+        range: { from: '2026-09', to: '2026-09' },
+        structureFiltered: false,
+        establishments: [billed([{ period: '2026-09', status: 'PAID', totalDueCents: 5000 }])],
+      })
+      renderHome()
+      const payout = await adminMetric('Repasse do mês')
+      await waitFor(() => expect(payout).toHaveTextContent(/R\$\s*50,00/))
     })
   })
 })

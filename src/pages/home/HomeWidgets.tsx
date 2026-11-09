@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react'
 import { LineSeries } from '../../components/charts/LineSeries'
 import { StatusBadge } from '../../components/list/StatusBadge'
 import { usePermission } from '../../features/auth/hooks/use-permission'
+import { hasDashboardValueAccess } from '../../features/dashboard/dashboard-value-access'
 import { inactiveNote } from '../../features/dashboard/establishment-count'
 import { recentBillings } from '../../features/dashboard/recent-billings'
 import { AGING_LABELS } from '../../features/reports/aging-labels'
@@ -42,6 +43,29 @@ const labelClass = 'text-[10px] font-black uppercase tracking-widest text-text-m
 const DASH = '—'
 /** D-T16-12: o que um cartão do resumo diz quando o recorte não o deixa responder. */
 const STRUCTURE_FILTERED_UNAVAILABLE = 'Indisponível com recorte de empresa/sala'
+/**
+ * PP-758/PP-829: a central limitada por vínculo a empresas/salas recebe
+ * `structureFiltered` mesmo sem filtro nenhum no cabeçalho — "com recorte"
+ * apontaria para um filtro que ela não escolheu.
+ */
+const MEMBERSHIP_SCOPED_UNAVAILABLE = 'Indisponível pelo vínculo da sua conta a empresas/salas'
+
+/** O aviso de um cartão que `structureFiltered` não deixa responder. */
+function useStructureFilteredUnavailable(structureFiltered: boolean): string | null {
+  const { company, salesUnit } = useHomeScope()
+  if (!structureFiltered) return null
+  return company || salesUnit ? STRUCTURE_FILTERED_UNAVAILABLE : MEMBERSHIP_SCOPED_UNAVAILABLE
+}
+
+/**
+ * Se o valor em R$ do resumo pode aparecer: a conta tem o acesso que a API
+ * exige (PP-773) e a leitura não é ao vivo (`structureFiltered`, em que o
+ * repasse vem `null`). O valor em si ainda pode faltar; quem chama confere.
+ */
+function useDashboardValueVisible(structureFiltered: boolean): boolean {
+  const { can, isCentral } = usePermission()
+  return hasDashboardValueAccess(can, isCentral) && !structureFiltered
+}
 
 /** Os grupos em que os widgets de um bloco aparecem, nesta ordem. */
 const SUMMARY_WIDGETS: HomeWidgetId[] = [
@@ -143,6 +167,8 @@ const int = (n: number) => n.toLocaleString('pt-BR')
 
 function SummaryMetric({ id }: { id: HomeWidgetId }) {
   const { query, totals, structureFiltered } = useHomeSummary()
+  const unavailable = useStructureFilteredUnavailable(structureFiltered)
+  const valueVisible = useDashboardValueVisible(structureFiltered)
   const pending = query.isPending
   const t = totals
   switch (id) {
@@ -183,12 +209,16 @@ function SummaryMetric({ id }: { id: HomeWidgetId }) {
         />
       )
     case 'payoutMonth':
-      // D-T16-12: com recorte de empresa/sala a API zera o repasse de propósito.
+      // D-T16-12: na leitura ao vivo a API manda o repasse `null` de propósito.
+      // PP-829: sem acesso ao extrato detalhado ela o OMITE — traço, nunca
+      // "R$ 0,00" (`totalDueCents` vem `null` do resumo nesse caso).
       return (
         <Metric
           label="Repasse do mês"
-          value={t && !structureFiltered ? formatCentsBRL(t.totalDueCents) : DASH}
-          note={structureFiltered ? STRUCTURE_FILTERED_UNAVAILABLE : null}
+          value={
+            t && valueVisible && t.totalDueCents !== null ? formatCentsBRL(t.totalDueCents) : DASH
+          }
+          note={unavailable}
           pending={pending}
         />
       )
@@ -200,13 +230,7 @@ function SummaryMetric({ id }: { id: HomeWidgetId }) {
         <Metric
           label="Estabelecimentos ativos"
           value={t && !structureFiltered ? int(t.establishmentCount.active) : DASH}
-          note={
-            structureFiltered
-              ? STRUCTURE_FILTERED_UNAVAILABLE
-              : t
-                ? inactiveNote(t.establishmentCount.inactive)
-                : null
-          }
+          note={unavailable ? unavailable : t ? inactiveNote(t.establishmentCount.inactive) : null}
           pending={pending}
         />
       )
@@ -500,11 +524,11 @@ function MiniChartWidget() {
 }
 
 function RecentBillingsWidget() {
-  const { canViewMonetaryTotals } = usePermission()
   const { query, structureFiltered } = useHomeSummary()
   const rows = recentBillings(query.data?.establishments ?? [])
-  // Com recorte de empresa/sala o repasse vem `null` de propósito: nada de "R$ 0,00".
-  const showValue = canViewMonetaryTotals && !structureFiltered
+  // Na leitura ao vivo o repasse vem `null`, e sem acesso ao extrato
+  // detalhado ele nem vem (PP-773): nada de "R$ 0,00" (PP-829).
+  const showValue = useDashboardValueVisible(structureFiltered)
   return (
     <Section title="Faturamentos recentes">
       {query.isError && query.data === undefined ? (
@@ -529,7 +553,9 @@ function RecentBillingsWidget() {
               </span>
               <span className="text-text-muted">
                 {formatDateTime(row.lastConsumptionAt)}
-                {showValue && ` · ${formatCentsBRL(row.totalDueCents)}`}
+                {showValue &&
+                  row.totalDueCents !== null &&
+                  ` · ${formatCentsBRL(row.totalDueCents)}`}
               </span>
             </li>
           ))}

@@ -3,6 +3,7 @@ import {
   ACCOUNT_ONLY_FLAGS,
   SUPERADMIN_RESERVED_FLAGS,
   isAccountOnly,
+  isPasswordFlagBeyondCaller,
   isReservedForSuperadmin,
 } from './grant-rules'
 
@@ -20,6 +21,12 @@ describe('grant-rules', () => {
       ].sort(),
     )
     expect(isReservedForSuperadmin('canManageUsers')).toBe(false)
+  })
+
+  it('PP-465: flag de senha só vai se o chamador a tem', () => {
+    expect(isPasswordFlagBeyondCaller('canSetUserPasswords', ['canManageUsers'])).toBe(true)
+    expect(isPasswordFlagBeyondCaller('canSetUserPasswords', ['canSetUserPasswords'])).toBe(false)
+    expect(isPasswordFlagBeyondCaller('canViewAudit', [])).toBe(false)
   })
 
   it('fixa as permissões só de conta, que nenhum perfil leva (espelho de TENANT_WIDE_STATEMENT_FLAGS)', () => {

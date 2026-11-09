@@ -174,6 +174,9 @@ vi.mock('../../benefits/api/benefits-api', () => ({
 vi.mock('../../vouchers/api/vouchers-api', () => ({
   issueVoucher: vi.fn(),
   sendVoucherEmail: vi.fn(),
+  getBeneficiaryActiveVouchers: vi.fn(() =>
+    Promise.resolve({ active: [], justificationRequired: false }),
+  ),
 }))
 
 vi.mock('../../companies/api/companies-api', async (importOriginal) => {
@@ -462,7 +465,27 @@ describe('BeneficiaryList', () => {
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(6)
     })
 
-    it('conta não-Pagana: linhas de casal não ganham o botão — só a Pagana emite casal', async () => {
+    // PP-147 tirou o gate de casal; o de PJ ficou (a API responde 403 a PJ sem
+    // canGenerateCorporateGifts desde o PP-489).
+    it('conta não-Pagana só com canIssueVouchers: casal ganha o botão, PJ não', async () => {
+      renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
+        user: {
+          ...central(UMA_SALA),
+          permissions: ['canIssueVouchers'],
+        },
+      })
+
+      await screen.findByText(syncedBeneficiary.name)
+      // 6 linhas na lista, 2 PJ: só elas ficam sem o botão.
+      const botoes = screen.getAllByLabelText('Emitir Voucher (QR Code)')
+      expect(botoes).toHaveLength(4)
+      for (const botao of botoes) {
+        const linha = botao.closest('tr')
+        expect(linha).not.toHaveTextContent(/Padaria Bela Vista|Mercearia do Zé/)
+      }
+    })
+
+    it('conta não-Pagana com canGenerateCorporateGifts: todas as linhas ganham o botão', async () => {
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />, {
         user: {
           ...central(UMA_SALA),
@@ -471,13 +494,7 @@ describe('BeneficiaryList', () => {
       })
 
       await screen.findByText(syncedBeneficiary.name)
-      // 6 linhas na lista, 2 PJ: só elas têm o botão.
-      const botoes = screen.getAllByLabelText('Emitir Voucher (QR Code)')
-      expect(botoes).toHaveLength(2)
-      for (const botao of botoes) {
-        const linha = botao.closest('tr')
-        expect(linha).toHaveTextContent(/Padaria Bela Vista|Mercearia do Zé/)
-      }
+      expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(6)
     })
 
     // PP-172 (decisão de 24/09): esta tela não manda e-mail nem fala de
@@ -1143,15 +1160,17 @@ describe('BeneficiaryList', () => {
       },
     )
 
-    it('emitir voucher de casal só para Pagana; em PJ aparece para conta central com canIssueVouchers', async () => {
-      // Casais, conta central: nenhuma linha ganha o botão.
+    // PP-147: casal não exige mais Pagana; PJ segue exigindo
+    // canGenerateCorporateGifts (PP-489), salvo para a Pagana.
+    it('emitir voucher: casal com canIssueVouchers; PJ também precisa de canGenerateCorporateGifts', async () => {
+      // Casais, conta central (sem canGenerateCorporateGifts): o botão aparece.
       listaSo(syncedBeneficiary)
       const { unmount } = renderWithProviders(
         <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.casais} />,
         { user: central(UMA_SALA) },
       )
       await screen.findByText(syncedBeneficiary.name)
-      expect(screen.queryByLabelText('Emitir Voucher (QR Code)')).not.toBeInTheDocument()
+      expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
       unmount()
 
       // Casais, Pagana: o botão aparece.
@@ -1163,10 +1182,19 @@ describe('BeneficiaryList', () => {
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
       unmount2()
 
-      // PJ, conta central com canIssueVouchers + canGenerateCorporateGifts
-      // (COMPANY exige a segunda flag também): o botão aparece.
+      // PJ, conta central SEM canGenerateCorporateGifts: sem o botão.
       listaSo(companyNoEmailBeneficiary)
       const { unmount: unmount3 } = renderWithProviders(
+        <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
+        { user: { ...central(UMA_SALA), permissions: ['canIssueVouchers'] } },
+      )
+      await screen.findByText(companyNoEmailBeneficiary.name)
+      expect(screen.queryByLabelText('Emitir Voucher (QR Code)')).not.toBeInTheDocument()
+      unmount3()
+
+      // PJ, conta central com as duas flags: o botão aparece.
+      listaSo(companyNoEmailBeneficiary)
+      const { unmount: unmount4 } = renderWithProviders(
         <BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.pj} />,
         {
           user: {
@@ -1177,9 +1205,9 @@ describe('BeneficiaryList', () => {
       )
       await screen.findByText(companyNoEmailBeneficiary.name)
       expect(screen.getAllByLabelText('Emitir Voucher (QR Code)')).toHaveLength(1)
-      unmount3()
+      unmount4()
 
-      // Funcionários, conta central com as mesmas duas flags: também (é COMPANY).
+      // Funcionários, conta central com as duas flags: também (é COMPANY).
       listaSo(employeeBeneficiary)
       renderWithProviders(<BeneficiaryList preset={BENEFICIARY_LIST_PRESETS.funcionarios} />, {
         user: {

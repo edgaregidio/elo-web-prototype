@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { ApiError } from '../../../lib/api/api-error'
 import { createAccountAdjustment } from '../api/account-api'
 import {
   ADJUSTMENT_NOTE_MAX_LENGTH,
@@ -23,6 +24,12 @@ interface AccountAdjustmentDialogProps {
   onCancel: () => void
   /** Chamado depois que a API aceitou o ajuste. Quem chama relê a conta. */
   onPosted: () => void
+  /**
+   * A API recusou com `SCOPED_ACCOUNT_CANNOT_ADJUST` (PP-831): o resumo que a
+   * página tem diz conta inteira, mas o acesso de quem lê já é recortado. A
+   * página relê o resumo; o diálogo fica aberto, com a explicação, e trava.
+   */
+  onScopedRefusal?: () => void
 }
 
 const INPUT_CLASS =
@@ -47,10 +54,13 @@ export function AccountAdjustmentDialog({
   period,
   onCancel,
   onPosted,
+  onScopedRefusal,
 }: AccountAdjustmentDialogProps) {
   const [draft, setDraft] = useState<AdjustmentDraft>({ direction: '', amount: '', note: '' })
   const [date, setDate] = useState(() => defaultAdjustmentDate(period))
   const [refusal, setRefusal] = useState<string | null>(null)
+  // Recusado por recorte, repetir só repete o 403: o diálogo fica travado.
+  const [scopedRefused, setScopedRefused] = useState(false)
   const dialogRef = useFocusTrap(true)
   // `mutation.isPending` é o valor capturado na renderização — não cobre a janela
   // entre o clique e o re-render que desabilita o botão. A ref é síncrona.
@@ -85,18 +95,28 @@ export function AccountAdjustmentDialog({
   const blocked = blockers.length > 0 || !date
 
   const submit = async () => {
-    if (blocked || submittingRef.current || mutation.isPending) return
+    if (blocked || scopedRefused || submittingRef.current || mutation.isPending) return
     submittingRef.current = true
     setRefusal(null)
     try {
       await mutation.mutateAsync()
       onPosted()
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'SCOPED_ACCOUNT_CANNOT_ADJUST') {
+        setScopedRefused(true)
+        onScopedRefusal?.()
+      }
       setRefusal(
         describeApiError(err, {
           byCode: {
             ...COMMON_API_ERROR_MESSAGES,
             ACCOUNT_ADJUSTMENT_NOTE_INVALID: `A justificativa é obrigatória e precisa ter entre ${ADJUSTMENT_NOTE_MIN_LENGTH} e ${ADJUSTMENT_NOTE_MAX_LENGTH} caracteres.`,
+            // PP-831: a central recortada por empresa/sala não lança ajuste — ele
+            // não tem empresa e move o saldo da conta inteira. A tela só oferece o
+            // botão depois que o resumo confirmou a conta inteira; chegar aqui é
+            // um resumo em cache que já não vale (o acesso mudou na sessão).
+            SCOPED_ACCOUNT_CANNOT_ADJUST:
+              'Seu acesso é recortado por empresa ou sala, e o ajuste mexe no saldo da conta inteira do parceiro. Peça a quem vê a conta toda para lançá-lo.',
           },
           byStatus: {
             400: 'Confira o valor e a data do ajuste.',
@@ -230,7 +250,7 @@ export function AccountAdjustmentDialog({
             </button>
             <button
               type="submit"
-              disabled={blocked || mutation.isPending}
+              disabled={blocked || scopedRefused || mutation.isPending}
               aria-describedby={blocked ? 'adjustment-blockers' : undefined}
               className="rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >

@@ -119,6 +119,41 @@ describe('Verification', () => {
 
     expect(getVoucher).not.toHaveBeenCalled()
   })
+
+  it('código CANCELLED: mostra "Cancelado", o motivo e a data, sem a justificativa (PP-147)', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({
+      ...VOUCHER,
+      status: 'CANCELLED',
+      issueJustification: 'justificativa de emissão',
+      cancellation: {
+        reason: 'TSE_REVERSED',
+        at: '2026-10-20T12:00:00.000Z',
+        byUserId: null,
+        replacedBy: { id: 'v-2', code: 'NOVO123' },
+        justification: 'texto secreto',
+      },
+    } as unknown as Voucher)
+    renderVerification()
+
+    consult('8583G2')
+
+    expect(await screen.findByText('Cancelado')).toBeInTheDocument()
+    expect(screen.getByText('Estornado no TSE')).toBeInTheDocument()
+    expect(screen.getByText(/Cancelado em/)).toBeInTheDocument()
+    expect(screen.queryByText('Bloqueado')).toBeNull()
+    expect(screen.queryByText(/texto secreto/)).toBeNull()
+    expect(screen.queryByText(/justificativa de emissão/)).toBeNull()
+    expect(screen.queryByText(/NOVO123/)).toBeNull()
+  })
+
+  it('código BLOCKED continua "Bloqueado"', async () => {
+    vi.mocked(getVoucher).mockResolvedValue({ ...VOUCHER, status: 'BLOCKED' } as unknown as Voucher)
+    renderVerification()
+
+    consult('8583G2')
+
+    expect(await screen.findByText('Bloqueado')).toBeInTheDocument()
+  })
 })
 
 const VALUED_VOUCHER: Voucher = {

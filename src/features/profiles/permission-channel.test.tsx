@@ -8,7 +8,6 @@ import { AdditionalPermissionsSection } from '../users/components/AdditionalPerm
 import type { PermissionGrant } from '../users/types/user.types'
 import { listUserGrants } from '../users/api/user-access-api'
 import { ProfilePicker } from './components/ProfilePicker'
-import { PERMISSION_PRESENTATION } from './permission-presentation'
 import type { PermissionProfile } from './types/profile.types'
 
 vi.mock('../users/api/user-access-api', () => ({
@@ -19,9 +18,10 @@ vi.mock('../users/api/user-access-api', () => ({
 
 vi.mock('../auth/api/permissions-api', () => ({
   listPermissions: vi.fn(() => Promise.resolve([])),
+  listPermissionCategories: vi.fn(() => Promise.resolve([])),
 }))
 
-// O catálogo da API diz `both` para o que a apresentação local diz `web`.
+// O catálogo da API diz `both` para `canIssueVouchers` (o resto é `web`).
 const catalog: RemotePermissionDefinition[] = PERMISSION_FLAGS.map((name) => ({
   name,
   scope: 'gav',
@@ -62,10 +62,6 @@ const BOTH = 'Aplicativo e portal web'
 const WEB = 'Portal web'
 
 describe('canal da permissão — uma só fonte (catálogo da API primeiro)', () => {
-  it('a apresentação local diz web, o catálogo diz both', () => {
-    expect(PERMISSION_PRESENTATION.canIssueVouchers.channel).toBe('web')
-  })
-
   it('o seletor de perfil mostra o canal do catálogo', async () => {
     renderWithProviders(
       <ProfilePicker profiles={[profile]} kind="gav" value="g1" onChange={() => {}} isPagana />,

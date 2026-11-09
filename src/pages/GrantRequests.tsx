@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { Check, ClipboardList, Info, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
 import { usePermission } from '../features/auth/hooks/use-permission'
-import { PERMISSION_PRESENTATION } from '../features/profiles/permission-presentation'
+import { usePermissionPresentation } from '../features/auth/hooks/use-permission-presentation'
 import {
   approveGrantRequest,
   cancelGrantRequest,
@@ -39,6 +39,7 @@ const formatDateTime = (value: string) =>
   new Date(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 export function GrantRequests() {
+  const { labelOf, namedLabelOf } = usePermissionPresentation()
   const queryClient = useQueryClient()
   const { user, hasPermission } = usePermission()
   const canDecide = hasPermission('canApproveGrantRequests')
@@ -94,7 +95,7 @@ export function GrantRequests() {
             ...COMMON_API_ERROR_MESSAGES,
             // O perfil, o tipo da conta ou os pré-requisitos mudaram depois do
             // pedido: a API recusa a aprovação e nada é gravado.
-            ...grantRequestApprovalErrorMessages(error),
+            ...grantRequestApprovalErrorMessages(error, namedLabelOf),
           },
           byStatus: {
             403: 'Você não pode decidir este pedido.',
@@ -154,8 +155,8 @@ export function GrantRequests() {
           <Info size={16} className="mt-0.5 shrink-0" />
           <p>
             Sua conta só acompanha e cancela os próprios pedidos. Para aprovar ou recusar, ela
-            precisa da permissão “{PERMISSION_PRESENTATION.canApproveGrantRequests.label}”, que só
-            um superadmin Pagana concede, na página do usuário em “Conceder permissão avulsa”.
+            precisa da permissão “{labelOf('canApproveGrantRequests')}”, que só um superadmin Pagana
+            concede, na página do usuário em “Conceder permissão avulsa”.
           </p>
         </div>
       )}
@@ -232,9 +233,7 @@ export function GrantRequests() {
                       </span>
                     </div>
                     <p className="text-xs font-semibold text-text-muted">
-                      {request.permissions
-                        .map((flag) => PERMISSION_PRESENTATION[flag]?.label ?? flag)
-                        .join(', ')}
+                      {request.permissions.map((flag) => labelOf(flag)).join(', ')}
                     </p>
                     <p className="text-xs font-medium text-text-muted">
                       Válido até {formatDateTime(request.expiresAt)} · “{request.justification}”

@@ -3,6 +3,7 @@ import { usePermission } from '../features/auth/hooks/use-permission'
 import { type NavLeaf, visibleNav } from '../components/@core/nav-items'
 import { PageHeader } from '../components/@core/PageHeader'
 import { canIssueDirectly } from '../features/vouchers/can-issue-directly'
+import { hasDashboardValueAccess } from '../features/dashboard/dashboard-value-access'
 import { AdminBlock } from './home/AdminBlock'
 import { FinanceBlock } from './home/FinanceBlock'
 import { OperationsBlock } from './home/OperationsBlock'
@@ -16,7 +17,7 @@ import { planHome, type HomeBlockPlanInput } from './home/home-plan'
  * placeholder original da Task 3) continuam servindo de página inicial.
  */
 export function Home() {
-  const { user, can, isCentral, canViewMonetaryTotals } = usePermission()
+  const { user, can, isCentral } = usePermission()
   const showAdmin = can('canManageUsers')
   // O Operacional é o perfil de quem emite (`canIssueVouchers`, spec §3.1),
   // e só aparece se tiver o que mostrar. Conta de parceiro também carrega
@@ -32,6 +33,10 @@ export function Home() {
 
   // Cada widget só com a flag que a API exige da chamada dele (T16.1f).
   const monthly = can('canViewMonthlyHistory')
+  // PP-773/PP-829: o "Repasse do mês" só para quem a API manda o valor. Sem
+  // isso o cartão seria um "—" permanente; `canViewMonetaryTotals` (qualquer
+  // flag monetária) deixava passar a central só com `canViewMonthlyHistory`.
+  const payoutValue = monthly && hasDashboardValueAccess(can, isCentral)
   const readStatements = can({ any: ['canReviewStatements', 'canViewPartnerStatementPage'] })
   const readVouchers = can('canReadQrCodeAndCode')
   const blocks: HomeBlockPlanInput[] = []
@@ -42,7 +47,7 @@ export function Home() {
         { id: 'issued', allowed: monthly },
         { id: 'consumed', allowed: monthly },
         { id: 'usageRate', allowed: monthly },
-        { id: 'payoutMonth', allowed: monthly && canViewMonetaryTotals },
+        { id: 'payoutMonth', allowed: payoutValue },
         { id: 'activeEstablishments', allowed: monthly },
         { id: 'miniChart', allowed: monthly },
         { id: 'awaitingInvoice', allowed: readStatements },
@@ -56,7 +61,7 @@ export function Home() {
     blocks.push({
       id: 'finance',
       widgets: [
-        { id: 'payoutMonth', allowed: monthly && canViewMonetaryTotals },
+        { id: 'payoutMonth', allowed: payoutValue },
         { id: 'pendingPayment', allowed: readStatements },
         { id: 'aging', allowed: monthly },
         { id: 'miniChart', allowed: monthly },

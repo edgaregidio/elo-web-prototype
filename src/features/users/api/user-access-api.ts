@@ -2,7 +2,7 @@ import { apiRequest } from '../../../lib/api/api-client'
 import type { PageResult } from '../../../types/pagination.types'
 import type { PermissionGrant, PermissionGrantStatus } from '../types/user.types'
 export type { PermissionGrant, PermissionGrantStatus } from '../types/user.types'
-import type { PermissionFlag } from '../../auth/permissions/permissions.catalog'
+import type { PermissionName } from '../../auth/permissions/permission-catalog'
 
 export interface Company {
   id: string
@@ -132,12 +132,12 @@ export async function listUserCities(userId: string): Promise<UserCity[]> {
 
 export function grantUserPermissions(
   userId: string,
-  input: { permissions: PermissionFlag[]; expiresAt?: string },
+  input: { permissions: PermissionName[]; expiresAt?: string },
 ) {
   return apiRequest<PermissionGrant[]>(`/users/${userId}/grants`, { method: 'POST', body: input })
 }
 
-export function revokeUserPermission(userId: string, permission: PermissionFlag, reason?: string) {
+export function revokeUserPermission(userId: string, permission: PermissionName, reason?: string) {
   // PP-384: revogação lógica — a concessão fica no histórico como `REVOKED`.
   // Revogar de novo (ou o que não existe) é 404; o token da conta cai (todas
   // as sessões dela são encerradas).

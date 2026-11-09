@@ -13,11 +13,8 @@ import {
 import { PaginationControl } from '../../../components/common/PaginationControl'
 import { useListState } from '../../../hooks/use-list-state'
 import { normalizeError } from '../../../lib/errors'
-import { usePermissionsCatalog } from '../../auth/hooks/use-permissions-catalog'
-import {
-  PERMISSION_CHANNEL_LABEL,
-  PERMISSION_PRESENTATION,
-} from '../../profiles/permission-presentation'
+import { PERMISSION_CHANNEL_LABEL, type PermissionChannel } from '../../profiles/permission-channel'
+import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
 import { useUserLabel } from '../../sync-config/hooks/use-user-label'
 import { listUserGrants, type ListUserGrantsParams } from '../api/user-access-api'
 import type { PermissionGrant, PermissionGrantStatus } from '../types/user.types'
@@ -31,7 +28,6 @@ import {
   type GrantsStatusFilter,
 } from '../user-grants'
 import { formatGrantDate } from '../grant-display'
-import { resolvePermissionChannel } from '../../profiles/permission-channel'
 
 /** `ALL` = todas as situações (o servidor devolve as três; não vai `status`). */
 type StatusFilter = GrantsStatusFilter
@@ -130,7 +126,7 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
     enabled: !invertedRange,
     placeholderData: keepPreviousData,
   })
-  const permissionsCatalog = usePermissionsCatalog(true)
+  const presentation = usePermissionPresentation()
 
   const total = grantsQuery.data?.total ?? 0
   const lastPage = Math.max(1, Math.ceil(total / limit))
@@ -142,13 +138,10 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
     }
   }, [grantsQuery.isSuccess, grantsQuery.isPlaceholderData, page, lastPage, setPage])
 
-  // A mesma ordem de toda tela (`resolvePermissionChannel`): catálogo da API,
-  // depois o canal da concessão, depois a apresentação local.
+  // A mesma ordem de toda tela: catálogo da API, depois o canal da concessão.
+  // Sem nenhum dos dois, nenhum chip — nunca um "os dois" inventado.
   const channelOf = (grant: PermissionGrant) =>
-    resolvePermissionChannel(grant.permission, {
-      catalog: permissionsCatalog.data,
-      grantChannel: grant.channel,
-    }) ?? 'both'
+    presentation.channelOf(grant.permission, grant.channel)
 
   const filtered = Boolean(createdFrom || createdTo)
   const items = grantsQuery.data?.items ?? []
@@ -281,7 +274,7 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
   )
 }
 
-function GrantRow({ grant, channel }: { grant: PermissionGrant; channel: 'web' | 'app' | 'both' }) {
+function GrantRow({ grant, channel }: { grant: PermissionGrant; channel?: PermissionChannel }) {
   const status = grantStatusOf(grant)
   const style = STATUS_STYLE[status]
   // O autor vem só como id: o nome sai da mesma consulta de rótulo, em cache,
@@ -289,10 +282,10 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel: 'web' |
   // carregando), o "por …" some — nunca o UUID cru.
   const grantedByLabel = useUserLabel(grant.grantedBy)
   const revokedByLabel = useUserLabel(status === 'REVOKED' ? grant.revokedBy : null)
-  const presentation = PERMISSION_PRESENTATION[grant.permission] ?? {
-    label: grant.permission,
-    description: 'Permissão do sistema',
-    channel,
+  const { labelOf, includesOf } = usePermissionPresentation()
+  const presentation = {
+    label: labelOf(grant.permission),
+    description: includesOf(grant.permission),
   }
   const createdAt = formatGrantDate(grant.createdAt)
   const expiresAt = formatGrantDate(grant.expiresAt)
@@ -347,16 +340,18 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel: 'web' |
           )}
 
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
-              {channel === 'web' ? (
-                <Monitor size={12} className="text-blue-500" />
-              ) : channel === 'app' ? (
-                <Smartphone size={12} className="text-purple-500" />
-              ) : (
-                <Layers size={12} className="text-indigo-500" />
-              )}
-              {PERMISSION_CHANNEL_LABEL[channel]}
-            </span>
+            {channel && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
+                {channel === 'web' ? (
+                  <Monitor size={12} className="text-blue-500" />
+                ) : channel === 'app' ? (
+                  <Smartphone size={12} className="text-purple-500" />
+                ) : (
+                  <Layers size={12} className="text-indigo-500" />
+                )}
+                {PERMISSION_CHANNEL_LABEL[channel]}
+              </span>
+            )}
 
             {/* PP-362: `grantedVia` é interno (`manual`, `request:<id>` ou, em linha
                 antiga, nome de perfil): só a origem classificada vira texto. */}

@@ -4,6 +4,7 @@ import {
   Route,
   Navigate,
   Outlet,
+  matchPath,
   useLocation,
   useNavigate,
   useSearchParams,
@@ -310,11 +311,17 @@ function RequireEstablishment() {
  * Em volta das rotas do painel central. Com a área do parceiro ligada
  * (`usePartnerArea`), uma conta de estabelecimento não abre nenhuma delas —
  * nem a Início `/` — e cai em `/parceiro`. Flag desligada, ou conta central:
- * passa direto, sem mudar nada.
+ * passa direto, sem mudar nada. O detalhe de um voucher tem par na área do
+ * parceiro: o endereço vai para ele, sem perder o voucher (PP-828).
  */
 function CentralArea() {
   const partnerArea = usePartnerArea()
-  if (partnerArea) return <Navigate to={PARTNER_HOME} replace />
+  const { pathname, search, hash } = useLocation()
+  if (partnerArea) {
+    const isVoucherDetail = matchPath('/vouchers/:idOrCode', pathname)
+    const target = isVoucherDetail ? `${PARTNER_HOME}${pathname}${search}${hash}` : PARTNER_HOME
+    return <Navigate to={target} replace />
+  }
   return <Outlet />
 }
 
@@ -557,7 +564,8 @@ export function MainRoutes() {
                   >
                     <Route path="extratos/:id" element={<ExtratoDetalhe />} />
                   </Route>
-                  {/* Detalhe de um voucher do estabelecimento (PP-543), aberto a partir de "Hoje". */}
+                  {/* Detalhe de um voucher do estabelecimento (PP-543). Abre a partir de
+                      "Hoje" e também pelo endereço central `/vouchers/:id` (PP-828). */}
                   <Route
                     element={
                       <RequirePermission
@@ -578,7 +586,8 @@ export function MainRoutes() {
               )}
 
               {/* Painel central: com a área do parceiro ligada, uma conta de
-                  estabelecimento cai em /parceiro (`CentralArea`). */}
+                  estabelecimento cai em /parceiro, ou no detalhe do voucher lá
+                  quando abriu /vouchers/:idOrCode (`CentralArea`). */}
               <Route element={<CentralArea />}>
                 <Route index element={<Home />} />
 

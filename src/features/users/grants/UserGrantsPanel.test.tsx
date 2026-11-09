@@ -1,14 +1,21 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient } from '@tanstack/react-query'
 import { UserGrantsPanel } from './UserGrantsPanel'
 import * as userAccessApi from '../api/user-access-api'
 import type { PermissionGrant } from '../types/user.types'
 import type { PageResult } from '../../../types/pagination.types'
 import { userGrantsKey } from '../user-grants'
+import { renderWithProviders } from '../../../test/renderWithProviders'
+import { API_PERMISSION_CATALOG } from '../../../test/permission-catalog.fixture'
+import { httpError } from '../../../lib/errors/factory'
+import { notify } from '../../../components/@core/CustomToast'
 
 vi.mock('../api/user-access-api')
+vi.mock('../../../components/@core/CustomToast', () => ({
+  notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
+}))
 
 function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
   return { items, total: items.length, limit: 50, offset: 0 }
@@ -16,29 +23,40 @@ function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
 
 let lastQueryClient: QueryClient
 
-function renderPanel(overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> = {}) {
+function renderPanel(
+  overrides: Partial<Parameters<typeof UserGrantsPanel>[0]> = {},
+  options: { permissionsCatalog?: typeof API_PERMISSION_CATALOG } = {},
+) {
   // Sem retry: o teste de falha veria o erro só depois dos 3 retries padrão.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   lastQueryClient = queryClient
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <UserGrantsPanel
-        userId="user-1"
-        isEditingSelf={false}
-        isPagana={false}
-        variant="manage"
-        permissionOptions={[{ name: 'canIssueVouchers', label: 'Emitir vouchers' }]}
-        // Sem default de verdade (o componente não tem um) — só para o TS
-        // aceitar o spread de um `Partial`; todo teste abaixo passa o seu
-        // próprio valor explicitamente em `overrides`, nunca depende deste.
-        allowIndividualGrant={false}
-        {...overrides}
-      />
-    </QueryClientProvider>,
+  // `renderWithProviders`: o painel lê rótulo e canal do catálogo da API
+  // (`usePermissionPresentation`), que precisa do AuthProvider.
+  return renderWithProviders(
+    <UserGrantsPanel
+      userId="user-1"
+      isEditingSelf={false}
+      isPagana={false}
+      variant="manage"
+      permissionOptions={[{ name: 'canIssueVouchers', label: 'Emitir vouchers' }]}
+      // Sem default de verdade (o componente não tem um) — só para o TS
+      // aceitar o spread de um `Partial`; todo teste abaixo passa o seu
+      // próprio valor explicitamente em `overrides`, nunca depende deste.
+      allowIndividualGrant={false}
+      {...overrides}
+    />,
+    { queryClient, ...options },
   )
 }
 
 describe('UserGrantsPanel', () => {
+  beforeEach(() => {
+    // `notify` é mock do módulo inteiro: sem limpar, um teste veria as
+    // chamadas dos anteriores.
+    vi.mocked(notify.error).mockClear()
+    vi.mocked(notify.success).mockClear()
+  })
+
   // Sync T27: desde o PP-367 (main) o perfil governa o usuário e
   // `POST /users/:id/grants/profile` responde 410 — o cartão "Aplicar perfil"
   // saiu do painel, com o seletor de perfil do modo picker.
@@ -225,5 +243,136 @@ describe('UserGrantsPanel', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
     expect(screen.queryByText(/Nenhuma concessão/)).not.toBeInTheDocument()
+  })
+
+  it('canal: o do catálogo; sem catálogo nem canal na concessão, nenhum selo inventado', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        { permission: 'canIssueVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+        { permission: 'canSumiu', expiresAt: null, grantedVia: null, grantedBy: null },
+        {
+          permission: 'canOutraSumida',
+          expiresAt: null,
+          grantedVia: null,
+          grantedBy: null,
+          channel: 'app',
+        },
+      ]),
+    )
+    renderPanel(
+      { isPagana: true, variant: 'history' },
+      { permissionsCatalog: API_PERMISSION_CATALOG },
+    )
+    await screen.findAllByText('canSumiu')
+    // canIssueVouchers é `web` no catálogo da API.
+    expect(screen.getAllByText('Portal web')).toHaveLength(1)
+    // Fora do catálogo, com canal na concessão: o da concessão.
+    expect(screen.getAllByText('Aplicativo')).toHaveLength(1)
+    // Fora do catálogo e sem canal: sem selo, nunca "os dois".
+    expect(screen.queryByText('Aplicativo e portal web')).not.toBeInTheDocument()
+  })
+
+  it('409 PERMISSION_REQUIRED_BY_GRANTED na revogação nomeia as dependentes', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        { permission: 'canReadQrCodeAndCode', expiresAt: null, grantedVia: null, grantedBy: null },
+      ]),
+    )
+    vi.mocked(userAccessApi.revokeUserPermission).mockRejectedValue(
+      httpError('user.revokeGrant', 409, {
+        technicalMessage: 'required',
+        code: 'PERMISSION_REQUIRED_BY_GRANTED',
+        responseBody: { code: 'PERMISSION_REQUIRED_BY_GRANTED', permissions: ['canIssueVouchers'] },
+      }),
+    )
+    const user = userEvent.setup()
+    renderPanel({ isPagana: true }, { permissionsCatalog: API_PERMISSION_CATALOG })
+    await user.click(await screen.findByRole('button', { name: /remover ler qr code/i }))
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith(
+        'Não foi possível remover a permissão',
+        expect.stringContaining('Emitir vouchers'),
+      ),
+    )
+  })
+
+  it('origem: manual e pedido aprovado vêm de `origin`, nunca "Perfil: manual" nem o id do pedido', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        {
+          permission: 'canIssueVouchers',
+          expiresAt: null,
+          grantedVia: 'manual',
+          grantedBy: null,
+          origin: { kind: 'manual' },
+        },
+        {
+          permission: 'canViewAudit',
+          expiresAt: null,
+          grantedVia: 'request:8c1e6f0a-2b7d-4c55-9a43-1f0e2d3c4b5a',
+          grantedBy: null,
+          origin: { kind: 'request', requestId: '8c1e6f0a-2b7d-4c55-9a43-1f0e2d3c4b5a' },
+        },
+      ]),
+    )
+    renderPanel({ variant: 'history' })
+    expect(await screen.findByText('Concessão manual')).toBeInTheDocument()
+    expect(screen.getByText('Por pedido aprovado')).toBeInTheDocument()
+    expect(screen.queryByText(/Perfil: /)).not.toBeInTheDocument()
+    expect(screen.queryByText(/8c1e6f0a/)).not.toBeInTheDocument()
+  })
+
+  it('origem legacy: sem selo (origem não confiável), nem o nome nem o id; sem `origin` (API antiga): o texto de antes', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        {
+          permission: 'canIssueVouchers',
+          expiresAt: null,
+          grantedVia: 'Gerente',
+          grantedBy: null,
+          origin: { kind: 'legacy' },
+        },
+        {
+          permission: 'canManageUsers',
+          expiresAt: null,
+          // `request:` com id que não é UUID: a API devolve `legacy`.
+          grantedVia: 'request:abc',
+          grantedBy: null,
+          origin: { kind: 'legacy' },
+        },
+        { permission: 'canViewAudit', expiresAt: null, grantedVia: 'Auditor', grantedBy: null },
+        { permission: 'canValidateVouchers', expiresAt: null, grantedVia: null, grantedBy: null },
+      ]),
+    )
+    renderPanel({ variant: 'history' })
+    expect(await screen.findByText('Perfil: Auditor')).toBeInTheDocument()
+    // API antiga, sem `origin` e sem `grantedVia`: "Individual", como antes
+    // (e só ela: as legacy não caem nesse texto).
+    expect(screen.getAllByText('Individual')).toHaveLength(1)
+    // As duas legacy aparecem, só sem selo de origem.
+    expect(screen.getByText('canIssueVouchers')).toBeInTheDocument()
+    expect(screen.getByText('canManageUsers')).toBeInTheDocument()
+    expect(screen.queryByText('Perfil: Gerente')).not.toBeInTheDocument()
+    expect(screen.queryByText(/request:/)).not.toBeInTheDocument()
+    // Com canal (catálogo de teste: `web`), a linha de selos existe.
+    expect(screen.getAllByTestId('grant-chips')).toHaveLength(4)
+  })
+
+  it('sem canal nem origem, a concessão não ganha linha de selos vazia', async () => {
+    vi.mocked(userAccessApi.listUserGrants).mockResolvedValue(
+      grantsPage([
+        {
+          permission: 'canForaDoCatalogo',
+          expiresAt: null,
+          grantedVia: null,
+          grantedBy: null,
+          origin: { kind: 'legacy' },
+        },
+      ]),
+    )
+    // Catálogo vazio: nenhuma permissão tem canal, e a concessão não traz um.
+    renderPanel({ variant: 'history' }, { permissionsCatalog: [] })
+    await screen.findAllByText('canForaDoCatalogo')
+    expect(screen.queryByTestId('grant-chips')).toBeNull()
   })
 })

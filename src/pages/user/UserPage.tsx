@@ -55,6 +55,7 @@ import { accountOf, type UserAccountFields } from '../../features/users/account-
 import type { UpdateUserInput, User } from '../../features/users/types/user.types'
 import { notify } from '../../components/@core/CustomToast'
 import { profileSwitchErrorMessages } from '../../features/users/grant-errors'
+import { usePermissionPresentation } from '../../features/auth/hooks/use-permission-presentation'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../lib/api/describe-api-error'
 import { UserDadosTab } from './tabs/UserDadosTab'
 import { UserSenhaTab } from './tabs/UserSenhaTab'
@@ -181,6 +182,7 @@ export function UserPage() {
   const queryClient = useQueryClient()
   const isEditing = Boolean(userId)
   const { user: currentUser, hasPermission, isPagana: isCurrentUserPagana } = usePermission()
+  const { namedLabelOf: permissionLabelOf } = usePermissionPresentation()
   const { writeOwnAccount } = useAuth()
   const canManageMasterData = hasPermission('canManageMasterData')
   // Quem não gerencia cadastros não escolhe parceiro: `form.partnerId` nem é
@@ -862,7 +864,7 @@ export function UserPage() {
             ...USER_WRITE_CODE_MESSAGES,
             ...PROFILE_ASSIGNMENT_CODE_MESSAGES,
             // PP-504: trocar o perfil deixaria uma adicional ativa sem pré-requisito.
-            ...profileSwitchErrorMessages(err),
+            ...profileSwitchErrorMessages(err, permissionLabelOf),
           },
           byStatus: USER_WRITE_STATUS_MESSAGES,
           fallback: 'Não foi possível atualizar os dados do usuário.',

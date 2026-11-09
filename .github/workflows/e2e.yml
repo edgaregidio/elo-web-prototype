@@ -18,7 +18,13 @@ concurrency:
 
 jobs:
   e2e:
-    runs-on: codebuild-gha-default-${{ github.run_id }}-${{ github.run_attempt }}
+    # Runner `-docker`, NÃO o `-default`: o default é CodeBuild Lambda, sem
+    # root, e `playwright install --with-deps` precisa instalar as libs do
+    # Chromium pelo apt como root. No default o passo morria em
+    # `su: Authentication failure` antes de qualquer spec (todas as execuções
+    # de 13/10 a 09/11/2026). Os dois runners são da org inteira
+    # (pagana-plat-infra2, ci/runners/main.tf).
+    runs-on: codebuild-gha-docker-${{ github.run_id }}-${{ github.run_attempt }}
     # Environment próprio, NÃO o `elo-staging` do deploy.yml: aquele é a
     # identidade OIDC do deploy; usá-lo aqui registraria cada execução como um
     # deploy em staging e herdaria as regras de proteção dele (um revisor

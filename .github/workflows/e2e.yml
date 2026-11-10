@@ -18,13 +18,20 @@ concurrency:
 
 jobs:
   e2e:
-    # Runner `-docker`, NÃO o `-default`: o default é CodeBuild Lambda, sem
-    # root, e `playwright install --with-deps` precisa instalar as libs do
-    # Chromium pelo apt como root. No default o passo morria em
-    # `su: Authentication failure` antes de qualquer spec (todas as execuções
-    # de 13/10 a 09/11/2026). Os dois runners são da org inteira
+    # Runner `-docker`, NÃO o `-default`: o job roda dentro de um container
+    # (abaixo), e só o `-docker` tem Docker. Os dois runners são da org inteira
     # (pagana-plat-infra2, ci/runners/main.tf).
     runs-on: codebuild-gha-docker-${{ github.run_id }}-${{ github.run_attempt }}
+    # Imagem oficial do Playwright: Ubuntu com o Chromium e as libs de sistema
+    # dele já instalados. Nenhum dos runners serve sem ela: no `-default`
+    # (CodeBuild Lambda, sem root) `playwright install --with-deps` morria em
+    # `su: Authentication failure` (13/10 a 09/11/2026); no `-docker` (root,
+    # mas sem apt) morria em `apt-get: command not found` (09/11/2026).
+    # A tag acompanha o `@playwright/test` do package-lock.json: ao subir um,
+    # suba o outro. Registro da Microsoft, sem o limite anônimo do Docker Hub
+    # que derruba pulls do CodeBuild.
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
     # Environment próprio, NÃO o `elo-staging` do deploy.yml: aquele é a
     # identidade OIDC do deploy; usá-lo aqui registraria cada execução como um
     # deploy em staging e herdaria as regras de proteção dele (um revisor
@@ -42,8 +49,11 @@ jobs:
 
       - run: npm ci
 
+      # Sem `--with-deps`: as libs já vêm na imagem. Com a tag em dia com o
+      # package-lock.json o browser também já está lá e o passo não baixa nada;
+      # se ficarem desalinhados, ele baixa o Chromium da versão do lock.
       - name: instalar o chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - name: e2e
         run: npm run test:e2e

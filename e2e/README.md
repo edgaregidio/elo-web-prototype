@@ -23,7 +23,7 @@ Conferidos no banco de staging em 09/11/2026. Um reset de staging apaga os dados
 - **Voucher `YSTBJR`** (fluxo 3): casal da PRE, consumido no LUGANO. Consumido não muda mais de estado.
 - **Parceiro `LUGANO` com extrato mensal** (fluxo 4): é o parceiro do filtro de sincronização de staging.
 - No GitHub, no environment **`elo-staging-e2e`** (Settings › Environments; não o `elo-staging`, que é a identidade do deploy): `E2E_PASSWORD` como secret e `E2E_BASE_URL` (`https://elo.stg.pagana.com.br`) como variável. Sem eles a execução falha na config. O environment não deve ter revisor obrigatório: a execução agendada ficaria esperando aprovação.
-- O job roda no runner `codebuild-gha-docker`: `playwright install --with-deps` instala as libs do Chromium pelo apt como root, e o runner `-default` (Lambda) não tem root.
+- O job roda no container `mcr.microsoft.com/playwright` (Chromium e libs já instalados), no runner `codebuild-gha-docker`, o único com Docker. Nenhum runner instala as libs sozinho: o `-default` não tem root e o `-docker` não tem apt. A tag da imagem acompanha o `@playwright/test` do `package-lock.json`.
 
 ## 06 · Ciclo de caixa com a pistola (`06-validar-pistola.spec.ts`, PP-670)
 

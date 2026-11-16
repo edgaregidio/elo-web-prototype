@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { chartColor } from './chart-colors'
-import { CHART_HEIGHT, CHART_WIDTH, EMPTY_CHART_TEXT, type ChartSeries } from './chart-types'
+import { ChartTooltip } from './ChartTooltip'
+import { makeBindTooltip, type BindTooltip, type TooltipTarget } from './chart-tooltip'
+import { CHART_HEIGHT, EMPTY_CHART_TEXT, type ChartSeries } from './chart-types'
 
 export function ChartEmpty() {
   return <p className="py-8 text-center text-sm font-bold text-text-muted">{EMPTY_CHART_TEXT}</p>
@@ -14,13 +16,20 @@ export function ChartFrame({
   summary,
   series,
   height = CHART_HEIGHT,
+  width,
+  containerRef,
   children,
 }: {
   summary: string
   series?: ChartSeries[]
   height?: number
-  children: ReactNode
+  /** Largura medida por `useChartWidth` — vira a largura do `viewBox`. */
+  width: number
+  containerRef: (element: HTMLElement | null) => void
+  children: ReactNode | ((bind: BindTooltip) => ReactNode)
 }) {
+  const [tip, setTip] = useState<TooltipTarget | null>(null)
+  const bind = useMemo(() => makeBindTooltip(setTip, () => setTip(null)), [])
   return (
     <figure className="flex flex-col gap-2">
       {series && series.length > 1 && (
@@ -36,16 +45,21 @@ export function ChartFrame({
           ))}
         </ul>
       )}
-      <svg
-        role="img"
-        aria-label={summary}
-        viewBox={`0 0 ${CHART_WIDTH} ${height}`}
-        width="100%"
-        preserveAspectRatio="xMidYMid meet"
-        className="overflow-visible"
-      >
-        {children}
-      </svg>
+
+      <div ref={containerRef} className="relative">
+        <svg
+          role="img"
+          aria-label={summary}
+          viewBox={`0 0 ${width} ${height}`}
+          width="100%"
+          preserveAspectRatio="xMidYMin meet"
+          className="overflow-visible"
+          onPointerDown={() => setTip(null)}
+        >
+          {typeof children === 'function' ? children(bind) : children}
+        </svg>
+        {tip && <ChartTooltip target={tip} width={width} height={height} />}
+      </div>
     </figure>
   )
 }

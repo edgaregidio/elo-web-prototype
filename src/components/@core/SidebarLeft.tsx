@@ -322,7 +322,10 @@ export function SidebarLeft({
           </button>
         </div>
 
-        <nav className="flex-1 flex flex-col gap-2" aria-label="Menu principal">
+        <nav
+          className="-mx-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden px-2 py-1"
+          aria-label="Menu principal"
+        >
           {items.map((entry) =>
             entry.kind === 'leaf' ? (
               <SidebarNavLeaf

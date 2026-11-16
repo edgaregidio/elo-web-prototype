@@ -347,4 +347,29 @@ describe('SidebarLeft', () => {
     expect(screen.getByRole('link', { name: 'Vouchers' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Consultar' })).toBeInTheDocument()
   })
+  it('os botões de ícone têm nome acessível e o de recolher expõe o estado', async () => {
+    const user = userEvent.setup()
+    const toggleRetract = vi.fn()
+    const { unmount } = renderSidebar({ path: '/', toggleRetract })
+
+    const collapse = screen.getByRole('button', { name: 'Recolher menu', hidden: true })
+    expect(collapse).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Fechar menu', hidden: true })).toBeInTheDocument()
+    await user.click(collapse)
+    expect(toggleRetract).toHaveBeenCalledTimes(1)
+    unmount()
+
+    renderSidebar({ path: '/', isRetracted: true })
+    const expand = screen.getByRole('button', { name: 'Expandir menu', hidden: true })
+    expect(expand).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('itens e cabeçalhos de grupo mostram anel de foco visível no teclado', () => {
+    renderSidebar({ path: '/relatorios' })
+
+    expect(screen.getByRole('link', { name: 'Início' }).className).toContain('focus-visible:ring-2')
+    expect(screen.getByRole('button', { name: /Brindes/ }).className).toContain(
+      'focus-visible:ring-2',
+    )
+  })
 })

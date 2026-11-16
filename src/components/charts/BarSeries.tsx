@@ -2,7 +2,15 @@ import { AxisBottom, AxisLeft } from '@visx/axis'
 import { Group } from '@visx/group'
 import { scaleBand, scaleLinear } from '@visx/scale'
 import { Bar } from '@visx/shape'
-import { axisProps, fitLabel, visibleTicks } from './axis-style'
+import {
+  axisBottomProps,
+  axisLeftProps,
+  fitLabel,
+  numericTicks,
+  tickStep,
+  valueAxisWidth,
+  visibleTicks,
+} from './axis-style'
 import { useChartWidth } from './chart-width'
 import { chartColor } from './chart-colors'
 import { summarizeBars } from './chart-summary'
@@ -29,13 +37,13 @@ export function BarSeries({
   const { ref, width } = useChartWidth()
   if (bars.length === 0) return <ChartEmpty />
   const horizontal = orientation === 'horizontal'
+  const max = Math.max(1, ...bars.map((b) => b.value))
   const margin = horizontal
-    ? { ...CHART_MARGIN, left: Math.min(160, Math.round(width * 0.4)) }
-    : CHART_MARGIN
+    ? { ...CHART_MARGIN, left: Math.min(160, Math.round(width * 0.4)), right: 32 }
+    : { ...CHART_MARGIN, left: valueAxisWidth(format(max)) }
   const height = horizontal ? margin.top + margin.bottom + bars.length * BAR_ROW : CHART_HEIGHT
   const innerWidth = width - margin.left - margin.right
   const innerHeight = height - margin.top - margin.bottom
-  const max = Math.max(1, ...bars.map((b) => b.value))
   const band = scaleBand<string>({
     domain: bars.map((_, i) => `${i}`),
     range: horizontal ? [0, innerHeight] : [0, innerWidth],
@@ -46,7 +54,8 @@ export function BarSeries({
     range: horizontal ? [0, innerWidth] : [innerHeight, 0],
     nice: true,
   })
-  const labelRoom = horizontal ? margin.left - 12 : innerWidth / bars.length - 4
+  const step = tickStep(bars.length, innerWidth)
+  const labelRoom = horizontal ? margin.left - 12 : (innerWidth / bars.length) * step - 4
   const labelOf = (key: string) => fitLabel(bars[Number(key)]?.label ?? '', labelRoom)
   const bottomKeys = visibleTicks(
     bars.map((_, i) => `${i}`),
@@ -87,13 +96,13 @@ export function BarSeries({
           })}
           {horizontal ? (
             <>
-              <AxisLeft scale={band} tickFormat={labelOf} hideTicks {...axisProps} />
+              <AxisLeft scale={band} tickFormat={labelOf} hideTicks {...axisLeftProps} />
               <AxisBottom
                 scale={value}
                 top={innerHeight}
-                numTicks={4}
+                numTicks={numericTicks(innerWidth)}
                 tickFormat={(v) => format(Number(v))}
-                {...axisProps}
+                {...axisBottomProps}
               />
             </>
           ) : (
@@ -102,14 +111,14 @@ export function BarSeries({
                 scale={value}
                 numTicks={4}
                 tickFormat={(v) => format(Number(v))}
-                {...axisProps}
+                {...axisLeftProps}
               />
               <AxisBottom
                 scale={band}
                 top={innerHeight}
                 tickValues={bottomKeys}
                 tickFormat={labelOf}
-                {...axisProps}
+                {...axisBottomProps}
               />
             </>
           )}

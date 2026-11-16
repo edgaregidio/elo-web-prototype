@@ -2,7 +2,7 @@ import { AxisBottom, AxisLeft } from '@visx/axis'
 import { Group } from '@visx/group'
 import { scaleBand, scaleLinear } from '@visx/scale'
 import { Bar } from '@visx/shape'
-import { axisProps, visibleTicks } from './axis-style'
+import { axisBottomProps, axisLeftProps, valueAxisWidth, visibleTicks } from './axis-style'
 import { useChartWidth } from './chart-width'
 import { chartColor } from './chart-colors'
 import { summarizeSeries } from './chart-summary'
@@ -26,10 +26,11 @@ export interface StackedBarProps {
 export function StackedBar({ title, stacks, series, format = defaultFormat }: StackedBarProps) {
   const { ref, width } = useChartWidth()
   if (stacks.length === 0) return <ChartEmpty />
-  const innerWidth = width - CHART_MARGIN.left - CHART_MARGIN.right
-  const innerHeight = CHART_HEIGHT - CHART_MARGIN.top - CHART_MARGIN.bottom
   const total = (p: ChartPoint) => series.reduce((sum, s) => sum + (p.values[s.key] ?? 0), 0)
   const max = Math.max(1, ...stacks.map(total))
+  const margin = { ...CHART_MARGIN, left: valueAxisWidth(format(max)) }
+  const innerWidth = width - margin.left - margin.right
+  const innerHeight = CHART_HEIGHT - margin.top - margin.bottom
   const x = scaleBand<string>({
     domain: stacks.map((p) => p.label),
     range: [0, innerWidth],
@@ -45,7 +46,7 @@ export function StackedBar({ title, stacks, series, format = defaultFormat }: St
       containerRef={ref}
     >
       {(bind) => (
-        <Group left={CHART_MARGIN.left} top={CHART_MARGIN.top}>
+        <Group left={margin.left} top={margin.top}>
           {stacks.map((stack) => {
             let base = 0
             return (
@@ -68,8 +69,8 @@ export function StackedBar({ title, stacks, series, format = defaultFormat }: St
                       className="transition-opacity hover:opacity-80"
                       style={{ fill: chartColor(index) }}
                       {...bind({
-                        x: CHART_MARGIN.left + (x(stack.label) ?? 0) + x.bandwidth() / 2,
-                        y: CHART_MARGIN.top + top,
+                        x: margin.left + (x(stack.label) ?? 0) + x.bandwidth() / 2,
+                        y: margin.top + top,
                         title: stack.label,
                         rows: [
                           ...series.map((other, otherIndex) => ({
@@ -86,7 +87,12 @@ export function StackedBar({ title, stacks, series, format = defaultFormat }: St
               </g>
             )
           })}
-          <AxisLeft scale={y} numTicks={4} tickFormat={(v) => format(Number(v))} {...axisProps} />
+          <AxisLeft
+            scale={y}
+            numTicks={4}
+            tickFormat={(v) => format(Number(v))}
+            {...axisLeftProps}
+          />
           <AxisBottom
             scale={x}
             top={innerHeight}
@@ -94,7 +100,7 @@ export function StackedBar({ title, stacks, series, format = defaultFormat }: St
               stacks.map((p) => p.label),
               innerWidth,
             )}
-            {...axisProps}
+            {...axisBottomProps}
           />
         </Group>
       )}

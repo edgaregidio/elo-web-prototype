@@ -5,7 +5,14 @@ import { ChartError, ChartLoading } from './ChartStates'
 import { Donut } from './Donut'
 import { LineSeries } from './LineSeries'
 import { StackedBar } from './StackedBar'
-import { fitLabel, visibleTicks } from './axis-style'
+import {
+  axisBottomProps,
+  axisLeftProps,
+  fitLabel,
+  numericTicks,
+  valueAxisWidth,
+  visibleTicks,
+} from './axis-style'
 import { summarizeBars, summarizeSeries } from './chart-summary'
 
 const series = [
@@ -221,5 +228,19 @@ describe('responsividade', () => {
       rectSpy.mockRestore()
       globalThis.ResizeObserver = original
     }
+  })
+})
+
+describe('eixos', () => {
+  it('rótulo do eixo esquerdo termina no eixo (não nasce sobre as barras)', () => {
+    expect(axisLeftProps.tickLabelProps().textAnchor).toBe('end')
+    expect(axisBottomProps.tickLabelProps().textAnchor).toBe('middle')
+  })
+
+  it('margem comporta o maior valor e as marcações têm teto', () => {
+    expect(valueAxisWidth('R$ 8.000')).toBeGreaterThan(valueAxisWidth('20'))
+    expect(valueAxisWidth('1')).toBe(44)
+    expect(numericTicks(200)).toBe(2)
+    expect(numericTicks(2000)).toBe(6)
   })
 })

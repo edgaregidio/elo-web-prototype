@@ -62,9 +62,9 @@ function SidebarNavLeaf({
       onClick={onNavigate}
       title={isRetracted ? entry.label : undefined}
       aria-current={active ? 'page' : undefined}
-      className={`flex cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3
+      className={`flex cursor-pointer items-center rounded-xl py-3 font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card
+        ${indent ? 'pl-8 pr-4' : 'px-4'}
         ${isRetracted ? 'lg:justify-center' : 'gap-4'}
-        ${indent ? 'pl-8' : ''}
         ${
           active
             ? 'bg-primary text-white shadow-lg shadow-primary/20'
@@ -75,7 +75,7 @@ function SidebarNavLeaf({
       <span className="flex-shrink-0">
         <Icon size={20} />
       </span>
-      <span className={`whitespace-nowrap font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
+      <span className={`truncate font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
         {entry.label}
       </span>
       {Boolean(badge) && (
@@ -125,16 +125,16 @@ function SidebarNavGroup({
         onClick={onHeaderClick}
         aria-expanded={open}
         title={isRetracted ? entry.label : undefined}
-        className={`relative flex w-full cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3
+        className={`relative flex w-full cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card
           ${isRetracted ? 'lg:justify-center' : 'justify-between gap-4'}
-          ${active ? 'text-primary' : 'text-text-muted hover:bg-primary/10 hover:text-primary'}
+          ${active ? 'bg-primary/10 text-primary' : 'text-text-muted hover:bg-primary/10 hover:text-primary'}
         `}
       >
-        <span className={`flex items-center ${isRetracted ? '' : 'gap-4'}`}>
+        <span className={`flex min-w-0 items-center ${isRetracted ? '' : 'gap-4'}`}>
           <span className="flex-shrink-0">
             <Icon size={20} />
           </span>
-          <span className={`whitespace-nowrap font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
+          <span className={`truncate font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
             {entry.label}
           </span>
         </span>
@@ -277,10 +277,13 @@ export function SidebarLeft({
       `}
       >
         <button
+          type="button"
           onClick={toggleRetract}
+          aria-label={isRetracted ? 'Expandir menu' : 'Recolher menu'}
+          aria-expanded={!isRetracted}
           className={`
             hidden lg:flex absolute -right-3 top-10 w-6 h-6 bg-primary text-white rounded-full items-center justify-center border-2 border-page z-50
-            hover:scale-110 transition-transform shadow-md cursor-pointer
+            hover:scale-110 transition-transform shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card
           `}
         >
           {isRetracted ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
@@ -294,12 +297,13 @@ export function SidebarLeft({
               <img
                 src="/logo-vouncher.svg"
                 className="w-full h-full object-contain dark:hidden"
-                alt="Logo Light"
+                alt="Elo GAV"
               />
               <img
                 src="/icon-voucher-white.svg"
                 className="w-full h-full object-contain hidden dark:block"
-                alt="Logo Dark"
+                alt=""
+                aria-hidden="true"
               />
             </div>
             <span
@@ -309,10 +313,12 @@ export function SidebarLeft({
             </span>
           </div>
           <button
+            type="button"
             onClick={toggleMobile}
-            className="lg:hidden p-1 text-text-muted hover:text-primary cursor-pointer"
+            aria-label="Fechar menu"
+            className="lg:hidden rounded-lg p-1 text-text-muted hover:text-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           >
-            <X size={24} />
+            <X size={24} aria-hidden="true" />
           </button>
         </div>
 

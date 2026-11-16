@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BarSeries } from './BarSeries'
+import { ChartError, ChartLoading } from './ChartStates'
 import { Donut } from './Donut'
 import { LineSeries } from './LineSeries'
 import { StackedBar } from './StackedBar'
@@ -169,5 +170,20 @@ describe('tooltip', () => {
     expect(container.querySelector('[data-chart-tooltip]')).not.toBeNull()
     fireEvent.pointerDown(container.querySelector('svg') as Element, { pointerType: 'touch' })
     expect(container.querySelector('[data-chart-tooltip]')).toBeNull()
+  })
+})
+
+describe('ChartStates', () => {
+  it('carregando: status acessível, sem texto solto', () => {
+    render(<ChartLoading height={140} label="Carregando série" />)
+    expect(screen.getByRole('status', { name: 'Carregando série' })).toBeInTheDocument()
+  })
+
+  it('erro: alerta com a mensagem e "Tentar de novo" chama onRetry', () => {
+    const onRetry = vi.fn()
+    render(<ChartError message="Falhou." onRetry={onRetry} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Falhou.')
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
   })
 })

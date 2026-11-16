@@ -2,7 +2,8 @@ import { AxisBottom, AxisLeft } from '@visx/axis'
 import { Group } from '@visx/group'
 import { scaleLinear, scalePoint } from '@visx/scale'
 import { LinePath } from '@visx/shape'
-import { axisProps } from './axis-style'
+import { axisProps, visibleTicks } from './axis-style'
+import { useChartWidth } from './chart-width'
 import { chartColor } from './chart-colors'
 import { summarizeSeries } from './chart-summary'
 import {
@@ -12,7 +13,7 @@ import {
   type ValueFormatter,
 } from './chart-types'
 import { ChartEmpty, ChartFrame } from './ChartFrame'
-import { CHART_HEIGHT, CHART_MARGIN, CHART_WIDTH } from './chart-types'
+import { CHART_HEIGHT, CHART_MARGIN } from './chart-types'
 
 export interface LineSeriesProps {
   title: string
@@ -33,9 +34,10 @@ export function LineSeries({
   format = defaultFormat,
   compact = false,
 }: LineSeriesProps) {
+  const { ref, width } = useChartWidth()
   if (points.length === 0) return <ChartEmpty />
   const margin = compact ? { top: 8, right: 8, bottom: 8, left: 8 } : CHART_MARGIN
-  const innerWidth = CHART_WIDTH - margin.left - margin.right
+  const innerWidth = width - margin.left - margin.right
   const innerHeight = height - margin.top - margin.bottom
   const max = Math.max(1, ...points.flatMap((p) => series.map((s) => p.values[s.key] ?? 0)))
   const x = scalePoint<string>({
@@ -50,6 +52,8 @@ export function LineSeries({
       summary={summarizeSeries(title, points, series, format)}
       series={series}
       height={height}
+      width={width}
+      containerRef={ref}
     >
       {(bind) => (
         <Group left={margin.left} top={margin.top}>
@@ -94,7 +98,15 @@ export function LineSeries({
                 tickFormat={(v) => format(Number(v))}
                 {...axisProps}
               />
-              <AxisBottom scale={x} top={innerHeight} {...axisProps} />
+              <AxisBottom
+                scale={x}
+                top={innerHeight}
+                tickValues={visibleTicks(
+                  points.map((p) => p.label),
+                  innerWidth,
+                )}
+                {...axisProps}
+              />
             </>
           )}
         </Group>

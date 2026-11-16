@@ -5,6 +5,7 @@ import { ChartError, ChartLoading } from './ChartStates'
 import { Donut } from './Donut'
 import { LineSeries } from './LineSeries'
 import { StackedBar } from './StackedBar'
+import { fitLabel, visibleTicks } from './axis-style'
 import { summarizeBars, summarizeSeries } from './chart-summary'
 
 const series = [
@@ -185,5 +186,40 @@ describe('ChartStates', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Falhou.')
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('responsividade', () => {
+  it('visibleTicks: tudo cabe → todos; apertado → de N em N, começando pelo primeiro', () => {
+    const keys = Array.from({ length: 12 }, (_, i) => `m${i}`)
+    expect(visibleTicks(keys, 800)).toEqual(keys)
+    expect(visibleTicks(keys, 300)).toEqual(['m0', 'm3', 'm6', 'm9'])
+  })
+
+  it('fitLabel: corta com reticências só quando não cabe', () => {
+    expect(fitLabel('Parceiro A', 120)).toBe('Parceiro A')
+    expect(fitLabel('Restaurante Muito Longo Ltda', 60)).toBe('Restauran…')
+    expect(fitLabel('abcdefghij', 6)).toBe('abc…')
+  })
+
+  it('o viewBox acompanha a largura medida do card', () => {
+    const original = globalThis.ResizeObserver
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ width: 360 } as DOMRect)
+    globalThis.ResizeObserver = class {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    } as unknown as typeof ResizeObserver
+    try {
+      const { container } = render(
+        <BarSeries title="Ranking" bars={[{ label: 'Parceiro A', value: 5 }]} />,
+      )
+      expect(container.querySelector('svg')).toHaveAttribute('viewBox', '0 0 360 240')
+    } finally {
+      rectSpy.mockRestore()
+      globalThis.ResizeObserver = original
+    }
   })
 })

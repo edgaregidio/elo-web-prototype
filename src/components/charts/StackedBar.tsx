@@ -2,7 +2,8 @@ import { AxisBottom, AxisLeft } from '@visx/axis'
 import { Group } from '@visx/group'
 import { scaleBand, scaleLinear } from '@visx/scale'
 import { Bar } from '@visx/shape'
-import { axisProps } from './axis-style'
+import { axisProps, visibleTicks } from './axis-style'
+import { useChartWidth } from './chart-width'
 import { chartColor } from './chart-colors'
 import { summarizeSeries } from './chart-summary'
 import {
@@ -12,7 +13,7 @@ import {
   type ValueFormatter,
 } from './chart-types'
 import { ChartEmpty, ChartFrame } from './ChartFrame'
-import { CHART_HEIGHT, CHART_MARGIN, CHART_WIDTH } from './chart-types'
+import { CHART_HEIGHT, CHART_MARGIN } from './chart-types'
 
 export interface StackedBarProps {
   title: string
@@ -23,8 +24,9 @@ export interface StackedBarProps {
 
 /** Barras verticais empilhadas; 2px de vão entre segmentos (o fundo do card). */
 export function StackedBar({ title, stacks, series, format = defaultFormat }: StackedBarProps) {
+  const { ref, width } = useChartWidth()
   if (stacks.length === 0) return <ChartEmpty />
-  const innerWidth = CHART_WIDTH - CHART_MARGIN.left - CHART_MARGIN.right
+  const innerWidth = width - CHART_MARGIN.left - CHART_MARGIN.right
   const innerHeight = CHART_HEIGHT - CHART_MARGIN.top - CHART_MARGIN.bottom
   const total = (p: ChartPoint) => series.reduce((sum, s) => sum + (p.values[s.key] ?? 0), 0)
   const max = Math.max(1, ...stacks.map(total))
@@ -36,7 +38,12 @@ export function StackedBar({ title, stacks, series, format = defaultFormat }: St
   const y = scaleLinear<number>({ domain: [0, max], range: [innerHeight, 0], nice: true })
 
   return (
-    <ChartFrame summary={summarizeSeries(title, stacks, series, format)} series={series}>
+    <ChartFrame
+      summary={summarizeSeries(title, stacks, series, format)}
+      series={series}
+      width={width}
+      containerRef={ref}
+    >
       {(bind) => (
         <Group left={CHART_MARGIN.left} top={CHART_MARGIN.top}>
           {stacks.map((stack) => {
@@ -80,7 +87,15 @@ export function StackedBar({ title, stacks, series, format = defaultFormat }: St
             )
           })}
           <AxisLeft scale={y} numTicks={4} tickFormat={(v) => format(Number(v))} {...axisProps} />
-          <AxisBottom scale={x} top={innerHeight} {...axisProps} />
+          <AxisBottom
+            scale={x}
+            top={innerHeight}
+            tickValues={visibleTicks(
+              stacks.map((p) => p.label),
+              innerWidth,
+            )}
+            {...axisProps}
+          />
         </Group>
       )}
     </ChartFrame>

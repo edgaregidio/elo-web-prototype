@@ -2,12 +2,13 @@ import { AxisBottom, AxisLeft } from '@visx/axis'
 import { Group } from '@visx/group'
 import { scaleBand, scaleLinear } from '@visx/scale'
 import { Bar } from '@visx/shape'
-import { axisProps } from './axis-style'
+import { axisProps, fitLabel, visibleTicks } from './axis-style'
+import { useChartWidth } from './chart-width'
 import { chartColor } from './chart-colors'
 import { summarizeBars } from './chart-summary'
 import { defaultFormat, type ChartBar, type ValueFormatter } from './chart-types'
 import { ChartEmpty, ChartFrame } from './ChartFrame'
-import { CHART_HEIGHT, CHART_MARGIN, CHART_WIDTH } from './chart-types'
+import { CHART_HEIGHT, CHART_MARGIN } from './chart-types'
 
 export interface BarSeriesProps {
   title: string
@@ -25,11 +26,14 @@ export function BarSeries({
   orientation = 'vertical',
   format = defaultFormat,
 }: BarSeriesProps) {
+  const { ref, width } = useChartWidth()
   if (bars.length === 0) return <ChartEmpty />
   const horizontal = orientation === 'horizontal'
-  const margin = horizontal ? { ...CHART_MARGIN, left: 160 } : CHART_MARGIN
+  const margin = horizontal
+    ? { ...CHART_MARGIN, left: Math.min(160, Math.round(width * 0.4)) }
+    : CHART_MARGIN
   const height = horizontal ? margin.top + margin.bottom + bars.length * BAR_ROW : CHART_HEIGHT
-  const innerWidth = CHART_WIDTH - margin.left - margin.right
+  const innerWidth = width - margin.left - margin.right
   const innerHeight = height - margin.top - margin.bottom
   const max = Math.max(1, ...bars.map((b) => b.value))
   const band = scaleBand<string>({
@@ -42,10 +46,20 @@ export function BarSeries({
     range: horizontal ? [0, innerWidth] : [innerHeight, 0],
     nice: true,
   })
-  const labelOf = (key: string) => truncate(bars[Number(key)]?.label ?? '')
+  const labelRoom = horizontal ? margin.left - 12 : innerWidth / bars.length - 4
+  const labelOf = (key: string) => fitLabel(bars[Number(key)]?.label ?? '', labelRoom)
+  const bottomKeys = visibleTicks(
+    bars.map((_, i) => `${i}`),
+    innerWidth,
+  )
 
   return (
-    <ChartFrame summary={summarizeBars(title, bars, format)} height={height}>
+    <ChartFrame
+      summary={summarizeBars(title, bars, format)}
+      height={height}
+      width={width}
+      containerRef={ref}
+    >
       {(bind) => (
         <Group left={margin.left} top={margin.top}>
           {bars.map((bar, index) => {
@@ -90,15 +104,17 @@ export function BarSeries({
                 tickFormat={(v) => format(Number(v))}
                 {...axisProps}
               />
-              <AxisBottom scale={band} top={innerHeight} tickFormat={labelOf} {...axisProps} />
+              <AxisBottom
+                scale={band}
+                top={innerHeight}
+                tickValues={bottomKeys}
+                tickFormat={labelOf}
+                {...axisProps}
+              />
             </>
           )}
         </Group>
       )}
     </ChartFrame>
   )
-}
-
-function truncate(label: string, max = 22): string {
-  return label.length > max ? `${label.slice(0, max - 1)}…` : label
 }

@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { chartColor } from './chart-colors'
+import { ChartTooltip } from './ChartTooltip'
+import { makeBindTooltip, type BindTooltip, type TooltipTarget } from './chart-tooltip'
 import { CHART_HEIGHT, CHART_WIDTH, EMPTY_CHART_TEXT, type ChartSeries } from './chart-types'
 
 export function ChartEmpty() {
@@ -19,8 +21,10 @@ export function ChartFrame({
   summary: string
   series?: ChartSeries[]
   height?: number
-  children: ReactNode
+  children: ReactNode | ((bind: BindTooltip) => ReactNode)
 }) {
+  const [tip, setTip] = useState<TooltipTarget | null>(null)
+  const bind = useMemo(() => makeBindTooltip(setTip, () => setTip(null)), [])
   return (
     <figure className="flex flex-col gap-2">
       {series && series.length > 1 && (
@@ -36,16 +40,21 @@ export function ChartFrame({
           ))}
         </ul>
       )}
-      <svg
-        role="img"
-        aria-label={summary}
-        viewBox={`0 0 ${CHART_WIDTH} ${height}`}
-        width="100%"
-        preserveAspectRatio="xMidYMid meet"
-        className="overflow-visible"
-      >
-        {children}
-      </svg>
+
+      <div className="relative">
+        <svg
+          role="img"
+          aria-label={summary}
+          viewBox={`0 0 ${CHART_WIDTH} ${height}`}
+          width="100%"
+          preserveAspectRatio="xMidYMid meet"
+          className="overflow-visible"
+          onPointerDown={() => setTip(null)}
+        >
+          {typeof children === 'function' ? children(bind) : children}
+        </svg>
+        {tip && <ChartTooltip target={tip} width={CHART_WIDTH} height={height} />}
+      </div>
     </figure>
   )
 }

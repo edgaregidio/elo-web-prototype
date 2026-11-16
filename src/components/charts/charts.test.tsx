@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { BarSeries } from './BarSeries'
 import { Donut } from './Donut'
@@ -115,5 +115,59 @@ describe('Donut', () => {
   it('tudo zero: vazio', () => {
     render(<Donut title="Uso" slices={[{ label: 'Usados', value: 0 }]} />)
     expect(screen.getByText('Sem dados no período')).toBeInTheDocument()
+  })
+})
+
+describe('tooltip', () => {
+  it('barra: hover mostra título e valor, e sair esconde', () => {
+    const { container } = render(
+      <BarSeries title="Ranking" bars={[{ label: 'Parceiro A', value: 1500 }]} />,
+    )
+    expect(container.querySelector('[data-chart-tooltip]')).toBeNull()
+    const bar = container.querySelector('rect[data-bar]') as Element
+    fireEvent.pointerEnter(bar)
+    const tip = container.querySelector('[data-chart-tooltip]') as HTMLElement
+    expect(tip).toHaveTextContent('Parceiro A')
+    expect(tip).toHaveTextContent('Ranking')
+    expect(tip).toHaveTextContent('1.500')
+    fireEvent.pointerLeave(bar, { pointerType: 'mouse' })
+    expect(container.querySelector('[data-chart-tooltip]')).toBeNull()
+  })
+
+  it('linha: o tooltip lista todas as séries do mês', () => {
+    const { container } = render(<LineSeries title="Vouchers" points={points} series={series} />)
+    fireEvent.pointerEnter(container.querySelector('circle[data-point]') as Element)
+    const tip = container.querySelector('[data-chart-tooltip]') as HTMLElement
+    expect(tip).toHaveTextContent('jul/2026')
+    expect(tip).toHaveTextContent('Emitidos')
+    expect(tip).toHaveTextContent('Consumidos')
+  })
+
+  it('empilhada: mostra cada faixa e o total', () => {
+    const stackSeries = [
+      { key: 'a', label: '0-30 dias' },
+      { key: 'b', label: '60+ dias' },
+    ]
+    const { container } = render(
+      <StackedBar
+        title="Pendências"
+        stacks={[{ label: 'Extratos', values: { a: 3, b: 2 } }]}
+        series={stackSeries}
+      />,
+    )
+    fireEvent.pointerEnter(container.querySelector('rect[data-segment]') as Element)
+    const tip = container.querySelector('[data-chart-tooltip]') as HTMLElement
+    expect(tip).toHaveTextContent('Total')
+    expect(tip).toHaveTextContent('5')
+  })
+
+  it('toque: mostra ao tocar, sobrevive ao pointerleave e some ao tocar fora', () => {
+    const { container } = render(<Donut title="Uso" slices={[{ label: 'Usados', value: 3 }]} />)
+    const slice = container.querySelector('path[data-slice]') as Element
+    fireEvent.pointerDown(slice, { pointerType: 'touch' })
+    fireEvent.pointerLeave(slice, { pointerType: 'touch' })
+    expect(container.querySelector('[data-chart-tooltip]')).not.toBeNull()
+    fireEvent.pointerDown(container.querySelector('svg') as Element, { pointerType: 'touch' })
+    expect(container.querySelector('[data-chart-tooltip]')).toBeNull()
   })
 })

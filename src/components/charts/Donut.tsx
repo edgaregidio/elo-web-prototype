@@ -27,28 +27,39 @@ export function Donut({
       series={slices.map((s) => ({ key: s.label, label: s.label }))}
       height={DONUT_HEIGHT}
     >
-      <Group left={CHART_WIDTH / 2} top={DONUT_HEIGHT / 2}>
-        <Pie
-          data={visible}
-          pieValue={(s) => s.value}
-          outerRadius={radius}
-          innerRadius={radius * 0.6}
-          padAngle={0.02}
-        >
-          {(pie) =>
-            pie.arcs.map((arc) => (
-              <path
-                key={arc.data.label}
-                data-slice
-                d={pie.path(arc) ?? ''}
-                style={{ fill: chartColor(slices.indexOf(arc.data)) }}
-              >
-                <title>{`${arc.data.label}: ${format(arc.data.value)}`}</title>
-              </path>
-            ))
-          }
-        </Pie>
-      </Group>
+      {(bind) => (
+        <Group left={CHART_WIDTH / 2} top={DONUT_HEIGHT / 2}>
+          <Pie
+            data={visible}
+            pieValue={(s) => s.value}
+            outerRadius={radius}
+            innerRadius={radius * 0.6}
+            padAngle={0.02}
+          >
+            {(pie) =>
+              pie.arcs.map((arc) => {
+                const [cx, cy] = pie.path.centroid(arc)
+                const color = chartColor(slices.indexOf(arc.data))
+                return (
+                  <path
+                    key={arc.data.label}
+                    data-slice
+                    d={pie.path(arc) ?? ''}
+                    className="transition-opacity hover:opacity-80"
+                    style={{ fill: color }}
+                    {...bind({
+                      x: CHART_WIDTH / 2 + cx,
+                      y: DONUT_HEIGHT / 2 + cy,
+                      title: arc.data.label,
+                      rows: [{ label: title, value: format(arc.data.value), color }],
+                    })}
+                  />
+                )
+              })
+            }
+          </Pie>
+        </Group>
+      )}
     </ChartFrame>
   )
 }

@@ -46,48 +46,55 @@ export function BarSeries({
 
   return (
     <ChartFrame summary={summarizeBars(title, bars, format)} height={height}>
-      <Group left={margin.left} top={margin.top}>
-        {bars.map((bar, index) => {
-          const pos = band(`${index}`) ?? 0
-          const length = horizontal ? value(bar.value) : innerHeight - value(bar.value)
-          return (
-            <Bar
-              key={index}
-              data-bar
-              x={horizontal ? 0 : pos}
-              y={horizontal ? pos : value(bar.value)}
-              width={horizontal ? length : band.bandwidth()}
-              height={horizontal ? band.bandwidth() : length}
-              rx={4}
-              style={{ fill: chartColor(0) }}
-            >
-              <title>{`${bar.label}: ${format(bar.value)}`}</title>
-            </Bar>
-          )
-        })}
-        {horizontal ? (
-          <>
-            <AxisLeft scale={band} tickFormat={labelOf} hideTicks {...axisProps} />
-            <AxisBottom
-              scale={value}
-              top={innerHeight}
-              numTicks={4}
-              tickFormat={(v) => format(Number(v))}
-              {...axisProps}
-            />
-          </>
-        ) : (
-          <>
-            <AxisLeft
-              scale={value}
-              numTicks={4}
-              tickFormat={(v) => format(Number(v))}
-              {...axisProps}
-            />
-            <AxisBottom scale={band} top={innerHeight} tickFormat={labelOf} {...axisProps} />
-          </>
-        )}
-      </Group>
+      {(bind) => (
+        <Group left={margin.left} top={margin.top}>
+          {bars.map((bar, index) => {
+            const pos = band(`${index}`) ?? 0
+            const length = horizontal ? value(bar.value) : innerHeight - value(bar.value)
+            return (
+              <Bar
+                key={index}
+                data-bar
+                x={horizontal ? 0 : pos}
+                y={horizontal ? pos : value(bar.value)}
+                width={horizontal ? length : band.bandwidth()}
+                height={horizontal ? band.bandwidth() : length}
+                rx={4}
+                className="transition-opacity hover:opacity-80"
+                style={{ fill: chartColor(0) }}
+                {...bind({
+                  x: margin.left + (horizontal ? length : pos + band.bandwidth() / 2),
+                  y: margin.top + (horizontal ? pos : value(bar.value)),
+                  title: bar.label,
+                  rows: [{ label: title, value: format(bar.value), color: chartColor(0) }],
+                })}
+              />
+            )
+          })}
+          {horizontal ? (
+            <>
+              <AxisLeft scale={band} tickFormat={labelOf} hideTicks {...axisProps} />
+              <AxisBottom
+                scale={value}
+                top={innerHeight}
+                numTicks={4}
+                tickFormat={(v) => format(Number(v))}
+                {...axisProps}
+              />
+            </>
+          ) : (
+            <>
+              <AxisLeft
+                scale={value}
+                numTicks={4}
+                tickFormat={(v) => format(Number(v))}
+                {...axisProps}
+              />
+              <AxisBottom scale={band} top={innerHeight} tickFormat={labelOf} {...axisProps} />
+            </>
+          )}
+        </Group>
+      )}
     </ChartFrame>
   )
 }

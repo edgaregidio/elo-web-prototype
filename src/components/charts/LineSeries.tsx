@@ -51,38 +51,54 @@ export function LineSeries({
       series={series}
       height={height}
     >
-      <Group left={margin.left} top={margin.top}>
-        {series.map((s, index) => (
-          <g key={s.key}>
-            <LinePath
-              data={points}
-              x={(p) => x(p.label) ?? 0}
-              y={(p) => y(p.values[s.key] ?? 0)}
-              stroke={chartColor(index)}
-              strokeWidth={2}
-              fill="none"
-            />
-            {points.map((p) => (
-              <circle
-                key={p.label}
-                data-point
-                cx={x(p.label) ?? 0}
-                cy={y(p.values[s.key] ?? 0)}
-                r={compact ? 3 : 4}
-                style={{ fill: chartColor(index), stroke: 'var(--color-card)', strokeWidth: 2 }}
-              >
-                <title>{`${s.label} em ${p.label}: ${format(p.values[s.key] ?? 0)}`}</title>
-              </circle>
-            ))}
-          </g>
-        ))}
-        {!compact && (
-          <>
-            <AxisLeft scale={y} numTicks={4} tickFormat={(v) => format(Number(v))} {...axisProps} />
-            <AxisBottom scale={x} top={innerHeight} {...axisProps} />
-          </>
-        )}
-      </Group>
+      {(bind) => (
+        <Group left={margin.left} top={margin.top}>
+          {series.map((s, index) => (
+            <g key={s.key}>
+              <LinePath
+                data={points}
+                x={(p) => x(p.label) ?? 0}
+                y={(p) => y(p.values[s.key] ?? 0)}
+                stroke={chartColor(index)}
+                strokeWidth={2}
+                fill="none"
+              />
+              {points.map((p) => (
+                <circle
+                  key={p.label}
+                  data-point
+                  cx={x(p.label) ?? 0}
+                  cy={y(p.values[s.key] ?? 0)}
+                  r={compact ? 3 : 4}
+                  className="cursor-pointer"
+                  style={{ fill: chartColor(index), stroke: 'var(--color-card)', strokeWidth: 2 }}
+                  {...bind({
+                    x: margin.left + (x(p.label) ?? 0),
+                    y: margin.top + y(p.values[s.key] ?? 0),
+                    title: p.label,
+                    rows: series.map((other, otherIndex) => ({
+                      label: other.label,
+                      value: format(p.values[other.key] ?? 0),
+                      color: chartColor(otherIndex),
+                    })),
+                  })}
+                />
+              ))}
+            </g>
+          ))}
+          {!compact && (
+            <>
+              <AxisLeft
+                scale={y}
+                numTicks={4}
+                tickFormat={(v) => format(Number(v))}
+                {...axisProps}
+              />
+              <AxisBottom scale={x} top={innerHeight} {...axisProps} />
+            </>
+          )}
+        </Group>
+      )}
     </ChartFrame>
   )
 }

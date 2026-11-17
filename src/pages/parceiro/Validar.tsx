@@ -125,6 +125,7 @@ export function Validar() {
         <QrInput
           key={fieldKey}
           canConsumeByCode={can('canConsumeByCode')}
+          showCodeHint={can('canConsumeByCode')}
           onRead={onRead}
           source={mode}
           blockedPayload={lastPayload}

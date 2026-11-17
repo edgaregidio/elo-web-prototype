@@ -64,14 +64,17 @@ describe('QrInput', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(CODE_NOT_ALLOWED_MESSAGE)
   })
 
-  it('com canConsumeByCode, o campo diz que aceita o código digitado (PP-881)', () => {
-    const { input } = setup(true)
-    expect(input).toHaveAttribute('placeholder', expect.stringContaining('digite o código'))
+  it('com showCodeHint, o placeholder diz que aceita o código digitado (PP-881)', () => {
+    render(<QrInput canConsumeByCode showCodeHint onRead={vi.fn()} />)
+    expect(screen.getByLabelText('Leitura do QR')).toHaveAttribute(
+      'placeholder',
+      'Aponte a pistola para o QR ou digite o código de 6 caracteres',
+    )
   })
 
-  it('sem canConsumeByCode, o campo fala só do QR', () => {
-    const { input } = setup(false)
-    expect(input.getAttribute('placeholder')).not.toMatch(/código/)
+  it('sem showCodeHint, o placeholder fala só do QR, mesmo com canConsumeByCode', () => {
+    const { input } = setup(true)
+    expect(input).toHaveAttribute('placeholder', 'Aponte a pistola para o QR do voucher')
   })
 
   it('aceita código com canConsumeByCode', async () => {

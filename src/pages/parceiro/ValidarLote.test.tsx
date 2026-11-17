@@ -79,6 +79,11 @@ describe('ValidarLote', () => {
   })
   afterEach(() => vi.useRealTimers())
 
+  it('não anuncia código digitado, mesmo para quem tem canConsumeByCode: o lote é só QR (PP-881)', () => {
+    const input = renderPage()
+    expect(input).toHaveAttribute('placeholder', 'Aponte a pistola para o QR do voucher')
+  })
+
   it('QR válidos em sequência entram na fila sem tirar o foco do campo, cada um com a sua chave', async () => {
     vi.mocked(readVoucher)
       .mockResolvedValueOnce(success(1) as never)

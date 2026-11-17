@@ -67,6 +67,7 @@ jobs:
           # diária pega o QR já utilizado e fica vermelha.
           E2E_PARTNER_EMAIL: ${{ github.event_name == 'workflow_dispatch' && vars.E2E_PARTNER_EMAIL || '' }}
           E2E_PARTNER_QR: ${{ github.event_name == 'workflow_dispatch' && secrets.E2E_PARTNER_QR || '' }}
+          E2E_PARTNER_CODE: ${{ github.event_name == 'workflow_dispatch' && secrets.E2E_PARTNER_CODE || '' }}
 
       - name: anexar relatório e capturas de tela
         if: always()

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { QrCode, X } from 'lucide-react'
 import { isRetryable, normalizeError } from '../../../lib/errors'
 import { CameraScanner } from './CameraScanner'
@@ -49,6 +49,7 @@ export function QrInput({
   onUseGun = () => {},
 }: QrInputProps) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const codeHintId = useId()
   const inFlight = useRef(false)
   const last = useRef<{ key: string; at: number } | null>(null)
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -161,6 +162,9 @@ export function QrInput({
             ref={inputRef}
             type="text"
             aria-label="Leitura do QR"
+            // O placeholder não é lido com confiança quando há aria-label: a dica
+            // do código também vai na descrição acessível.
+            aria-describedby={showCodeHint ? codeHintId : undefined}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
@@ -189,6 +193,11 @@ export function QrInput({
             }
             className="min-h-11 w-full rounded-xl border border-border bg-card py-4 pl-12 pr-12 font-mono text-base text-text-base outline-none transition-all focus:border-primary"
           />
+          {showCodeHint && (
+            <span id={codeHintId} className="sr-only">
+              {`Aceita o código do voucher (${VOUCHER_CODE_LENGTH} caracteres) digitado, seguido de Enter.`}
+            </span>
+          )}
           {value && (
             <button
               type="button"

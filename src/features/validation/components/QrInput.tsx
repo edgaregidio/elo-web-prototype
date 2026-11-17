@@ -183,7 +183,8 @@ export function QrInput({
             }}
             placeholder={
               showCodeHint
-                ? `Aponte a pistola para o QR ou digite o código de ${VOUCHER_CODE_LENGTH} caracteres`
+                ? // A dica vem primeiro: no celular o placeholder é cortado no fim.
+                  `Digite o código (${VOUCHER_CODE_LENGTH} caracteres) ou leia o QR`
                 : 'Aponte a pistola para o QR do voucher'
             }
             className="min-h-11 w-full rounded-xl border border-border bg-card py-4 pl-12 pr-12 font-mono text-base text-text-base outline-none transition-all focus:border-primary"

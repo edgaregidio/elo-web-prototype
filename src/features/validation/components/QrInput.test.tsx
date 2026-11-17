@@ -68,7 +68,7 @@ describe('QrInput', () => {
     render(<QrInput canConsumeByCode showCodeHint onRead={vi.fn()} />)
     expect(screen.getByLabelText('Leitura do QR')).toHaveAttribute(
       'placeholder',
-      'Aponte a pistola para o QR ou digite o código de 6 caracteres',
+      'Digite o código (6 caracteres) ou leia o QR',
     )
   })
 

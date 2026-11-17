@@ -27,7 +27,7 @@ vi.mock('../../components/@core/CustomToast', () => ({
 
 const QR = 'eyJ2IjoxfQ.c2ln'
 
-function renderPage() {
+function renderShell() {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -36,12 +36,17 @@ function renderPage() {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+}
+
+function renderPage() {
+  renderShell()
   return screen.getByLabelText('Leitura do QR')
 }
 
 describe('Validar', () => {
   beforeEach(() => {
     state.canCode = false
+    window.localStorage.removeItem('pagana.partner.scan-mode')
     vi.mocked(readVoucher).mockReset()
     vi.mocked(consumeVoucher).mockReset()
     vi.mocked(notify.error).mockReset()
@@ -163,6 +168,13 @@ describe('Validar', () => {
     state.canCode = true
     renderPage()
     expect(screen.getByText(/digite o código do voucher/)).toBeInTheDocument()
+  })
+
+  it('no modo webcam (lembrado), com canConsumeByCode, o subtítulo aponta a Pistola para o código', () => {
+    window.localStorage.setItem('pagana.partner.scan-mode', 'webcam')
+    state.canCode = true
+    renderShell()
+    expect(screen.getByText(/Para digitar o código, use Pistola/)).toBeInTheDocument()
   })
 
   it('sem canConsumeByCode, o subtítulo fala só da pistola', () => {

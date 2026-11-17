@@ -36,6 +36,8 @@ export function Validar() {
   // Remonta o campo (foco + limpeza) ao fechar a conferência/entrega.
   const [fieldKey, setFieldKey] = useState(0)
   const [mode, setMode] = useState<ScanMode>(readScanMode)
+  // Uma leitura só: aceitar o código, o subtítulo e o placeholder têm de concordar.
+  const canCode = can('canConsumeByCode')
   // QR da webcam que levou a conferência/resultado: não é relido até sair do quadro.
   const [lastPayload, setLastPayload] = useState<string | null>(null)
 
@@ -95,8 +97,11 @@ export function Validar() {
         title="Validar voucher"
         subtitle={
           mode === 'webcam'
-            ? 'Aponte o QR do voucher para a webcam.'
-            : can('canConsumeByCode')
+            ? canCode
+              ? // O modo fica salvo: sem isto, quem usou a webcam nunca vê o código.
+                'Aponte o QR do voucher para a webcam. Para digitar o código, use Pistola.'
+              : 'Aponte o QR do voucher para a webcam.'
+            : canCode
               ? 'Leia o QR com a pistola ou digite o código do voucher e tecle Enter.'
               : 'Leia o QR do voucher com a pistola.'
         }
@@ -124,8 +129,8 @@ export function Validar() {
       {(mode === 'webcam' ? step === null : step?.kind !== 'confirm') && (
         <QrInput
           key={fieldKey}
-          canConsumeByCode={can('canConsumeByCode')}
-          showCodeHint={can('canConsumeByCode')}
+          canConsumeByCode={canCode}
+          showCodeHint={canCode}
           onRead={onRead}
           source={mode}
           blockedPayload={lastPayload}

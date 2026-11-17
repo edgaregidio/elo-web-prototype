@@ -159,6 +159,17 @@ describe('Validar', () => {
     )
   })
 
+  it('com canConsumeByCode, o subtítulo diz que dá para digitar o código (PP-881)', () => {
+    state.canCode = true
+    renderPage()
+    expect(screen.getByText(/digite o código do voucher/)).toBeInTheDocument()
+  })
+
+  it('sem canConsumeByCode, o subtítulo fala só da pistola', () => {
+    renderPage()
+    expect(screen.getByText('Leia o QR do voucher com a pistola.')).toBeInTheDocument()
+  })
+
   it('código sem canConsumeByCode não chama a API', async () => {
     const input = renderPage()
     fireEvent.change(input, { target: { value: 'K7M2QX' } })

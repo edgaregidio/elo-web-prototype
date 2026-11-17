@@ -64,6 +64,16 @@ describe('QrInput', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(CODE_NOT_ALLOWED_MESSAGE)
   })
 
+  it('com canConsumeByCode, o campo diz que aceita o código digitado (PP-881)', () => {
+    const { input } = setup(true)
+    expect(input).toHaveAttribute('placeholder', expect.stringContaining('digite o código'))
+  })
+
+  it('sem canConsumeByCode, o campo fala só do QR', () => {
+    const { input } = setup(false)
+    expect(input.getAttribute('placeholder')).not.toMatch(/código/)
+  })
+
   it('aceita código com canConsumeByCode', async () => {
     const { input, onRead } = setup(true)
     await act(async () => scan(input, 'k7m2qx'))

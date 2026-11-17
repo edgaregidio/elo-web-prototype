@@ -173,7 +173,13 @@ export function QrInput({
                 clear()
               }
             }}
-            placeholder="Aponte a pistola para o QR do voucher"
+            placeholder={
+              // Sem dizer na tela, ninguém descobre que o campo aceita o código
+              // digitado (PP-881). Sem a permissão, o código é recusado: só QR.
+              canConsumeByCode
+                ? 'Aponte a pistola para o QR ou digite o código de 6 caracteres'
+                : 'Aponte a pistola para o QR do voucher'
+            }
             className="min-h-11 w-full rounded-xl border border-border bg-card py-4 pl-12 pr-12 font-mono text-base text-text-base outline-none transition-all focus:border-primary"
           />
           {value && (

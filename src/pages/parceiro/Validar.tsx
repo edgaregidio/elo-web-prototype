@@ -96,7 +96,9 @@ export function Validar() {
         subtitle={
           mode === 'webcam'
             ? 'Aponte o QR do voucher para a webcam.'
-            : 'Leia o QR do voucher com a pistola.'
+            : can('canConsumeByCode')
+              ? 'Leia o QR com a pistola ou digite o código do voucher e tecle Enter.'
+              : 'Leia o QR do voucher com a pistola.'
         }
       />
       {step?.kind !== 'confirm' && (

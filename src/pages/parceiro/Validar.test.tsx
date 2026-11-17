@@ -10,6 +10,7 @@ import { getVoucher } from '../../features/vouchers/api/vouchers-api'
 import { ApiError } from '../../lib/api/api-error'
 import { resolveUserMessage } from '../../lib/errors'
 import { notify } from '../../components/@core/CustomToast'
+import { writeScanMode } from '../../features/validation/scan-mode'
 
 const state = vi.hoisted(() => ({ canCode: false }))
 
@@ -46,7 +47,7 @@ function renderPage() {
 describe('Validar', () => {
   beforeEach(() => {
     state.canCode = false
-    window.localStorage.removeItem('pagana.partner.scan-mode')
+    writeScanMode('gun')
     vi.mocked(readVoucher).mockReset()
     vi.mocked(consumeVoucher).mockReset()
     vi.mocked(notify.error).mockReset()
@@ -171,7 +172,7 @@ describe('Validar', () => {
   })
 
   it('no modo webcam (lembrado), com canConsumeByCode, o subtítulo aponta a Pistola para o código', () => {
-    window.localStorage.setItem('pagana.partner.scan-mode', 'webcam')
+    writeScanMode('webcam')
     state.canCode = true
     renderShell()
     expect(screen.getByText(/Para digitar o código, use Pistola/)).toBeInTheDocument()

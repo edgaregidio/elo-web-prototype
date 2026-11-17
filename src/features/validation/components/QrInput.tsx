@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { QrCode, X } from 'lucide-react'
 import { isRetryable, normalizeError } from '../../../lib/errors'
 import { CameraScanner } from './CameraScanner'
 import { normalizeScan } from '../normalize-scan'
+import { VOUCHER_CODE_LENGTH } from '../voucher-code'
 import type { ScanInput } from '../types/validation.types'
 
 /** O mesmo payload lido de novo dentro desta janela é ignorado. */
@@ -16,6 +17,12 @@ export const UNRECOGNIZED_SCAN_MESSAGE = 'Leitura não reconhecida. Leia o QR do
 interface QrInputProps {
   /** Código digitado só vale com `canConsumeByCode`. */
   canConsumeByCode: boolean
+  /**
+   * O placeholder diz que o campo aceita o código digitado (PP-881). Separado de
+   * `canConsumeByCode` de propósito: o lote liga `canConsumeByCode` só para o
+   * código chegar ao `onRead` dele, que o recusa, e não pode anunciar o código.
+   */
+  showCodeHint?: boolean
   /** Faz a leitura; rejeita com o erro cru. O erro já é apresentado por quem chama. */
   onRead: (scan: ScanInput) => Promise<unknown>
   /** `webcam` troca o campo pela câmera; a leitura segue o mesmo caminho e as mesmas guardas. */
@@ -35,12 +42,14 @@ interface QrInputProps {
  */
 export function QrInput({
   canConsumeByCode,
+  showCodeHint = false,
   onRead,
   source = 'gun',
   blockedPayload = null,
   onUseGun = () => {},
 }: QrInputProps) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const codeHintId = useId()
   const inFlight = useRef(false)
   const last = useRef<{ key: string; at: number } | null>(null)
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -153,6 +162,9 @@ export function QrInput({
             ref={inputRef}
             type="text"
             aria-label="Leitura do QR"
+            // O placeholder não é lido com confiança quando há aria-label: a dica
+            // do código também vai na descrição acessível.
+            aria-describedby={showCodeHint ? codeHintId : undefined}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
@@ -173,9 +185,19 @@ export function QrInput({
                 clear()
               }
             }}
-            placeholder="Aponte a pistola para o QR do voucher"
+            placeholder={
+              showCodeHint
+                ? // A dica vem primeiro: no celular o placeholder é cortado no fim.
+                  `Digite o código (${VOUCHER_CODE_LENGTH} caracteres) ou leia o QR`
+                : 'Aponte a pistola para o QR do voucher'
+            }
             className="min-h-11 w-full rounded-xl border border-border bg-card py-4 pl-12 pr-12 font-mono text-base text-text-base outline-none transition-all focus:border-primary"
           />
+          {showCodeHint && (
+            <span id={codeHintId} className="sr-only">
+              {`Aceita o código do voucher (${VOUCHER_CODE_LENGTH} caracteres) digitado, seguido de Enter.`}
+            </span>
+          )}
           {value && (
             <button
               type="button"

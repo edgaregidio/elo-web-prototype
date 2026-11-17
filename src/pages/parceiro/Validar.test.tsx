@@ -10,6 +10,7 @@ import { getVoucher } from '../../features/vouchers/api/vouchers-api'
 import { ApiError } from '../../lib/api/api-error'
 import { resolveUserMessage } from '../../lib/errors'
 import { notify } from '../../components/@core/CustomToast'
+import { writeScanMode } from '../../features/validation/scan-mode'
 
 const state = vi.hoisted(() => ({ canCode: false }))
 
@@ -27,7 +28,7 @@ vi.mock('../../components/@core/CustomToast', () => ({
 
 const QR = 'eyJ2IjoxfQ.c2ln'
 
-function renderPage() {
+function renderShell() {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -36,12 +37,17 @@ function renderPage() {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+}
+
+function renderPage() {
+  renderShell()
   return screen.getByLabelText('Leitura do QR')
 }
 
 describe('Validar', () => {
   beforeEach(() => {
     state.canCode = false
+    writeScanMode('gun')
     vi.mocked(readVoucher).mockReset()
     vi.mocked(consumeVoucher).mockReset()
     vi.mocked(notify.error).mockReset()
@@ -157,6 +163,24 @@ describe('Validar', () => {
     expect(vi.mocked(notify.error).mock.calls[0][1]).toBe(
       'Muitas leituras em sequência. Aguarde alguns segundos e tente de novo.',
     )
+  })
+
+  it('com canConsumeByCode, o subtítulo diz que dá para digitar o código (PP-881)', () => {
+    state.canCode = true
+    renderPage()
+    expect(screen.getByText(/digite o código do voucher/)).toBeInTheDocument()
+  })
+
+  it('no modo webcam (lembrado), com canConsumeByCode, o subtítulo aponta a Pistola para o código', () => {
+    writeScanMode('webcam')
+    state.canCode = true
+    renderShell()
+    expect(screen.getByText(/Para digitar o código, use Pistola/)).toBeInTheDocument()
+  })
+
+  it('sem canConsumeByCode, o subtítulo fala só da pistola', () => {
+    renderPage()
+    expect(screen.getByText('Leia o QR do voucher com a pistola.')).toBeInTheDocument()
   })
 
   it('código sem canConsumeByCode não chama a API', async () => {

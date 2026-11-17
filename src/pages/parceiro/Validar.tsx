@@ -22,6 +22,22 @@ type Step =
   | { kind: 'result'; result: ReadVoucherResult }
 
 /**
+ * Subtítulo por forma de leitura e por `canConsumeByCode` (PP-881): com a
+ * permissão, a tela diz que aceita o código digitado. Na webcam não há campo,
+ * e o modo fica salvo; sem a dica, quem usou a webcam nunca vê o código.
+ */
+const SUBTITLES: Record<ScanMode, { withCode: string; qrOnly: string }> = {
+  gun: {
+    withCode: 'Leia o QR com a pistola ou digite o código do voucher e tecle Enter.',
+    qrOnly: 'Leia o QR do voucher com a pistola.',
+  },
+  webcam: {
+    withCode: 'Aponte o QR do voucher para a webcam. Para digitar o código, use Pistola.',
+    qrOnly: 'Aponte o QR do voucher para a webcam.',
+  },
+}
+
+/**
  * `/parceiro/validar`: leitura do QR com a pistola (PP-611) -> conferência
  * (`ConfirmDelivery`, PP-618) -> baixa -> `ValidationResult` (PP-616). Uma
  * leitura recusada vai direto ao resultado; um `SUCCESS` da leitura abre a
@@ -36,6 +52,8 @@ export function Validar() {
   // Remonta o campo (foco + limpeza) ao fechar a conferência/entrega.
   const [fieldKey, setFieldKey] = useState(0)
   const [mode, setMode] = useState<ScanMode>(readScanMode)
+  // Uma leitura só: aceitar o código, o subtítulo e o placeholder têm de concordar.
+  const canCode = can('canConsumeByCode')
   // QR da webcam que levou a conferência/resultado: não é relido até sair do quadro.
   const [lastPayload, setLastPayload] = useState<string | null>(null)
 
@@ -93,11 +111,7 @@ export function Validar() {
       <PageHeader
         breadcrumb={[{ label: 'Início', to: PARTNER_HOME }, { label: 'Validar voucher' }]}
         title="Validar voucher"
-        subtitle={
-          mode === 'webcam'
-            ? 'Aponte o QR do voucher para a webcam.'
-            : 'Leia o QR do voucher com a pistola.'
-        }
+        subtitle={SUBTITLES[mode][canCode ? 'withCode' : 'qrOnly']}
       />
       {step?.kind !== 'confirm' && (
         <div role="group" aria-label="Forma de leitura" className="flex gap-2">
@@ -122,7 +136,8 @@ export function Validar() {
       {(mode === 'webcam' ? step === null : step?.kind !== 'confirm') && (
         <QrInput
           key={fieldKey}
-          canConsumeByCode={can('canConsumeByCode')}
+          canConsumeByCode={canCode}
+          showCodeHint={canCode}
           onRead={onRead}
           source={mode}
           blockedPayload={lastPayload}

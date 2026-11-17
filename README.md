@@ -121,7 +121,8 @@ variável em runtime: trocar o valor exige novo build). Modelo em `.env.example`
 falha com mensagem clara. Valor por ambiente:
 
 - dev e staging: `true`
-- produção: `false` até o OK da GAV
+- produção: `true` desde 17/11/2026 (PP-881: a baixa por código na web de prod depende de
+  `/parceiro/validar`, que só existe com a flag ligada)
 
 Com a flag desligada, `/parceiro/*` não existe (redireciona para `/`) e a conta de parceiro
 segue o comportamento anterior. No CI, `verify.yml` roda testes e build com `true`; o

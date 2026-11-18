@@ -209,6 +209,14 @@ export type TseState = 'MIRRORED' | 'WRITTEN' | 'PENDING' | 'SKIPPED' | 'FAILED'
 
 export interface VoucherTseInfo {
   state: TseState
+  /**
+   * PP-879: o identificador público do brinde no TSE (`casalbrinde.codigobrinde`),
+   * em geral com 21–22 dígitos — vem tanto para voucher emitido no Elo quanto
+   * para voucher espelhado do TSE. NÃO é o código de 6 caracteres do voucher
+   * (`Voucher.code`). Opcional: API anterior à PP-879 não manda o campo, e
+   * `undefined` vale o mesmo que `null`.
+   */
+  giftCode?: string | null
   source: { system: string; sourceId: string; syncVersion: number } | null
   issuanceWrite: {
     requestedAt: string

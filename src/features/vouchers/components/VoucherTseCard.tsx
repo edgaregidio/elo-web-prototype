@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
+import { Check, Copy } from 'lucide-react'
+import { notify } from '../../../components/@core/CustomToast'
 import { MiniMetric } from '../../../components/detail/MiniMetric'
 import { StatusBadge, type BadgeTone } from '../../../components/list/StatusBadge'
 import { formatDateTime } from '../../../lib/format'
@@ -47,6 +50,51 @@ function settlementLabel(what: 'Emissão' | 'Baixa', s: Settlement): string | nu
 const errorLabel = (what: 'emissão' | 'baixa', s: { applied: boolean | null }) =>
   s.applied === true ? `Aviso na ${what}` : `Erro na ${what}`
 
+/**
+ * O código do brinde no TSE (PP-879), em monoespaçado e com botão de copiar.
+ * Não reusa `VoucherCode`: aquele é o código de 6 caracteres do voucher, e o
+ * aviso de cópia dele fala em "voucher" — este é outro identificador, só da
+ * central, e só aparece neste card (decisão do dono do produto: nem lista, nem
+ * PDF, nem telas de parceiro).
+ */
+function GiftCodeValue({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+      notify.success(
+        'Código do brinde copiado!',
+        `O código do brinde no TSE (${code}) foi copiado.`,
+      )
+      clearTimeout(timer.current)
+      timer.current = setTimeout(() => setCopied(false), 2000)
+    } catch {
+      notify.error('Erro ao copiar', 'Não foi possível copiar o código do brinde no TSE.')
+    }
+  }
+
+  return (
+    <span className="inline-flex items-center gap-2 max-w-full">
+      <span className="font-mono whitespace-nowrap overflow-x-auto" data-slot="tse-gift-code">
+        {code}
+      </span>
+      <button
+        type="button"
+        onClick={() => void handleCopy()}
+        className="shrink-0 p-1 hover:bg-input rounded-lg transition-colors text-text-muted hover:text-text-base cursor-pointer"
+        title="Copiar código do brinde"
+        aria-label="Copiar código do brinde"
+      >
+        {copied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+      </button>
+    </span>
+  )
+}
+
 export function VoucherTseCard({ info }: { info: VoucherTseInfo }) {
   const w = info.issuanceWrite
   const c = info.consumptionWriteback
@@ -62,6 +110,15 @@ export function VoucherTseCard({ info }: { info: VoucherTseInfo }) {
         label={TSE_STATE_LABELS[info.state] ?? info.state}
       />
       <div className="grid grid-cols-2 gap-2">
+        {/* PP-879: em qualquer estado. Ocupa as duas colunas — 22 dígitos não
+            cabem em meia coluna sem quebrar. `undefined` (API antiga) = ausente. */}
+        {info.giftCode && (
+          <MiniMetric
+            label="Código do brinde (TSE)"
+            value={<GiftCodeValue code={info.giftCode} />}
+            className="col-span-2"
+          />
+        )}
         {info.source && (
           <MiniMetric
             label="Origem no TSE"

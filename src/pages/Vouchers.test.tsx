@@ -1015,6 +1015,26 @@ describe('Vouchers — PageHeader (PP-98)', () => {
   })
 })
 
+// PP-879: a API aceita o código do brinde do TSE (21–22 dígitos) no `search`,
+// por igualdade exata. Nada no caminho pode cortar, mudar a caixa ou formatar
+// o termo — senão a busca exata nunca casa.
+describe('Vouchers — busca pelo código do brinde do TSE (PP-879)', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('22 dígitos digitados chegam inteiros ao `search`', async () => {
+    const GIFT = '2611171530420000011709'
+    renderVouchers(<Vouchers />, { user: central([]) })
+    const input = await screen.findByPlaceholderText(/código do brinde/)
+    fireEvent.change(input, { target: { value: `  ${GIFT} ` } })
+    expect(input).toHaveValue(`  ${GIFT} `)
+    await waitFor(() =>
+      expect(listVouchers).toHaveBeenLastCalledWith(expect.objectContaining({ search: GIFT })),
+    )
+  })
+})
+
 // C1 (PP-98 PR3): a busca global navega para a própria /vouchers com um `q`
 // novo. A página não remonta — o campo e a consulta precisam seguir a URL.
 describe('Vouchers — navegação externa com ?q novo na mesma rota (C1)', () => {

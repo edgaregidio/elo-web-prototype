@@ -192,6 +192,9 @@ describe('VoucherTseCard — código do brinde (PP-879)', () => {
       const value = screen.getByText(GIFT)
       expect(value.className).toMatch(/font-mono/)
       expect(value.className).toMatch(/whitespace-nowrap/)
+      // Sem `min-w-0` o item flex não encolhe e o `overflow-x-auto` não rola.
+      expect(value.className).toMatch(/min-w-0/)
+      expect(value.className).toMatch(/overflow-x-auto/)
       expect(value.closest('.col-span-2')).not.toBeNull()
     },
   )

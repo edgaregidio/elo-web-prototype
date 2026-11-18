@@ -79,7 +79,12 @@ function GiftCodeValue({ code }: { code: string }) {
 
   return (
     <span className="inline-flex items-center gap-2 max-w-full">
-      <span className="font-mono whitespace-nowrap overflow-x-auto" data-slot="tse-gift-code">
+      {/* `min-w-0`: item flex não encolhe abaixo do conteúdo sem ele, e o
+          `overflow-x-auto` nunca rolaria — o código vazaria do card no celular. */}
+      <span
+        className="font-mono whitespace-nowrap overflow-x-auto min-w-0"
+        data-slot="tse-gift-code"
+      >
         {code}
       </span>
       <button

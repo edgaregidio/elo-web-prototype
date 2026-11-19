@@ -426,7 +426,7 @@ export function Vouchers() {
 
       <ListToolbar
         list={list}
-        searchPlaceholder="Pesquisar por código, benefício, beneficiário ou parceiro..."
+        searchPlaceholder="Pesquisar por código, código do brinde, benefício, beneficiário ou parceiro..."
         // O período do cabeçalho também filtra esta lista: conta, aparece como
         // chip e sai no "Limpar", junto com os filtros da própria tela.
         externalFilters={

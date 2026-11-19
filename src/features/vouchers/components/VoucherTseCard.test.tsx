@@ -1,7 +1,12 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { VoucherTseCard } from './VoucherTseCard'
 import type { TseState, VoucherTseInfo } from '../types/voucher.types'
+
+const { success } = vi.hoisted(() => ({ success: vi.fn() }))
+vi.mock('../../../components/@core/CustomToast', () => ({
+  notify: { success, error: vi.fn() },
+}))
 
 const REQ = '2026-09-20T10:00:00.000Z'
 const SET = '2026-09-20T10:05:00.000Z'
@@ -173,5 +178,52 @@ describe('VoucherTseCard — estado desconhecido', () => {
     const badge = screen.getByText('FUTURO')
     expect(badge.className).not.toMatch(/undefined/)
     expect(badge.className).toMatch(/slate/)
+  })
+})
+
+describe('VoucherTseCard — código do brinde (PP-879)', () => {
+  const GIFT = '2611171530420000011709'
+
+  it.each(['MIRRORED', 'WRITTEN', 'PENDING', 'SKIPPED', 'FAILED', 'NOT_APPLICABLE'] as TseState[])(
+    'presente (%s): mostra o código inteiro, em monoespaçado, nas duas colunas',
+    (state) => {
+      renderCard(state, { giftCode: GIFT })
+      expect(has('Código do brinde (TSE)')).toBe(true)
+      const value = screen.getByText(GIFT)
+      expect(value.className).toMatch(/font-mono/)
+      expect(value.className).toMatch(/whitespace-nowrap/)
+      // Sem `min-w-0` o item flex não encolhe e o `overflow-x-auto` não rola.
+      expect(value.className).toMatch(/min-w-0/)
+      expect(value.className).toMatch(/overflow-x-auto/)
+      expect(value.closest('.col-span-2')).not.toBeNull()
+    },
+  )
+
+  it('null: nada de código do brinde', () => {
+    renderCard('WRITTEN', { giftCode: null })
+    expect(has('Código do brinde (TSE)')).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Copiar código do brinde' })).toBeNull()
+  })
+
+  it('undefined (API anterior à PP-879): nada de código do brinde, sem quebrar', () => {
+    renderCard('MIRRORED', {})
+    expect(has('Espelhado do TSE')).toBe(true)
+    expect(has('Código do brinde (TSE)')).toBe(false)
+  })
+
+  it('não é o código do voucher: rótulo próprio, cópia e aviso falam de brinde, não de voucher', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    renderCard('WRITTEN', { giftCode: GIFT })
+
+    // Nem o botão nem o texto do `VoucherCode` (código de 6 caracteres).
+    expect(screen.queryByRole('button', { name: 'Copiar código' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar código do brinde' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(GIFT))
+    expect(success).toHaveBeenCalledTimes(1)
+    const [title, description] = success.mock.calls[0] as [string, string]
+    expect(title).toBe('Código do brinde copiado!')
+    expect(`${title} ${description}`).not.toMatch(/voucher/i)
+    expect(description).toContain(GIFT)
   })
 })

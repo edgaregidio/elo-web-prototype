@@ -7,7 +7,7 @@ test.use({ storageState: authFile('central') })
 
 // Seletores lidos de:
 // - src/pages/Vouchers.tsx: botão "Novo Voucher", abas de status ("Todos"),
-//   busca "Pesquisar por código, benefício, beneficiário ou parceiro..." e o
+//   busca "Pesquisar por código, código do brinde, benefício, beneficiário ou parceiro..." e o
 //   toast "Voucher emitido com sucesso!" (descrição "Voucher #CÓDIGO gerado
 //   para NOME.").
 // - src/features/vouchers/components/IssueVoucherModal.tsx: combobox
@@ -117,7 +117,9 @@ test('emitir voucher PJ (teste.central)', async ({ page }) => {
     const voucherRow = page.getByRole('row').filter({ hasText: code })
     await page.getByRole('button', { name: 'Todos', exact: true }).click()
     await page
-      .getByPlaceholder('Pesquisar por código, benefício, beneficiário ou parceiro...')
+      .getByPlaceholder(
+        'Pesquisar por código, código do brinde, benefício, beneficiário ou parceiro...',
+      )
       .fill(code)
     await expect(voucherRow).toBeVisible({ timeout: 20_000 })
     await expect(voucherRow).toContainText(BENEFICIARY)

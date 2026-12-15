@@ -48,4 +48,6 @@ export const env = {
   apiTimeoutMs: getRequiredEnv('VITE_API_TIMEOUT_MS'),
   // Área do parceiro (`/parceiro`, PP-509): desligada até a área ficar pronta.
   partnerWeb: getOptionalBooleanEnv('VITE_PARTNER_WEB'),
+  // API mock local com dados fictícios (`src/mocks/`) para rodar sem backend.
+  useMocks: getOptionalBooleanEnv('VITE_USE_MOCKS'),
 } as const

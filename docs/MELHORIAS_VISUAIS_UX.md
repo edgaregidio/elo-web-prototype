@@ -26,6 +26,7 @@
 | 02 | Hierarquia de Superfícies — Cards, Inputs, Botões, Chips e Bordas | Concluído | `src/index.css`, `AdminBlock.tsx`, `MonthlyClosing.tsx`, `CompanyBox.tsx`, `UnitBox.tsx`, `PendingPanel.tsx`, `GrantRequests.tsx`, `OptionSelection.tsx`, `ReplayForm.tsx` + varredura global (50 arquivos) |
 | 03 | Alinhamento com Produção (`pp-876` gráficos/sidebar), Tabelas Limpas e Cards Flat (sem sombras) | Concluído | `src/components/charts/*`, `SidebarLeft.tsx`, `ReportTable.tsx`, `DataTable.tsx` + remoção global de sombras de card (53 arquivos) |
 | 04 | Padronização de Tabelas (Tipo A Standalone vs Tipo B em Card) e Variantes de Botões em Cards | Concluído | `HomeWidgets.tsx`, `Profiles.tsx`, `MonthlyClosing.tsx`, `PartnerAccount.tsx`, `AccountEntriesList.tsx`, `NotificationPreferences.tsx`, `ConsumedVouchersTable.tsx`, `VoucherNotificationsTable.tsx`, `VoucherValidationsTable.tsx`, `OptionSelection.tsx`, `PolicySection.tsx` |
+| 05 | Estado Disabled de Botão Primário (`+ Adicionar ID`) e Alinhamento dos Cards de Fechamento Mensal | Concluído | `OptionSelection.tsx`, `MonthlyClosing.tsx` |
 
 ---
 
@@ -136,6 +137,14 @@
 | **Primário (ação ativa / Adicionar habilitado)** | Confirmações e botões de ação acoplados a inputs quando válidos (ex.: `+ Adicionar ID` preenchido em `OptionSelection.tsx`) | `border-primary bg-primary text-white hover:bg-primary-hover` (quando vazio/disabled: `border-border bg-page text-text-muted opacity-50 cursor-not-allowed`) |
 | **Primário Outline** | Ação principal secundária em linha de card (ex.: `Editar sincronização` em `PolicySection.tsx`) | `rounded-xl border border-primary/70 bg-page text-primary hover:bg-primary/5 hover:border-primary` |
 | **Secundário Neutro** | Ação de apoio / toggle em linha de card (ex.: `Unidades` em `PolicySection.tsx`, `Recusar`, `Cancelar`) | `rounded-xl border border-border bg-page text-text-base hover:border-primary/50 hover:text-primary` |
+
+---
+
+### Etapa 05 — Estado Disabled do Botão Primário e Alinhamento dos Cards de Fechamento Mensal
+- **Data:** 15/12/2026
+- **Alterações aplicadas:**
+  1. **Botão Primário Desabilitado consistente (`OptionSelection.tsx` — `+ Adicionar ID`):** passou a manter a identidade visual de botão primário (`bg-primary text-white`) com opacidade reduzida quando desabilitado (`disabled:opacity-45 disabled:cursor-not-allowed`), igual a `Revisar e reenviar` (`ReplayForm`) e `Processar configuração` (`GlobalFilterSection`). Elimina a ambiguidade de botões primários desabilitados ficarem brancos em algumas telas e roxos opacos em outras.
+  2. **Alinhamento estrutural dos 7 cards de etapa (`MonthlyClosing.tsx`):** cada card passou a usar `flex h-full min-h-[120px] flex-col justify-between rounded-2xl p-4`, com título alinhado no topo (`leading-snug`), contagem no meio (`text-2xl font-bold leading-none tabular-nums`) e valor `R$` sempre alinhado na base (`text-xs font-medium tabular-nums`), mantendo alinhamento horizontal uniforme mesmo quando o rótulo quebra em 2–3 linhas.
 
 ---
 

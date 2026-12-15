@@ -70,11 +70,7 @@ export function IdEntry({
           type="submit"
           disabled={disabled || value.trim() === ''}
           aria-label={`Adicionar ${label} pelo ID`}
-          className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
-            disabled || value.trim() === ''
-              ? 'border-border bg-page text-text-muted opacity-50 cursor-not-allowed'
-              : 'border-primary bg-primary text-white hover:bg-primary-hover cursor-pointer'
-          }`}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-white hover:bg-primary-hover transition-colors cursor-pointer disabled:opacity-45 disabled:hover:bg-primary disabled:cursor-not-allowed"
         >
           <Plus size={14} />
           Adicionar ID

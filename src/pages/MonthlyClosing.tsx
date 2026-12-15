@@ -613,7 +613,7 @@ export function MonthlyClosing() {
               type="button"
               aria-pressed={active}
               onClick={() => setParam('stage', active ? null : s.status)}
-              className={`rounded-3xl border p-4 text-left transition-colors cursor-pointer ${
+              className={`flex h-full min-h-[120px] flex-col justify-between rounded-2xl border p-4 text-left transition-colors cursor-pointer ${
                 isNotClosed
                   ? active
                     ? 'border-red-500 bg-red-500/10'
@@ -624,21 +624,21 @@ export function MonthlyClosing() {
               }`}
             >
               <span
-                className={`block text-[11px] font-semibold uppercase tracking-wider ${
+                className={`block text-[11px] font-semibold uppercase leading-snug tracking-wider ${
                   isNotClosed ? 'text-red-600' : 'text-text-muted'
                 }`}
               >
                 {s.label}
               </span>
               <span
-                className={`block text-2xl font-bold mt-1 ${
+                className={`my-2 block text-2xl font-bold leading-none tabular-nums ${
                   isNotClosed ? 'text-red-600' : 'text-text-base'
                 }`}
               >
                 {s.count}
               </span>
               <span
-                className={`block text-xs font-bold ${isNotClosed ? 'text-red-600/80' : 'text-text-muted'}`}
+                className={`block text-xs font-medium tabular-nums ${isNotClosed ? 'text-red-600/80' : 'text-text-muted'}`}
               >
                 {formatCentsBRL(s.totalCents)}
               </span>

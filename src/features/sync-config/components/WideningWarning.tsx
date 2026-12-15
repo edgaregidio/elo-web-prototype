@@ -52,7 +52,7 @@ export function WideningWarning({
     <div
       role="alert"
       aria-label="Aviso de alargamento"
-      className="rounded-3xl border border-blue-500/30 bg-blue-500/10 p-5 text-blue-800 dark:text-blue-300"
+      className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-5 text-blue-800 dark:text-blue-300"
     >
       <div className="flex items-start gap-3">
         <Info size={20} className="shrink-0 mt-0.5" />

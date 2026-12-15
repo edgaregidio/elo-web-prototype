@@ -79,7 +79,7 @@ export function NarrowingWarning({
     <div
       role="alert"
       aria-label="Aviso de estreitamento"
-      className="rounded-3xl border border-amber-500/30 bg-amber-500/10 p-5 text-amber-800 dark:text-amber-300"
+      className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-amber-800 dark:text-amber-300"
     >
       <div className="flex items-start gap-3">
         <AlertTriangle size={20} className="shrink-0 mt-0.5" />

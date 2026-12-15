@@ -55,7 +55,7 @@ export function PaginationControl({
           type="button"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
-          className="flex items-center justify-center size-9 rounded-xl border border-border bg-card text-text-base hover:bg-primary/10 hover:border-primary disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+          className="flex items-center justify-center size-9 rounded-xl border border-border bg-card text-text-base hover:bg-primary/10 hover:border-primary disabled:opacity-45 disabled:cursor-not-allowed transition-all"
           aria-label="Página anterior"
         >
           <ChevronLeft size={18} />
@@ -70,7 +70,7 @@ export function PaginationControl({
           type="button"
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
-          className="flex items-center justify-center size-9 rounded-xl border border-border bg-card text-text-base hover:bg-primary/10 hover:border-primary disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+          className="flex items-center justify-center size-9 rounded-xl border border-border bg-card text-text-base hover:bg-primary/10 hover:border-primary disabled:opacity-45 disabled:cursor-not-allowed transition-all"
           aria-label="Próxima página"
         >
           <ChevronRight size={18} />

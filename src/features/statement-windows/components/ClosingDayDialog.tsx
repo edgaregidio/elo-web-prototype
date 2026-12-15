@@ -99,7 +99,7 @@ export function ClosingDayDialog({ closingWindow, onClose, onSaved }: ClosingDay
             type="button"
             onClick={onClose}
             disabled={mutation.isPending}
-            className="rounded-2xl border border-border px-5 py-3 text-sm font-bold text-text-base disabled:opacity-50"
+            className="rounded-2xl border border-border px-5 py-3 text-sm font-bold text-text-base disabled:opacity-45"
           >
             Cancelar
           </button>
@@ -107,7 +107,7 @@ export function ClosingDayDialog({ closingWindow, onClose, onSaved }: ClosingDay
             type="button"
             onClick={save}
             disabled={mutation.isPending}
-            className="rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+            className="rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-45"
           >
             {mutation.isPending ? 'Salvando...' : cancelsSchedule ? 'Cancelar troca' : 'Salvar'}
           </button>

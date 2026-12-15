@@ -99,7 +99,7 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
             !newest ||
             markAllRead.isPending
           }
-          className="text-xs font-bold text-primary hover:underline disabled:cursor-default disabled:opacity-50 cursor-pointer"
+          className="text-xs font-bold text-primary hover:underline disabled:cursor-default disabled:opacity-45 cursor-pointer"
         >
           Marcar todas como lidas
         </button>

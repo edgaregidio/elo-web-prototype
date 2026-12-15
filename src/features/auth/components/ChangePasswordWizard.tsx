@@ -169,7 +169,7 @@ export function ChangePasswordWizard({ onDone }: { onDone: () => void }) {
         <button
           type="button"
           onClick={handleRestart}
-          className="mt-2 cursor-pointer rounded-2xl bg-primary px-6 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors"
+          className="mt-2 cursor-pointer rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors"
         >
           Voltar para Segurança
         </button>
@@ -208,7 +208,7 @@ export function ChangePasswordWizard({ onDone }: { onDone: () => void }) {
             type="button"
             onClick={() => setStep('current')}
             disabled={change.isPending}
-            className="cursor-pointer rounded-2xl border border-border px-6 py-3 text-sm font-semibold text-text-base disabled:opacity-50"
+            className="cursor-pointer rounded-2xl border border-border px-6 py-3 text-sm font-semibold text-text-base disabled:opacity-45"
           >
             Voltar
           </button>
@@ -216,7 +216,7 @@ export function ChangePasswordWizard({ onDone }: { onDone: () => void }) {
             type="button"
             onClick={handleSubmitNew}
             disabled={change.isPending}
-            className="cursor-pointer rounded-2xl bg-primary px-6 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-60"
+            className="cursor-pointer rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-45"
           >
             {change.isPending ? 'Enviando...' : 'Confirmar nova senha'}
           </button>
@@ -241,7 +241,7 @@ export function ChangePasswordWizard({ onDone }: { onDone: () => void }) {
         <button
           type="button"
           onClick={handleContinue}
-          className="cursor-pointer rounded-2xl bg-primary px-6 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors"
+          className="cursor-pointer rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors"
         >
           Continuar
         </button>

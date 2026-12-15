@@ -58,7 +58,7 @@ export function Hoje() {
             type="button"
             onClick={() => void refetch()}
             disabled={isFetching}
-            className="min-h-11 rounded-full bg-primary px-6 py-2 font-semibold uppercase text-white hover:bg-primary-hover disabled:opacity-60"
+            className="min-h-11 rounded-full bg-primary px-6 py-2 font-semibold uppercase text-white hover:bg-primary-hover disabled:opacity-45"
           >
             Tentar novamente
           </button>

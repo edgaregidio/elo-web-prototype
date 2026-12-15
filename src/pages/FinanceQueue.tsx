@@ -331,7 +331,7 @@ export function FinanceQueue() {
       </div>
 
       {selectedItems.length > 0 && (
-        <div className="flex items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 px-5 py-3">
+        <div className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary/10 px-5 py-3">
           <p className="text-sm font-bold text-primary">
             {selectedItems.length} selecionado{selectedItems.length === 1 ? '' : 's'}
             {canViewMonetaryTotals && <> · {formatCentsBRL(selectedTotalCents)}</>}

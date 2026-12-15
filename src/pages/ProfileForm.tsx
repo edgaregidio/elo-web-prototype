@@ -305,7 +305,7 @@ export function ProfileForm() {
         }}
         className="space-y-6"
       >
-        <section className="grid gap-5 rounded-3xl border border-border bg-card p-8 md:grid-cols-2">
+        <section className="grid gap-5 rounded-2xl border border-border bg-card p-8 md:grid-cols-2">
           <h2 className="col-span-full text-lg font-semibold uppercase tracking-tighter text-text-base">
             Dados do perfil
           </h2>
@@ -367,7 +367,7 @@ export function ProfileForm() {
             </select>
           </label>
         </section>
-        <section className="rounded-3xl border border-border bg-card p-6 md:p-8">
+        <section className="rounded-2xl border border-border bg-card p-6 md:p-8">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
@@ -528,7 +528,7 @@ export function ProfileForm() {
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <button
               disabled={save.isPending}
-              className="inline-flex cursor-pointer items-center justify-center gap-3 rounded-2xl bg-primary px-8 py-4 text-sm font-bold text-white shadow-xl shadow-primary/20 transition-all hover:bg-primary-hover active:scale-95 disabled:cursor-wait disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center justify-center gap-3 rounded-xl bg-primary px-8 py-4 text-sm font-bold text-white shadow-xl shadow-primary/20 transition-all hover:bg-primary-hover active:scale-95 disabled:cursor-wait disabled:opacity-45"
             >
               <Save size={18} /> {save.isPending ? 'Salvando...' : 'Salvar perfil'}
             </button>

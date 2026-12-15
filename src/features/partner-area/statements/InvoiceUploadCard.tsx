@@ -79,7 +79,7 @@ export function InvoiceUploadCard({
   return (
     <section
       aria-labelledby="invoice-upload-title"
-      className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-5"
+      className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5"
     >
       <h2
         id="invoice-upload-title"
@@ -164,7 +164,7 @@ export function InvoiceUploadCard({
           if (resend) setConfirming(true)
           else upload.upload(file)
         }}
-        className="inline-flex items-center gap-2 self-start rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+        className="inline-flex items-center gap-2 self-start rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
       >
         {upload.isPending ? (
           <Loader2 size={16} className="animate-spin" aria-hidden="true" />

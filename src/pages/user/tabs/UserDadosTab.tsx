@@ -57,7 +57,7 @@ export function UserDadosTab() {
 
   return (
     <form id="user-dados-form" noValidate onSubmit={handleSubmitDados} className="space-y-6">
-      <div className="rounded-3xl border border-border bg-card p-8">
+      <div className="rounded-2xl border border-border bg-card p-8">
         <h2 className="mb-6 text-lg font-semibold uppercase tracking-tighter text-text-base">
           Dados do Usuário
         </h2>
@@ -253,7 +253,7 @@ export function UserDadosTab() {
       </div>
 
       {isEditing && (
-        <div className="rounded-3xl border border-border bg-card p-8">
+        <div className="rounded-2xl border border-border bg-card p-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div>
               <div className="flex items-center gap-3">
@@ -306,7 +306,7 @@ export function UserDadosTab() {
         <button
           type="submit"
           disabled={(isEditing && !userQuery.data) || operatorScopeUnknown || generating || saving}
-          className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
+          className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
         >
           Salvar
         </button>

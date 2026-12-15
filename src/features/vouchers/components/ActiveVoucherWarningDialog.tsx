@@ -48,7 +48,7 @@ export function ActiveVoucherWarningDialog({
       aria-label="Beneficiário já tem voucher ativo"
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in"
     >
-      <div className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 shadow-2xl space-y-5 animate-in zoom-in-95">
+      <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-5 animate-in zoom-in-95">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="size-10 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
@@ -110,7 +110,7 @@ export function ActiveVoucherWarningDialog({
                       onClick={() => onReplace(item.id)}
                       disabled={inUse}
                       aria-describedby={inUse ? `in-use-${item.id}` : undefined}
-                      className="px-3 py-2 rounded-xl border border-border text-xs font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                      className="px-3 py-2 rounded-xl border border-border text-xs font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                     >
                       Trocar
                     </button>

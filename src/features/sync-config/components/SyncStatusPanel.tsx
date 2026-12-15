@@ -172,7 +172,7 @@ export function SyncStatusPanel({
   return (
     <section
       aria-labelledby="sync-config-status-title"
-      className="rounded-3xl border border-border bg-card p-6 space-y-4"
+      className="rounded-2xl border border-border bg-card p-6 space-y-4"
     >
       <div className="flex items-center justify-between gap-2">
         <h2
@@ -186,7 +186,7 @@ export function SyncStatusPanel({
           onClick={onRefresh}
           disabled={isRefreshing}
           aria-label="Atualizar status"
-          className="p-2 rounded-xl text-text-muted hover:text-primary hover:bg-primary/10 cursor-pointer disabled:opacity-50"
+          className="p-2 rounded-xl text-text-muted hover:text-primary hover:bg-primary/10 cursor-pointer disabled:opacity-45"
         >
           <RefreshCw size={16} className={isRefreshing ? 'animate-spin' : ''} />
         </button>

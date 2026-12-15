@@ -25,7 +25,7 @@ export function ConfirmPaymentModal({
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
       <div className="w-full max-w-md bg-card border border-border rounded-[32px] p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
         <div className="flex items-start justify-between gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
             <FileText size={22} />
           </div>
           <button
@@ -45,7 +45,7 @@ export function ConfirmPaymentModal({
           <strong className="text-text-base">{establishmentName}</strong>.
         </p>
 
-        <div className="rounded-3xl bg-page border border-border p-4 mt-5 space-y-3">
+        <div className="rounded-2xl bg-page border border-border p-4 mt-5 space-y-3">
           <div className="flex justify-between gap-4 text-sm">
             <span className="font-bold text-text-muted">Fatura</span>
             <span className="font-semibold text-text-base">{statement.invoiceCode}</span>
@@ -76,7 +76,7 @@ export function ConfirmPaymentModal({
             type="button"
             disabled={isPending}
             onClick={onConfirm}
-            className="cursor-pointer rounded-2xl bg-primary px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-primary-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="cursor-pointer rounded-xl bg-primary px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-primary-hover transition-all disabled:opacity-45 disabled:cursor-not-allowed"
           >
             {isPending ? 'Processando...' : 'Confirmar pagamento'}
           </button>

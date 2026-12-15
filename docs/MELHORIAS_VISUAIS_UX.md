@@ -8,7 +8,8 @@
 ## 1. Diretrizes do Projeto de Melhorias
 
 - **Tag de referência original da empresa:** `v0-original-empresa` (código original puro antes do mock e antes das melhorias).
-- **Branch base do protótipo:** `main`.
+- **Branch estável (baseline com mock):** `main`.
+- **Branch de integração das melhorias:** `develop` (recebe os PRs de `feat/melhorias-visuais-ux`).
 - **Branch de trabalho:** `feat/melhorias-visuais-ux`.
 - **Escopo:** melhoria visual e de usabilidade **incremental** (retoques de hierarquia, espaçamento, legibilidade, consistência de componentes, feedbacks e ergonomia). **Não é uma repaginação completa de layout** — a estrutura geral, identidade visual e regras de negócio/API são preservadas.
 - **Separação de código para entrega à TI:**
@@ -27,6 +28,7 @@
 | 03 | Alinhamento com Produção (`pp-876` gráficos/sidebar), Tabelas Limpas e Cards Flat (sem sombras) | Concluído | `src/components/charts/*`, `SidebarLeft.tsx`, `ReportTable.tsx`, `DataTable.tsx` + remoção global de sombras de card (53 arquivos) |
 | 04 | Padronização de Tabelas (Tipo A Standalone vs Tipo B em Card) e Variantes de Botões em Cards | Concluído | `HomeWidgets.tsx`, `Profiles.tsx`, `MonthlyClosing.tsx`, `PartnerAccount.tsx`, `AccountEntriesList.tsx`, `NotificationPreferences.tsx`, `ConsumedVouchersTable.tsx`, `VoucherNotificationsTable.tsx`, `VoucherValidationsTable.tsx`, `OptionSelection.tsx`, `PolicySection.tsx` |
 | 05 | Estado Disabled de Botão Primário (`+ Adicionar ID`) e Alinhamento dos Cards de Fechamento Mensal | Concluído | `OptionSelection.tsx`, `MonthlyClosing.tsx` |
+| 06 | Padronização Global (7 itens): `PageHeader`, `border-radius`, Botões Secundários, `<StatusBadge>`, `disabled`, Abas, Respiro e Cards Fechamento | Concluído | `MonthlyClosing.tsx`, `Profiles.tsx`, `GrantRequests.tsx`, `Structure.tsx`, `SyncConfig.tsx`, `TseReplay.tsx`, `AuditPage.tsx`, `ExceptionsPage.tsx`, `DetailedStatement.tsx`, `ReplayForm.tsx` + varredura global (108 arquivos) |
 
 ---
 
@@ -145,6 +147,22 @@
 - **Alterações aplicadas:**
   1. **Botão Primário Desabilitado consistente (`OptionSelection.tsx` — `+ Adicionar ID`):** passou a manter a identidade visual de botão primário (`bg-primary text-white`) com opacidade reduzida quando desabilitado (`disabled:opacity-45 disabled:cursor-not-allowed`), igual a `Revisar e reenviar` (`ReplayForm`) e `Processar configuração` (`GlobalFilterSection`). Elimina a ambiguidade de botões primários desabilitados ficarem brancos em algumas telas e roxos opacos em outras.
   2. **Alinhamento estrutural dos 7 cards de etapa (`MonthlyClosing.tsx`):** cada card passou a usar `flex h-full min-h-[120px] flex-col justify-between rounded-2xl p-4`, com título alinhado no topo (`leading-snug`), contagem no meio (`text-2xl font-bold leading-none tabular-nums`) e valor `R$` sempre alinhado na base (`text-xs font-medium tabular-nums`), mantendo alinhamento horizontal uniforme mesmo quando o rótulo quebra em 2–3 linhas.
+
+---
+
+### Etapa 06 — Padronização Global (Os 7 Pilares do Design System)
+- **Data:** 15/12/2026
+- **Alterações aplicadas:**
+  1. **Alinhamento perfeito nos 7 cards de Fechamento Mensal (`MonthlyClosing.tsx`):** o número grande (`count`) e o valor `R$` foram agrupados em um único bloco inferior (`<div className="mt-auto pt-3">`), garantindo que tanto o contador quanto o valor fiquem alinhados na mesma linha horizontal em todos os 7 cards independentemente de o título quebrar em 1, 2 ou 3 linhas.
+  2. **Cabeçalhos unificados com `<PageHeader>`:** migradas `Profiles`, `GrantRequests`, `Structure`, `SyncConfig`, `TseReplay`, `AuditPage`, `ExceptionsPage`, `MonthlyClosing` e `DetailedStatement` para usar `<PageHeader>` com breadcrumb (`Início › ...`), título `h1` (`text-2xl md:text-3xl font-bold tracking-tight`) e subtítulo `text-sm font-normal`.
+  3. **Raios de borda (`border-radius`) unificados (108 arquivos):**
+     - **Cards e containers:** `rounded-[28px]` e `rounded-3xl` → **`rounded-2xl`** (16px).
+     - **Botões primários e inputs:** `rounded-2xl` em botões `bg-primary` → **`rounded-xl`** (12px).
+     - **Badges/pills e avatares:** mantidos em `rounded-full`.
+  4. **Botões secundários dentro de cards:** todos os botões `border border-border px-3` que estavam transparentes sobre `bg-card` passaram a usar `bg-page` (`PartnerClosingCard`, `PartnerSettingsPanel`, `Structure`, `StatementWindows`, `Notifications`, `GavUserPage`, `ColumnsPopover`, `ValueOptionsField`).
+  5. **Badges migrados para `<StatusBadge>`:** `Profiles.tsx` (`Fixo`/`Editável`) e `GrantRequests.tsx` (`Pendente`/`Aprovado`/`Recusado`/`Expirado`/`Cancelado`) agora usam `<StatusBadge>` oficial em vez de `<span>` customizados.
+  6. **Estado `disabled` unificado:** todas as opacidades divergentes (`disabled:opacity-40/50/60`) padronizadas para **`disabled:opacity-45`** (e `disabled:cursor-not-allowed` garantido em `ReplayForm.tsx` e botões primários).
+  7. **Abas e largura de página padronizadas:** âncoras de `SyncConfig.tsx` padronizadas com sub-navegação `border-b-2` (igual `Structure.tsx`), e removido `max-w-7xl mx-auto` isolado de `SyncConfig.tsx` para manter a mesma largura e respiro (`flex flex-col gap-6 pb-10 px-1`) das demais telas.
 
 ---
 

@@ -134,7 +134,7 @@ export function AdjudicateExceptionForm({
               type="button"
               disabled={submitting}
               onClick={() => setConfirming(false)}
-              className="rounded-2xl border border-border px-5 py-2.5 text-sm font-semibold text-text-base cursor-pointer disabled:opacity-40"
+              className="rounded-2xl border border-border px-5 py-2.5 text-sm font-semibold text-text-base cursor-pointer disabled:opacity-45"
             >
               Voltar
             </button>
@@ -142,7 +142,7 @@ export function AdjudicateExceptionForm({
               type="button"
               disabled={submitting}
               onClick={submit}
-              className="rounded-2xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white cursor-pointer disabled:opacity-40"
+              className="rounded-2xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white cursor-pointer disabled:opacity-45"
             >
               {submitting ? 'Enviando...' : 'Confirmar veredito'}
             </button>
@@ -161,7 +161,7 @@ export function AdjudicateExceptionForm({
             type="button"
             disabled={!canSubmit}
             onClick={() => setConfirming(true)}
-            className="rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             Adjudicar
           </button>

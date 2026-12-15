@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
+import { PageHeader } from '../components/@core/PageHeader'
 import { Combobox, PICKER_PAGE_SIZE } from '../components/common/Combobox'
 import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
 import { QuantitativeNote } from '../features/partners/statement-flow/QuantitativeNote'
@@ -501,28 +502,28 @@ export function MonthlyClosing() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-        <div>
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base">
-            Fechamento Mensal
-          </h1>
-          <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-            Todos os extratos do mês, num lugar só — confira, analise, aprove e rejeite em lote.
-          </p>
-        </div>
+      <PageHeader
+        breadcrumb={[
+          { label: 'Início', to: '/' },
+          { label: 'Financeiro' },
+          { label: 'Fechamento Mensal' },
+        ]}
+        title="Fechamento Mensal"
+        subtitle="Todos os extratos do mês, num lugar só — confira, analise, aprove e rejeite em lote."
+      />
 
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
-              Mês
-            </span>
-            <input
-              type="month"
-              aria-label="Mês"
-              value={period}
-              onChange={(e) => setParam('period', e.target.value || null)}
-              className="rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base"
-            />
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+            Mês
+          </span>
+          <input
+            type="month"
+            aria-label="Mês"
+            value={period}
+            onChange={(e) => setParam('period', e.target.value || null)}
+            className="rounded-xl border border-border bg-input px-4 py-2.5 text-sm font-medium text-text-base outline-none focus:border-primary"
+          />
           </label>
 
           <label className="flex flex-col gap-1 w-56">
@@ -575,14 +576,13 @@ export function MonthlyClosing() {
               size="sm"
             />
           </label>
-        </div>
       </div>
 
       {truncated && (
         <div
           data-slot="truncation-warning"
           role="alert"
-          className="flex gap-2 rounded-3xl border border-amber-400/60 bg-amber-400/10 p-4 text-sm font-bold text-text-base"
+          className="flex gap-2 rounded-2xl border border-amber-400/60 bg-amber-400/10 p-4 text-sm font-bold text-text-base"
         >
           <AlertTriangle size={18} className="shrink-0 text-amber-600" aria-hidden="true" />
           <span>
@@ -630,18 +630,20 @@ export function MonthlyClosing() {
               >
                 {s.label}
               </span>
-              <span
-                className={`my-2 block text-2xl font-bold leading-none tabular-nums ${
-                  isNotClosed ? 'text-red-600' : 'text-text-base'
-                }`}
-              >
-                {s.count}
-              </span>
-              <span
-                className={`block text-xs font-medium tabular-nums ${isNotClosed ? 'text-red-600/80' : 'text-text-muted'}`}
-              >
-                {formatCentsBRL(s.totalCents)}
-              </span>
+              <div className="mt-auto pt-3">
+                <span
+                  className={`block text-2xl font-bold leading-none tabular-nums ${
+                    isNotClosed ? 'text-red-600' : 'text-text-base'
+                  }`}
+                >
+                  {s.count}
+                </span>
+                <span
+                  className={`mt-1.5 block text-xs font-medium tabular-nums ${isNotClosed ? 'text-red-600/80' : 'text-text-muted'}`}
+                >
+                  {formatCentsBRL(s.totalCents)}
+                </span>
+              </div>
             </button>
           )
         })}
@@ -664,7 +666,7 @@ export function MonthlyClosing() {
                 setResults(null)
                 setPending({ action, ids: selectedIds, scope: 'batch' })
               }}
-              className="rounded-2xl border border-border px-4 py-2.5 text-sm font-semibold text-text-base enabled:hover:border-primary enabled:hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              className="rounded-2xl border border-border px-4 py-2.5 text-sm font-semibold text-text-base enabled:hover:border-primary enabled:hover:text-primary disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
             >
               {label}
             </button>
@@ -688,7 +690,7 @@ export function MonthlyClosing() {
       {results && results.some((item) => item.outcome === 'REFUSED') && (
         <div
           data-slot="batch-results"
-          className="rounded-3xl border border-amber-400/60 bg-amber-400/10 p-5"
+          className="rounded-2xl border border-amber-400/60 bg-amber-400/10 p-5"
         >
           <p className="text-sm font-semibold text-text-base">
             {results.filter((i) => i.outcome === 'APPLIED').length} atualizado(s),{' '}

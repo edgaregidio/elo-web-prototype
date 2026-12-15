@@ -82,7 +82,7 @@ export function Dialog({
       <div className="fixed inset-0 flex items-center justify-center p-4">
         <DialogPanel
           tabIndex={-1}
-          className="relative outline-none w-full max-w-md rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200"
+          className="relative outline-none w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200"
         >
           <DialogTitle as="h2" className="text-lg font-semibold tracking-tight text-text-base">
             {title}

@@ -49,7 +49,7 @@ export function GiftTypesSection({
   return (
     <section
       aria-labelledby="sync-config-gift-types-title"
-      className="rounded-3xl border border-border bg-card p-6 space-y-4"
+      className="rounded-2xl border border-border bg-card p-6 space-y-4"
     >
       <div>
         <h2
@@ -160,7 +160,7 @@ function PartnerGiftTypes({
           type="button"
           disabled={disabled}
           onClick={() => onChange(null)}
-          className="text-xs font-bold text-primary hover:underline cursor-pointer disabled:opacity-50"
+          className="text-xs font-bold text-primary hover:underline cursor-pointer disabled:opacity-45"
         >
           Liberar todos os tipos
         </button>

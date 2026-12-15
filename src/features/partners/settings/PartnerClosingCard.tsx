@@ -184,7 +184,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 type="button"
                 onClick={() => setEditingDay(true)}
                 disabled={!dialogWindow}
-                className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Pencil size={14} /> Alterar
               </button>
@@ -221,7 +221,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 type="button"
                 onClick={() => setBillingDraft(null)}
                 disabled={billingMutation.isPending}
-                className="flex-1 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-text-base"
+                className="flex-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-base"
               >
                 Cancelar
               </button>
@@ -231,7 +231,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 // Sem a lista, o único item escolhível é "Não definido": salvar
                 // apagaria o CNPJ faturado sem o usuário ter visto as opções.
                 disabled={billingMutation.isPending || !companiesQuery.isSuccess}
-                className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {billingMutation.isPending ? 'Salvando...' : 'Salvar'}
               </button>
@@ -257,7 +257,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 <button
                   type="button"
                   onClick={() => setBillingDraft(currentBillingId)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
                 >
                   <Pencil size={14} /> Alterar
                 </button>

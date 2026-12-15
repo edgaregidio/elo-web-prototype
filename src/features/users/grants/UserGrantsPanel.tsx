@@ -172,7 +172,7 @@ export function UserGrantsPanel({
 
   if (isEditingSelf && variant === 'manage') {
     return (
-      <section className="rounded-3xl border border-border bg-card p-8">
+      <section className="rounded-2xl border border-border bg-card p-8">
         <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">Concessões</h2>
         <p className="mt-3 text-sm font-medium text-text-muted">
           As próprias concessões não podem ser alteradas nesta tela. Peça a outro administrador.
@@ -190,7 +190,7 @@ export function UserGrantsPanel({
       : grants
 
   return (
-    <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 min-w-0">
+    <section className="rounded-2xl border border-border bg-card p-5 sm:p-8 min-w-0">
       <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
         {variant === 'manage' ? 'Concessões' : 'Histórico de concessões'}
       </h2>
@@ -236,7 +236,7 @@ export function UserGrantsPanel({
                 type="button"
                 disabled={!permissionGrantFlag || grantPermissionMutation.isPending}
                 onClick={() => grantPermissionMutation.mutate()}
-                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Plus size={16} /> Conceder permissão
               </button>

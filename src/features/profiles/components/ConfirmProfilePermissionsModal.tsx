@@ -71,7 +71,7 @@ export function ConfirmProfilePermissionsModal({
             type="button"
             onClick={onCancel}
             disabled={pending}
-            className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-semibold uppercase tracking-wider text-text-base transition-all hover:bg-page disabled:opacity-60"
+            className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-semibold uppercase tracking-wider text-text-base transition-all hover:bg-page disabled:opacity-45"
           >
             Cancelar
           </button>
@@ -79,7 +79,7 @@ export function ConfirmProfilePermissionsModal({
             type="button"
             onClick={onConfirm}
             disabled={pending}
-            className="cursor-pointer rounded-2xl bg-primary px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white transition-all hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60"
+            className="cursor-pointer rounded-xl bg-primary px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white transition-all hover:bg-primary-hover disabled:cursor-wait disabled:opacity-45"
           >
             {pending ? 'Salvando...' : 'Confirmar e salvar'}
           </button>

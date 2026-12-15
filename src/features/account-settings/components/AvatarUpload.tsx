@@ -59,7 +59,7 @@ export function AvatarUpload() {
   return (
     <section
       aria-labelledby="account-avatar-title"
-      className="rounded-3xl border border-border bg-card p-8 flex flex-col gap-4"
+      className="rounded-2xl border border-border bg-card p-8 flex flex-col gap-4"
     >
       <h2
         id="account-avatar-title"
@@ -97,7 +97,7 @@ export function AvatarUpload() {
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={save.isPending}
-            className="rounded-2xl bg-primary px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60 cursor-pointer"
+            className="rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-white disabled:opacity-45 cursor-pointer"
           >
             {save.isPending ? 'Enviando…' : avatarUrl ? 'Trocar foto' : 'Escolher foto'}
           </button>
@@ -106,7 +106,7 @@ export function AvatarUpload() {
               type="button"
               onClick={() => save.mutate({ kind: 'remove' })}
               disabled={save.isPending}
-              className="rounded-2xl border border-border px-5 py-2.5 text-sm font-bold text-text-base disabled:opacity-60 cursor-pointer"
+              className="rounded-2xl border border-border px-5 py-2.5 text-sm font-bold text-text-base disabled:opacity-45 cursor-pointer"
             >
               Remover foto
             </button>

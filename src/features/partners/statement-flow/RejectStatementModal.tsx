@@ -66,7 +66,7 @@ export function RejectStatementModal({
             type="button"
             disabled={!isRejectionReasonSendable(reason) || isPending}
             onClick={onConfirm}
-            className="cursor-pointer rounded-2xl bg-red-600 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-red-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="cursor-pointer rounded-2xl bg-red-600 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-red-700 transition-all disabled:opacity-45 disabled:cursor-not-allowed"
           >
             {isPending ? 'Enviando...' : 'Rejeitar Fatura'}
           </button>

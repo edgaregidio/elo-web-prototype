@@ -373,7 +373,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
   // que falha (o polling do status) mantém os dados e as edições na tela.
   if (configQuery.isError && !view) {
     return (
-      <div className="rounded-3xl border border-red-200 bg-red-500/5 p-6 space-y-3">
+      <div className="rounded-2xl border border-red-200 bg-red-500/5 p-6 space-y-3">
         <p className="text-sm font-bold text-red-500">
           {describeSyncConfigError(
             configQuery.error,
@@ -498,7 +498,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
         </div>
       )}
 
-      <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs font-semibold text-text-muted">{processHint(status)}</p>
         <div className="flex flex-col gap-3 sm:flex-row">
           {state === 'unsaved' && (
@@ -506,7 +506,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
               type="button"
               onClick={() => setLocal(null)}
               disabled={isBusy}
-              className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl border border-border bg-card hover:bg-border text-text-base font-bold cursor-pointer disabled:opacity-50"
+              className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl border border-border bg-card hover:bg-border text-text-base font-bold cursor-pointer disabled:opacity-45"
             >
               <RotateCcw size={16} />
               Descartar alterações
@@ -528,7 +528,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
               )
             }
             disabled={!canSave || issues.length > 0 || isBusy}
-            className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl border border-primary text-primary hover:bg-primary/10 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-primary text-primary hover:bg-primary/10 font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Save size={16} />
             {actions.isSaving ? 'Salvando...' : 'Salvar rascunho'}
@@ -537,7 +537,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
             type="button"
             onClick={() => void actions.requestProcess()}
             disabled={!canProcess || isBusy}
-            className="flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold shadow-xl shadow-primary/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary hover:bg-primary-hover text-white font-bold shadow-xl shadow-primary/20 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Play size={16} />
             Processar configuração

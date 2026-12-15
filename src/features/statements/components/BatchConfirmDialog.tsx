@@ -224,7 +224,7 @@ export function BatchConfirmDialog({
             type="button"
             disabled={submitting}
             onClick={onCancel}
-            className="rounded-2xl border border-border px-4 py-2.5 text-sm font-semibold text-text-base cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="rounded-2xl border border-border px-4 py-2.5 text-sm font-semibold text-text-base cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             Cancelar
           </button>
@@ -240,7 +240,7 @@ export function BatchConfirmDialog({
                 password: isApprove ? password : undefined,
               })
             }
-            className="rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
           >
             {submitting ? 'Enviando…' : label}
           </button>

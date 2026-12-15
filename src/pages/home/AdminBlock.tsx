@@ -38,7 +38,7 @@ export function AdminBlock({ widgets }: { widgets: HomeWidgetId[] }) {
   }, [can])
 
   return (
-    <section className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6">
+    <section className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6">
       <header className="flex items-center gap-3">
         <Settings className="text-primary" size={20} />
         <h2 className="font-semibold text-lg text-text-base uppercase tracking-tighter">

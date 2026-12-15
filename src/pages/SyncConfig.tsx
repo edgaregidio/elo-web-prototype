@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/@core/PageHeader'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { GlobalFilterSection } from '../features/sync-config/components/GlobalFilterSection'
 import { toFilterBody } from '../features/sync-config/sync-config-state'
@@ -45,19 +46,27 @@ export function SyncConfig() {
     canGlobal && view?.draft && view.draftDiffersFromPublished ? toFilterBody(view.draft) : null
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8">
+    <div className="flex flex-col gap-6 pb-10 px-1">
       <div>
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-text-base">
-          Sincronização com o TSE
-        </h1>
-        <p className="mt-1 text-sm font-normal text-text-muted">
-          O que entra no Elo vindo do TSE depende de dois portões: o recorte global (quais empresas,
-          unidades, parceiros e tipos de brinde) e a política de cada empresa ou unidade (se
-          sincroniza e desde quando). Só sincroniza o que passa pelos dois.
-        </p>
-        <nav aria-label="Seções" className="mt-3 flex flex-wrap gap-3 text-sm font-medium">
+        <PageHeader
+          breadcrumb={[
+            { label: 'Início', to: '/' },
+            { label: 'Administração' },
+            { label: 'Sincronização com o TSE' },
+          ]}
+          title="Sincronização com o TSE"
+          subtitle="O que entra no Elo vindo do TSE depende de dois portões: o recorte global (quais empresas, unidades, parceiros e tipos de brinde) e a política de cada empresa ou unidade (se sincroniza e desde quando). Só sincroniza o que passa pelos dois."
+        />
+        <nav
+          aria-label="Seções"
+          className="mt-4 flex flex-wrap gap-1 border-b border-border"
+        >
           {ANCHORS.map((anchor) => (
-            <a key={anchor.id} href={`#${anchor.id}`} className="text-primary hover:underline">
+            <a
+              key={anchor.id}
+              href={`#${anchor.id}`}
+              className="border-b-2 border-transparent px-4 py-2 text-xs font-semibold uppercase tracking-wider text-text-muted transition-colors hover:border-primary hover:text-primary"
+            >
               {anchor.label}
             </a>
           ))}
@@ -72,7 +81,7 @@ export function SyncConfig() {
         {canGlobal ? (
           <GlobalFilterSection />
         ) : (
-          <div className="rounded-3xl border border-border bg-card p-6">
+          <div className="rounded-2xl border border-border bg-card p-6">
             <h2 className="text-lg md:text-xl font-semibold tracking-tight text-text-base">Recorte global</h2>
             <p role="note" className="mt-2 text-sm font-normal text-text-muted">
               O recorte global é gerido pelo super-admin da Pagana e não pode ser lido por esta

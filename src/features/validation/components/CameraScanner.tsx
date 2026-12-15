@@ -340,7 +340,7 @@ export function CameraScanner({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative overflow-hidden rounded-3xl border border-border bg-card">
+      <div className="relative overflow-hidden rounded-2xl border border-border bg-card">
         <video
           ref={videoRef}
           muted

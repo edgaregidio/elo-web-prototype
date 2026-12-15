@@ -167,7 +167,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
               <button
                 type="button"
                 onClick={() => setIsEditing(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
               >
                 <Pencil size={14} /> Editar
               </button>
@@ -227,7 +227,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                     setEstablishmentDraft({})
                     setIsEditing(false)
                   }}
-                  className="flex-1 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-text-base"
+                  className="flex-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-base"
                 >
                   Cancelar
                 </button>
@@ -239,7 +239,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                     !hasEstablishmentChanges ||
                     invoicePaymentTermDaysError !== null
                   }
-                  className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {updateMutation.isPending ? 'Salvando...' : 'Salvar'}
                 </button>
@@ -290,7 +290,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
               <button
                 type="button"
                 onClick={() => setCompaniesDraft(establishment.companies)}
-                className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
               >
                 <Pencil size={14} /> Editar empresas
               </button>
@@ -316,7 +316,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                   type="button"
                   onClick={addCompany}
                   disabled={!companyPickerId}
-                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Plus size={14} /> Adicionar
                 </button>
@@ -341,7 +341,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                     setCompaniesDraft(null)
                     setCompanyPickerId(null)
                   }}
-                  className="flex-1 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-text-base"
+                  className="flex-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-base"
                 >
                   Cancelar
                 </button>
@@ -349,7 +349,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                   type="button"
                   onClick={() => setCompaniesMutation.mutate(companiesDraft.map((item) => item.id))}
                   disabled={setCompaniesMutation.isPending}
-                  className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {setCompaniesMutation.isPending ? 'Salvando...' : 'Salvar empresas'}
                 </button>

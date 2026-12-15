@@ -21,7 +21,7 @@ export function RejectionReasonCard({
   return (
     <section
       aria-labelledby="rejection-reason-title"
-      className="rounded-3xl border border-red-500/40 bg-red-500/5 p-5"
+      className="rounded-2xl border border-red-500/40 bg-red-500/5 p-5"
     >
       <h2
         id="rejection-reason-title"

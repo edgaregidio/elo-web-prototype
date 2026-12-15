@@ -34,7 +34,7 @@ export function UserPermissoesTab() {
       onSubmit={isEditing ? handleSubmitPermissoes : (event) => event.preventDefault()}
       className="space-y-6"
     >
-      <div className="rounded-3xl border border-border bg-card p-8">
+      <div className="rounded-2xl border border-border bg-card p-8">
         <h2 className="mb-6 text-lg font-semibold uppercase tracking-tighter text-text-base">
           Perfil de Acesso
         </h2>
@@ -65,7 +65,7 @@ export function UserPermissoesTab() {
           <button
             type="submit"
             disabled={saving}
-            className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
+            className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
           >
             Salvar
           </button>

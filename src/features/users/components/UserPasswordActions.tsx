@@ -167,7 +167,7 @@ type DialogState =
   'confirmReset' | 'confirmTemporary' | { result: TemporaryPasswordResponse } | null
 
 const buttonBase =
-  'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50'
+  'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-45'
 
 /**
  * Bloco "Senha e acesso" da página de um usuário (PP-46). O administrador
@@ -366,7 +366,7 @@ export function UserPasswordActions({
 
   if (isSelf) {
     return (
-      <section className="rounded-3xl border border-border bg-card p-8">
+      <section className="rounded-2xl border border-border bg-card p-8">
         <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
           Senha e acesso
         </h2>
@@ -396,7 +396,7 @@ export function UserPasswordActions({
           : 'Senha temporária expirada'
 
   return (
-    <section className="rounded-3xl border border-border bg-card p-8">
+    <section className="rounded-2xl border border-border bg-card p-8">
       <h2
         ref={heading}
         tabIndex={-1}

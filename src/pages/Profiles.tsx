@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Edit, Plus, Search, ShieldCheck } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { PageHeader } from '../components/@core/PageHeader'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { listProfiles } from '../features/profiles/api/profiles-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -35,23 +37,24 @@ export function Profiles() {
 
   return (
     <div className="flex flex-col gap-6 px-1 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500 md:gap-8">
-      <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tighter text-text-base md:text-4xl">
-            Perfis de acesso
-          </h1>
-          <p className="mt-1 text-sm font-medium text-text-muted md:text-base">
-            Gerencie os templates de permissões disponíveis para os usuários.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => navigate('/perfis/novo')}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
-        >
-          <Plus size={18} /> Novo perfil
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb={[
+          { label: 'Início', to: '/' },
+          { label: 'Administração' },
+          { label: 'Perfis' },
+        ]}
+        title="Perfis de acesso"
+        subtitle="Gerencie os templates de permissões disponíveis para os usuários."
+        primaryAction={
+          <button
+            type="button"
+            onClick={() => navigate('/perfis/novo')}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover cursor-pointer"
+          >
+            <Plus size={18} /> Novo perfil
+          </button>
+        }
+      />
 
       <div className="flex flex-col gap-4 lg:flex-row">
         <div className="relative flex-1">
@@ -164,11 +167,10 @@ export function Profiles() {
                           {profile.userCount ?? '—'}
                         </td>
                         <td className="px-6 py-5">
-                          <span
-                            className={`rounded-lg px-3 py-1 text-[10px] font-semibold uppercase ${profile.immutable ? 'bg-amber-500/10 text-amber-600' : 'bg-green-500/10 text-green-600'}`}
-                          >
-                            {profile.immutable ? 'Fixo' : 'Editável'}
-                          </span>
+                          <StatusBadge
+                            tone={profile.immutable ? 'amber' : 'green'}
+                            label={profile.immutable ? 'Fixo' : 'Editável'}
+                          />
                         </td>
                         <td className="px-6 py-5 text-right">
                           <button

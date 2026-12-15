@@ -70,7 +70,7 @@ export function ProcessConfirmModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="sync-config-process-title"
-        className="relative w-full max-w-lg bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto"
+        className="relative w-full max-w-lg bg-card border border-border rounded-2xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -86,7 +86,7 @@ export function ProcessConfirmModal({
             onClick={onCancel}
             disabled={isProcessing}
             aria-label="Fechar"
-            className="p-2 text-text-muted hover:text-text-base rounded-xl hover:bg-input transition-colors cursor-pointer disabled:opacity-50"
+            className="p-2 text-text-muted hover:text-text-base rounded-xl hover:bg-input transition-colors cursor-pointer disabled:opacity-45"
           >
             <X size={18} />
           </button>
@@ -153,7 +153,7 @@ export function ProcessConfirmModal({
             type="button"
             onClick={onCancel}
             disabled={isProcessing}
-            className="px-6 py-3 rounded-2xl border border-border bg-card hover:bg-border text-text-base font-bold cursor-pointer disabled:opacity-50"
+            className="px-6 py-3 rounded-2xl border border-border bg-card hover:bg-border text-text-base font-bold cursor-pointer disabled:opacity-45"
           >
             Cancelar
           </button>
@@ -161,7 +161,7 @@ export function ProcessConfirmModal({
             type="button"
             onClick={onConfirm}
             disabled={isProcessing}
-            className="px-6 py-3 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer disabled:opacity-50"
+            className="px-6 py-3 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer disabled:opacity-45"
           >
             {isProcessing ? 'Processando...' : 'Sim, processar e aplicar'}
           </button>

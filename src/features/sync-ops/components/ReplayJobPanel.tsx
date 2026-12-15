@@ -46,7 +46,7 @@ export function ReplayJobPanel({ accepted, resourceLabel, onNew }: ReplayJobPane
     <section
       data-testid="replay-job-panel"
       aria-live="polite"
-      className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6"
+      className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

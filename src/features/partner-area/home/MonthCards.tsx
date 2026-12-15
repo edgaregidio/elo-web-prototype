@@ -11,7 +11,7 @@ const EXTRATOS = '/parceiro/extratos'
 
 function RetryError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
-    <div role="alert" className="rounded-3xl border border-border bg-card p-5 text-center">
+    <div role="alert" className="rounded-2xl border border-border bg-card p-5 text-center">
       <p className="text-sm font-bold text-red-500">{normalizeError(error).message}</p>
       <button
         type="button"
@@ -66,7 +66,7 @@ export function MonthCards() {
           <div
             data-slot="balance-card"
             data-credit={reading.isCredit}
-            className="rounded-3xl border border-border bg-card p-5"
+            className="rounded-2xl border border-border bg-card p-5"
           >
             <span className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted">
               {reading.label}
@@ -92,7 +92,7 @@ export function MonthCards() {
             <li key={item.id}>
               <Link
                 to={`${EXTRATOS}/${encodeURIComponent(item.id)}`}
-                className="flex flex-col gap-2 rounded-3xl border border-border bg-card p-5 transition-colors hover:border-primary"
+                className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary"
               >
                 <span className="font-semibold capitalize text-text-base">
                   {monthLabel(item.period)}

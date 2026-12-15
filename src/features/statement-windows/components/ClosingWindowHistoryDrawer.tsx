@@ -62,7 +62,7 @@ export function ClosingWindowHistoryDrawer({
               onClick={() => void query.refetch()}
               disabled={query.isFetching}
               aria-label="Atualizar histórico"
-              className="size-9 rounded-xl bg-page border border-border flex items-center justify-center text-text-muted hover:text-text-base transition-colors cursor-pointer disabled:opacity-50"
+              className="size-9 rounded-xl bg-page border border-border flex items-center justify-center text-text-muted hover:text-text-base transition-colors cursor-pointer disabled:opacity-45"
             >
               <RefreshCw size={16} />
             </button>

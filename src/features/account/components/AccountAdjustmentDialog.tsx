@@ -244,7 +244,7 @@ export function AccountAdjustmentDialog({
               type="button"
               onClick={onCancel}
               disabled={mutation.isPending}
-              className="rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
             >
               Cancelar
             </button>
@@ -252,7 +252,7 @@ export function AccountAdjustmentDialog({
               type="submit"
               disabled={blocked || scopedRefused || mutation.isPending}
               aria-describedby={blocked ? 'adjustment-blockers' : undefined}
-              className="rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
             >
               {mutation.isPending ? 'Lançando…' : 'Lançar ajuste'}
             </button>

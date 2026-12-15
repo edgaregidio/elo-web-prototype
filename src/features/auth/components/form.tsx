@@ -27,7 +27,7 @@ export function AuthSubmitButton({
       type={type}
       disabled={pending}
       onClick={onClick}
-      className="w-full cursor-pointer bg-primary hover:bg-primary-hover disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg"
+      className="w-full cursor-pointer bg-primary hover:bg-primary-hover disabled:opacity-45 text-white h-16 rounded-xl font-bold text-lg"
     >
       {children}
     </button>

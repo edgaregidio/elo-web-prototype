@@ -14,7 +14,7 @@ export function AppearanceSection() {
   return (
     <section
       aria-labelledby="account-appearance-title"
-      className="rounded-3xl border border-border bg-card p-8"
+      className="rounded-2xl border border-border bg-card p-8"
     >
       <fieldset className="flex flex-col gap-3">
         <legend

@@ -114,7 +114,7 @@ export function ForcedPasswordChangePage() {
           type="button"
           onClick={cancelPasswordChange}
           disabled={change.isPending}
-          className="self-center text-sm font-bold text-text-muted hover:text-primary disabled:opacity-60"
+          className="self-center text-sm font-bold text-text-muted hover:text-primary disabled:opacity-45"
         >
           Sair
         </button>

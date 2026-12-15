@@ -68,7 +68,7 @@ function inputClass(size: 'md' | 'sm', hasError: boolean, clearable: boolean): s
   return [
     SIZE_CLASS[size],
     `w-full rounded-xl border bg-input pl-4 ${clearable ? 'pr-16' : 'pr-9'} text-sm text-text-base`,
-    'outline-none transition-all disabled:opacity-50',
+    'outline-none transition-all disabled:opacity-45',
     hasError ? 'border-red-300 focus:border-red-400' : 'border-border focus:border-primary',
   ].join(' ')
 }
@@ -145,7 +145,7 @@ export function ComboboxView({
                   aria-label="Limpar seleção"
                   disabled={disabled}
                   onClick={onClear}
-                  className="p-1 text-text-muted hover:text-text-base cursor-pointer disabled:opacity-50"
+                  className="p-1 text-text-muted hover:text-text-base cursor-pointer disabled:opacity-45"
                 >
                   <X size={14} />
                 </button>
@@ -179,7 +179,7 @@ export function ComboboxView({
                       key={option.value}
                       value={option}
                       disabled={option.disabled}
-                      className="flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer data-focus:bg-primary/5 data-disabled:cursor-not-allowed data-disabled:opacity-50"
+                      className="flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer data-focus:bg-primary/5 data-disabled:cursor-not-allowed data-disabled:opacity-45"
                     >
                       <span className="text-sm font-bold text-text-base">{option.label}</span>
                       {option.hint && (
@@ -340,7 +340,7 @@ function AsyncCombobox<T>({
           aria-label="Limpar seleção"
           onClick={clear}
           disabled={disabled}
-          className="text-xs font-bold text-primary hover:underline cursor-pointer disabled:opacity-50"
+          className="text-xs font-bold text-primary hover:underline cursor-pointer disabled:opacity-45"
         >
           Trocar
         </button>

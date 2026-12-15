@@ -309,7 +309,7 @@ export function PartnerAccount() {
               <button
                 type="button"
                 onClick={() => setAdjusting(true)}
-                className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white cursor-pointer"
               >
                 <Plus size={18} /> Lançar ajuste
               </button>
@@ -318,7 +318,7 @@ export function PartnerAccount() {
               type="button"
               onClick={() => void handleExport('pdf')}
               disabled={exporting !== null}
-              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {exporting === 'pdf' ? (
                 <Loader2 size={18} className="animate-spin" />
@@ -331,7 +331,7 @@ export function PartnerAccount() {
               type="button"
               onClick={() => void handleExport('xlsx')}
               disabled={exporting !== null}
-              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {exporting === 'xlsx' ? (
                 <Loader2 size={18} className="animate-spin" />
@@ -432,7 +432,7 @@ export function PartnerAccount() {
           {summaryQuery.isPending || summaryQuery.isPlaceholderData ? (
             <div data-slot="summary-skeleton" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {Array.from({ length: 4 }, (_, i) => (
-                <div key={i} className="h-24 rounded-3xl bg-border/60 animate-pulse" />
+                <div key={i} className="h-24 rounded-2xl bg-border/60 animate-pulse" />
               ))}
             </div>
           ) : (

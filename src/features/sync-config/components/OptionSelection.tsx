@@ -64,7 +64,7 @@ export function IdEntry({
           aria-label={`ID do TSE de ${label}`}
           aria-invalid={error !== null}
           aria-describedby={error ? errorId : undefined}
-          className="min-w-0 flex-1 rounded-xl border border-border bg-input px-3 py-2 text-sm font-medium text-text-base placeholder:text-text-muted disabled:opacity-50"
+          className="min-w-0 flex-1 rounded-xl border border-border bg-input px-3 py-2 text-sm font-medium text-text-base placeholder:text-text-muted disabled:opacity-45"
         />
         <button
           type="submit"
@@ -112,7 +112,7 @@ export function OptionChips({
               aria-label={`Remover ${label}`}
               disabled={disabled}
               onClick={() => onRemove(id)}
-              className="rounded-md p-0.5 text-text-muted hover:bg-red-500/10 hover:text-red-500 cursor-pointer disabled:opacity-50 transition-colors"
+              className="rounded-md p-0.5 text-text-muted hover:bg-red-500/10 hover:text-red-500 cursor-pointer disabled:opacity-45 transition-colors"
             >
               <X size={14} />
             </button>

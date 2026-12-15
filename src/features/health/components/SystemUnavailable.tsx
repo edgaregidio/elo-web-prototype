@@ -37,7 +37,7 @@ export function SystemUnavailable() {
         onClick={() => {
           void checkNow()
         }}
-        className="ml-2 inline-flex items-center gap-2 rounded-md bg-white/15 px-3 py-1.5 transition hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-50"
+        className="ml-2 inline-flex items-center gap-2 rounded-md bg-white/15 px-3 py-1.5 transition hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-45"
       >
         <RefreshCw aria-hidden="true" className={isFetching ? 'size-4 animate-spin' : 'size-4'} />
         Tentar novamente

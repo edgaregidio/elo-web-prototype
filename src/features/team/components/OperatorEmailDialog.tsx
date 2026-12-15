@@ -82,7 +82,7 @@ export function OperatorEmailDialog({
             type="button"
             onClick={onClose}
             disabled={update.isPending}
-            className="cursor-pointer rounded-2xl border border-border px-6 py-3 font-bold text-text-base disabled:opacity-60"
+            className="cursor-pointer rounded-2xl border border-border px-6 py-3 font-bold text-text-base disabled:opacity-45"
           >
             Cancelar
           </button>
@@ -90,7 +90,7 @@ export function OperatorEmailDialog({
             type="submit"
             form="operator-email-form"
             disabled={!canSubmit || update.isPending}
-            className="cursor-pointer rounded-2xl bg-primary px-6 py-3 font-bold text-white disabled:opacity-60"
+            className="cursor-pointer rounded-xl bg-primary px-6 py-3 font-bold text-white disabled:opacity-45"
           >
             {update.isPending ? 'Enviando…' : hasEmail ? 'Trocar e-mail' : 'Cadastrar e-mail'}
           </button>

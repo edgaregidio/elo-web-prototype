@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { PageHeader } from '../components/@core/PageHeader'
 import { normalizeError } from '../lib/errors'
 import { ReplayConfirmDialog } from '../features/sync-ops/components/ReplayConfirmDialog'
 import { ReplayForm, type ReplayFormState } from '../features/sync-ops/components/ReplayForm'
@@ -74,15 +75,15 @@ export function TseReplay() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <div>
-        <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base">
-          Reenviar do TSE
-        </h1>
-        <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-          Pede ao gav-tse que reenvie ao Elo registros específicos do TSE, por chave. Sem cursor e
-          sem &quot;tudo desde&quot;: só as chaves que você colar.
-        </p>
-      </div>
+      <PageHeader
+        breadcrumb={[
+          { label: 'Início', to: '/' },
+          { label: 'Administração' },
+          { label: 'Reenviar do TSE' },
+        ]}
+        title="Reenviar do TSE"
+        subtitle='Pede ao gav-tse que reenvie ao Elo registros específicos do TSE, por chave. Sem cursor e sem "tudo desde": só as chaves que você colar.'
+      />
 
       {contextQuery.isError && (
         <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm font-bold text-red-700">

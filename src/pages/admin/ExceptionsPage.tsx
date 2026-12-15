@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { Wifi } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/list/DataTable'
+import { PageHeader } from '../../components/@core/PageHeader'
 import { ListToolbar } from '../../components/list/ListToolbar'
 import { PICKER_PAGE_SIZE } from '../../components/common/Combobox'
 import { StatusBadge } from '../../components/list/StatusBadge'
@@ -137,14 +138,15 @@ export function ExceptionsPage() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <div>
-        <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base">
-          Exceções
-        </h1>
-        <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-          Ocorrências de balcão registradas pelos parceiros, pra adjudicar.
-        </p>
-      </div>
+      <PageHeader
+        breadcrumb={[
+          { label: 'Início', to: '/' },
+          { label: 'Administração' },
+          { label: 'Exceções' },
+        ]}
+        title="Exceções"
+        subtitle="Ocorrências de balcão registradas pelos parceiros, para adjudicar."
+      />
 
       <ListToolbar
         list={list}

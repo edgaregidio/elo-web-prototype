@@ -137,11 +137,11 @@ export function SendVoucherEmailModal({
             { onSuccess: () => onClose() },
           )
         }}
-        className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
+        className="w-full max-w-md bg-card border border-border rounded-2xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="size-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+            <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
               <Mail size={20} />
             </div>
             <div>
@@ -213,7 +213,7 @@ export function SendVoucherEmailModal({
           <button
             type="submit"
             disabled={sendEmailMutation.isPending || missingRequired}
-            className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-semibold transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-semibold transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20 disabled:opacity-45 disabled:cursor-not-allowed"
           >
             {sendEmailMutation.isPending ? 'Enviando...' : 'Confirmar Envio'}
           </button>

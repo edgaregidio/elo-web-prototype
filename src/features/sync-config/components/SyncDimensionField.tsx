@@ -51,7 +51,7 @@ export function SyncDimensionField({
   return (
     <section
       aria-labelledby={`sync-config-${dimension}-title`}
-      className="rounded-3xl border border-border bg-card p-6 space-y-4"
+      className="rounded-2xl border border-border bg-card p-6 space-y-4"
     >
       <div>
         <h2

@@ -127,7 +127,7 @@ export function PolicySection({ canEdit, filter, draftFilter }: SectionProps) {
             type="button"
             disabled={offset === 0}
             onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-            className="cursor-pointer disabled:opacity-50"
+            className="cursor-pointer disabled:opacity-45"
           >
             Anteriores
           </button>
@@ -138,7 +138,7 @@ export function PolicySection({ canEdit, filter, draftFilter }: SectionProps) {
             type="button"
             disabled={offset + PAGE_SIZE >= page.total}
             onClick={() => setOffset(offset + PAGE_SIZE)}
-            className="cursor-pointer disabled:opacity-50"
+            className="cursor-pointer disabled:opacity-45"
           >
             Próximas
           </button>

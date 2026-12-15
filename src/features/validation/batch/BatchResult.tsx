@@ -103,7 +103,7 @@ export function BatchResult({
             type="button"
             disabled={retrying}
             onClick={onRetryPending}
-            className="min-h-11 rounded-full bg-primary px-6 py-3 font-semibold uppercase text-white hover:bg-primary-hover disabled:opacity-60"
+            className="min-h-11 rounded-full bg-primary px-6 py-3 font-semibold uppercase text-white hover:bg-primary-hover disabled:opacity-45"
           >
             Tentar novamente os pendentes
           </button>

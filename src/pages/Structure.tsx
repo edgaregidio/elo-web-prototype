@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronsDown, ChevronsUp, Search } from 'lucide-react'
+import { PageHeader } from '../components/@core/PageHeader'
 import { listCompanies } from '../features/companies/api/companies-api'
 import { listStructurePending } from '../features/structure/api/structure-api'
 import type { StructurePendingItem } from '../features/structure/types/structure.types'
@@ -107,13 +108,12 @@ export function Structure() {
   }
 
   return (
-    <div className="flex flex-col gap-6 pb-10">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-text-base">Estrutura</h1>
-        <p className="text-text-muted font-medium text-[11px] uppercase tracking-wider">
-          Empresas e salas, com a política de sincronização efetiva
-        </p>
-      </header>
+    <div className="flex flex-col gap-6 pb-10 px-1">
+      <PageHeader
+        breadcrumb={[{ label: 'Início', to: '/' }, { label: 'Estrutura' }]}
+        title="Estrutura"
+        subtitle="Empresas e salas, com a política de sincronização efetiva."
+      />
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px]">
@@ -128,14 +128,14 @@ export function Structure() {
         <button
           type="button"
           onClick={expandAll}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-medium text-text-base hover:border-primary"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-page px-3.5 py-2.5 text-xs font-semibold text-text-base hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
         >
           <ChevronsDown size={14} /> Expandir tudo
         </button>
         <button
           type="button"
           onClick={collapseAll}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-medium text-text-base hover:border-primary"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-page px-3.5 py-2.5 text-xs font-semibold text-text-base hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
         >
           <ChevronsUp size={14} /> Recolher tudo
         </button>

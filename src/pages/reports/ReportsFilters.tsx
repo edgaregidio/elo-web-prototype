@@ -15,7 +15,7 @@ import {
 import type { ReportContext } from './use-report-context'
 
 const fieldClass =
-  'rounded-xl border border-border bg-input px-3 py-2 text-sm font-bold text-text-base disabled:opacity-40'
+  'rounded-xl border border-border bg-input px-3 py-2 text-sm font-bold text-text-base disabled:opacity-45'
 const labelClass = 'flex flex-col gap-1 text-xs font-bold uppercase tracking-wider text-text-muted'
 
 /**

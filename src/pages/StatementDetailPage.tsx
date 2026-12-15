@@ -614,7 +614,7 @@ function StatementMonthView({
                         type="button"
                         onClick={() => void handleExport(format)}
                         disabled={exporting !== null}
-                        className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         {exporting === format ? (
                           <Loader2 size={18} className="animate-spin" />

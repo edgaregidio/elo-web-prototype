@@ -108,7 +108,7 @@ export function ValueOptionsField({
           {value.map((c) => (
             <li
               key={c}
-              className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-1.5 text-sm font-bold text-text-base"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-1.5 text-sm font-bold text-text-base"
             >
               {formatCentsBRL(c)}
               <button

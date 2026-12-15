@@ -258,7 +258,7 @@ export function ValidarLote() {
                   store.remove(removing.id)
                   setRemoving(null)
                 }}
-                className="min-h-11 rounded-2xl bg-primary px-6 py-3 font-bold text-white hover:bg-primary-hover"
+                className="min-h-11 rounded-xl bg-primary px-6 py-3 font-bold text-white hover:bg-primary-hover"
               >
                 Remover mesmo assim
               </button>
@@ -287,7 +287,7 @@ export function ValidarLote() {
                   store.clear()
                   setConfirmingClear(false)
                 }}
-                className="min-h-11 rounded-2xl bg-primary px-6 py-3 font-bold text-white hover:bg-primary-hover"
+                className="min-h-11 rounded-xl bg-primary px-6 py-3 font-bold text-white hover:bg-primary-hover"
               >
                 Limpar fila
               </button>

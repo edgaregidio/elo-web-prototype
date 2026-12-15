@@ -259,7 +259,7 @@ function EmailVerificationConfirm({ token }: { token: string }) {
               setOutcome(null)
               confirm.mutate(token)
             }}
-            className="cursor-pointer rounded-2xl bg-primary px-8 py-3 font-bold text-white hover:bg-primary-hover"
+            className="cursor-pointer rounded-xl bg-primary px-8 py-3 font-bold text-white hover:bg-primary-hover"
           >
             Tentar de novo
           </button>

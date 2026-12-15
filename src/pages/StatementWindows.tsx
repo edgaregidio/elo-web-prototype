@@ -39,7 +39,7 @@ const CLOSING_DAY_OPTIONS = [
 ]
 
 const ACTION_BUTTON =
-  'inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer'
+  'inline-flex items-center gap-1.5 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer'
 
 /**
  * Janelas de fechamento dos parceiros (PP-68): o dia de fechamento de cada um,

@@ -83,7 +83,7 @@ export function OperatorToggles({
   return (
     <section
       aria-label="Acessos do operador"
-      className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6"
+      className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6"
     >
       {names.map((name) => {
         const checked = member[name]
@@ -102,7 +102,7 @@ export function OperatorToggles({
               aria-labelledby={`toggle-${name}`}
               disabled={update.isPending}
               onClick={() => setPending(name)}
-              className={`relative h-7 w-12 shrink-0 cursor-pointer rounded-full transition-colors disabled:opacity-60 ${
+              className={`relative h-7 w-12 shrink-0 cursor-pointer rounded-full transition-colors disabled:opacity-45 ${
                 checked ? 'bg-primary' : 'bg-border'
               }`}
             >
@@ -127,7 +127,7 @@ export function OperatorToggles({
                 type="button"
                 onClick={() => setPending(null)}
                 disabled={update.isPending}
-                className="cursor-pointer rounded-2xl border border-border px-6 py-3 font-bold text-text-base disabled:opacity-60"
+                className="cursor-pointer rounded-2xl border border-border px-6 py-3 font-bold text-text-base disabled:opacity-45"
               >
                 Cancelar
               </button>
@@ -135,7 +135,7 @@ export function OperatorToggles({
                 type="button"
                 onClick={confirm}
                 disabled={update.isPending}
-                className="cursor-pointer rounded-2xl bg-primary px-6 py-3 font-bold text-white disabled:opacity-60"
+                className="cursor-pointer rounded-xl bg-primary px-6 py-3 font-bold text-white disabled:opacity-45"
               >
                 {COPY[pending].confirmAction(next)}
               </button>

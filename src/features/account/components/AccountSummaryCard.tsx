@@ -21,7 +21,7 @@ function SummaryCard({
   return (
     <div
       data-slot="summary-card"
-      className="rounded-3xl border border-border bg-card p-4"
+      className="rounded-2xl border border-border bg-card p-4"
     >
       <span className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted">
         {label}

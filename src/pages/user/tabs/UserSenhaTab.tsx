@@ -41,7 +41,7 @@ export function UserSenhaTab() {
   }
 
   return (
-    <div className="rounded-3xl border border-border bg-card p-8">
+    <div className="rounded-2xl border border-border bg-card p-8">
       <div className="md:col-span-2">
         <div className="mb-2 flex items-center justify-between">
           <label htmlFor="user-password" className="block text-sm font-bold text-text-base">
@@ -67,7 +67,7 @@ export function UserSenhaTab() {
               type="button"
               onClick={() => void handleGeneratePassword()}
               disabled={generating || saving}
-              className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary hover:text-primary-hover transition-colors disabled:opacity-60 cursor-pointer"
+              className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-primary hover:text-primary-hover transition-colors disabled:opacity-45 cursor-pointer"
             >
               <Sparkles size={14} />
               {generating ? 'Gerando...' : 'Gerar senha'}

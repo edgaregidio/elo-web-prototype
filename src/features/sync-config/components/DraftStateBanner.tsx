@@ -202,7 +202,7 @@ export function DraftStateBanner({
       role="status"
       aria-label="Estado da configuração"
       data-state={status.state}
-      className={`flex items-start gap-4 rounded-3xl border p-5 ${TONE_CLASS[copy.tone]}`}
+      className={`flex items-start gap-4 rounded-2xl border p-5 ${TONE_CLASS[copy.tone]}`}
     >
       <div className="shrink-0 mt-0.5">{copy.icon}</div>
       <div>

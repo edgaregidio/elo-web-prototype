@@ -416,7 +416,7 @@ export function StatementInvoicePanel({
               type="button"
               onClick={() => void handleRetryCheck()}
               disabled={isRetrying}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold uppercase text-text-base hover:bg-page transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold uppercase text-text-base hover:bg-page transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <RefreshCw size={14} /> {isRetrying ? 'Consultando...' : 'Tentar novamente'}
             </button>
@@ -460,7 +460,7 @@ export function StatementInvoicePanel({
                   type="button"
                   onClick={() => void handleResubmit()}
                   disabled={isResubmitting}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold uppercase text-white hover:bg-amber-600 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold uppercase text-white hover:bg-amber-600 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <FileUp size={14} /> {isResubmitting ? 'Enviando...' : 'Enviar para análise'}
                 </button>
@@ -540,7 +540,7 @@ export function StatementInvoicePanel({
                 type="button"
                 onClick={closeModals}
                 disabled={isSubmitting}
-                className="rounded-xl border border-border px-4 py-2 text-xs font-semibold uppercase text-text-base cursor-pointer disabled:opacity-50"
+                className="rounded-xl border border-border px-4 py-2 text-xs font-semibold uppercase text-text-base cursor-pointer disabled:opacity-45"
               >
                 Cancelar
               </button>
@@ -548,7 +548,7 @@ export function StatementInvoicePanel({
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={isSubmitting}
-                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold uppercase text-white cursor-pointer disabled:opacity-50"
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold uppercase text-white cursor-pointer disabled:opacity-45"
               >
                 {isSubmitting ? 'Excluindo...' : 'Excluir'}
               </button>
@@ -590,7 +590,7 @@ export function StatementInvoicePanel({
                 type="button"
                 onClick={closeModals}
                 disabled={isSubmitting}
-                className="rounded-xl border border-border px-4 py-2 text-xs font-semibold uppercase text-text-base cursor-pointer disabled:opacity-50"
+                className="rounded-xl border border-border px-4 py-2 text-xs font-semibold uppercase text-text-base cursor-pointer disabled:opacity-45"
               >
                 Cancelar
               </button>
@@ -598,7 +598,7 @@ export function StatementInvoicePanel({
                 type="button"
                 onClick={handleSend}
                 disabled={!file || !!fileError || isSubmitting}
-                className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold uppercase text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold uppercase text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? 'Enviando NF...' : 'Enviar'}
               </button>

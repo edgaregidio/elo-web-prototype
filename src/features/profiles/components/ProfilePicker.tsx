@@ -113,7 +113,7 @@ export function ProfilePicker({
           onChange={(event) => onChange(event.target.value)}
           disabled={disabled}
           aria-describedby={hasLockedOption ? reasonId : undefined}
-          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base disabled:cursor-not-allowed disabled:opacity-45"
         >
           {!selected && !archivedCurrent && <option value="">Selecione um perfil</option>}
           {archivedCurrent && (

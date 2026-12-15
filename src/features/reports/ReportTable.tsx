@@ -77,7 +77,7 @@ export function ReportTable<Row>({
           type="button"
           onClick={exportCsv}
           disabled={rows.length === 0}
-          className="inline-flex items-center gap-2 rounded-2xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+          className="inline-flex items-center gap-2 rounded-2xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
         >
           <Download size={14} aria-hidden="true" /> Exportar CSV
         </button>

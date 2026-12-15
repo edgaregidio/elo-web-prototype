@@ -4,6 +4,12 @@ import './index.css'
 import App from './App.tsx'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { AppProviders } from './providers/AppProviders.tsx'
+import { env } from '../config/env'
+import { installMockApi } from './mocks'
+
+if (env.useMocks) {
+  installMockApi()
+}
 
 /**
  * Rota única (PP-244): `App` já monta `<MainRoutes/>` (`routes.tsx`), que

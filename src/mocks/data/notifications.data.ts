@@ -1,0 +1,71 @@
+import type {
+  NotificationItem,
+  NotificationPreference,
+} from '../../features/notifications/types/notification.types'
+import { PREV_PERIOD, daysAgoIso } from './dates'
+
+export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
+  {
+    id: 'ntf-001',
+    type: 'STATEMENT_SUBMITTED',
+    title: 'Nota fiscal enviada para revisão',
+    body: `Restaurante Sabor da Praia enviou a NF do extrato ${PREV_PERIOD} no valor de R$ 9.100,00.`,
+    data: { statementId: 'stm-002', period: PREV_PERIOD },
+    relatedEntityType: 'STATEMENT',
+    relatedEntityId: 'stm-002',
+    readAt: null,
+    createdAt: daysAgoIso(0, 10, 20),
+    links: { web: '/extratos/stm-002', app: null },
+  },
+  {
+    id: 'ntf-002',
+    type: 'STATEMENT_PENDING_ATTACHMENT',
+    title: 'Extrato aguardando anexo',
+    body: `Passeios Náuticos Jangada Azul ainda não anexou a nota fiscal do período ${PREV_PERIOD}.`,
+    data: { statementId: 'stm-003', period: PREV_PERIOD },
+    relatedEntityType: 'STATEMENT',
+    relatedEntityId: 'stm-003',
+    readAt: null,
+    createdAt: daysAgoIso(1, 9, 0),
+    links: { web: '/extratos/stm-003', app: null },
+  },
+  {
+    id: 'ntf-003',
+    type: 'EXCEPTION_ADJUDICATED',
+    title: 'Exceção manual aprovada',
+    body: 'A exceção EXC-2026-0102 do Restaurante Sabor da Praia foi aprovada no valor de R$ 200,00.',
+    data: { exceptionId: 'exc-002', protocolCode: 'EXC-2026-0102' },
+    relatedEntityType: 'EXCEPTION',
+    relatedEntityId: 'exc-002',
+    readAt: daysAgoIso(2, 16, 0),
+    createdAt: daysAgoIso(3, 10, 30),
+    links: { web: '/excecoes', app: null },
+  },
+  {
+    id: 'ntf-004',
+    type: 'STATEMENT_APPROVED',
+    title: 'Extrato aprovado para pagamento',
+    body: `O extrato ${PREV_PERIOD} de Spa Serra Zen & Bem-Estar foi aprovado e aguarda liquidação.`,
+    data: { statementId: 'stm-005', period: PREV_PERIOD },
+    relatedEntityType: 'STATEMENT',
+    relatedEntityId: 'stm-005',
+    readAt: daysAgoIso(1, 18, 0),
+    createdAt: daysAgoIso(1, 17, 15),
+    links: { web: '/extratos/stm-005', app: null },
+  },
+]
+
+export const INITIAL_NOTIFICATION_PREFERENCES: NotificationPreference[] = [
+  { type: 'STATEMENT_PENDING_ATTACHMENT', channel: 'IN_APP', enabled: true, locked: true },
+  { type: 'STATEMENT_PENDING_ATTACHMENT', channel: 'EMAIL', enabled: true, locked: false },
+  { type: 'STATEMENT_SUBMITTED', channel: 'IN_APP', enabled: true, locked: false },
+  { type: 'STATEMENT_SUBMITTED', channel: 'EMAIL', enabled: true, locked: false },
+  { type: 'STATEMENT_APPROVED', channel: 'IN_APP', enabled: true, locked: false },
+  { type: 'STATEMENT_APPROVED', channel: 'EMAIL', enabled: false, locked: false },
+  { type: 'STATEMENT_REJECTED', channel: 'IN_APP', enabled: true, locked: true },
+  { type: 'STATEMENT_REJECTED', channel: 'EMAIL', enabled: true, locked: false },
+  { type: 'STATEMENT_PAID', channel: 'IN_APP', enabled: true, locked: false },
+  { type: 'STATEMENT_PAID', channel: 'EMAIL', enabled: true, locked: false },
+  { type: 'EXCEPTION_ADJUDICATED', channel: 'IN_APP', enabled: true, locked: false },
+  { type: 'VOUCHER_CANCELLED', channel: 'IN_APP', enabled: true, locked: false },
+]

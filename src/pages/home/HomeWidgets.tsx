@@ -639,38 +639,41 @@ function LatestVouchersWidget({ title }: { title: string }) {
         <p className="text-sm font-bold text-text-muted">Nenhum voucher emitido ainda.</p>
       )}
       {query.isSuccess && vouchers.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-border">
+        <div className="overflow-x-auto rounded-2xl border border-border/60 bg-page">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-border bg-page">
+              <tr className="border-b border-border/60 bg-page">
                 {['Código', 'Status', 'Beneficiário', 'Emitido em'].map((h) => (
                   <th
                     key={h}
-                    className="p-3 text-[10px] font-semibold uppercase tracking-wider text-text-muted"
+                    className="p-3 text-[11px] font-semibold uppercase tracking-wider text-text-muted"
                   >
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="bg-page">
               {vouchers.map((voucher) => {
                 const badge = VOUCHER_STATUS_BADGE[voucher.status] ?? {
                   tone: 'slate' as const,
                   label: voucher.status,
                 }
                 return (
-                  <tr key={voucher.id} className="border-b border-border last:border-none">
+                  <tr
+                    key={voucher.id}
+                    className="border-b border-border/40 last:border-none hover:bg-card/50 transition-colors"
+                  >
                     <td className="p-3 font-mono text-xs font-semibold text-text-base">
                       {voucher.code || voucher.id.slice(0, 8)}
                     </td>
                     <td className="p-3">
                       <StatusBadge tone={badge.tone} label={badge.label} />
                     </td>
-                    <td className="p-3 text-xs font-bold text-text-base">
+                    <td className="p-3 text-xs font-medium text-text-base">
                       {voucher.beneficiary?.name ?? voucher.beneficiaryName ?? DASH}
                     </td>
-                    <td className="p-3 text-xs font-medium text-text-muted">
+                    <td className="p-3 text-xs font-normal text-text-muted">
                       {formatDate(voucher.issuedAt)}
                     </td>
                   </tr>

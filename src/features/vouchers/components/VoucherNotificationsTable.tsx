@@ -20,39 +20,39 @@ export function VoucherNotificationsTable({ items }: { items: VoucherNotificatio
     return <p className="text-sm font-medium text-text-muted">Nenhum envio registrado.</p>
   }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-sm">
-        <thead className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+    <div className="overflow-x-auto rounded-2xl border border-border/60 bg-page">
+      <table className="w-full min-w-[640px] text-left text-sm border-collapse">
+        <thead className="border-b border-border/60 bg-page text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           <tr>
-            <th className="py-2 pr-3">Canal</th>
-            <th className="py-2 pr-3">Modelo</th>
-            <th className="py-2 pr-3">Destinatário</th>
-            <th className="py-2 pr-3">Status</th>
-            <th className="py-2 pr-3">Data</th>
-            <th className="py-2">Detalhe</th>
+            <th className="p-3">Canal</th>
+            <th className="p-3">Modelo</th>
+            <th className="p-3">Destinatário</th>
+            <th className="p-3">Status</th>
+            <th className="p-3">Data</th>
+            <th className="p-3">Detalhe</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border/60">
+        <tbody className="divide-y divide-border/40 bg-page">
           {items.map((n) => (
             <tr key={n.id}>
-              <td className="py-2 pr-3 font-bold text-text-base">{n.channel}</td>
-              <td className="py-2 pr-3 text-text-muted">{n.template}</td>
+              <td className="p-3 font-medium text-text-base">{n.channel}</td>
+              <td className="p-3 text-text-muted">{n.template}</td>
               {/* Envio automático sem destinatário registrado vem com "". */}
-              <td className="py-2 pr-3 text-text-base">
+              <td className="p-3 text-text-base">
                 <TruncatedText
                   value={n.recipient || 'Não registrado'}
                   maxWidthClass="max-w-[200px]"
                 />
               </td>
-              <td className="py-2 pr-3">
+              <td className="p-3">
                 <StatusBadge tone={toneOf(n.status)} label={labelOf(n.status)} />
               </td>
-              <td className="py-2 pr-3 text-text-muted whitespace-nowrap">
+              <td className="p-3 text-text-muted whitespace-nowrap">
                 {formatDateTime(n.attemptedAt)}
               </td>
               {/* `detail` é o detalhe do provedor, também em envio bem-sucedido:
                   tom de erro só quando o envio falhou. */}
-              <td className="py-2 text-xs">
+              <td className="p-3 text-xs">
                 <TruncatedText
                   value={n.detail ?? ''}
                   maxWidthClass="max-w-[240px]"

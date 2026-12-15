@@ -442,7 +442,7 @@ export function PartnerAccount() {
           <div className="overflow-hidden rounded-[28px] border border-border bg-card">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left">
-                <thead className="bg-page border-b border-border">
+                <thead className="bg-card/60 border-b border-border/60">
                   <tr>
                     <th className={TH_CLASS}>Data</th>
                     <th className={TH_CLASS}>Descrição</th>
@@ -451,7 +451,7 @@ export function PartnerAccount() {
                     {showBalance && <th className={`${TH_CLASS} text-right`}>Saldo após</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/60">
+                <tbody className="divide-y divide-border/50 bg-page">
                   {entriesQuery.isPending ? (
                     Array.from({ length: 6 }, (_, i) => (
                       <tr key={i} data-slot="skeleton-row">

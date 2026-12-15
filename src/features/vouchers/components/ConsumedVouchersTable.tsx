@@ -181,7 +181,7 @@ export function ConsumedVouchersTable({
     <>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-left">
-          <thead className="bg-page border-b border-border">
+          <thead className="bg-card/60 border-b border-border/60">
             <tr>
               {columns.map((column) => (
                 <th key={column.id} className={TH_CLASS}>
@@ -191,7 +191,7 @@ export function ConsumedVouchersTable({
               {showValues && <th className={`${TH_CLASS} text-right`}>Valor</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/60">
+          <tbody className="divide-y divide-border/50 bg-page">
             {isPending ? (
               Array.from({ length: 6 }, (_, i) => (
                 <tr key={i} data-slot="skeleton-row">

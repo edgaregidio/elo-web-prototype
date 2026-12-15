@@ -106,22 +106,22 @@ export function NotificationPreferences() {
       <div className="overflow-hidden rounded-[28px] border border-border bg-card">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-left">
-            <thead className="bg-page border-b border-border">
+            <thead className="bg-card/60 border-b border-border/60">
               <tr>
-                <th className="px-6 py-4 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                   Notificação
                 </th>
                 {CHANNELS.map(({ channel, header }) => (
                   <th
                     key={channel}
-                    className="px-6 py-4 text-center text-[11px] font-semibold uppercase tracking-wider text-text-muted"
+                    className="px-6 py-3.5 text-center text-[11px] font-semibold uppercase tracking-wider text-text-muted"
                   >
                     {header}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
+            <tbody className="divide-y divide-border/50 bg-page">
               {types.map((type) => (
                 <tr key={type}>
                   <td className="px-6 py-4 text-sm font-bold text-text-base">

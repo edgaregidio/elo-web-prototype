@@ -36,31 +36,31 @@ export function VoucherValidationsTable({ items }: { items: VoucherValidation[] 
     return <p className="text-sm font-medium text-text-muted">Nenhuma validação registrada.</p>
   }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-sm">
-        <thead className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+    <div className="overflow-x-auto rounded-2xl border border-border/60 bg-page">
+      <table className="w-full min-w-[640px] text-left text-sm border-collapse">
+        <thead className="border-b border-border/60 bg-page text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           <tr>
-            <th className="py-2 pr-3">Data</th>
-            <th className="py-2 pr-3">Ação</th>
-            <th className="py-2 pr-3">Método</th>
-            <th className="py-2 pr-3">Resultado</th>
-            <th className="py-2 pr-3">Estabelecimento</th>
-            <th className="py-2">Conexão</th>
+            <th className="p-3">Data</th>
+            <th className="p-3">Ação</th>
+            <th className="p-3">Método</th>
+            <th className="p-3">Resultado</th>
+            <th className="p-3">Estabelecimento</th>
+            <th className="p-3">Conexão</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border/60">
+        <tbody className="divide-y divide-border/40 bg-page">
           {items.map((v) => (
             <tr key={v.id}>
-              <td className="py-2 pr-3 text-text-muted">{formatDateTime(v.occurredAt)}</td>
-              <td className="py-2 pr-3 font-bold text-text-base">
+              <td className="p-3 text-text-muted">{formatDateTime(v.occurredAt)}</td>
+              <td className="p-3 font-medium text-text-base">
                 {ACTION_LABELS[v.action] ?? v.action}
               </td>
-              <td className="py-2 pr-3 text-text-muted">{METHOD_LABELS[v.method] ?? v.method}</td>
-              <td className="py-2 pr-3">
+              <td className="p-3 text-text-muted">{METHOD_LABELS[v.method] ?? v.method}</td>
+              <td className="p-3">
                 <StatusBadge tone={toneOf(v.outcome)} label={labelOf(v.outcome)} />
               </td>
-              <td className="py-2 pr-3 text-text-base">{v.establishment?.name ?? '—'}</td>
-              <td className="py-2 text-text-muted">{v.offline ? 'Offline' : 'Online'}</td>
+              <td className="p-3 text-text-base">{v.establishment?.name ?? '—'}</td>
+              <td className="p-3 text-text-muted">{v.offline ? 'Offline' : 'Online'}</td>
             </tr>
           ))}
         </tbody>

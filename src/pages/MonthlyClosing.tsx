@@ -723,7 +723,7 @@ export function MonthlyClosing() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-left">
-              <thead className="bg-page border-b border-border">
+              <thead className="bg-card/60 border-b border-border/60">
                 <tr>
                   <th className={TH_CLASS}>
                     <input
@@ -744,7 +744,7 @@ export function MonthlyClosing() {
                   <th className={TH_CLASS}>Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/60">
+              <tbody className="divide-y divide-border/50 bg-page">
                 {query.isPending ? (
                   Array.from({ length: 6 }, (_, i) => (
                     <tr key={i} data-slot="skeleton-row">

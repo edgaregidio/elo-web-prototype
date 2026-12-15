@@ -106,13 +106,13 @@ export function Profiles() {
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-[760px] w-full text-left">
-              <thead className="border-b border-border bg-page">
+              <thead className="border-b border-border/60 bg-card/60">
                 <tr>
                   {['Perfil', 'Tipo', 'Permissões', 'Usuários', 'Status', 'Ações'].map(
                     (heading) => (
                       <th
                         key={heading}
-                        className={`px-6 py-4 text-[11px] font-semibold uppercase tracking-wider text-text-muted ${heading === 'Ações' ? 'text-right' : ''}`}
+                        className={`px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-text-muted ${heading === 'Ações' ? 'text-right' : ''}`}
                       >
                         {heading}
                       </th>
@@ -120,7 +120,7 @@ export function Profiles() {
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/60">
+              <tbody className="divide-y divide-border/50 bg-page">
                 {profiles.isPending
                   ? Array.from({ length: 5 }, (_, index) => (
                       <tr key={index}>

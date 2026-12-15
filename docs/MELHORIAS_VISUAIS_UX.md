@@ -25,6 +25,7 @@
 | 01 | Refinamento Tipográfico — Espessuras e Tamanhos (Montserrat) | Concluído | `StatusBadge.tsx`, `DataTable.tsx`, `PageHeader.tsx`, `ReportTable.tsx`, `ListCard.tsx`, `ListToolbar.tsx`, `PaginationControl.tsx`, `Dialog.tsx`, `MiniMetric.tsx`, `InfoRow.tsx`, `Partners.tsx`, `Structure.tsx`, `CompanyBox.tsx`, `UnitBox.tsx`, `PendingPanel.tsx`, `SyncConfig.tsx` + padronização global (122 arquivos) |
 | 02 | Hierarquia de Superfícies — Cards, Inputs, Botões, Chips e Bordas | Concluído | `src/index.css`, `AdminBlock.tsx`, `MonthlyClosing.tsx`, `CompanyBox.tsx`, `UnitBox.tsx`, `PendingPanel.tsx`, `GrantRequests.tsx`, `OptionSelection.tsx`, `ReplayForm.tsx` + varredura global (50 arquivos) |
 | 03 | Alinhamento com Produção (`pp-876` gráficos/sidebar), Tabelas Limpas e Cards Flat (sem sombras) | Concluído | `src/components/charts/*`, `SidebarLeft.tsx`, `ReportTable.tsx`, `DataTable.tsx` + remoção global de sombras de card (53 arquivos) |
+| 04 | Padronização de Tabelas (Tipo A Standalone vs Tipo B em Card) e Variantes de Botões em Cards | Concluído | `HomeWidgets.tsx`, `Profiles.tsx`, `MonthlyClosing.tsx`, `PartnerAccount.tsx`, `AccountEntriesList.tsx`, `NotificationPreferences.tsx`, `ConsumedVouchersTable.tsx`, `VoucherNotificationsTable.tsx`, `VoucherValidationsTable.tsx`, `OptionSelection.tsx`, `PolicySection.tsx` |
 
 ---
 
@@ -114,6 +115,27 @@
   1. **Alinhamento com produção (`release/pp-876-ajustes-interface-graficos`):** incorporados os 6 commits de gráficos responsivos, tooltips, estados unificados (`PP-878`) e ajustes da sidebar (`PP-877`), corrigindo os rótulos/eixos quebrados nos gráficos de Relatórios.
   2. **Tabelas limpas (`ReportTable.tsx` e `DataTable.tsx`):** container de tabela com superfície contínua `bg-page` e divisores sutis (`border-border/40` / `divide-border/50`) em vez de grades escuras pesadas entre todas as linhas, mantendo o visual leve de produção com a tipografia refinada da Etapa 01.
   3. **Cards 100% flat (sem sombras):** removidas todas as classes `shadow-2xs`, `shadow-xs`, `shadow-sm` e `shadow-md` de cards/containers em 53 arquivos (mantendo `shadow-lg`/`shadow-2xl` apenas em overlays flutuantes como modais, popovers e tooltips).
+
+---
+
+### Etapa 04 — Padrão de Tabelas (2 Variantes de Design System) e Botões dentro de Cards
+- **Data:** 15/12/2026
+- **Diagnóstico:** Havia 4 combinações diferentes de cores de cabeçalho/corpo de tabela entre telas (tabelas invertidas com topo branco e corpo cinza fora de card, ou topo branco e corpo cinza dentro de card), além de botões dentro de cards que chocavam com o fundo (`Unidades` em `PolicySection`) ou não davam feedback claro quando habilitados (`+ Adicionar ID` em `OptionSelection`).
+
+#### Especificação de Tabelas para o Design System
+
+| Variante | Quando usar | Cabeçalho (`thead`) | Corpo (`tbody`) | Rodapé (`tfoot` / paginação) |
+| --- | --- | --- | --- | --- |
+| **Tipo A — Tabela Standalone (Default)** | Tabelas direto sobre o fundo da página (`bg-page`): `DataTable`, `Profiles`, `MonthlyClosing`, `PartnerAccount`, `AccountEntriesList`, `NotificationPreferences`, `ConsumedVouchersTable` | `bg-card/60 border-b border-border/60` (cinza suave) | `bg-page divide-y divide-border/50` (branco limpo) | `bg-card border-t border-border/60` (cinza suave) |
+| **Tipo B — Tabela Embutida em Card** | Tabelas dentro de um card `bg-card`: `ReportTable`, `HomeWidgets` (Últimos Vouchers), `VoucherNotificationsTable`, `VoucherValidationsTable` | `bg-page border-b border-border/60` (folha branca contínua) | `bg-page divide-y divide-border/40` (branco limpo dentro de `rounded-2xl border border-border/60 bg-page`) | `bg-card/50 border-t border-border/70` (quando há linha Total) |
+
+#### Especificação de Botões dentro de Cards (`bg-card`)
+
+| Variante | Quando usar | Classes padrão |
+| --- | --- | --- |
+| **Primário (ação ativa / Adicionar habilitado)** | Confirmações e botões de ação acoplados a inputs quando válidos (ex.: `+ Adicionar ID` preenchido em `OptionSelection.tsx`) | `border-primary bg-primary text-white hover:bg-primary-hover` (quando vazio/disabled: `border-border bg-page text-text-muted opacity-50 cursor-not-allowed`) |
+| **Primário Outline** | Ação principal secundária em linha de card (ex.: `Editar sincronização` em `PolicySection.tsx`) | `rounded-xl border border-primary/70 bg-page text-primary hover:bg-primary/5 hover:border-primary` |
+| **Secundário Neutro** | Ação de apoio / toggle em linha de card (ex.: `Unidades` em `PolicySection.tsx`, `Recusar`, `Cancelar`) | `rounded-xl border border-border bg-page text-text-base hover:border-primary/50 hover:text-primary` |
 
 ---
 

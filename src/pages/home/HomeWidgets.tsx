@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
 import { LineSeries } from '../../components/charts/LineSeries'
+import { ChartError, ChartLoading } from '../../components/charts/ChartStates'
 import { StatusBadge } from '../../components/list/StatusBadge'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { hasDashboardValueAccess } from '../../features/dashboard/dashboard-value-access'
@@ -473,11 +474,12 @@ function MiniChartWidget() {
   return (
     <Section title="Últimos 6 meses">
       {query.isError ? (
-        <Retry message="Não foi possível carregar a série." onRetry={() => void query.refetch()} />
+        <ChartError
+          message="Não foi possível carregar a série."
+          onRetry={() => void query.refetch()}
+        />
       ) : query.isPending ? (
-        <p role="status" className="text-sm font-bold text-text-muted">
-          Carregando série...
-        </p>
+        <ChartLoading height={140} label="Carregando série" />
       ) : (
         <div className="flex flex-col gap-3">
           <LineSeries

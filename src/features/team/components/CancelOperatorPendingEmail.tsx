@@ -50,7 +50,7 @@ export function CancelOperatorPendingEmail({
         type="button"
         onClick={() => setConfirming(true)}
         disabled={cancel.isPending}
-        className="cursor-pointer self-start rounded-xl border border-amber-500/40 px-4 py-2 text-sm font-bold text-amber-800 hover:bg-amber-500/10 disabled:opacity-60 dark:text-amber-300"
+        className="cursor-pointer self-start rounded-xl border border-amber-500/40 px-4 py-2 text-sm font-bold text-amber-800 hover:bg-amber-500/10 disabled:opacity-45 dark:text-amber-300"
       >
         Cancelar troca pendente
       </button>
@@ -65,7 +65,7 @@ export function CancelOperatorPendingEmail({
                 type="button"
                 onClick={() => setConfirming(false)}
                 disabled={cancel.isPending}
-                className="cursor-pointer rounded-2xl border border-border px-6 py-3 font-bold text-text-base disabled:opacity-60"
+                className="cursor-pointer rounded-2xl border border-border px-6 py-3 font-bold text-text-base disabled:opacity-45"
               >
                 Voltar
               </button>
@@ -73,7 +73,7 @@ export function CancelOperatorPendingEmail({
                 type="button"
                 onClick={() => cancel.mutate()}
                 disabled={cancel.isPending}
-                className="cursor-pointer rounded-2xl bg-primary px-6 py-3 font-bold text-white disabled:opacity-60"
+                className="cursor-pointer rounded-xl bg-primary px-6 py-3 font-bold text-white disabled:opacity-45"
               >
                 {cancel.isPending ? 'Cancelando…' : 'Cancelar troca'}
               </button>

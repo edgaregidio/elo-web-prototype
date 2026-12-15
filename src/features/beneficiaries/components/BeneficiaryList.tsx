@@ -646,7 +646,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                 type="button"
                 onClick={() => setReclassifying(null)}
                 disabled={reclassifyMutation.isPending}
-                className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer disabled:opacity-50"
+                className="px-6 py-3 rounded-2xl border border-border font-bold text-text-muted hover:bg-border/50 transition-colors cursor-pointer disabled:opacity-45"
               >
                 Cancelar
               </button>
@@ -654,7 +654,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                 type="button"
                 onClick={() => reclassifyMutation.mutate(reclassifying)}
                 disabled={reclassifyMutation.isPending}
-                className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50"
+                className="px-6 py-3 rounded-xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-45"
               >
                 {reclassifyMutation.isPending ? 'Confirmando...' : 'Confirmar'}
               </button>
@@ -673,9 +673,9 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setEditingBeneficiary(null)}
           />
-          <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-lg rounded-2xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-2xl font-black tracking-tighter text-text-base">
+              <h2 className="text-2xl font-bold tracking-tighter text-text-base">
                 {preset.editTitle}
               </h2>
               <button
@@ -887,7 +887,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
                 <button
                   type="submit"
                   disabled={updateMutation.isPending}
-                  className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50"
+                  className="px-6 py-3 rounded-xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-45"
                 >
                   {updateMutation.isPending ? 'Salvando...' : 'Salvar'}
                 </button>

@@ -12,7 +12,7 @@ const TONES = {
 
 export type BadgeTone = keyof typeof TONES
 
-const BADGE = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-black border'
+const BADGE = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border'
 
 /**
  * `hint` explica o selo. O selo vira o gatilho de um tooltip (padrão WAI-ARIA):

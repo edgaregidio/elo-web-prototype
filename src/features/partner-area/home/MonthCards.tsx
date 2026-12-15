@@ -11,12 +11,12 @@ const EXTRATOS = '/parceiro/extratos'
 
 function RetryError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
-    <div role="alert" className="rounded-3xl border border-border bg-card/40 p-5 text-center">
+    <div role="alert" className="rounded-2xl border border-border bg-card p-5 text-center">
       <p className="text-sm font-bold text-red-500">{normalizeError(error).message}</p>
       <button
         type="button"
         onClick={onRetry}
-        className="mt-2 text-sm font-black text-primary cursor-pointer"
+        className="mt-2 text-sm font-semibold text-primary cursor-pointer"
       >
         Tentar de novo
       </button>
@@ -46,11 +46,11 @@ export function MonthCards() {
       <div className="flex items-center justify-between gap-3">
         <h2
           id="month-cards-title"
-          className="text-[11px] font-black uppercase tracking-widest text-text-muted"
+          className="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
         >
           Extratos do mês
         </h2>
-        <Link to={EXTRATOS} className="text-sm font-black text-primary">
+        <Link to={EXTRATOS} className="text-sm font-semibold text-primary">
           Ver todos
         </Link>
       </div>
@@ -66,12 +66,12 @@ export function MonthCards() {
           <div
             data-slot="balance-card"
             data-credit={reading.isCredit}
-            className="rounded-3xl border border-border bg-card/40 p-5"
+            className="rounded-2xl border border-border bg-card p-5"
           >
-            <span className="block text-[11px] font-black uppercase tracking-widest text-text-muted">
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted">
               {reading.label}
             </span>
-            <span className="mt-1 block text-3xl font-black tracking-tighter text-text-base">
+            <span className="mt-1 block text-3xl font-bold tracking-tighter text-text-base">
               {reading.value}
             </span>
           </div>
@@ -92,9 +92,9 @@ export function MonthCards() {
             <li key={item.id}>
               <Link
                 to={`${EXTRATOS}/${encodeURIComponent(item.id)}`}
-                className="flex flex-col gap-2 rounded-3xl border border-border bg-card/40 p-5 transition-colors hover:border-primary"
+                className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary"
               >
-                <span className="font-black capitalize text-text-base">
+                <span className="font-semibold capitalize text-text-base">
                   {monthLabel(item.period)}
                 </span>
                 <StatusBadge
@@ -104,7 +104,7 @@ export function MonthCards() {
                 <span className="text-xs font-bold text-text-muted">
                   {item.consumedCount} check-ins
                 </span>
-                <span className="text-sm font-black text-text-base">
+                <span className="text-sm font-semibold text-text-base">
                   {formatCentsBRL(item.totalDueCents)}
                 </span>
               </Link>

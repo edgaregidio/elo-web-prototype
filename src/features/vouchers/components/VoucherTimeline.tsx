@@ -55,7 +55,7 @@ export function VoucherTimeline({ timeline }: { timeline: VoucherTimelineData })
               className={`flex gap-3 rounded-2xl border p-3 ${
                 superseded
                   ? 'border-dashed border-border bg-page/20'
-                  : 'border-border/50 bg-page/50'
+                  : 'border-border bg-page'
               }`}
             >
               <div

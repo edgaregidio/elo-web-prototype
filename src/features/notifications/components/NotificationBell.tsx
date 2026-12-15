@@ -99,7 +99,7 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
             !newest ||
             markAllRead.isPending
           }
-          className="text-xs font-bold text-primary hover:underline disabled:cursor-default disabled:opacity-50 cursor-pointer"
+          className="text-xs font-bold text-primary hover:underline disabled:cursor-default disabled:opacity-45 cursor-pointer"
         >
           Marcar todas como lidas
         </button>
@@ -118,7 +118,7 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
             <button
               type="button"
               onClick={() => void query.refetch()}
-              className="mt-2 text-sm font-black text-primary cursor-pointer"
+              className="mt-2 text-sm font-semibold text-primary cursor-pointer"
             >
               Tentar de novo
             </button>
@@ -164,7 +164,7 @@ function NotificationPanel({ close, unread }: { close: () => void; unread: numbe
         <Link
           to="/notificacoes"
           onClick={() => close()}
-          className="text-sm font-black text-primary hover:underline"
+          className="text-sm font-semibold text-primary hover:underline"
         >
           Ver todas
         </Link>
@@ -196,7 +196,7 @@ export function NotificationBell() {
         {unread > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-primary px-1 text-center text-[10px] font-black leading-5 text-white"
+            className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-5 text-white"
           >
             {badgeText(unread)}
           </span>

@@ -38,7 +38,7 @@ export function ReportsPage() {
       <div
         role="tablist"
         aria-label="Relatórios"
-        className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto"
+        className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto"
       >
         {REPORT_TABS.map((tab) => {
           const active = tab.key === ctx.filters.tab
@@ -62,7 +62,7 @@ export function ReportsPage() {
       <section
         role="tabpanel"
         aria-label={REPORT_TABS.find((t) => t.key === ctx.filters.tab)?.label}
-        className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-6 shadow-sm"
+        className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-6"
       >
         <ReportsFilters ctx={ctx} />
         {/* `key`: trocar de aba remonta (o estado de ordenação da tabela não vaza). */}

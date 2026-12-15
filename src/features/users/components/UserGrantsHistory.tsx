@@ -149,7 +149,7 @@ export function UserGrantsHistory({ userId }: UserGrantsHistoryProps) {
   return (
     <div className="mt-8">
       <div>
-        <h3 className="text-sm font-black uppercase tracking-tight text-text-base">
+        <h3 className="text-sm font-semibold uppercase tracking-tight text-text-base">
           Histórico de concessões
         </h3>
         <p className="mt-0.5 text-xs font-medium text-text-muted">
@@ -330,7 +330,7 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel?: Permis
             <h4 className="font-bold text-text-base text-sm sm:text-base truncate">
               {presentation.label}
             </h4>
-            <span className="font-mono text-[11px] text-text-muted/80 bg-input/50 px-1.5 py-0.5 rounded border border-border/40 truncate max-w-[180px]">
+            <span className="font-mono text-[11px] text-text-muted/80 bg-input/50 px-1.5 py-0.5 rounded border border-border truncate max-w-[180px]">
               {grant.permission}
             </span>
           </div>
@@ -341,7 +341,7 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel?: Permis
 
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             {channel && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
                 {channel === 'web' ? (
                   <Monitor size={12} className="text-blue-500" />
                 ) : channel === 'app' ? (
@@ -356,7 +356,7 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel?: Permis
             {/* PP-362: `grantedVia` é interno (`manual`, `request:<id>` ou, em linha
                 antiga, nome de perfil): só a origem classificada vira texto. */}
             {origin && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
                 <Layers size={12} className="text-text-muted/70" />
                 {origin}
               </span>
@@ -366,13 +366,13 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel?: Permis
                 PRIMEIRA concessão e não muda quando ela é concedida de novo;
                 `grantedBy` é quem concedeu por ÚLTIMO. */}
             {createdAt && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
                 <Clock size={12} className="text-text-muted/70" />
                 {`Concedida pela primeira vez em ${createdAt}`}
               </span>
             )}
             {grantedByLabel && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border/50">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
                 <UserRound size={12} className="text-text-muted/70" />
                 {`Última concessão por ${grantedByLabel}`}
               </span>
@@ -381,10 +381,10 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel?: Permis
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-4 pt-3 border-t border-border/40 md:pt-0 md:border-0 md:justify-end shrink-0">
+      <div className="flex items-center justify-between gap-4 pt-3 border-t border-border md:pt-0 md:border-0 md:justify-end shrink-0">
         <div className="flex flex-col items-start md:items-end gap-1">
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold ${style.badge}`}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${style.badge}`}
           >
             <span className={`size-1.5 rounded-full ${style.dot}`} />
             {style.label}

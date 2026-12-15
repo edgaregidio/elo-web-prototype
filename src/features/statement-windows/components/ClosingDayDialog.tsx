@@ -99,7 +99,7 @@ export function ClosingDayDialog({ closingWindow, onClose, onSaved }: ClosingDay
             type="button"
             onClick={onClose}
             disabled={mutation.isPending}
-            className="rounded-2xl border border-border px-5 py-3 text-sm font-bold text-text-base disabled:opacity-50"
+            className="rounded-2xl border border-border px-5 py-3 text-sm font-bold text-text-base disabled:opacity-45"
           >
             Cancelar
           </button>
@@ -107,7 +107,7 @@ export function ClosingDayDialog({ closingWindow, onClose, onSaved }: ClosingDay
             type="button"
             onClick={save}
             disabled={mutation.isPending}
-            className="rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover disabled:opacity-50"
+            className="rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-45"
           >
             {mutation.isPending ? 'Salvando...' : cancelsSchedule ? 'Cancelar troca' : 'Salvar'}
           </button>
@@ -117,7 +117,7 @@ export function ClosingDayDialog({ closingWindow, onClose, onSaved }: ClosingDay
       <div className="flex flex-col gap-4">
         <p className="text-base font-bold text-text-base">{closingWindow.name}</p>
 
-        <dl className="grid grid-cols-1 gap-2 rounded-2xl border border-border/70 bg-page/40 p-4 text-xs">
+        <dl className="grid grid-cols-1 gap-2 rounded-2xl border border-border/70 bg-page p-4 text-xs">
           <div className="flex justify-between gap-3">
             <dt className="font-bold uppercase tracking-wider">Vigente</dt>
             <dd className="font-bold text-text-base">
@@ -133,7 +133,7 @@ export function ClosingDayDialog({ closingWindow, onClose, onSaved }: ClosingDay
         </dl>
 
         <label htmlFor={selectId} className="block">
-          <span className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
             Dia de fechamento
           </span>
           <select

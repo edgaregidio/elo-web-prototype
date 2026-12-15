@@ -167,7 +167,7 @@ type DialogState =
   'confirmReset' | 'confirmTemporary' | { result: TemporaryPasswordResponse } | null
 
 const buttonBase =
-  'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50'
+  'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-45'
 
 /**
  * Bloco "Senha e acesso" da página de um usuário (PP-46). O administrador
@@ -366,8 +366,8 @@ export function UserPasswordActions({
 
   if (isSelf) {
     return (
-      <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+      <section className="rounded-2xl border border-border bg-card p-8">
+        <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
           Senha e acesso
         </h2>
         <p className="mt-1 text-sm font-medium text-text-muted">
@@ -396,22 +396,22 @@ export function UserPasswordActions({
           : 'Senha temporária expirada'
 
   return (
-    <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+    <section className="rounded-2xl border border-border bg-card p-8">
       <h2
         ref={heading}
         tabIndex={-1}
-        className="text-lg font-black uppercase tracking-tighter text-text-base outline-none"
+        className="text-lg font-semibold uppercase tracking-tighter text-text-base outline-none"
       >
         Senha e acesso
       </h2>
       <div className="mt-3 flex flex-wrap gap-2">
         {user.mustChangePassword && (
-          <span className="rounded-lg bg-amber-500/10 px-3 py-1 text-[10px] font-black uppercase text-amber-600">
+          <span className="rounded-lg bg-amber-500/10 px-3 py-1 text-[10px] font-semibold uppercase text-amber-600">
             Troca de senha pendente
           </span>
         )}
         {temporaryBadge && (
-          <span className="rounded-lg bg-primary/10 px-3 py-1 text-[10px] font-black uppercase text-primary">
+          <span className="rounded-lg bg-primary/10 px-3 py-1 text-[10px] font-semibold uppercase text-primary">
             {temporaryBadge}
           </span>
         )}

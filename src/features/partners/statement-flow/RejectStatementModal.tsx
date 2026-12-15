@@ -34,7 +34,7 @@ export function RejectStatementModal({
           </button>
         </div>
 
-        <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
+        <h3 className="text-2xl font-bold tracking-tighter text-text-base mt-5">
           Rejeitar Fatura?
         </h3>
         <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
@@ -48,7 +48,7 @@ export function RejectStatementModal({
             value={reason}
             onChange={onReasonChange}
             label="Motivo da Rejeição (obrigatório)"
-            labelClassName="mb-1 block text-xs font-black uppercase text-text-muted"
+            labelClassName="mb-1 block text-xs font-semibold uppercase text-text-muted"
             placeholder="Ex: Nota fiscal ilegível — reenvie o documento digitalizado."
             textareaClassName="w-full rounded-2xl border border-border bg-page p-4 text-sm text-text-base outline-none focus:border-primary transition-all resize-none"
           />
@@ -58,7 +58,7 @@ export function RejectStatementModal({
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:bg-page transition-all"
+            className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-semibold uppercase tracking-wider text-text-base hover:bg-page transition-all"
           >
             Cancelar
           </button>
@@ -66,7 +66,7 @@ export function RejectStatementModal({
             type="button"
             disabled={!isRejectionReasonSendable(reason) || isPending}
             onClick={onConfirm}
-            className="cursor-pointer rounded-2xl bg-red-600 px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-red-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="cursor-pointer rounded-2xl bg-red-600 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-red-700 transition-all disabled:opacity-45 disabled:cursor-not-allowed"
           >
             {isPending ? 'Enviando...' : 'Rejeitar Fatura'}
           </button>

@@ -19,7 +19,7 @@ function AuditTimelineRow({ entry }: { entry: AuditEntry }) {
   return (
     <li
       data-action={entry.action}
-      className="flex gap-3 rounded-2xl border border-border/50 bg-page/50 p-3"
+      className="flex gap-3 rounded-2xl border border-border bg-page p-3"
     >
       <div className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center bg-primary/10 text-primary">
         <CircleDot size={16} aria-hidden="true" />

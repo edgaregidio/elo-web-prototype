@@ -305,14 +305,14 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+      <div className="relative w-full max-w-lg rounded-2xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-primary/10 text-primary rounded-xl flex items-center justify-center">
               {fixedBeneficiary ? <QrCode size={22} /> : <Ticket size={22} />}
             </div>
             <div>
-              <h2 className="text-xl font-black tracking-tighter text-text-base">
+              <h2 className="text-xl font-semibold tracking-tighter text-text-base">
                 {fixedBeneficiary ? 'Emitir Voucher' : 'Novo Voucher'}
               </h2>
               {fixedBeneficiary && (
@@ -370,7 +370,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
           {beneficiary && replaceVoucherCode && (
             <p className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-xs font-semibold text-primary">
               Este voucher vai substituir o voucher{' '}
-              <span className="font-mono font-black">{replaceVoucherCode}</span>.{' '}
+              <span className="font-mono font-semibold">{replaceVoucherCode}</span>.{' '}
               <button type="button" onClick={undoReplace} className="underline cursor-pointer">
                 Desfazer troca
               </button>
@@ -568,7 +568,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
               type="button"
               disabled={!canSubmit}
               onClick={handleSubmit}
-              className="px-6 py-3 rounded-2xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-50 text-sm"
+              className="px-6 py-3 rounded-xl bg-primary hover:bg-primary-hover text-white font-bold transition-all shadow-lg shadow-primary/20 active:scale-95 cursor-pointer disabled:opacity-45 text-sm"
             >
               {mutation.isPending ? 'Emitindo...' : 'Emitir Voucher'}
             </button>

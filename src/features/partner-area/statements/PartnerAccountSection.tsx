@@ -34,20 +34,20 @@ export function PartnerAccountSection({
     <section aria-labelledby="partner-account-title" className="flex flex-col gap-4">
       <h2
         id="partner-account-title"
-        className="text-[11px] font-black uppercase tracking-widest text-text-muted"
+        className="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
       >
         Conta do parceiro
       </h2>
       {summary.isError ? (
         <div
           role="alert"
-          className="rounded-[28px] border border-border bg-card/40 p-8 text-center"
+          className="rounded-[28px] border border-border bg-card p-8 text-center"
         >
           <p className="text-sm font-bold text-red-500">{normalizeError(summary.error).message}</p>
           <button
             type="button"
             onClick={() => void summary.refetch()}
-            className="mt-3 text-sm font-black text-primary cursor-pointer"
+            className="mt-3 text-sm font-semibold text-primary cursor-pointer"
           >
             Tentar de novo
           </button>

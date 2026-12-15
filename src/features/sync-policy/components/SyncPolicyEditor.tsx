@@ -148,7 +148,7 @@ export function SyncPolicyEditor({
 
       <fieldset className="grid gap-3 sm:grid-cols-3" disabled={busy}>
         <label className="space-y-1 text-sm font-semibold text-text-base">
-          <span className="block text-xs font-black uppercase tracking-wide text-text-muted">
+          <span className="block text-xs font-semibold uppercase tracking-wide text-text-muted">
             Situação
           </span>
           <select
@@ -222,7 +222,7 @@ export function SyncPolicyEditor({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="rounded-2xl border border-border px-4 py-2 text-sm font-bold cursor-pointer disabled:opacity-50"
+            className="rounded-2xl border border-border px-4 py-2 text-sm font-bold cursor-pointer disabled:opacity-45"
           >
             Fechar
           </button>
@@ -232,7 +232,7 @@ export function SyncPolicyEditor({
             type="button"
             onClick={() => setReviewing(true)}
             disabled={busy || problem !== null}
-            className="rounded-2xl border border-primary px-4 py-2 text-sm font-bold text-primary cursor-pointer disabled:opacity-50"
+            className="rounded-2xl border border-primary px-4 py-2 text-sm font-bold text-primary cursor-pointer disabled:opacity-45"
           >
             Revisar alterações
           </button>
@@ -241,7 +241,7 @@ export function SyncPolicyEditor({
             type="button"
             onClick={() => write.mutate(body, { onSuccess: () => setReviewing(false) })}
             disabled={busy || problem !== null || changes.length === 0}
-            className="rounded-2xl bg-primary px-4 py-2 text-sm font-bold text-white cursor-pointer disabled:opacity-50"
+            className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white cursor-pointer disabled:opacity-45"
           >
             {busy ? 'Salvando...' : 'Confirmar e salvar'}
           </button>

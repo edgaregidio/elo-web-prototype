@@ -105,7 +105,7 @@ export function Home() {
               <li key={to}>
                 <Link
                   to={to}
-                  className="flex items-center gap-4 rounded-3xl border border-border bg-card p-5 font-bold text-text-base shadow-sm transition-colors hover:border-primary hover:text-primary"
+                  className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5 font-bold text-text-base transition-colors hover:border-primary hover:text-primary"
                 >
                   <Icon size={22} className="flex-shrink-0 text-primary" />
                   <span>{label}</span>

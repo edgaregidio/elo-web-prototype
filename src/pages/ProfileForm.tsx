@@ -275,13 +275,13 @@ export function ProfileForm() {
       <div className="mb-6">
         <Link
           to="/perfis"
-          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted transition-colors hover:text-primary"
+          className="inline-flex w-fit items-center gap-2 text-xs font-semibold uppercase tracking-wider text-text-muted transition-colors hover:text-primary"
         >
           <ArrowLeft size={16} /> Voltar para perfis
         </Link>
       </div>
       <header className="mb-8">
-        <h1 className="text-3xl font-black tracking-tighter text-text-base md:text-4xl">
+        <h1 className="text-3xl font-bold tracking-tighter text-text-base md:text-4xl">
           {editing ? 'Editar perfil' : 'Novo perfil'}
         </h1>
         <p className="mt-1 text-sm font-medium text-text-muted md:text-base">
@@ -305,8 +305,8 @@ export function ProfileForm() {
         }}
         className="space-y-6"
       >
-        <section className="grid gap-5 rounded-3xl border border-border bg-card p-8 shadow-sm md:grid-cols-2">
-          <h2 className="col-span-full text-lg font-black uppercase tracking-tighter text-text-base">
+        <section className="grid gap-5 rounded-2xl border border-border bg-card p-8 md:grid-cols-2">
+          <h2 className="col-span-full text-lg font-semibold uppercase tracking-tighter text-text-base">
             Dados do perfil
           </h2>
           <label className="text-sm font-bold text-text-base">
@@ -367,17 +367,17 @@ export function ProfileForm() {
             </select>
           </label>
         </section>
-        <section className="rounded-3xl border border-border bg-card p-6 shadow-sm md:p-8">
+        <section className="rounded-2xl border border-border bg-card p-6 md:p-8">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+              <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
                 Permissões
               </h2>
               <p className="mt-1 text-sm font-medium text-text-muted">
                 Selecione os acessos que serão concedidos com este perfil.
               </p>
             </div>
-            <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-wide text-primary">
+            <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
               {permissions.length} selecionada{permissions.length === 1 ? '' : 's'}
             </span>
           </div>
@@ -443,7 +443,7 @@ export function ProfileForm() {
                         key={flag}
                         className={`group relative flex min-w-0 items-start gap-4 rounded-2xl border p-4 transition-all ${
                           selected
-                            ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
+                            ? 'border-primary bg-primary/5 shadow-primary/10'
                             : 'border-border bg-input/25 hover:border-primary/40 hover:bg-primary/[0.02]'
                         } ${
                           disabled
@@ -528,7 +528,7 @@ export function ProfileForm() {
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <button
               disabled={save.isPending}
-              className="inline-flex cursor-pointer items-center justify-center gap-3 rounded-2xl bg-primary px-8 py-4 text-sm font-bold text-white shadow-xl shadow-primary/20 transition-all hover:bg-primary-hover active:scale-95 disabled:cursor-wait disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center justify-center gap-3 rounded-xl bg-primary px-8 py-4 text-sm font-bold text-white shadow-xl shadow-primary/20 transition-all hover:bg-primary-hover active:scale-95 disabled:cursor-wait disabled:opacity-45"
             >
               <Save size={18} /> {save.isPending ? 'Salvando...' : 'Salvar perfil'}
             </button>

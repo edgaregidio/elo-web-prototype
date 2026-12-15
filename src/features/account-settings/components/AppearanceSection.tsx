@@ -14,12 +14,12 @@ export function AppearanceSection() {
   return (
     <section
       aria-labelledby="account-appearance-title"
-      className="rounded-3xl border border-border bg-card p-8 shadow-sm"
+      className="rounded-2xl border border-border bg-card p-8"
     >
       <fieldset className="flex flex-col gap-3">
         <legend
           id="account-appearance-title"
-          className="mb-3 text-lg font-black uppercase tracking-tighter text-text-base"
+          className="mb-3 text-lg font-semibold uppercase tracking-tighter text-text-base"
         >
           Aparência
         </legend>

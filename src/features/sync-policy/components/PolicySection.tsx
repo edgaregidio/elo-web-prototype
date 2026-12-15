@@ -127,7 +127,7 @@ export function PolicySection({ canEdit, filter, draftFilter }: SectionProps) {
             type="button"
             disabled={offset === 0}
             onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-            className="cursor-pointer disabled:opacity-50"
+            className="cursor-pointer disabled:opacity-45"
           >
             Anteriores
           </button>
@@ -138,7 +138,7 @@ export function PolicySection({ canEdit, filter, draftFilter }: SectionProps) {
             type="button"
             disabled={offset + PAGE_SIZE >= page.total}
             onClick={() => setOffset(offset + PAGE_SIZE)}
-            className="cursor-pointer disabled:opacity-50"
+            className="cursor-pointer disabled:opacity-45"
           >
             Próximas
           </button>
@@ -170,7 +170,7 @@ function CompanyRow({
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <div className="space-y-1">
-        <p className="text-sm font-black text-text-base">
+        <p className="text-sm font-semibold text-text-base">
           {company.name}
           {company.tseId && (
             <span className="ml-2 text-xs font-semibold text-text-muted">TSE {company.tseId}</span>
@@ -196,7 +196,7 @@ function CompanyRow({
           type="button"
           onClick={onToggleUnits}
           aria-expanded={unitsOpen}
-          className="rounded-2xl border border-border px-3 py-1.5 text-xs font-bold cursor-pointer"
+          className="rounded-xl border border-border bg-page px-3.5 py-1.5 text-xs font-semibold text-text-base hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
         >
           {unitsOpen ? 'Ocultar unidades' : 'Unidades'}
         </button>
@@ -204,7 +204,7 @@ function CompanyRow({
           type="button"
           onClick={onEdit}
           aria-expanded={editing}
-          className="rounded-2xl border border-primary px-3 py-1.5 text-xs font-bold text-primary cursor-pointer"
+          className="rounded-xl border border-primary/70 bg-page px-3.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/5 hover:border-primary transition-colors cursor-pointer"
         >
           {canEdit ? 'Editar sincronização' : 'Ver política'}
         </button>
@@ -278,7 +278,7 @@ function UnitList({
                   type="button"
                   onClick={() => setEditing(isEditing ? null : { kind: 'unit', id: unit.id })}
                   aria-expanded={isEditing}
-                  className="rounded-2xl border border-primary px-3 py-1.5 text-xs font-bold text-primary cursor-pointer"
+                  className="rounded-xl border border-primary/70 bg-page px-3.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/5 hover:border-primary transition-colors cursor-pointer"
                 >
                   {canEdit ? 'Editar sincronização' : 'Ver política'}
                 </button>

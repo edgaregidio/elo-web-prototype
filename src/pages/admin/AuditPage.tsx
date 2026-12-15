@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
+import { PageHeader } from '../../components/@core/PageHeader'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { AuditTrailTab } from '../../features/audit/components/AuditTrailTab'
 import { SecurityEventsTab } from '../../features/audit/components/SecurityEventsTab'
@@ -33,19 +34,20 @@ export function AuditPage() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <div>
-        <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-          Auditoria
-        </h1>
-        <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-          Trilha de ações e eventos de segurança registrados pela plataforma.
-        </p>
-      </div>
+      <PageHeader
+        breadcrumb={[
+          { label: 'Início', to: '/' },
+          { label: 'Administração' },
+          { label: 'Auditoria' },
+        ]}
+        title="Auditoria"
+        subtitle="Trilha de ações e eventos de segurança registrados pela plataforma."
+      />
 
       <div
         role="tablist"
         aria-label="Abas de auditoria"
-        className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl w-fit"
+        className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl w-fit"
       >
         {canViewAudit && (
           <button

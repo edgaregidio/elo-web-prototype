@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
 import { LineSeries } from '../../components/charts/LineSeries'
+import { ChartError, ChartLoading } from '../../components/charts/ChartStates'
 import { StatusBadge } from '../../components/list/StatusBadge'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { hasDashboardValueAccess } from '../../features/dashboard/dashboard-value-access'
@@ -39,7 +40,7 @@ import {
   useHomeVouchers,
 } from './use-home-data'
 
-const labelClass = 'text-[10px] font-black uppercase tracking-widest text-text-muted'
+const labelClass = 'text-[10px] font-semibold uppercase tracking-wider text-text-muted'
 const DASH = '—'
 /** D-T16-12: o que um cartão do resumo diz quando o recorte não o deixa responder. */
 const STRUCTURE_FILTERED_UNAVAILABLE = 'Indisponível com recorte de empresa/sala'
@@ -101,7 +102,7 @@ function Metric({
   const content = (
     <>
       <dt className={labelClass}>{label}</dt>
-      <dd className="text-xl font-black text-text-base">
+      <dd className="text-xl font-semibold text-text-base">
         {pending ? (
           <span role="status" aria-label={`Carregando ${label}`} className="text-text-muted">
             {DASH}
@@ -133,7 +134,7 @@ function Retry({ message, onRetry }: { message: string; onRetry: () => void }) {
       <button
         type="button"
         onClick={onRetry}
-        className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
+        className="inline-flex items-center gap-1 text-sm font-semibold text-primary cursor-pointer"
       >
         <RefreshCw size={14} aria-hidden="true" /> Tentar de novo
       </button>
@@ -446,7 +447,7 @@ function StatusCount({
             type="button"
             aria-label={`Tentar de novo: ${label}`}
             onClick={() => void query.refetch()}
-            className="inline-flex items-center gap-1 text-xs font-black text-primary cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary cursor-pointer"
           >
             <RefreshCw size={12} aria-hidden="true" /> Tentar de novo
           </button>
@@ -473,11 +474,12 @@ function MiniChartWidget() {
   return (
     <Section title="Últimos 6 meses">
       {query.isError ? (
-        <Retry message="Não foi possível carregar a série." onRetry={() => void query.refetch()} />
+        <ChartError
+          message="Não foi possível carregar a série."
+          onRetry={() => void query.refetch()}
+        />
       ) : query.isPending ? (
-        <p role="status" className="text-sm font-bold text-text-muted">
-          Carregando série...
-        </p>
+        <ChartLoading height={140} label="Carregando série" />
       ) : (
         <div className="flex flex-col gap-3">
           <LineSeries
@@ -495,13 +497,13 @@ function MiniChartWidget() {
               <caption className="sr-only">Emitidos e consumidos por mês</caption>
               <thead>
                 <tr className="text-text-muted">
-                  <th scope="col" className="text-left font-black">
+                  <th scope="col" className="text-left font-semibold">
                     Mês
                   </th>
-                  <th scope="col" className="text-right font-black">
+                  <th scope="col" className="text-right font-semibold">
                     Emitidos
                   </th>
-                  <th scope="col" className="text-right font-black">
+                  <th scope="col" className="text-right font-semibold">
                     Consumidos
                   </th>
                 </tr>
@@ -616,7 +618,7 @@ function LatestVouchersWidget({ title }: { title: string }) {
         // `status=ALL` (a aba "Todos" de Vouchers): a lista tem todos os status.
         <Link
           to="/vouchers?status=ALL"
-          className="text-xs font-black text-primary hover:text-primary-hover"
+          className="text-xs font-semibold text-primary hover:text-primary-hover"
         >
           Ver todos
         </Link>
@@ -637,38 +639,41 @@ function LatestVouchersWidget({ title }: { title: string }) {
         <p className="text-sm font-bold text-text-muted">Nenhum voucher emitido ainda.</p>
       )}
       {query.isSuccess && vouchers.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-border">
+        <div className="overflow-x-auto rounded-2xl border border-border/60 bg-page">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-border bg-page/60">
+              <tr className="border-b border-border/60 bg-page">
                 {['Código', 'Status', 'Beneficiário', 'Emitido em'].map((h) => (
                   <th
                     key={h}
-                    className="p-3 text-[10px] font-black uppercase tracking-widest text-text-muted"
+                    className="p-3 text-[11px] font-semibold uppercase tracking-wider text-text-muted"
                   >
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="bg-page">
               {vouchers.map((voucher) => {
                 const badge = VOUCHER_STATUS_BADGE[voucher.status] ?? {
                   tone: 'slate' as const,
                   label: voucher.status,
                 }
                 return (
-                  <tr key={voucher.id} className="border-b border-border last:border-none">
-                    <td className="p-3 font-mono text-xs font-black text-text-base">
+                  <tr
+                    key={voucher.id}
+                    className="border-b border-border/40 last:border-none hover:bg-card/50 transition-colors"
+                  >
+                    <td className="p-3 font-mono text-xs font-semibold text-text-base">
                       {voucher.code || voucher.id.slice(0, 8)}
                     </td>
                     <td className="p-3">
                       <StatusBadge tone={badge.tone} label={badge.label} />
                     </td>
-                    <td className="p-3 text-xs font-bold text-text-base">
+                    <td className="p-3 text-xs font-medium text-text-base">
                       {voucher.beneficiary?.name ?? voucher.beneficiaryName ?? DASH}
                     </td>
-                    <td className="p-3 text-xs font-medium text-text-muted">
+                    <td className="p-3 text-xs font-normal text-text-muted">
                       {formatDate(voucher.issuedAt)}
                     </td>
                   </tr>

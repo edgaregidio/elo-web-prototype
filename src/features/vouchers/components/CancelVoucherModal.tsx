@@ -103,7 +103,7 @@ export function CancelVoucherModal({
           if (mutation.isPending || !valid) return
           mutation.mutate({ voucherId: voucher.id, reason: reason.trim() })
         }}
-        className="w-full max-w-md bg-card border border-border rounded-3xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
+        className="w-full max-w-md bg-card border border-border rounded-2xl p-6 shadow-2xl space-y-5 animate-in zoom-in-95"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -111,7 +111,7 @@ export function CancelVoucherModal({
               <Ban size={20} />
             </div>
             <div>
-              <h3 className="font-black text-lg text-text-base">Cancelar Voucher</h3>
+              <h3 className="font-semibold text-lg text-text-base">Cancelar Voucher</h3>
               <p className="text-xs text-text-muted font-medium">
                 Código: <span className="font-mono font-bold text-primary">{voucher.code}</span>
               </p>
@@ -160,14 +160,14 @@ export function CancelVoucherModal({
             type="button"
             onClick={onClose}
             disabled={mutation.isPending}
-            className="disabled:opacity-50 px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
+            className="disabled:opacity-45 px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
           >
             Voltar
           </button>
           <button
             type="submit"
             disabled={mutation.isPending || !valid}
-            className="px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-red-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-red-600/20 disabled:opacity-45 disabled:cursor-not-allowed"
           >
             {mutation.isPending ? 'Cancelando...' : 'Cancelar voucher'}
           </button>

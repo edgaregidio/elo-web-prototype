@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Edit, Plus, Search, ShieldCheck } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { PageHeader } from '../components/@core/PageHeader'
+import { StatusBadge } from '../components/list/StatusBadge'
 import { listProfiles } from '../features/profiles/api/profiles-api'
 import { queryKeys } from '../lib/query/query-keys'
 import { usePermission } from '../features/auth/hooks/use-permission'
@@ -35,23 +37,24 @@ export function Profiles() {
 
   return (
     <div className="flex flex-col gap-6 px-1 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500 md:gap-8">
-      <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-3xl font-black tracking-tighter text-text-base md:text-4xl">
-            Perfis de acesso
-          </h1>
-          <p className="mt-1 text-sm font-medium text-text-muted md:text-base">
-            Gerencie os templates de permissões disponíveis para os usuários.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => navigate('/perfis/novo')}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white transition-colors hover:bg-primary-hover"
-        >
-          <Plus size={18} /> Novo perfil
-        </button>
-      </div>
+      <PageHeader
+        breadcrumb={[
+          { label: 'Início', to: '/' },
+          { label: 'Administração' },
+          { label: 'Perfis' },
+        ]}
+        title="Perfis de acesso"
+        subtitle="Gerencie os templates de permissões disponíveis para os usuários."
+        primaryAction={
+          <button
+            type="button"
+            onClick={() => navigate('/perfis/novo')}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover cursor-pointer"
+          >
+            <Plus size={18} /> Novo perfil
+          </button>
+        }
+      />
 
       <div className="flex flex-col gap-4 lg:flex-row">
         <div className="relative flex-1">
@@ -61,10 +64,10 @@ export function Profiles() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Nome, rótulo ou descrição do perfil..."
-            className="w-full rounded-2xl border border-border bg-card/50 py-4 pr-4 pl-12 text-sm text-text-base outline-none transition-colors placeholder:text-text-muted focus:border-primary"
+            className="w-full rounded-2xl border border-border bg-card py-4 pr-4 pl-12 text-sm text-text-base outline-none transition-colors placeholder:text-text-muted focus:border-primary"
           />
         </div>
-        <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-card/50 p-1.5">
+        <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-1.5">
           {[
             { id: 'all', label: 'Todos' },
             { id: 'gav', label: 'Central GAV' },
@@ -87,18 +90,18 @@ export function Profiles() {
         </div>
       </div>
 
-      <section className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+      <section className="overflow-hidden rounded-[28px] border border-border bg-card">
         {profiles.isError ? (
           <div className="p-10 text-center">
             <ShieldCheck className="mx-auto mb-3 text-red-500" size={28} />
-            <h2 className="text-sm font-black text-text-base">
+            <h2 className="text-sm font-semibold text-text-base">
               Não foi possível carregar os perfis
             </h2>
             <p className="mt-1 text-sm text-text-muted">Tente novamente em alguns instantes.</p>
             <button
               type="button"
               onClick={() => void profiles.refetch()}
-              className="mt-4 cursor-pointer text-sm font-black text-primary"
+              className="mt-4 cursor-pointer text-sm font-semibold text-primary"
             >
               Tentar novamente
             </button>
@@ -106,13 +109,13 @@ export function Profiles() {
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-[760px] w-full text-left">
-              <thead className="border-b border-border bg-page/60">
+              <thead className="border-b border-border/60 bg-card/60">
                 <tr>
                   {['Perfil', 'Tipo', 'Permissões', 'Usuários', 'Status', 'Ações'].map(
                     (heading) => (
                       <th
                         key={heading}
-                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${heading === 'Ações' ? 'text-right' : ''}`}
+                        className={`px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-text-muted ${heading === 'Ações' ? 'text-right' : ''}`}
                       >
                         {heading}
                       </th>
@@ -120,7 +123,7 @@ export function Profiles() {
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/60">
+              <tbody className="divide-y divide-border/50 bg-page">
                 {profiles.isPending
                   ? Array.from({ length: 5 }, (_, index) => (
                       <tr key={index}>
@@ -164,11 +167,10 @@ export function Profiles() {
                           {profile.userCount ?? '—'}
                         </td>
                         <td className="px-6 py-5">
-                          <span
-                            className={`rounded-lg px-3 py-1 text-[10px] font-black uppercase ${profile.immutable ? 'bg-amber-500/10 text-amber-600' : 'bg-green-500/10 text-green-600'}`}
-                          >
-                            {profile.immutable ? 'Fixo' : 'Editável'}
-                          </span>
+                          <StatusBadge
+                            tone={profile.immutable ? 'amber' : 'green'}
+                            label={profile.immutable ? 'Fixo' : 'Editável'}
+                          />
                         </td>
                         <td className="px-6 py-5 text-right">
                           <button

@@ -146,7 +146,7 @@ export function ListToolbar({
               value={list.searchInput}
               onChange={(e) => list.setSearch(e.target.value)}
               placeholder={searchPlaceholder}
-              className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
+              className="w-full bg-card border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
             />
             {list.searchInput && (
               <button
@@ -169,10 +169,10 @@ export function ListToolbar({
             aria-expanded={panelOpen}
             aria-controls="list-toolbar-advanced-panel"
             onClick={() => (panelOpen ? setPanelOpen(false) : openPanel())}
-            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-bold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-medium transition-colors cursor-pointer ${
               filterCount > 0
                 ? 'border-primary/40 bg-primary/10 text-primary'
-                : 'border-border bg-card/50 text-text-muted hover:text-text-base'
+                : 'border-border bg-card text-text-muted hover:text-text-base'
             }`}
           >
             <SlidersHorizontal size={16} />
@@ -184,13 +184,13 @@ export function ListToolbar({
       {panelOpen && (
         <div
           id="list-toolbar-advanced-panel"
-          className="rounded-2xl border border-border bg-card/50 p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-top-2 duration-200"
+          className="rounded-2xl border border-border bg-card p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-top-2 duration-200"
         >
           {visibleAdvancedFields.map((field) => (
             <div key={field.name}>
               <label
                 htmlFor={`filter-${field.name}`}
-                className="block text-xs font-bold text-text-muted mb-1 uppercase tracking-wider"
+                className="block text-[11px] font-semibold text-text-muted mb-1 uppercase tracking-wider"
               >
                 {field.label}
               </label>
@@ -263,14 +263,14 @@ export function ListToolbar({
                 for (const filter of externalFilters) filter.clear()
                 setPanelOpen(false)
               }}
-              className="px-5 py-2.5 rounded-xl border border-border text-sm font-bold text-text-muted hover:bg-input transition-colors cursor-pointer"
+              className="px-5 py-2.5 rounded-xl border border-border text-sm font-medium text-text-muted hover:bg-input transition-colors cursor-pointer"
             >
               Limpar
             </button>
             <button
               type="button"
               onClick={apply}
-              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors cursor-pointer"
+              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-semibold transition-colors cursor-pointer"
             >
               Aplicar
             </button>
@@ -283,7 +283,7 @@ export function ListToolbar({
           {externalFilters.map((filter) => (
             <span
               key={filter.key}
-              className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-bold text-primary"
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-medium text-primary"
             >
               {filter.label}: {filter.value}
               <button
@@ -299,7 +299,7 @@ export function ListToolbar({
           {activeChips.map((field) => (
             <span
               key={field.name}
-              className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-bold text-primary"
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-medium text-primary"
             >
               {field.label}: {chipLabel(field, list.filters[field.name])}
               <button

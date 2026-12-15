@@ -28,18 +28,18 @@ export function OperationsBlock({ widgets }: { widgets: HomeWidgetId[] }) {
   }
 
   return (
-    <section className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-sm">
+    <section className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Ticket className="text-primary" size={20} />
-          <h2 className="font-black text-lg text-text-base uppercase tracking-tighter">
+          <h2 className="font-semibold text-lg text-text-base uppercase tracking-tighter">
             Operacional
           </h2>
         </div>
         <button
           type="button"
           onClick={() => setShowIssueModal(true)}
-          className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-2.5 text-sm font-black text-white transition-colors hover:bg-primary-hover cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover cursor-pointer"
         >
           <Plus size={16} /> Emitir voucher
         </button>

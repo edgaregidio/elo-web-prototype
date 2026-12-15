@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Download, Loader2 } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { notify } from '../components/@core/CustomToast'
+import { PageHeader } from '../components/@core/PageHeader'
 import { Can } from '../features/auth/components/Can'
 import { accountPath } from '../features/account/account'
 import { ListToolbar } from '../components/list/ListToolbar'
@@ -143,63 +144,60 @@ export function DetailedStatement() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
-            Extrato Detalhado
-          </h1>
-          <p className="text-sm md:text-base text-text-muted font-medium mt-1">
-            Todos os vouchers do recorte filtrado, como um extrato bancário.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {/* O atalho só existe com UM parceiro no recorte (o filtro é de seleção
-              única, então é presente ou ausente) e só para quem lê a conta: com
-              mais de um parceiro, ou nenhum, não há conta a que levar. */}
-          {list.filters.establishment && (
-            <Can perform="canReviewStatements">
-              <Link
-                to={accountPath(list.filters.establishment, list.filters.period)}
-                state={{
-                  backTo: `${location.pathname}${location.search}`,
-                  backLabel: 'Voltar ao extrato detalhado',
-                }}
-                data-slot="partner-account-shortcut"
-                className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-primary hover:border-primary transition-colors"
-              >
-                Ver conta do parceiro
-              </Link>
-            </Can>
-          )}
-          <button
-            type="button"
-            onClick={() => void handleExport('pdf')}
-            disabled={exporting !== null}
-            className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {exporting === 'pdf' ? (
-              <Loader2 size={18} className="animate-spin" />
-            ) : (
-              <Download size={18} />
+      <PageHeader
+        breadcrumb={[
+          { label: 'Início', to: '/' },
+          { label: 'Financeiro' },
+          { label: 'Extrato Detalhado' },
+        ]}
+        title="Extrato Detalhado"
+        subtitle="Todos os vouchers do recorte filtrado, como um extrato bancário."
+        secondaryActions={
+          <div className="flex flex-wrap items-center gap-2">
+            {list.filters.establishment && (
+              <Can perform="canReviewStatements">
+                <Link
+                  to={accountPath(list.filters.establishment, list.filters.period)}
+                  state={{
+                    backTo: `${location.pathname}${location.search}`,
+                    backLabel: 'Voltar ao extrato detalhado',
+                  }}
+                  data-slot="partner-account-shortcut"
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-4 py-2.5 text-sm font-semibold text-primary hover:border-primary transition-colors"
+                >
+                  Ver conta do parceiro
+                </Link>
+              </Can>
             )}
-            {exporting === 'pdf' ? 'Gerando...' : 'PDF'}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleExport('xlsx')}
-            disabled={exporting !== null}
-            className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {exporting === 'xlsx' ? (
-              <Loader2 size={18} className="animate-spin" />
-            ) : (
-              <Download size={18} />
-            )}
-            {exporting === 'xlsx' ? 'Gerando...' : 'Planilha'}
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={() => void handleExport('pdf')}
+              disabled={exporting !== null}
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-4 py-2.5 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              {exporting === 'pdf' ? (
+                <Loader2 size={18} className="animate-spin" />
+              ) : (
+                <Download size={18} />
+              )}
+              {exporting === 'pdf' ? 'Gerando...' : 'PDF'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExport('xlsx')}
+              disabled={exporting !== null}
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-4 py-2.5 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              {exporting === 'xlsx' ? (
+                <Loader2 size={18} className="animate-spin" />
+              ) : (
+                <Download size={18} />
+              )}
+              {exporting === 'xlsx' ? 'Gerando...' : 'Planilha'}
+            </button>
+          </div>
+        }
+      />
 
       <ListToolbar
         list={list}
@@ -236,14 +234,14 @@ export function DetailedStatement() {
         ]}
       />
 
-      <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+      <div className="overflow-hidden rounded-[28px] border border-border bg-card">
         {query.isError ? (
           <div className="p-10 text-center">
             <p className="text-sm font-bold text-red-500">{errorMessage}</p>
             <button
               type="button"
               onClick={() => void query.refetch()}
-              className="mt-3 text-sm font-black text-primary cursor-pointer"
+              className="mt-3 text-sm font-semibold text-primary cursor-pointer"
             >
               Tentar novamente
             </button>

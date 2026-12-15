@@ -19,7 +19,7 @@ import { USER_CONVERSION_CODE_MESSAGES, USER_CONVERSION_STATUS_MESSAGES } from '
 import { handleUserVersionConflict, USER_WRITE_CODE_MESSAGES } from '../user-version-conflict'
 
 const buttonBase =
-  'cursor-pointer rounded-xl px-4 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60'
+  'cursor-pointer rounded-xl px-4 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-45'
 
 /**
  * Depois do sucesso o formulário da página troca e o gatilho some, então o

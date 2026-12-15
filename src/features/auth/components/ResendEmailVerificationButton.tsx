@@ -25,7 +25,7 @@ export function ResendEmailVerificationButton({
       type="button"
       onClick={resend}
       disabled={isPending || coolingDown}
-      className="cursor-pointer rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
+      className="cursor-pointer rounded-xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-45"
     >
       {isPending ? 'Enviando...' : 'Enviar link de validação'}
     </button>

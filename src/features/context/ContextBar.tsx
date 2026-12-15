@@ -15,9 +15,9 @@ import { useWorkContext } from './use-work-context'
 const TRIGGER_DISPLAY = 'inline-flex'
 const TRIGGER_PADDING = 'px-3'
 const TRIGGER_BASE =
-  'items-center gap-1.5 rounded-xl border border-border bg-card/50 py-2 ' +
+  'items-center gap-1.5 rounded-xl border border-border bg-card py-2 ' +
   'text-xs font-bold text-text-base outline-none transition-colors hover:border-primary/40 ' +
-  'cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-border'
+  'cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-border'
 
 const TRIGGER_CLASS = clsx(TRIGGER_DISPLAY, TRIGGER_PADDING, TRIGGER_BASE)
 

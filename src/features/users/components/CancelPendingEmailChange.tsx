@@ -14,7 +14,7 @@ import { USER_ACCESS_STATUS_MESSAGES } from '../user-errors'
 import { handleUserVersionConflict, USER_WRITE_CODE_MESSAGES } from '../user-version-conflict'
 
 const buttonBase =
-  'cursor-pointer rounded-xl px-4 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60'
+  'cursor-pointer rounded-xl px-4 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-45'
 
 /**
  * PP-250 — "Cancelar troca": o administrador retira a troca de e-mail pendente

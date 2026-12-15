@@ -5,9 +5,9 @@ import type { ReplayContext, TseReplayResource } from '../types/sync-ops.types'
 /** Quantas inválidas a tela lista antes de resumir em "+N". */
 const INVALID_PREVIEW = 20
 
-const fieldLabel = 'text-[11px] font-black uppercase tracking-widest text-text-muted'
+const fieldLabel = 'text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 const fieldBox =
-  'rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base disabled:opacity-50'
+  'rounded-2xl border border-border bg-input px-4 py-3 text-sm font-normal text-text-base outline-none focus:border-primary transition-colors disabled:opacity-45'
 
 export interface ReplayFormState {
   resource: TseReplayResource | ''
@@ -49,7 +49,7 @@ export function ReplayForm({
   const hidden = parsed.invalid.length - INVALID_PREVIEW
 
   return (
-    <section className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6">
+    <section className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6">
       <label className="flex flex-col gap-1" htmlFor={`${id}-resource`}>
         <span className={fieldLabel}>Recurso</span>
         <select
@@ -136,7 +136,7 @@ export function ReplayForm({
           type="button"
           disabled={!canReview}
           onClick={onReview}
-          className="rounded-2xl bg-primary px-6 py-3 text-sm font-black text-white disabled:opacity-50"
+          className="rounded-xl bg-primary px-6 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors cursor-pointer disabled:opacity-45 disabled:hover:bg-primary disabled:cursor-not-allowed"
         >
           Revisar e reenviar
         </button>

@@ -116,7 +116,7 @@ export function GrantRequestForm({
 
   return (
     <div className="mt-4 rounded-2xl border border-border bg-input/25 p-5">
-      <h3 className="text-sm font-black text-text-base">Solicitar permissão temporária</h3>
+      <h3 className="text-sm font-semibold text-text-base">Solicitar permissão temporária</h3>
       <p className="mt-1 text-xs font-medium text-text-muted">
         O pedido só vale depois que outro administrador aprovar em Solicitações.
       </p>
@@ -217,7 +217,7 @@ export function GrantRequestForm({
             }
             request.mutate()
           }}
-          className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
         >
           <Send size={16} /> Enviar solicitação
         </button>

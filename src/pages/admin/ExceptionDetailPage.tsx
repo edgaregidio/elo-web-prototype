@@ -36,7 +36,7 @@ const STATUS_TONE: Record<ExceptionStatus, 'amber' | 'green' | 'red' | 'slate'> 
   REJECTED: 'red',
 }
 
-const CARD_CLASS = 'rounded-[28px] border border-border bg-card/40 shadow-sm'
+const CARD_CLASS = 'rounded-[28px] border border-border bg-card'
 
 /**
  * `/excecoes/:id` (PP-108). O 409 de veredito duplicado (`EXCEPTION_ALREADY_ADJUDICATED`)
@@ -111,7 +111,7 @@ export function ExceptionDetailPage() {
         <button
           type="button"
           onClick={() => void detailQuery.refetch()}
-          className="mt-3 text-sm font-black text-primary cursor-pointer"
+          className="mt-3 text-sm font-semibold text-primary cursor-pointer"
         >
           Tentar novamente
         </button>
@@ -123,10 +123,10 @@ export function ExceptionDetailPage() {
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-black uppercase tracking-widest text-text-muted">
+          <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
             Exceção · {exception.protocolCode}
           </p>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+          <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base">
             {exception.establishment.name}
           </h1>
           <div className="mt-2 flex items-center gap-3">
@@ -144,7 +144,7 @@ export function ExceptionDetailPage() {
           <button
             type="button"
             onClick={() => setShowForm(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors cursor-pointer"
           >
             Adjudicar
           </button>
@@ -176,21 +176,21 @@ export function ExceptionDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className={`${CARD_CLASS} p-6 lg:col-span-2 flex flex-col gap-4`}>
-          <h2 className="text-sm font-black uppercase tracking-widest text-text-muted">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-text-muted">
             A ocorrência
           </h2>
           <p className="text-sm text-text-base">{exception.note}</p>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <p className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                 Valor reclamado
               </p>
-              <p className="text-xl font-black text-text-base">
+              <p className="text-xl font-semibold text-text-base">
                 {formatCentsBRL(exception.valueClaimedCents)}
               </p>
             </div>
             <div>
-              <p className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                 Aberta por
               </p>
               <p className="text-sm font-bold text-text-base">
@@ -198,7 +198,7 @@ export function ExceptionDetailPage() {
               </p>
             </div>
             <div>
-              <p className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                 Aberta em
               </p>
               <p className="text-sm font-bold text-text-base">
@@ -207,7 +207,7 @@ export function ExceptionDetailPage() {
             </div>
             {exception.supersedesExceptionId && (
               <div>
-                <p className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                   Corrige
                 </p>
                 <Link
@@ -221,8 +221,8 @@ export function ExceptionDetailPage() {
           </div>
 
           {exception.decision && (
-            <div className="rounded-2xl border border-border/60 bg-page/50 p-4">
-              <p className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+            <div className="rounded-2xl border border-border bg-page p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                 Veredito
               </p>
               <p className="text-sm font-bold text-text-base">
@@ -252,7 +252,7 @@ export function ExceptionDetailPage() {
         </div>
 
         <div className={`${CARD_CLASS} p-6`}>
-          <h2 className="mb-4 text-sm font-black uppercase tracking-widest text-text-muted">
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-text-muted">
             Evidências
           </h2>
           {exception.attachments.length === 0 ? (
@@ -260,7 +260,7 @@ export function ExceptionDetailPage() {
           ) : (
             <div className="flex flex-col gap-3">
               {exception.attachments.map((attachment) => (
-                <div key={attachment.key} className="rounded-2xl border border-border/60 p-3">
+                <div key={attachment.key} className="rounded-2xl border border-border p-3">
                   {exceptionAttachmentAvailability(attachment) === 'PRESENT' &&
                   attachment.viewUrl ? (
                     <a
@@ -301,7 +301,7 @@ export function ExceptionDetailPage() {
           página só com as flags de exceção (PP-108 AC8). */}
       <Can requirement="canViewAudit">
         <div className={`${CARD_CLASS} p-6`}>
-          <h2 className="mb-4 text-sm font-black uppercase tracking-widest text-text-muted">
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-text-muted">
             Histórico
           </h2>
           <AuditTimeline entity="Exception" entityId={exception.id} />
@@ -311,7 +311,7 @@ export function ExceptionDetailPage() {
       <button
         type="button"
         onClick={() => navigate('/excecoes')}
-        className="self-start text-sm font-black text-primary cursor-pointer"
+        className="self-start text-sm font-semibold text-primary cursor-pointer"
       >
         Voltar para a fila
       </button>

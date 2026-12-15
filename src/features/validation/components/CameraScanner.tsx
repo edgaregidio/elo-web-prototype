@@ -340,7 +340,7 @@ export function CameraScanner({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
+      <div className="relative overflow-hidden rounded-2xl border border-border bg-card">
         <video
           ref={videoRef}
           muted
@@ -385,7 +385,7 @@ export function CameraScanner({
         <button
           type="button"
           onClick={switchCamera}
-          className="self-start inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-black uppercase"
+          className="self-start inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-semibold uppercase"
         >
           <SwitchCamera size={18} aria-hidden="true" />
           Trocar câmera

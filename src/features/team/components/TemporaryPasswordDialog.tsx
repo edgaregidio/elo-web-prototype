@@ -66,7 +66,7 @@ export function TemporaryPasswordDialog({
             type="button"
             onClick={onClose}
             disabled={!canClose}
-            className="cursor-pointer rounded-2xl bg-primary px-6 py-3 font-bold text-white disabled:opacity-50"
+            className="cursor-pointer rounded-xl bg-primary px-6 py-3 font-bold text-white disabled:opacity-45"
           >
             Fechar
           </button>

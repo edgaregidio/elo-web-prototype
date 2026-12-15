@@ -42,7 +42,7 @@ export function SyncFromPicker({
 
   return (
     <fieldset className="space-y-2" disabled={disabled}>
-      <legend className="text-xs font-black uppercase tracking-wide text-text-muted">
+      <legend className="text-xs font-semibold uppercase tracking-wide text-text-muted">
         Sincronizar a partir de
       </legend>
       {isUnit && (

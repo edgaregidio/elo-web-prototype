@@ -159,7 +159,7 @@ export function AddAdditionalPermissionForm({
 
   return (
     <div className="mt-4 rounded-2xl border border-border bg-input/25 p-5">
-      <h3 className="text-sm font-black text-text-base">Adicionar permissão</h3>
+      <h3 className="text-sm font-semibold text-text-base">Adicionar permissão</h3>
       <p className="mt-1 text-xs font-medium text-text-muted">
         Só aparece o que o perfil atual do usuário não dá. Use quando o acesso precisa ir além do
         perfil.
@@ -285,7 +285,7 @@ export function AddAdditionalPermissionForm({
             }
             grant.mutate()
           }}
-          className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
         >
           <Plus size={16} /> Adicionar permissões
         </button>

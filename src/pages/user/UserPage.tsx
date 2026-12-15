@@ -969,7 +969,7 @@ export function UserPage() {
       <div className="mb-6">
         <Link
           to="/usuarios"
-          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
+          className="inline-flex w-fit items-center gap-2 text-xs font-semibold uppercase tracking-wider text-text-muted hover:text-primary transition-colors"
         >
           <ArrowLeft size={16} />
           Voltar para usuários
@@ -1004,7 +1004,7 @@ export function UserPage() {
             to={tab.to}
             end={tab.end}
             className={({ isActive }) =>
-              `whitespace-nowrap border-b-2 px-4 py-3 text-xs font-black uppercase tracking-widest transition-colors ${
+              `whitespace-nowrap border-b-2 px-4 py-3 text-xs font-semibold uppercase tracking-wider transition-colors ${
                 isActive
                   ? 'border-primary text-primary'
                   : 'border-transparent text-text-muted hover:text-text-base'

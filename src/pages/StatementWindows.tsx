@@ -39,7 +39,7 @@ const CLOSING_DAY_OPTIONS = [
 ]
 
 const ACTION_BUTTON =
-  'inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer'
+  'inline-flex items-center gap-1.5 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer'
 
 /**
  * Janelas de fechamento dos parceiros (PP-68): o dia de fechamento de cada um,
@@ -157,7 +157,7 @@ export function StatementWindows() {
                 <Can perform="canReviewStatements">
                   <Link
                     to={sendHref}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-black text-white hover:bg-amber-600 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-600 transition-colors"
                   >
                     <FileUp size={14} /> Enviar NF
                   </Link>
@@ -203,7 +203,7 @@ export function StatementWindows() {
         list={list}
         searchPlaceholder="Nome ou CNPJ do parceiro..."
         quickFilters={
-          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+          <div className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto">
             {[
               { id: null, label: 'Todas' },
               ...STATEMENT_WINDOW_SITUATIONS.map((s) => ({ id: s, label: SITUATION_LABELS[s] })),

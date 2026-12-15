@@ -106,7 +106,7 @@ export function BatchConfirmDialog({
       aria-label={`${label} extratos`}
     >
       <div className="w-full max-w-xl rounded-[28px] border border-border bg-card p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-        <h2 className="text-xl font-black text-text-base">{label}</h2>
+        <h2 className="text-xl font-semibold text-text-base">{label}</h2>
 
         {/* Por sala (PP-198): aprovar três extratos do mesmo parceiro é
             selecionar três linhas, e o resumo diz quantas salas são. */}
@@ -121,7 +121,7 @@ export function BatchConfirmDialog({
           — {formatCentsBRL(totalCents)} no total.
         </p>
 
-        <ul className="mt-4 flex flex-col gap-1 rounded-2xl border border-border/60 p-3 max-h-48 overflow-y-auto">
+        <ul className="mt-4 flex flex-col gap-1 rounded-2xl border border-border p-3 max-h-48 overflow-y-auto">
           {statements.map((s) => (
             <li key={s.id} className="flex justify-between gap-3 text-sm">
               <span className="font-bold text-text-base">
@@ -183,7 +183,7 @@ export function BatchConfirmDialog({
             </div>
 
             <label className="mt-4 flex flex-col gap-1">
-              <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                 Sua senha
               </span>
               <input
@@ -203,7 +203,7 @@ export function BatchConfirmDialog({
               value={reason}
               onChange={setReason}
               label="Motivo da rejeição"
-              labelClassName="text-[11px] font-black uppercase tracking-widest text-text-muted"
+              labelClassName="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
               textareaClassName="rounded-2xl border border-border bg-page px-4 py-3 text-sm text-text-base"
             />
           </div>
@@ -224,7 +224,7 @@ export function BatchConfirmDialog({
             type="button"
             disabled={submitting}
             onClick={onCancel}
-            className="rounded-2xl border border-border px-4 py-2.5 text-sm font-black text-text-base cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="rounded-2xl border border-border px-4 py-2.5 text-sm font-semibold text-text-base cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             Cancelar
           </button>
@@ -240,7 +240,7 @@ export function BatchConfirmDialog({
                 password: isApprove ? password : undefined,
               })
             }
-            className="rounded-2xl bg-primary px-5 py-2.5 text-sm font-black text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
           >
             {submitting ? 'Enviando…' : label}
           </button>

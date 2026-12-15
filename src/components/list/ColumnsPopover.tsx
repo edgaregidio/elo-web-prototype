@@ -118,7 +118,7 @@ export function ColumnsPopover({
 
   return (
     <Popover>
-      <PopoverButton className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-bold text-text-muted hover:text-text-base">
+      <PopoverButton className="inline-flex items-center gap-1.5 rounded-full border border-border bg-page px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text-base">
         <SlidersHorizontal size={13} /> Colunas
       </PopoverButton>
       <PopoverPanel

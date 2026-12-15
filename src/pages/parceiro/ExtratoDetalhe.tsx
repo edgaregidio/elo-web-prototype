@@ -69,7 +69,7 @@ export function ExtratoDetalhe() {
           <button
             type="button"
             onClick={() => void query.refetch()}
-            className="mt-3 font-black text-primary cursor-pointer"
+            className="mt-3 font-semibold text-primary cursor-pointer"
           >
             Tentar novamente
           </button>

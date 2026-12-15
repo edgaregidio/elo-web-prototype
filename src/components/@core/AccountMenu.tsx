@@ -150,7 +150,7 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Menu da conta"
-        className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center overflow-hidden text-sm font-black text-primary cursor-pointer"
+        className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center overflow-hidden text-sm font-semibold text-primary cursor-pointer"
       >
         {avatarUrl && failedAvatar !== avatarUrl ? (
           <img
@@ -255,7 +255,7 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
                 setShowIosInstructions(false)
                 triggerRef.current?.focus()
               }}
-              className="rounded-2xl bg-primary px-5 py-3 text-sm font-bold text-white hover:bg-primary-hover cursor-pointer"
+              className="rounded-xl bg-primary px-5 py-3 text-sm font-bold text-white hover:bg-primary-hover cursor-pointer"
             >
               Entendi
             </button>
@@ -286,7 +286,7 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
               role="dialog"
               aria-modal="true"
               aria-labelledby="logout-confirm-title"
-              className="relative bg-page w-full max-w-sm rounded-3xl p-8 shadow-2xl border border-border animate-in zoom-in duration-200"
+              className="relative bg-page w-full max-w-sm rounded-2xl p-8 shadow-2xl border border-border animate-in zoom-in duration-200"
             >
               <div className="flex flex-col items-center text-center gap-6">
                 <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center">

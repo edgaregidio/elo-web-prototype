@@ -3,6 +3,8 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { Link } from 'react-router-dom'
 import { Check, ClipboardList, Info, X } from 'lucide-react'
 import { notify } from '../components/@core/CustomToast'
+import { PageHeader } from '../components/@core/PageHeader'
+import { StatusBadge, type BadgeTone } from '../components/list/StatusBadge'
 import { usePermission } from '../features/auth/hooks/use-permission'
 import { usePermissionPresentation } from '../features/auth/hooks/use-permission-presentation'
 import {
@@ -27,12 +29,12 @@ const STATUS_LABEL: Record<GrantRequestStatus, string> = {
   CANCELLED: 'Cancelado',
 }
 
-const STATUS_STYLE: Record<GrantRequestStatus, string> = {
-  PENDING: 'bg-amber-500/10 text-amber-600',
-  APPROVED: 'bg-green-500/10 text-green-600',
-  REJECTED: 'bg-red-500/10 text-red-600',
-  EXPIRED: 'bg-border/60 text-text-muted',
-  CANCELLED: 'bg-border/60 text-text-muted',
+const STATUS_TONE: Record<GrantRequestStatus, BadgeTone> = {
+  PENDING: 'amber',
+  APPROVED: 'green',
+  REJECTED: 'red',
+  EXPIRED: 'slate',
+  CANCELLED: 'slate',
 }
 
 const formatDateTime = (value: string) =>
@@ -133,15 +135,15 @@ export function GrantRequests() {
 
   return (
     <div className="flex flex-col gap-6 px-1 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500 md:gap-8">
-      <div>
-        <h1 className="text-3xl font-black tracking-tighter text-text-base md:text-4xl">
-          Solicitações de permissão
-        </h1>
-        <p className="mt-1 text-sm font-medium text-text-muted md:text-base">
-          Pedidos de permissão temporária para usuários da central. A aprovação cria as concessões
-          com a mesma validade do pedido.
-        </p>
-      </div>
+      <PageHeader
+        breadcrumb={[
+          { label: 'Início', to: '/' },
+          { label: 'Administração' },
+          { label: 'Solicitações' },
+        ]}
+        title="Solicitações de permissão"
+        subtitle="Pedidos de permissão temporária para usuários da central. A aprovação cria as concessões com a mesma validade do pedido."
+      />
 
       {!canDecide && (
         // Sem a flag, a tela é só acompanhamento: a API reserva
@@ -161,7 +163,7 @@ export function GrantRequests() {
         </div>
       )}
 
-      <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-card/50 p-1.5 self-start">
+      <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-1.5 self-start">
         {[
           { id: '', label: 'Todas' },
           ...GRANT_REQUEST_STATUSES.map((id) => ({ id, label: STATUS_LABEL[id] })),
@@ -186,17 +188,17 @@ export function GrantRequests() {
         </p>
       )}
 
-      <section className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+      <section className="overflow-hidden rounded-[28px] border border-border bg-card">
         {requests.isError ? (
           <div className="p-10 text-center">
             <ClipboardList className="mx-auto mb-3 text-red-500" size={28} />
-            <h2 className="text-sm font-black text-text-base">
+            <h2 className="text-sm font-semibold text-text-base">
               Não foi possível carregar as solicitações
             </h2>
             <button
               type="button"
               onClick={() => void requests.refetch()}
-              className="mt-4 cursor-pointer text-sm font-black text-primary"
+              className="mt-4 cursor-pointer text-sm font-semibold text-primary"
             >
               Tentar novamente
             </button>
@@ -226,11 +228,10 @@ export function GrantRequests() {
                       >
                         {labels.get(request.userId) ?? 'Usuário'}
                       </Link>
-                      <span
-                        className={`rounded-lg px-3 py-1 text-[10px] font-black uppercase ${STATUS_STYLE[request.status]}`}
-                      >
-                        {STATUS_LABEL[request.status]}
-                      </span>
+                      <StatusBadge
+                        tone={STATUS_TONE[request.status]}
+                        label={STATUS_LABEL[request.status]}
+                      />
                     </div>
                     <p className="text-xs font-semibold text-text-muted">
                       {request.permissions.map((flag) => labelOf(flag)).join(', ')}
@@ -269,7 +270,7 @@ export function GrantRequests() {
                             disabled={busy}
                             aria-label={`Aprovar solicitação de ${labels.get(request.userId) ?? 'usuário'}`}
                             onClick={() => decide.mutate({ id: request.id, approve: true })}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-45"
                           >
                             <Check size={14} /> Aprovar
                           </button>
@@ -278,7 +279,7 @@ export function GrantRequests() {
                             disabled={busy}
                             aria-label={`Recusar solicitação de ${labels.get(request.userId) ?? 'usuário'}`}
                             onClick={() => decide.mutate({ id: request.id, approve: false })}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-bold text-text-muted hover:border-red-500/40 hover:text-red-600 disabled:opacity-60"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-muted hover:border-red-500/40 hover:text-red-600 disabled:opacity-45"
                           >
                             <X size={14} /> Recusar
                           </button>
@@ -289,7 +290,7 @@ export function GrantRequests() {
                           type="button"
                           disabled={busy}
                           onClick={() => cancel.mutate(request.id)}
-                          className="cursor-pointer rounded-xl border border-border px-3 py-2 text-xs font-bold text-text-muted hover:text-primary disabled:opacity-60"
+                          className="cursor-pointer rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-muted hover:text-primary disabled:opacity-45"
                         >
                           Cancelar pedido
                         </button>

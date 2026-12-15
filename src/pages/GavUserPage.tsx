@@ -660,12 +660,12 @@ function GavUserForm({ userId }: { userId?: string }) {
     <div className="mx-auto max-w-6xl w-full min-w-0 space-y-6 pb-10">
       <Link
         to="/usuarios"
-        className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary"
+        className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-text-muted hover:text-primary"
       >
         <ArrowLeft size={16} /> Voltar para usuários
       </Link>
       <div>
-        <h1 className="text-3xl font-black tracking-tighter text-text-base">
+        <h1 className="text-3xl font-bold tracking-tighter text-text-base">
           {editing ? 'Editar usuário GAV' : 'Novo usuário GAV'}
         </h1>
         <p className="mt-1 text-sm font-medium text-text-muted">
@@ -684,8 +684,8 @@ function GavUserForm({ userId }: { userId?: string }) {
         }}
         className="space-y-6 w-full min-w-0"
       >
-        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
-          <h2 className="mb-5 text-lg font-black uppercase tracking-tighter">Dados</h2>
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-8 min-w-0">
+          <h2 className="mb-5 text-lg font-semibold uppercase tracking-tighter">Dados</h2>
           <div className="grid gap-5 md:grid-cols-2">
             <label className="text-sm font-bold">
               Nome
@@ -715,7 +715,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                   placeholder={canEditEmail ? undefined : 'Não informado'}
                   className={`mt-2 h-12 w-full rounded-xl border px-4 font-normal ${
                     !canEditEmail
-                      ? 'border-border/50 bg-input/40 text-text-muted cursor-not-allowed'
+                      ? 'border-border bg-input/40 text-text-muted cursor-not-allowed'
                       : (attempted && emailInvalid) || emailServerError
                         ? 'border-red-300 bg-input'
                         : 'border-border bg-input'
@@ -801,9 +801,9 @@ function GavUserForm({ userId }: { userId?: string }) {
             </p>
           )}
         </section>
-        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-8 min-w-0">
           <div className="mb-5">
-            <h2 className="text-lg font-black uppercase tracking-tighter">Perfil</h2>
+            <h2 className="text-lg font-semibold uppercase tracking-tighter">Perfil</h2>
             <p className="mt-1 text-sm font-medium text-text-muted">
               O perfil define as permissões do usuário. Concessões adicionais ficam logo abaixo.
             </p>
@@ -838,7 +838,7 @@ function GavUserForm({ userId }: { userId?: string }) {
           )}
         </section>
         {editing && (
-          <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
+          <section className="rounded-2xl border border-border bg-card p-5 sm:p-8 min-w-0">
             {isCentralAccount && (
               <>
                 {isEditingSelf && (
@@ -872,8 +872,8 @@ function GavUserForm({ userId }: { userId?: string }) {
             <UserGrantsHistory userId={userId!} />
           </section>
         )}
-        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
-          <h2 className="text-lg font-black uppercase tracking-tighter">Vínculos e cidades</h2>
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-8 min-w-0">
+          <h2 className="text-lg font-semibold uppercase tracking-tighter">Vínculos e cidades</h2>
           {!canManageStructure ? (
             <p className="mt-3 text-sm text-text-muted">
               Seu perfil não possui permissão para administrar vínculos. O cadastro continua
@@ -1053,7 +1053,7 @@ function GavUserForm({ userId }: { userId?: string }) {
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <h3 className="text-sm font-black text-text-base">Escopo de cidades</h3>
+                    <h3 className="text-sm font-semibold text-text-base">Escopo de cidades</h3>
                     <p className="mt-1 text-xs font-medium text-text-muted">
                       {cityIds.length === 0
                         ? 'Usando as cidades derivadas das salas vinculadas.'
@@ -1063,7 +1063,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                   <button
                     type="button"
                     onClick={() => setCityIds([])}
-                    className="rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base transition-colors hover:border-primary hover:text-primary"
+                    className="rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-base transition-colors hover:border-primary hover:text-primary"
                   >
                     Usar cidades das salas
                   </button>
@@ -1074,7 +1074,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                     {cityIds.map((cityId) => (
                       <span
                         key={cityId}
-                        className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary"
+                        className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"
                       >
                         {cityLabelById[cityId] ?? cityId}
                         <button
@@ -1134,9 +1134,9 @@ function GavUserForm({ userId }: { userId?: string }) {
           )}
         </section>
         {editing && (
-          <section className="flex items-center justify-between gap-4 rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
+          <section className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-card p-5 sm:p-8 min-w-0">
             <div className="min-w-0">
-              <h2 className="text-lg font-black uppercase tracking-tighter">Situação</h2>
+              <h2 className="text-lg font-semibold uppercase tracking-tighter">Situação</h2>
               <p className="text-sm text-text-muted">
                 Desativar impede novos logins, sem apagar dados.
               </p>
@@ -1146,7 +1146,7 @@ function GavUserForm({ userId }: { userId?: string }) {
               aria-label="Alternar situação"
               disabled={isEditingSelf}
               onClick={() => setAccount((current) => ({ ...current, isActive: !current.isActive }))}
-              className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+              className={`relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                 active ? 'bg-primary' : 'bg-border'
               }`}
             >
@@ -1178,7 +1178,7 @@ function GavUserForm({ userId }: { userId?: string }) {
           <button
             type="submit"
             disabled={writeMutation.isPending || (editing && !userQuery.data)}
-            className="rounded-2xl bg-primary px-6 py-3 font-black text-white disabled:opacity-60"
+            className="rounded-xl bg-primary px-6 py-3 font-semibold text-white disabled:opacity-45"
           >
             {writeMutation.isPending ? 'Salvando...' : 'Salvar usuário GAV'}
           </button>

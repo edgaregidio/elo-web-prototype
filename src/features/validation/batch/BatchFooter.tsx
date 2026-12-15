@@ -18,7 +18,7 @@ export function BatchFooter({ summary, onConfirm, onClear, disabled = false }: B
   const empty = count === 0
   return (
     <footer className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
-      <p className="text-sm font-black text-text-base" aria-live="polite">
+      <p className="text-sm font-semibold text-text-base" aria-live="polite">
         {count} {count === 1 ? 'voucher' : 'vouchers'}
         {courtesyCount > 0 && (
           <span className="font-medium text-text-muted">
@@ -33,7 +33,7 @@ export function BatchFooter({ summary, onConfirm, onClear, disabled = false }: B
           type="button"
           disabled={empty || disabled || !onConfirm}
           onClick={onConfirm}
-          className="min-h-11 rounded-full bg-primary px-6 py-3 font-black uppercase text-white hover:bg-primary-hover disabled:opacity-60"
+          className="min-h-11 rounded-full bg-primary px-6 py-3 font-semibold uppercase text-white hover:bg-primary-hover disabled:opacity-45"
         >
           Confirmar {count} {count === 1 ? 'entrega' : 'entregas'}
         </button>
@@ -41,7 +41,7 @@ export function BatchFooter({ summary, onConfirm, onClear, disabled = false }: B
           type="button"
           disabled={empty || disabled}
           onClick={onClear}
-          className="min-h-11 rounded-full border border-border bg-card px-6 py-3 font-black uppercase text-text-base hover:bg-page disabled:opacity-60"
+          className="min-h-11 rounded-full border border-border bg-card px-6 py-3 font-semibold uppercase text-text-base hover:bg-page disabled:opacity-45"
         >
           Limpar fila
         </button>

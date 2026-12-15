@@ -9,7 +9,7 @@ import { describeEntry, formatEntryAmount } from '../account'
 import { listAccountEntries } from '../api/account-api'
 import type { AccountEntry, ListAccountEntriesParams } from '../types/account.types'
 
-const TH_CLASS = 'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
+const TH_CLASS = 'px-5 py-4 text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 const TD_CLASS = 'px-5 py-4 text-sm text-text-base'
 
 /** De 30 em 30, como no App (PP-143). */
@@ -54,12 +54,12 @@ export function AccountEntriesList({
 
   if (query.isError) {
     return (
-      <div role="alert" className="rounded-[28px] border border-border bg-card/40 p-8 text-center">
+      <div role="alert" className="rounded-[28px] border border-border bg-card p-8 text-center">
         <p className="text-sm font-bold text-red-500">{normalizeError(query.error).message}</p>
         <button
           type="button"
           onClick={() => void query.refetch()}
-          className="mt-3 text-sm font-black text-primary cursor-pointer"
+          className="mt-3 text-sm font-semibold text-primary cursor-pointer"
         >
           Tentar de novo
         </button>
@@ -71,10 +71,10 @@ export function AccountEntriesList({
   const columns = showValues ? 4 : 2
 
   return (
-    <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+    <div className="overflow-hidden rounded-[28px] border border-border bg-card">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-left">
-          <thead className="bg-page/60 border-b border-border">
+          <thead className="bg-card/60 border-b border-border/60">
             <tr>
               <th className={TH_CLASS}>Data</th>
               <th className={TH_CLASS}>Descrição</th>
@@ -86,7 +86,7 @@ export function AccountEntriesList({
               )}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/60">
+          <tbody className="divide-y divide-border/50 bg-page">
             {query.isPending ? (
               <tr>
                 <td colSpan={columns} className="px-5 py-8 text-center text-sm text-text-muted">

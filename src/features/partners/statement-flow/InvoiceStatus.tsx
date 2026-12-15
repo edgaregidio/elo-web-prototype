@@ -38,7 +38,7 @@ export function InvoiceStatus({ status }: { status: StatementStatus }) {
 
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-widest ${colorClass}`}
+      className={`inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider ${colorClass}`}
     >
       {label}
     </span>

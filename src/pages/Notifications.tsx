@@ -110,7 +110,7 @@ export function Notifications() {
             aria-controls={PANEL_ID}
             tabIndex={tab === item.id ? 0 : -1}
             onClick={() => setTab(item.id)}
-            className={`whitespace-nowrap border-b-2 px-4 py-3 text-xs font-black uppercase tracking-widest transition-colors cursor-pointer ${
+            className={`whitespace-nowrap border-b-2 px-4 py-3 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
               tab === item.id
                 ? 'border-primary text-primary'
                 : 'border-transparent text-text-muted hover:text-text-base'
@@ -323,7 +323,7 @@ function NotificationInbox() {
                 onClick={() => open(row.original)}
                 aria-label={`Abrir ${row.original.title}`}
                 title="Abrir"
-                className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-bold text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-bold text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
               >
                 <ExternalLink size={14} aria-hidden="true" /> Abrir
               </button>
@@ -335,7 +335,7 @@ function NotificationInbox() {
               type="button"
               onClick={() => markRead(row.original.id)}
               aria-label={`Marcar como lida ${row.original.title}`}
-              className="rounded-xl border border-border px-3 py-2 text-xs font-bold text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+              className="rounded-xl border border-border bg-page px-3 py-2 text-xs font-bold text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
             >
               Marcar como lida
             </button>
@@ -351,7 +351,7 @@ function NotificationInbox() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col lg:flex-row lg:items-center gap-4">
-        <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+        <div className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto">
           {STATUS_OPTIONS.map((option) => (
             <button
               key={option.id}
@@ -400,7 +400,7 @@ function NotificationInbox() {
           <button
             type="button"
             onClick={markSelected}
-            className="lg:ml-auto rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors cursor-pointer"
+            className="lg:ml-auto rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors cursor-pointer"
           >
             Marcar como lidas ({selectedIds.length})
           </button>

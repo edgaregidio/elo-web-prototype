@@ -9,7 +9,7 @@ import type { Voucher } from '../types/voucher.types'
 import { TruncatedText } from '../../../components/list/TruncatedText'
 import { formatCentsBRL, formatDate } from '../../../lib/format'
 
-const TH_CLASS = 'px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
+const TH_CLASS = 'px-6 py-4 text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 const TD_CLASS = 'px-6 py-4 text-sm text-text-base'
 
 /**
@@ -35,7 +35,7 @@ function renderCell(id: ConsumedVoucherColumnId, voucher: Voucher): ReactNode {
   switch (id) {
     case 'code':
       // Sem `canConsumeByCode` a API omite o código (PP-593): traço, sem botão de copiar.
-      return <VoucherCode code={voucher.code} className="font-black" />
+      return <VoucherCode code={voucher.code} className="font-semibold" />
     case 'issuedAt':
       return formatDate(voucher.issuedAt)
     case 'consumedAt':
@@ -68,7 +68,7 @@ function renderCell(id: ConsumedVoucherColumnId, voucher: Voucher): ReactNode {
 }
 
 const CELL_CLASS: Record<ConsumedVoucherColumnId, string> = {
-  code: `${TD_CLASS} font-mono font-black`,
+  code: `${TD_CLASS} font-mono font-semibold`,
   issuedAt: `${TD_CLASS} text-text-muted`,
   consumedAt: `${TD_CLASS} text-text-muted`,
   beneficiary: TD_CLASS,
@@ -181,7 +181,7 @@ export function ConsumedVouchersTable({
     <>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-left">
-          <thead className="bg-page/60 border-b border-border">
+          <thead className="bg-card/60 border-b border-border/60">
             <tr>
               {columns.map((column) => (
                 <th key={column.id} className={TH_CLASS}>
@@ -191,7 +191,7 @@ export function ConsumedVouchersTable({
               {showValues && <th className={`${TH_CLASS} text-right`}>Valor</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/60">
+          <tbody className="divide-y divide-border/50 bg-page">
             {isPending ? (
               Array.from({ length: 6 }, (_, i) => (
                 <tr key={i} data-slot="skeleton-row">
@@ -215,10 +215,10 @@ export function ConsumedVouchersTable({
                       />
                     ))}
                     {showValues && (
-                      <tr data-slot="day-subtotal" className="bg-page/40">
+                      <tr data-slot="day-subtotal" className="bg-page">
                         <td
                           colSpan={columns.length}
-                          className="px-6 py-2 text-xs font-black text-text-muted uppercase tracking-wide"
+                          className="px-6 py-2 text-xs font-semibold text-text-muted uppercase tracking-wide"
                         >
                           Subtotal do dia {group.label}
                           {group.partial && (
@@ -227,7 +227,7 @@ export function ConsumedVouchersTable({
                             </span>
                           )}
                         </td>
-                        <td className="px-6 py-2 text-xs font-black text-text-base text-right">
+                        <td className="px-6 py-2 text-xs font-semibold text-text-base text-right">
                           {/* Dia só de quantitativos: "—", nunca "R$ 0,00" (PP-95). */}
                           {group.rows.every(isQuantitativeReference)
                             ? '—'
@@ -256,14 +256,14 @@ export function ConsumedVouchersTable({
       </div>
 
       {showFooter && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border/60 px-6 py-5 bg-page/40">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border px-6 py-5 bg-page">
           <div />
           <div className="text-right">
-            <p className="text-xs font-black uppercase tracking-widest text-text-muted">
+            <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
               {totalLabel} ({footerCountLabel(totals)})
             </p>
             {showValues && (
-              <p className="text-2xl font-black text-text-base">
+              <p className="text-2xl font-bold text-text-base">
                 {totals?.sumCents !== undefined && !onlyQuantitative(totals)
                   ? formatCentsBRL(totals.sumCents)
                   : '—'}

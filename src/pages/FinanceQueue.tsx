@@ -277,7 +277,7 @@ export function FinanceQueue() {
         subtitle="Fila de extratos para revisão — ações ficam na página de cada extrato."
       />
 
-      <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+      <div className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto">
         {TABS.map((tab, i) => {
           const isActive = (list.filters.status ?? DEFAULT_TAB) === tab.key
           const count = tabCountQueries[i]?.data?.total
@@ -324,14 +324,14 @@ export function FinanceQueue() {
           />
         </label>
         {companyName && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-bold text-primary h-fit mb-0.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary h-fit mb-0.5">
             Empresa: {companyName}
           </span>
         )}
       </div>
 
       {selectedItems.length > 0 && (
-        <div className="flex items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 px-5 py-3">
+        <div className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary/10 px-5 py-3">
           <p className="text-sm font-bold text-primary">
             {selectedItems.length} selecionado{selectedItems.length === 1 ? '' : 's'}
             {canViewMonetaryTotals && <> · {formatCentsBRL(selectedTotalCents)}</>}

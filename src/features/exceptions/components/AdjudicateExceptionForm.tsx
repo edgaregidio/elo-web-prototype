@@ -58,8 +58,8 @@ export function AdjudicateExceptionForm({
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-[28px] border border-border bg-card/40 p-6 shadow-sm">
-      <h2 className="text-lg font-black tracking-tighter text-text-base">Adjudicar</h2>
+    <div className="flex flex-col gap-4 rounded-[28px] border border-border bg-card p-6">
+      <h2 className="text-lg font-semibold tracking-tighter text-text-base">Adjudicar</h2>
 
       {/* Na confirmação os campos travam: o veredito enviado é o que foi
           revisado no aviso. "Voltar" destrava. */}
@@ -84,7 +84,7 @@ export function AdjudicateExceptionForm({
 
       {decision === 'APPROVE_PARTIAL' && (
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-black uppercase tracking-widest text-text-muted">
+          <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
             Valor aprovado (reclamado: {formatCentsBRL(valueClaimedCents)})
           </span>
           <input
@@ -106,7 +106,7 @@ export function AdjudicateExceptionForm({
 
       {(decision === 'REJECT' || decision === 'APPROVE_PARTIAL') && (
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-black uppercase tracking-widest text-text-muted">
+          <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
             Motivo {decision === 'REJECT' ? '(obrigatório)' : '(obrigatório no parcial)'}
           </span>
           <textarea
@@ -134,7 +134,7 @@ export function AdjudicateExceptionForm({
               type="button"
               disabled={submitting}
               onClick={() => setConfirming(false)}
-              className="rounded-2xl border border-border px-5 py-2.5 text-sm font-black text-text-base cursor-pointer disabled:opacity-40"
+              className="rounded-2xl border border-border px-5 py-2.5 text-sm font-semibold text-text-base cursor-pointer disabled:opacity-45"
             >
               Voltar
             </button>
@@ -142,7 +142,7 @@ export function AdjudicateExceptionForm({
               type="button"
               disabled={submitting}
               onClick={submit}
-              className="rounded-2xl bg-red-600 px-5 py-2.5 text-sm font-black text-white cursor-pointer disabled:opacity-40"
+              className="rounded-2xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white cursor-pointer disabled:opacity-45"
             >
               {submitting ? 'Enviando...' : 'Confirmar veredito'}
             </button>
@@ -153,7 +153,7 @@ export function AdjudicateExceptionForm({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-2xl border border-border px-5 py-2.5 text-sm font-black text-text-base cursor-pointer"
+            className="rounded-2xl border border-border px-5 py-2.5 text-sm font-semibold text-text-base cursor-pointer"
           >
             Cancelar
           </button>
@@ -161,7 +161,7 @@ export function AdjudicateExceptionForm({
             type="button"
             disabled={!canSubmit}
             onClick={() => setConfirming(true)}
-            className="rounded-2xl bg-primary px-5 py-2.5 text-sm font-black text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             Adjudicar
           </button>

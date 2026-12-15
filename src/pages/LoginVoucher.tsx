@@ -165,7 +165,7 @@ export function LoginVoucher() {
             <button
               type="submit"
               disabled={isLoggingIn}
-              className="w-full bg-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60 text-white h-16 rounded-xl font-bold text-lg flex items-center justify-center gap-4 transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
+              className="w-full bg-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-45 text-white h-16 rounded-xl font-bold text-lg flex items-center justify-center gap-4 transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
             >
               {isLoggingIn ? 'ENTRANDO...' : 'ENTRAR NO SISTEMA'}
               <ArrowRight size={22} />

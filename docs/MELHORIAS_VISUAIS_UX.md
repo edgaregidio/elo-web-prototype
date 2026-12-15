@@ -7,12 +7,14 @@
 
 ## 1. Diretrizes do Projeto de Melhorias
 
-- **Branch base preservada:** `main` (intacta como referência original).
+- **Tag de referência original da empresa:** `v0-original-empresa` (código original puro antes do mock e antes das melhorias).
+- **Branch estável (baseline com mock):** `main`.
+- **Branch de integração das melhorias:** `develop` (recebe os PRs de `feat/melhorias-visuais-ux`).
 - **Branch de trabalho:** `feat/melhorias-visuais-ux`.
 - **Escopo:** melhoria visual e de usabilidade **incremental** (retoques de hierarquia, espaçamento, legibilidade, consistência de componentes, feedbacks e ergonomia). **Não é uma repaginação completa de layout** — a estrutura geral, identidade visual e regras de negócio/API são preservadas.
 - **Separação de código para entrega à TI:**
-  - Os arquivos sob `src/mocks/` e a flag `VITE_USE_MOCKS` existem **apenas para execução local sem backend** e **não devem** ser portados para o ambiente de produção (ou podem ser ignorados no diff final).
-  - Todas as alterações de UI/UX serão registradas abaixo com caminho exato dos arquivos, motivação, o que mudou e instruções de replicação.
+  - Os arquivos sob `src/mocks/` e a flag `VITE_USE_MOCKS` existem **apenas para execução local sem backend** e **não devem** ser portados para o ambiente de produção.
+  - Todas as alterações reais de UI/UX estão registradas abaixo com caminho exato dos arquivos, motivação, regra de transformação e instruções de replicação.
 
 ---
 
@@ -20,9 +22,13 @@
 
 | # | Etapa / Área | Status | Arquivos principais |
 | :---: | --- | :---: | --- |
-| 00 | Setup de branch e documento vivo de melhorias | Concluído | `docs/MELHORIAS_VISUAIS_UX.md` |
-
-*(Novas etapas serão adicionadas aqui conforme alinharmos e implementarmos cada ponto.)*
+| 00 | Setup de branch, repo pessoal e documento vivo | Concluído | `docs/MELHORIAS_VISUAIS_UX.md` |
+| 01 | Refinamento Tipográfico — Espessuras e Tamanhos (Montserrat) | Concluído | `StatusBadge.tsx`, `DataTable.tsx`, `PageHeader.tsx`, `ReportTable.tsx`, `ListCard.tsx`, `ListToolbar.tsx`, `PaginationControl.tsx`, `Dialog.tsx`, `MiniMetric.tsx`, `InfoRow.tsx`, `Partners.tsx`, `Structure.tsx`, `CompanyBox.tsx`, `UnitBox.tsx`, `PendingPanel.tsx`, `SyncConfig.tsx` + padronização global (122 arquivos) |
+| 02 | Hierarquia de Superfícies — Cards, Inputs, Botões, Chips e Bordas | Concluído | `src/index.css`, `AdminBlock.tsx`, `MonthlyClosing.tsx`, `CompanyBox.tsx`, `UnitBox.tsx`, `PendingPanel.tsx`, `GrantRequests.tsx`, `OptionSelection.tsx`, `ReplayForm.tsx` + varredura global (50 arquivos) |
+| 03 | Alinhamento com Produção (`pp-876` gráficos/sidebar), Tabelas Limpas e Cards Flat (sem sombras) | Concluído | `src/components/charts/*`, `SidebarLeft.tsx`, `ReportTable.tsx`, `DataTable.tsx` + remoção global de sombras de card (53 arquivos) |
+| 04 | Padronização de Tabelas (Tipo A Standalone vs Tipo B em Card) e Variantes de Botões em Cards | Concluído | `HomeWidgets.tsx`, `Profiles.tsx`, `MonthlyClosing.tsx`, `PartnerAccount.tsx`, `AccountEntriesList.tsx`, `NotificationPreferences.tsx`, `ConsumedVouchersTable.tsx`, `VoucherNotificationsTable.tsx`, `VoucherValidationsTable.tsx`, `OptionSelection.tsx`, `PolicySection.tsx` |
+| 05 | Estado Disabled de Botão Primário (`+ Adicionar ID`) e Alinhamento dos Cards de Fechamento Mensal | Concluído | `OptionSelection.tsx`, `MonthlyClosing.tsx` |
+| 06 | Padronização Global (7 itens): `PageHeader`, `border-radius`, Botões Secundários, `<StatusBadge>`, `disabled`, Abas, Respiro e Cards Fechamento | Concluído | `MonthlyClosing.tsx`, `Profiles.tsx`, `GrantRequests.tsx`, `Structure.tsx`, `SyncConfig.tsx`, `TseReplay.tsx`, `AuditPage.tsx`, `ExceptionsPage.tsx`, `DetailedStatement.tsx`, `ReplayForm.tsx` + varredura global (108 arquivos) |
 
 ---
 
@@ -30,8 +36,133 @@
 
 ### Etapa 00 — Preparação do ambiente de melhoria contínua
 - **Data:** 15/12/2026
-- **Objetivo:** isolar o trabalho de melhorias visuais na branch `feat/melhorias-visuais-ux`, preservando a `main` original, e estabelecer este arquivo como registro contínuo para a entrega à TI.
-- **Observação para a TI:** o primeiro commit desta branch (`chore: adiciona modo mock local...`) contém apenas a camada de dados fictícios para rodar o front sem backend. As melhorias reais de UI/UX começam a partir da **Etapa 01**.
+- **Objetivo:** isolar o trabalho de melhorias visuais na branch `feat/melhorias-visuais-ux`, preservando o código original na tag `v0-original-empresa`, e estabelecer este arquivo como registro contínuo para a entrega à TI.
+
+---
+
+### Etapa 01 — Refinamento Tipográfico (Espessuras e Tamanhos)
+- **Data:** 15/12/2026
+- **Restrições preservadas:** **nenhuma cor foi alterada** e **a família da fonte (`Montserrat`) foi mantida intacta**. Alteramos estritamente pesos (`font-weight`), tamanhos (`text-*`) e espaçamento de letras (`tracking-*`) em micro-labels.
+- **Diagnóstico:** A fonte `Montserrat` é geométrica e naturalmente mais larga/robusta que fontes como Inter ou Roboto. O uso massivo de `font-black` (900) e `font-extrabold` (800) — presente em mais de 120 arquivos, incluindo badges de status, cabeçalhos de tabela, células de total em relatórios, títulos de lista e botões — deixava a interface visualmente pesada, "suja" e sem contraste real de hierarquia (tudo parecia em negrito forte ao mesmo tempo).
+
+#### Escala Tipográfica Adotada (Padrão para a TI / IA)
+
+| Papel na Interface | Antes | Depois | Motivo |
+| --- | --- | --- | --- |
+| **Títulos de página (`h1`)** | `text-3xl md:text-4xl font-black tracking-tighter` | `text-2xl md:text-3xl font-bold tracking-tight` | Presença forte e moderna sem exagero do peso 900 |
+| **Títulos de seção / modal (`h2`, `h3`)** | `text-xl`/`text-2xl font-black tracking-tighter` | `text-lg md:text-xl font-semibold tracking-tight` | Hierarquia nítida abaixo do `h1` |
+| **Subtítulos / descrições** | `font-medium` / `font-semibold` | `font-normal` (`text-sm`) | Cria contraste limpo com o título |
+| **Breadcrumbs** | `text-xs font-bold uppercase tracking-widest` | `text-[11px] font-medium uppercase tracking-wider` | Navegação discreta que não compete com o título |
+| **Tags, badges e status (`StatusBadge` e pills `rounded-full`)** | `text-xs font-black` (900) / `font-bold` (700) | `text-[11px] font-semibold` (600) com `px-2.5 py-0.5` | Mais fino, seco e legível em todo o sistema ("Ativo", "Inativo", status de extrato, tags de estrutura/TSE) |
+| **Cabeçalhos de tabela (`th`), incluindo coluna "Ações"** | `text-[10px]`/`text-[11px] font-black uppercase tracking-widest` | `text-[11px] font-semibold uppercase tracking-wider` | Leitura limpa e contemporânea |
+| **Células de tabela (`td`)** | `font-bold` / `font-semibold` em todas as colunas | Coluna principal: `font-semibold` ou `font-medium`; colunas secundárias: `font-normal` | Melhora escaneabilidade e reduz poluição visual |
+| **Linha de Total em Relatórios (`ReportTable` `tfoot`)** | `font-black` (900) sobre linhas `font-bold` (700) | `font-semibold` (600) sobre linhas `font-medium` / `font-normal` | Total continua destacado sem parecer "grosso demais" |
+| **Botões, abas e ações de linha** | `font-black` (900) / `font-bold` (700) | `font-semibold` (primários/abas ativas) e `font-medium` (secundários/abas inativas) | Acabamento mais leve e equilibrado |
+| **KPIs e métricas (`MiniMetric`, `InfoRow`)** | `font-black` (900) em label e valor | Label `text-[11px] font-medium uppercase tracking-wider`; valor `font-semibold` (e `font-bold` em KPIs `text-2xl+`) | Contraste claro entre rótulo e dado |
+| **Paginação (`PaginationControl`)** | `font-bold` / `font-black` | `font-normal` no texto e `font-semibold` apenas nos números | Rodapé discreto e limpo |
+
+#### Principais Arquivos Editados Manualmente
+1. `src/components/list/StatusBadge.tsx` — padroniza todas as tags de status do sistema (`px-2.5 py-0.5 text-[11px] font-semibold`).
+2. `src/components/list/DataTable.tsx` — cabeçalhos `th` (inclusive coluna "Ações") de `font-black tracking-widest` para `font-semibold tracking-wider`; mensagem de lista vazia para `font-medium`.
+3. `src/components/list/ListCard.tsx` — título/destaque para `font-semibold`, labels secundários para `font-semibold tracking-wider`.
+4. `src/components/list/ListToolbar.tsx` — botões, labels de filtro e chips reduzidos de `font-black`/`font-bold` para `font-semibold`/`font-medium`.
+5. `src/components/@core/PageHeader.tsx` — `h1` para `text-2xl md:text-3xl font-bold tracking-tight`, breadcrumb para `text-[11px] font-medium tracking-wider`, subtítulo para `text-sm font-normal`.
+6. `src/components/common/PaginationControl.tsx` — texto base `font-normal` com contadores em `font-semibold`.
+7. `src/components/common/Dialog.tsx` — título `text-lg font-semibold tracking-tight`, corpo `font-normal`.
+8. `src/components/detail/MiniMetric.tsx` e `src/components/detail/InfoRow.tsx` — rótulos `text-[11px] font-medium tracking-wider` e valores `font-semibold`.
+9. `src/features/reports/ReportTable.tsx` — cabeçalhos `font-semibold tracking-wider`, células de corpo `font-medium` (1ª coluna) / `font-normal` (demais) e linha de Total (`tfoot`) `font-semibold`.
+10. `src/pages/Partners.tsx` — hierarquia de colunas (nome `font-semibold`; documento, cidade e segmento `font-normal`; abas `font-semibold`/`font-medium`).
+11. `src/pages/Structure.tsx`, `src/features/structure/CompanyBox.tsx`, `src/features/structure/UnitBox.tsx`, `src/features/structure/PendingPanel.tsx` — títulos de empresa/unidade `font-semibold`, siglas `font-medium`, botões e abas sem `font-black`.
+12. `src/pages/SyncConfig.tsx` — `h1` `font-bold`, `h2` `font-semibold`, descrições `font-normal`, âncoras `font-medium`.
+
+#### Padronização Global Aplicada (`src/**/*.{ts,tsx}`, exceto testes e mocks — 122 arquivos)
+- `font-black` / `font-extrabold` em textos grandes (`text-2xl` a `text-6xl`) → `font-bold`.
+- `font-black` / `font-extrabold` em textos médios/pequenos, botões, tags, tabelas e labels → `font-semibold`.
+- `font-bold` dentro de pills `rounded-full` → `font-semibold`.
+- `uppercase tracking-widest` → `uppercase tracking-wider`.
+
+---
+
+### Etapa 02 — Hierarquia de Superfícies (Cards, Inputs, Botões, Chips e Bordas)
+- **Data:** 15/12/2026
+- **Diagnóstico:** O portal sofria de "choque de superfícies" causado por três fatores combinados:
+  1. Em `src/index.css`, `--color-border` no tema claro era `#f3f4f6` (praticamente invisível sobre `#ffffff` e `#f9fafb`), e `--color-input` (`#f0f0f0` no light / `#1a1a1a` no dark) confundia-se com `--color-card` (`#f9fafb` no light / `#1a1a1a` no dark — literalmente a mesma cor no modo escuro).
+  2. Telas diferentes usavam opacidades arbitrárias (`bg-card/40`, `bg-card/50`, `bg-page/40`, `bg-page/50`, ou nenhum fundo), criando múltiplos tons de cinza e cards "brancos" misturados com cards cinzas (Início, Fechamento Mensal, Estrutura, Solicitações, Sincronização TSE, Reenviar TSE).
+  3. Controles internos aos cards (atalhos do Início, textareas do Reenviar TSE, chips removíveis com `X` no TSE, botões secundários) não se destacavam da superfície do card pai.
+
+#### Arquitetura de 3 Camadas Adotada (`src/index.css`)
+
+| Camada | Token | Light (Antes → Depois) | Dark (Antes → Depois) | Papel |
+| --- | --- | --- | --- | --- |
+| **Camada 0 — Página** | `--color-page` | `#ffffff` (mantido) | `#000000` (mantido) | Fundo principal da tela |
+| **Camada 1 — Card / Container** | `--color-card` | `#f9fafb` → `#f4f5f7` | `#1a1a1a` → `#141417` | Superfície padrão de **todos** os cards, containers de tabela e barras de abas (`bg-card`) |
+| **Camada 2 — Controles dentro do Card** | `--color-input` / `bg-page` | `#f0f0f0` → `#ffffff` | `#1a1a1a` → `#222227` | Inputs, textareas, selects, botões secundários, atalhos, sub-cards e chips com `X` |
+| **Bordas** | `--color-border` | `#f3f4f6` → `#e2e5ea` | `#262626` → `#2b2b30` | Delimitação limpa e nítida em todos os cards, tabelas, botões e inputs |
+
+#### Principais Correções Aplicadas
+1. `src/index.css` — atualização dos tokens `--color-card`, `--color-input` e `--color-border` (Light e Dark).
+2. `src/pages/home/AdminBlock.tsx` — botões de atalho (PJ, Casais, Funcionários, Relatórios, Usuários) alterados de `bg-page/40` para `bg-page border-border shadow-2xs font-semibold`, destacando-se claramente dentro do card.
+3. `src/pages/MonthlyClosing.tsx` — os 7 cards de etapa no topo ganharam `bg-card` quando inativos (antes ficavam transparentes/brancos).
+4. `src/features/structure/CompanyBox.tsx`, `UnitBox.tsx`, `PendingPanel.tsx` — `CompanyBox` e cards de `PendingPanel` padronizados em `bg-card border-border`; `UnitBox` (sub-card interno) e botões secundários em `bg-page border-border`.
+5. `src/pages/GrantRequests.tsx` — container principal e barra de abas padronizados em `bg-card border-border`; botões secundários (`Recusar`, `Cancelar pedido`) em `bg-page border-border`.
+6. `src/features/sync-config/components/OptionSelection.tsx` — chips removíveis (`OptionChips` com `X`) alterados para `bg-page border-border shadow-2xs font-medium` (contraste limpo contra o card cinza); botão `Adicionar ID` em `bg-page`.
+7. `src/features/sync-ops/components/ReplayForm.tsx` — `fieldBox` (`select`, `textarea` de Chaves do TSE e `textarea` de Motivo) alterado de `bg-card` (mesma cor do card!) para `bg-input border-border font-normal outline-none focus:border-primary`.
+8. **Varredura Global (50 arquivos em `src/`):** eliminadas opacidades inconsistentes (`bg-card/20..80` → `bg-card`, `bg-page/40..60` → `bg-page`, `border-border/40..60` → `border-border`) para garantir um único padrão visual de ponta a ponta.
+
+---
+
+### Etapa 03 — Alinhamento com Produção (`pp-876`), Tabelas Limpas e Remoção de Sombras de Cards
+- **Data:** 15/12/2026
+- **Contexto:** A `main` recebida no `.zip` estava no commit `3e428316`, anterior ao merge da branch de produção `release/pp-876-ajustes-interface-graficos` (que trouxe os gráficos responsivos do `visx` com tooltips/eixos corrigidos e o scroll vertical da sidebar).
+- **Alterações aplicadas:**
+  1. **Alinhamento com produção (`release/pp-876-ajustes-interface-graficos`):** incorporados os 6 commits de gráficos responsivos, tooltips, estados unificados (`PP-878`) e ajustes da sidebar (`PP-877`), corrigindo os rótulos/eixos quebrados nos gráficos de Relatórios.
+  2. **Tabelas limpas (`ReportTable.tsx` e `DataTable.tsx`):** container de tabela com superfície contínua `bg-page` e divisores sutis (`border-border/40` / `divide-border/50`) em vez de grades escuras pesadas entre todas as linhas, mantendo o visual leve de produção com a tipografia refinada da Etapa 01.
+  3. **Cards 100% flat (sem sombras):** removidas todas as classes `shadow-2xs`, `shadow-xs`, `shadow-sm` e `shadow-md` de cards/containers em 53 arquivos (mantendo `shadow-lg`/`shadow-2xl` apenas em overlays flutuantes como modais, popovers e tooltips).
+
+---
+
+### Etapa 04 — Padrão de Tabelas (2 Variantes de Design System) e Botões dentro de Cards
+- **Data:** 15/12/2026
+- **Diagnóstico:** Havia 4 combinações diferentes de cores de cabeçalho/corpo de tabela entre telas (tabelas invertidas com topo branco e corpo cinza fora de card, ou topo branco e corpo cinza dentro de card), além de botões dentro de cards que chocavam com o fundo (`Unidades` em `PolicySection`) ou não davam feedback claro quando habilitados (`+ Adicionar ID` em `OptionSelection`).
+
+#### Especificação de Tabelas para o Design System
+
+| Variante | Quando usar | Cabeçalho (`thead`) | Corpo (`tbody`) | Rodapé (`tfoot` / paginação) |
+| --- | --- | --- | --- | --- |
+| **Tipo A — Tabela Standalone (Default)** | Tabelas direto sobre o fundo da página (`bg-page`): `DataTable`, `Profiles`, `MonthlyClosing`, `PartnerAccount`, `AccountEntriesList`, `NotificationPreferences`, `ConsumedVouchersTable` | `bg-card/60 border-b border-border/60` (cinza suave) | `bg-page divide-y divide-border/50` (branco limpo) | `bg-card border-t border-border/60` (cinza suave) |
+| **Tipo B — Tabela Embutida em Card** | Tabelas dentro de um card `bg-card`: `ReportTable`, `HomeWidgets` (Últimos Vouchers), `VoucherNotificationsTable`, `VoucherValidationsTable` | `bg-page border-b border-border/60` (folha branca contínua) | `bg-page divide-y divide-border/40` (branco limpo dentro de `rounded-2xl border border-border/60 bg-page`) | `bg-card/50 border-t border-border/70` (quando há linha Total) |
+
+#### Especificação de Botões dentro de Cards (`bg-card`)
+
+| Variante | Quando usar | Classes padrão |
+| --- | --- | --- |
+| **Primário (ação ativa / Adicionar habilitado)** | Confirmações e botões de ação acoplados a inputs quando válidos (ex.: `+ Adicionar ID` preenchido em `OptionSelection.tsx`) | `border-primary bg-primary text-white hover:bg-primary-hover` (quando vazio/disabled: `border-border bg-page text-text-muted opacity-50 cursor-not-allowed`) |
+| **Primário Outline** | Ação principal secundária em linha de card (ex.: `Editar sincronização` em `PolicySection.tsx`) | `rounded-xl border border-primary/70 bg-page text-primary hover:bg-primary/5 hover:border-primary` |
+| **Secundário Neutro** | Ação de apoio / toggle em linha de card (ex.: `Unidades` em `PolicySection.tsx`, `Recusar`, `Cancelar`) | `rounded-xl border border-border bg-page text-text-base hover:border-primary/50 hover:text-primary` |
+
+---
+
+### Etapa 05 — Estado Disabled do Botão Primário e Alinhamento dos Cards de Fechamento Mensal
+- **Data:** 15/12/2026
+- **Alterações aplicadas:**
+  1. **Botão Primário Desabilitado consistente (`OptionSelection.tsx` — `+ Adicionar ID`):** passou a manter a identidade visual de botão primário (`bg-primary text-white`) com opacidade reduzida quando desabilitado (`disabled:opacity-45 disabled:cursor-not-allowed`), igual a `Revisar e reenviar` (`ReplayForm`) e `Processar configuração` (`GlobalFilterSection`). Elimina a ambiguidade de botões primários desabilitados ficarem brancos em algumas telas e roxos opacos em outras.
+  2. **Alinhamento estrutural dos 7 cards de etapa (`MonthlyClosing.tsx`):** cada card passou a usar `flex h-full min-h-[120px] flex-col justify-between rounded-2xl p-4`, com título alinhado no topo (`leading-snug`), contagem no meio (`text-2xl font-bold leading-none tabular-nums`) e valor `R$` sempre alinhado na base (`text-xs font-medium tabular-nums`), mantendo alinhamento horizontal uniforme mesmo quando o rótulo quebra em 2–3 linhas.
+
+---
+
+### Etapa 06 — Padronização Global (Os 7 Pilares do Design System)
+- **Data:** 15/12/2026
+- **Alterações aplicadas:**
+  1. **Alinhamento perfeito nos 7 cards de Fechamento Mensal (`MonthlyClosing.tsx`):** o número grande (`count`) e o valor `R$` foram agrupados em um único bloco inferior (`<div className="mt-auto pt-3">`), garantindo que tanto o contador quanto o valor fiquem alinhados na mesma linha horizontal em todos os 7 cards independentemente de o título quebrar em 1, 2 ou 3 linhas.
+  2. **Cabeçalhos unificados com `<PageHeader>`:** migradas `Profiles`, `GrantRequests`, `Structure`, `SyncConfig`, `TseReplay`, `AuditPage`, `ExceptionsPage`, `MonthlyClosing` e `DetailedStatement` para usar `<PageHeader>` com breadcrumb (`Início › ...`), título `h1` (`text-2xl md:text-3xl font-bold tracking-tight`) e subtítulo `text-sm font-normal`.
+  3. **Raios de borda (`border-radius`) unificados (108 arquivos):**
+     - **Cards e containers:** `rounded-[28px]` e `rounded-3xl` → **`rounded-2xl`** (16px).
+     - **Botões primários e inputs:** `rounded-2xl` em botões `bg-primary` → **`rounded-xl`** (12px).
+     - **Badges/pills e avatares:** mantidos em `rounded-full`.
+  4. **Botões secundários dentro de cards:** todos os botões `border border-border px-3` que estavam transparentes sobre `bg-card` passaram a usar `bg-page` (`PartnerClosingCard`, `PartnerSettingsPanel`, `Structure`, `StatementWindows`, `Notifications`, `GavUserPage`, `ColumnsPopover`, `ValueOptionsField`).
+  5. **Badges migrados para `<StatusBadge>`:** `Profiles.tsx` (`Fixo`/`Editável`) e `GrantRequests.tsx` (`Pendente`/`Aprovado`/`Recusado`/`Expirado`/`Cancelado`) agora usam `<StatusBadge>` oficial em vez de `<span>` customizados.
+  6. **Estado `disabled` unificado:** todas as opacidades divergentes (`disabled:opacity-40/50/60`) padronizadas para **`disabled:opacity-45`** (e `disabled:cursor-not-allowed` garantido em `ReplayForm.tsx` e botões primários).
+  7. **Abas e largura de página padronizadas:** âncoras de `SyncConfig.tsx` padronizadas com sub-navegação `border-b-2` (igual `Structure.tsx`), e removido `max-w-7xl mx-auto` isolado de `SyncConfig.tsx` para manter a mesma largura e respiro (`flex flex-col gap-6 pb-10 px-1`) das demais telas.
 
 ---
 
@@ -39,6 +170,6 @@
 
 > Esta seção será consolidada ao final de todas as etapas, após aprovação final, contendo:
 > - Lista completa de arquivos de código alterados (excluindo `src/mocks/`);
-> - Tokens/estilos globais atualizados (`src/index.css`, etc.);
+> - Tokens/estilos globais atualizados;
 > - Componentes compartilhados modificados;
 > - Checklist de validação (`npx tsc -b`, testes unitários, responsividade e tema claro/escuro).

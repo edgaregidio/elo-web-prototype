@@ -79,11 +79,11 @@ export function InvoiceUploadCard({
   return (
     <section
       aria-labelledby="invoice-upload-title"
-      className="flex flex-col gap-3 rounded-3xl border border-border bg-card/40 p-5"
+      className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5"
     >
       <h2
         id="invoice-upload-title"
-        className="text-[11px] font-black uppercase tracking-widest text-text-muted"
+        className="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
       >
         Nota fiscal
       </h2>
@@ -94,7 +94,7 @@ export function InvoiceUploadCard({
           <button
             type="button"
             onClick={upload.retrySubmit}
-            className="text-sm font-black text-primary cursor-pointer"
+            className="text-sm font-semibold text-primary cursor-pointer"
           >
             Repetir envio
           </button>
@@ -142,14 +142,14 @@ export function InvoiceUploadCard({
               setConfirming(false)
               if (file) upload.upload(file)
             }}
-            className="text-sm font-black text-primary cursor-pointer"
+            className="text-sm font-semibold text-primary cursor-pointer"
           >
             Confirmar envio
           </button>
           <button
             type="button"
             onClick={() => setConfirming(false)}
-            className="text-sm font-black text-text-muted cursor-pointer"
+            className="text-sm font-semibold text-text-muted cursor-pointer"
           >
             Cancelar
           </button>
@@ -164,7 +164,7 @@ export function InvoiceUploadCard({
           if (resend) setConfirming(true)
           else upload.upload(file)
         }}
-        className="inline-flex items-center gap-2 self-start rounded-2xl bg-primary px-4 py-2 text-sm font-black text-white disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+        className="inline-flex items-center gap-2 self-start rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
       >
         {upload.isPending ? (
           <Loader2 size={16} className="animate-spin" aria-hidden="true" />

@@ -30,7 +30,7 @@ export function CompanyBox({ company, expanded, onToggle }: CompanyBoxProps) {
   return (
     <div
       id={`company-box-${company.id}`}
-      className="rounded-[28px] border border-border bg-card/40 p-5 md:p-6 shadow-sm"
+      className="rounded-[28px] border border-border bg-card p-5 md:p-6"
     >
       <button
         type="button"
@@ -45,10 +45,10 @@ export function CompanyBox({ company, expanded, onToggle }: CompanyBoxProps) {
             <ChevronRight size={18} className="mt-1 shrink-0 text-text-muted" />
           )}
           <div className="min-w-0">
-            <p className="font-black text-text-base truncate">
+            <p className="text-sm font-semibold text-text-base truncate">
               {company.name}
               {company.acronym && (
-                <span className="ml-2 text-xs font-bold text-text-muted">{company.acronym}</span>
+                <span className="ml-2 text-xs font-medium text-text-muted">{company.acronym}</span>
               )}
             </p>
             {company.document && (
@@ -66,19 +66,19 @@ export function CompanyBox({ company, expanded, onToggle }: CompanyBoxProps) {
       {expanded && (
         <div className="mt-4 space-y-3 pl-6">
           {unitsQuery.isPending && (
-            <p role="status" className="text-xs font-bold text-text-muted">
+            <p role="status" className="text-xs font-medium text-text-muted">
               Carregando salas...
             </p>
           )}
           {unitsQuery.isError && (
             <div>
-              <p role="alert" className="text-xs font-bold text-red-500">
+              <p role="alert" className="text-xs font-medium text-red-500">
                 Não foi possível carregar as salas.
               </p>
               <button
                 type="button"
                 onClick={() => void unitsQuery.refetch()}
-                className="mt-2 text-xs font-black text-primary cursor-pointer"
+                className="mt-2 text-xs font-semibold text-primary cursor-pointer"
               >
                 Tentar novamente
               </button>

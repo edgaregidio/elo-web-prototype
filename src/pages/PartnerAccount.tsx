@@ -37,7 +37,7 @@ import { TruncatedText } from '../components/list/TruncatedText'
 import { queryKeys } from '../lib/query/query-keys'
 import { useListState } from '../hooks/use-list-state'
 
-const TH_CLASS = 'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
+const TH_CLASS = 'px-5 py-4 text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 const TD_CLASS = 'px-5 py-4 text-sm text-text-base'
 const SELECT_CLASS =
   'rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base'
@@ -106,7 +106,7 @@ function EntryRow({
       </td>
       <td className={TD_CLASS}>
         <span
-          className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
+          className={`rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-wider ${
             entry.direction === 'CREDIT'
               ? 'bg-emerald-500/10 text-emerald-600'
               : 'bg-red-500/10 text-red-500'
@@ -118,7 +118,7 @@ function EntryRow({
       {showValues && (
         <td className={`${TD_CLASS} text-right font-bold`}>
           {amount ?? (
-            <span className="text-xs font-black uppercase tracking-wide text-text-muted">
+            <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">
               {COURTESY_LABEL}
             </span>
           )}
@@ -283,7 +283,7 @@ export function PartnerAccount() {
       <header className="flex flex-col gap-4">
         <Link
           to={backTo}
-          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
+          className="inline-flex w-fit items-center gap-2 text-xs font-semibold uppercase tracking-wider text-text-muted hover:text-primary transition-colors"
         >
           <ArrowLeft size={16} />
           {backLabel}
@@ -291,12 +291,12 @@ export function PartnerAccount() {
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
           <div>
-            <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+            <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base">
               Conta do parceiro
             </h1>
             <p className="text-sm md:text-base text-text-muted font-medium mt-1">
               {partnerName ? (
-                <span className="font-black text-text-base">{partnerName} — </span>
+                <span className="font-semibold text-text-base">{partnerName} — </span>
               ) : null}
               {scoped
                 ? 'Cada entrada e saída do seu recorte, como um extrato bancário.'
@@ -309,7 +309,7 @@ export function PartnerAccount() {
               <button
                 type="button"
                 onClick={() => setAdjusting(true)}
-                className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-3 text-sm font-black text-white cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white cursor-pointer"
               >
                 <Plus size={18} /> Lançar ajuste
               </button>
@@ -318,7 +318,7 @@ export function PartnerAccount() {
               type="button"
               onClick={() => void handleExport('pdf')}
               disabled={exporting !== null}
-              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {exporting === 'pdf' ? (
                 <Loader2 size={18} className="animate-spin" />
@@ -331,7 +331,7 @@ export function PartnerAccount() {
               type="button"
               onClick={() => void handleExport('xlsx')}
               disabled={exporting !== null}
-              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {exporting === 'xlsx' ? (
                 <Loader2 size={18} className="animate-spin" />
@@ -360,7 +360,7 @@ export function PartnerAccount() {
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1">
-          <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
             Mês
           </span>
           <input
@@ -372,7 +372,7 @@ export function PartnerAccount() {
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
             Tipo
           </span>
           <select
@@ -390,7 +390,7 @@ export function PartnerAccount() {
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
             Direção
           </span>
           <select
@@ -413,7 +413,7 @@ export function PartnerAccount() {
         <div
           data-slot="account-error"
           role="alert"
-          className="rounded-[28px] border border-border bg-card/40 p-10 text-center"
+          className="rounded-[28px] border border-border bg-card p-10 text-center"
         >
           <p className="text-sm font-bold text-red-500">{readError}</p>
           <button
@@ -422,7 +422,7 @@ export function PartnerAccount() {
               void summaryQuery.refetch()
               void entriesQuery.refetch()
             }}
-            className="mt-3 text-sm font-black text-primary cursor-pointer"
+            className="mt-3 text-sm font-semibold text-primary cursor-pointer"
           >
             Tentar novamente
           </button>
@@ -432,17 +432,17 @@ export function PartnerAccount() {
           {summaryQuery.isPending || summaryQuery.isPlaceholderData ? (
             <div data-slot="summary-skeleton" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {Array.from({ length: 4 }, (_, i) => (
-                <div key={i} className="h-24 rounded-3xl bg-border/60 animate-pulse" />
+                <div key={i} className="h-24 rounded-2xl bg-border/60 animate-pulse" />
               ))}
             </div>
           ) : (
             summaryQuery.data && <AccountSummaryCard summary={summaryQuery.data} />
           )}
 
-          <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+          <div className="overflow-hidden rounded-[28px] border border-border bg-card">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left">
-                <thead className="bg-page/60 border-b border-border">
+                <thead className="bg-card/60 border-b border-border/60">
                   <tr>
                     <th className={TH_CLASS}>Data</th>
                     <th className={TH_CLASS}>Descrição</th>
@@ -451,7 +451,7 @@ export function PartnerAccount() {
                     {showBalance && <th className={`${TH_CLASS} text-right`}>Saldo após</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/60">
+                <tbody className="divide-y divide-border/50 bg-page">
                   {entriesQuery.isPending ? (
                     Array.from({ length: 6 }, (_, i) => (
                       <tr key={i} data-slot="skeleton-row">

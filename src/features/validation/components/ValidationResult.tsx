@@ -28,8 +28,8 @@ const TONES: Record<OutcomeTone, string> = {
 
 export function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex flex-col items-start gap-1 py-2 border-b border-border/50 last:border-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-      <dt className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</dt>
+    <div className="flex flex-col items-start gap-1 py-2 border-b border-border last:border-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <dt className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">{label}</dt>
       <dd className="min-w-0 break-words text-sm font-bold text-text-base sm:text-right">
         {value}
       </dd>
@@ -108,7 +108,7 @@ export function ValidationResult({
           <Icon size={20} aria-hidden="true" />
         </div>
         <div className="min-w-0">
-          <h2 className="text-base font-black text-text-base break-words">{copy.title}</h2>
+          <h2 className="text-base font-semibold text-text-base break-words">{copy.title}</h2>
           <p className="text-sm font-medium text-text-muted">{copy.subtitle}</p>
           {!copy.hidesVoucher && benefit && (
             <p className="text-sm font-bold text-text-base break-words">{benefit}</p>
@@ -122,7 +122,7 @@ export function ValidationResult({
     <section
       role="status"
       data-outcome={result.outcome}
-      className="rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-sm flex flex-col gap-6"
+      className="rounded-2xl border border-border bg-card p-4 sm:p-6 flex flex-col gap-6"
     >
       <div className="flex items-start gap-4">
         <div
@@ -131,7 +131,7 @@ export function ValidationResult({
           <Icon size={28} aria-hidden="true" />
         </div>
         <div className="min-w-0">
-          <h2 className="text-xl sm:text-2xl font-black text-text-base break-words">
+          <h2 className="text-xl sm:text-2xl font-bold text-text-base break-words">
             {copy.title}
           </h2>
           <p className="text-sm font-medium text-text-muted mt-1">{copy.subtitle}</p>
@@ -139,7 +139,7 @@ export function ValidationResult({
       </div>
 
       {copy.hidesVoucher && copy.guidance && (
-        <p className="rounded-2xl bg-page/50 border border-border/50 p-4 text-sm text-text-muted">
+        <p className="rounded-2xl bg-page border border-border p-4 text-sm text-text-muted">
           {copy.guidance}
         </p>
       )}
@@ -176,7 +176,7 @@ export function ValidationResult({
             type="button"
             data-primary-action
             onClick={onConclude}
-            className="min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-black uppercase"
+            className="min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-semibold uppercase"
           >
             Concluir entrega
           </button>
@@ -186,7 +186,7 @@ export function ValidationResult({
           type="button"
           data-primary-action
           onClick={onRetry}
-          className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-black uppercase"
+          className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-semibold uppercase"
         >
           Tentar novamente
         </button>

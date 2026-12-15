@@ -35,7 +35,7 @@ interface AdditionalPermissionsSectionProps {
 const MAX_REASON = 200
 
 const buttonBase =
-  'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50'
+  'flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-45'
 
 /**
  * PP-370 — "Permissões adicionais" de uma conta da central: o que ela tem ALÉM
@@ -159,7 +159,7 @@ export function AdditionalPermissionsSection({
   return (
     <div>
       <div>
-        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+        <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
           Permissões adicionais
         </h2>
         <p className="mt-1 text-sm font-medium text-text-muted">
@@ -350,7 +350,7 @@ function AdditionalRow({
             <h4 className="break-words text-sm font-bold text-text-base">{label}</h4>
             {channel && <PermissionChannelBadge channel={channel} />}
             {grant.coveredByProfile && (
-              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400">
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400">
                 Coberta pelo perfil
               </span>
             )}
@@ -373,7 +373,7 @@ function AdditionalRow({
           aria-label={`Revogar ${label}`}
           disabled={busy}
           onClick={() => onRevoke(label)}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-bold text-text-muted transition-all hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-bold text-text-muted transition-all hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-45"
         >
           <Ban size={14} /> Revogar
         </button>

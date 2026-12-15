@@ -57,8 +57,8 @@ export function UserDadosTab() {
 
   return (
     <form id="user-dados-form" noValidate onSubmit={handleSubmitDados} className="space-y-6">
-      <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-        <h2 className="mb-6 text-lg font-black uppercase tracking-tighter text-text-base">
+      <div className="rounded-2xl border border-border bg-card p-8">
+        <h2 className="mb-6 text-lg font-semibold uppercase tracking-tighter text-text-base">
           Dados do Usuário
         </h2>
 
@@ -83,7 +83,7 @@ export function UserDadosTab() {
                     ? `Estabelecimento do operador (${operatorEstablishmentId(currentUser)!.slice(0, 8)})`
                     : 'GAV Central / Própria empresa')
                 }
-                className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
+                className="h-12 w-full rounded-xl border border-border bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
               />
             ) : isGavCentral ? (
               <input
@@ -91,7 +91,7 @@ export function UserDadosTab() {
                 readOnly
                 disabled
                 value="GAV Central (Todas as empresas)"
-                className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
+                className="h-12 w-full rounded-xl border border-border bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
               />
             ) : (
               <Combobox
@@ -242,7 +242,7 @@ export function UserDadosTab() {
                 }`}
               >
                 <span
-                  className={`flex h-5 w-5 transform items-center justify-center rounded-full bg-white shadow-md transition-transform duration-300 ${
+                  className={`flex h-5 w-5 transform items-center justify-center rounded-full bg-white transition-transform duration-300 ${
                     form.isPagana ? 'translate-x-6' : 'translate-x-1'
                   }`}
                 />
@@ -253,15 +253,15 @@ export function UserDadosTab() {
       </div>
 
       {isEditing && (
-        <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+        <div className="rounded-2xl border border-border bg-card p-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div>
               <div className="flex items-center gap-3">
-                <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+                <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
                   Status do Usuário
                 </h2>
                 <span
-                  className={`rounded-lg px-3 py-1 text-[10px] font-black uppercase ${
+                  className={`rounded-lg px-3 py-1 text-[10px] font-semibold uppercase ${
                     form.isActive ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'
                   }`}
                 >
@@ -281,7 +281,7 @@ export function UserDadosTab() {
               }`}
             >
               <span
-                className={`flex h-6 w-6 transform items-center justify-center rounded-full bg-white text-slate-800 shadow-md transition-transform duration-300 ${
+                className={`flex h-6 w-6 transform items-center justify-center rounded-full bg-white text-slate-800 transition-transform duration-300 ${
                   form.isActive ? 'translate-x-7' : 'translate-x-1'
                 }`}
               >
@@ -306,7 +306,7 @@ export function UserDadosTab() {
         <button
           type="submit"
           disabled={(isEditing && !userQuery.data) || operatorScopeUnknown || generating || saving}
-          className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-2xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
+          className="flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 items-center justify-center gap-3 bg-primary hover:bg-primary-hover text-white px-8 py-4 rounded-xl font-bold transition-all shadow-xl shadow-primary/20 active:scale-95 text-sm md:text-base"
         >
           Salvar
         </button>

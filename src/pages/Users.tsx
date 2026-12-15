@@ -220,7 +220,7 @@ export function Users() {
             <button
               type="button"
               onClick={() => navigate('/usuarios/novo')}
-              className="rounded-2xl border border-border px-5 py-3 text-sm font-black"
+              className="rounded-2xl border border-border px-5 py-3 text-sm font-semibold"
             >
               Novo usuário parceiro
             </button>
@@ -228,7 +228,7 @@ export function Users() {
               <button
                 type="button"
                 onClick={() => navigate('/usuarios/gav/novo')}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors"
               >
                 <Plus size={18} /> Novo usuário GAV
               </button>
@@ -241,7 +241,7 @@ export function Users() {
         list={list}
         searchPlaceholder="Nome, e-mail, perfil ou parceiro..."
         quickFilters={
-          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+          <div className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto">
             {[
               { id: 'ALL', label: 'Todos' },
               { id: 'true', label: 'Ativos' },

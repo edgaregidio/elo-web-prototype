@@ -107,7 +107,7 @@ export function Extratos() {
         subtitle="O histórico mensal do seu estabelecimento."
       />
       {showTotal && (
-        <p className="text-sm font-black text-text-base" aria-live="polite">
+        <p className="text-sm font-semibold text-text-base" aria-live="polite">
           Total acumulado {formatCentsBRL(totalCents)}
         </p>
       )}

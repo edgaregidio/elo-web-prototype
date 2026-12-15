@@ -36,7 +36,7 @@ export function RejectionReasonPopover({
         data-slot="rejection-reason"
         className="z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] max-h-80 overflow-y-auto rounded-2xl border border-border bg-card p-4 text-left shadow-xl"
       >
-        <p className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           Motivo da rejeição
         </p>
         <p className="mt-2 text-sm text-text-base whitespace-pre-wrap break-words">

@@ -5,15 +5,15 @@
 @theme {
   --font-sans: 'Montserrat', sans-serif;
 
-  /* Cores Light (Baseadas no seu esquema) */
+  /* Cores Light (Hierarquia de superfícies: page -> card -> input/elemento elevado) */
   --color-page: #ffffff;
-  --color-card: #f9fafb;
+  --color-card: #f4f5f7;
   --color-text-base: #1f1f1f;
   --color-text-muted: #6b7280;
   --color-primary: #820ad1;
   --color-primary-hover: #9b36e0;
-  --color-border: #f3f4f6;
-  --color-input: #f0f0f0;
+  --color-border: #e2e5ea;
+  --color-input: #ffffff;
 
   /* Referência quantitativa (PP-95): brinde sem valor. Azul, que nenhum status usa. */
   --color-quantitative: #0369a1;
@@ -31,13 +31,13 @@
 
 .dark {
   --color-page: #000000;
-  --color-card: #1a1a1a;
+  --color-card: #141417;
   --color-text-base: #ffffff;
   --color-text-muted: #a3a3a3;
   --color-primary: #820ad1;
   --color-primary-hover: #6a08aa;
-  --color-border: #262626;
-  --color-input: #1a1a1a;
+  --color-border: #2b2b30;
+  --color-input: #222227;
   --color-quantitative: #38bdf8;
 
   /* Os mesmos três matizes, com o passo do escuro (validado contra #1a1a1a). */

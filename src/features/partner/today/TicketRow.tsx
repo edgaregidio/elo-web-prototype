@@ -26,13 +26,13 @@ export function TicketRow({ voucher }: { voucher: Voucher }) {
       >
         <time
           dateTime={voucher.consumedAt ?? undefined}
-          className="shrink-0 text-lg font-black tabular-nums text-text-base"
+          className="shrink-0 text-lg font-semibold tabular-nums text-text-base"
         >
           {formatTimeSaoPaulo(voucher.consumedAt)}
         </time>
         <span className="flex min-w-0 flex-1 flex-col">
           {client && (
-            <span className="break-words text-sm font-black text-text-base">{client}</span>
+            <span className="break-words text-sm font-semibold text-text-base">{client}</span>
           )}
           <span className="break-words text-sm text-text-muted">{benefit ?? 'Brinde'}</span>
           {voucher.code && <VoucherCode code={voucher.code} copyable={false} />}

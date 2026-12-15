@@ -76,12 +76,12 @@ export function PhoneForm() {
   return (
     <section
       aria-labelledby="account-phone-title"
-      className="rounded-3xl border border-border bg-card p-8 shadow-sm"
+      className="rounded-2xl border border-border bg-card p-8"
     >
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <h2
           id="account-phone-title"
-          className="text-lg font-black uppercase tracking-tighter text-text-base"
+          className="text-lg font-semibold uppercase tracking-tighter text-text-base"
         >
           Telefone de contato
         </h2>
@@ -106,7 +106,7 @@ export function PhoneForm() {
         <button
           type="submit"
           disabled={save.isPending}
-          className="self-end cursor-pointer bg-primary hover:bg-primary-hover disabled:opacity-60 text-white px-8 py-3 rounded-2xl font-bold"
+          className="self-end cursor-pointer bg-primary hover:bg-primary-hover disabled:opacity-45 text-white px-8 py-3 rounded-xl font-bold"
         >
           Salvar telefone
         </button>
@@ -122,7 +122,7 @@ export function PhoneForm() {
                 type="button"
                 onClick={() => setConfirmingRemoval(false)}
                 disabled={save.isPending}
-                className="cursor-pointer rounded-2xl border border-border px-6 py-3 font-bold text-text-base disabled:opacity-60"
+                className="cursor-pointer rounded-2xl border border-border px-6 py-3 font-bold text-text-base disabled:opacity-45"
               >
                 Cancelar
               </button>
@@ -130,7 +130,7 @@ export function PhoneForm() {
                 type="button"
                 onClick={() => save.mutate(null)}
                 disabled={save.isPending}
-                className="cursor-pointer rounded-2xl bg-red-600 px-6 py-3 font-bold text-white hover:bg-red-700 disabled:opacity-60"
+                className="cursor-pointer rounded-2xl bg-red-600 px-6 py-3 font-bold text-white hover:bg-red-700 disabled:opacity-45"
               >
                 Remover telefone
               </button>

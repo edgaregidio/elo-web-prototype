@@ -172,8 +172,8 @@ export function UserGrantsPanel({
 
   if (isEditingSelf && variant === 'manage') {
     return (
-      <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">Concessões</h2>
+      <section className="rounded-2xl border border-border bg-card p-8">
+        <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">Concessões</h2>
         <p className="mt-3 text-sm font-medium text-text-muted">
           As próprias concessões não podem ser alteradas nesta tela. Peça a outro administrador.
         </p>
@@ -190,8 +190,8 @@ export function UserGrantsPanel({
       : grants
 
   return (
-    <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
-      <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+    <section className="rounded-2xl border border-border bg-card p-5 sm:p-8 min-w-0">
+      <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
         {variant === 'manage' ? 'Concessões' : 'Histórico de concessões'}
       </h2>
 
@@ -199,7 +199,7 @@ export function UserGrantsPanel({
         <div className="mt-5 grid gap-4 lg:grid-cols-2">
           <div className="flex flex-col justify-between rounded-2xl border border-border bg-input/25 p-5">
             <div>
-              <h3 className="text-sm font-black text-text-base">Conceder permissão avulsa</h3>
+              <h3 className="text-sm font-semibold text-text-base">Conceder permissão avulsa</h3>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <label className="block text-xs font-bold text-text-muted">
                   Permissão
@@ -236,7 +236,7 @@ export function UserGrantsPanel({
                 type="button"
                 disabled={!permissionGrantFlag || grantPermissionMutation.isPending}
                 onClick={() => grantPermissionMutation.mutate()}
-                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Plus size={16} /> Conceder permissão
               </button>
@@ -311,7 +311,7 @@ export function UserGrantsPanel({
               </div>
               <div className="flex items-center justify-between gap-4 shrink-0">
                 <div className="flex flex-col items-end gap-1">
-                  <span className="text-xs font-extrabold">{statusLabel}</span>
+                  <span className="text-xs font-semibold">{statusLabel}</span>
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-text-muted">
                     <Calendar size={12} /> {dateText}
                   </span>

@@ -102,7 +102,7 @@ export function EquipeDetalhe() {
       {header(displayName)}
       <section
         aria-label="Dados do operador"
-        className="flex max-w-xl flex-col gap-3 rounded-3xl border border-border bg-card p-6 shadow-sm"
+        className="flex max-w-xl flex-col gap-3 rounded-2xl border border-border bg-card p-6"
       >
         <div className="flex flex-wrap gap-1.5">
           {teamBadges(member).map((badge) => (
@@ -147,9 +147,9 @@ export function EquipeDetalhe() {
       {establishmentId && <OperatorToggles establishmentId={establishmentId} member={member} />}
       <section
         aria-label="Senha do operador"
-        className="flex max-w-xl flex-col gap-3 rounded-3xl border border-border bg-card p-6 shadow-sm"
+        className="flex max-w-xl flex-col gap-3 rounded-2xl border border-border bg-card p-6"
       >
-        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">Senha</h2>
+        <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">Senha</h2>
         {!member.email && (
           <div role="note" className="flex flex-col items-start gap-2">
             <p className="text-sm font-semibold text-text-muted">
@@ -169,7 +169,7 @@ export function EquipeDetalhe() {
             type="button"
             disabled={!member.email}
             onClick={() => setPasswordDialog('require')}
-            className="cursor-pointer rounded-xl border border-border px-4 py-2 text-sm font-bold text-text-base hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer rounded-xl border border-border px-4 py-2 text-sm font-bold text-text-base hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-45"
           >
             Exigir nova senha
           </button>
@@ -181,7 +181,7 @@ export function EquipeDetalhe() {
               !member.active ? 'Ative a conta antes de gerar uma senha temporária.' : undefined
             }
             onClick={() => setPasswordDialog('temporary')}
-            className="cursor-pointer rounded-xl border border-border px-4 py-2 text-sm font-bold text-text-base hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer rounded-xl border border-border px-4 py-2 text-sm font-bold text-text-base hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-45"
           >
             Gerar senha temporária
           </button>

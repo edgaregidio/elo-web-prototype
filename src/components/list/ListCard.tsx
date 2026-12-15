@@ -110,10 +110,10 @@ export function ListCard<T extends RowData>({ row, onRowClick, getRowHref }: Lis
   return (
     <div
       onClick={isClickable ? handleClick : undefined}
-      className={`rounded-2xl border border-border bg-card/40 p-4 ${isClickable ? 'cursor-pointer hover:bg-primary/5 transition-colors' : ''}`}
+      className={`rounded-2xl border border-border bg-card p-4 ${isClickable ? 'cursor-pointer hover:bg-primary/5 transition-colors' : ''}`}
     >
       {title && (
-        <div className="text-sm font-black text-text-base">
+        <div className="text-sm font-semibold text-text-base">
           {titleHref ? (
             <Link
               to={titleHref}
@@ -137,7 +137,7 @@ export function ListCard<T extends RowData>({ row, onRowClick, getRowHref }: Lis
         </div>
       )}
       {highlightCells.length > 0 && (
-        <div className="mt-1 flex flex-wrap gap-2 text-sm font-bold text-text-base">
+        <div className="mt-1 flex flex-wrap gap-2 text-sm font-semibold text-text-base">
           {highlightCells.map((cell) => (
             <span key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</span>
           ))}
@@ -150,7 +150,7 @@ export function ListCard<T extends RowData>({ row, onRowClick, getRowHref }: Lis
             return (
               <div key={cell.id} className="flex items-baseline gap-1.5">
                 {label !== undefined && (
-                  <span className="shrink-0 text-[10px] font-black uppercase tracking-widest">
+                  <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider">
                     {label}
                   </span>
                 )}

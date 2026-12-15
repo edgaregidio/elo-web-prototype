@@ -42,7 +42,7 @@ export function AttachmentLink({
         <button
           type="button"
           onClick={() => void onRefresh()}
-          className="text-sm font-black text-primary cursor-pointer"
+          className="text-sm font-semibold text-primary cursor-pointer"
         >
           Tentar de novo
         </button>
@@ -82,7 +82,7 @@ export function AttachmentLink({
         target="_blank"
         rel="noopener"
         onClick={handleClick}
-        className="inline-flex items-center gap-2 text-sm font-black text-primary"
+        className="inline-flex items-center gap-2 text-sm font-semibold text-primary"
       >
         <FileText size={16} aria-hidden="true" />
         Ver nota fiscal enviada

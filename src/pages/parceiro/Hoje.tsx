@@ -12,7 +12,7 @@ import { normalizeError } from '../../lib/errors'
 
 function TodaySummaryBar({ summary }: { summary: ReturnType<typeof summarizeToday> }) {
   return (
-    <p className="text-sm font-black text-text-base" aria-live="polite">
+    <p className="text-sm font-semibold text-text-base" aria-live="polite">
       {summary.count} {summary.count === 1 ? 'check-in' : 'check-ins'}
       {summary.totalCents !== undefined && (
         <span> · Total do dia {formatCentsBRL(summary.totalCents)}</span>
@@ -58,7 +58,7 @@ export function Hoje() {
             type="button"
             onClick={() => void refetch()}
             disabled={isFetching}
-            className="min-h-11 rounded-full bg-primary px-6 py-2 font-black uppercase text-white hover:bg-primary-hover disabled:opacity-60"
+            className="min-h-11 rounded-full bg-primary px-6 py-2 font-semibold uppercase text-white hover:bg-primary-hover disabled:opacity-45"
           >
             Tentar novamente
           </button>

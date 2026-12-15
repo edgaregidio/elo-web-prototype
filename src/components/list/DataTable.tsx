@@ -310,14 +310,14 @@ export function DataTable<T extends RowData>({
   }
 
   return (
-    <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+    <div className="overflow-hidden rounded-[28px] border border-border bg-card">
       {isError ? (
         <div className="p-10 text-center">
           <p className="text-sm font-bold text-red-500">Não foi possível carregar a lista.</p>
           <button
             type="button"
             onClick={onRetry}
-            className="mt-3 text-sm font-black text-primary cursor-pointer"
+            className="mt-3 text-sm font-semibold text-primary cursor-pointer"
           >
             Tentar novamente
           </button>
@@ -337,7 +337,7 @@ export function DataTable<T extends RowData>({
                       viewMode: 'table',
                     })
                   }
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                     effectiveViewMode === 'table'
                       ? 'bg-primary text-white'
                       : 'text-text-muted hover:text-text-base'
@@ -355,7 +355,7 @@ export function DataTable<T extends RowData>({
                       viewMode: 'cards',
                     })
                   }
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                     effectiveViewMode === 'cards'
                       ? 'bg-primary text-white'
                       : 'text-text-muted hover:text-text-base'
@@ -371,7 +371,7 @@ export function DataTable<T extends RowData>({
                   onChange={(event) => {
                     if (event.target.value) list.toggleSort(event.target.value)
                   }}
-                  className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-bold text-text-muted"
+                  className="rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-text-muted"
                 >
                   <option value="">Ordenar por…</option>
                   {allowedColumns
@@ -423,7 +423,7 @@ export function DataTable<T extends RowData>({
                     <div
                       key={i}
                       data-slot="card-skeleton"
-                      className="rounded-2xl border border-border bg-card/40 p-4"
+                      className="rounded-2xl border border-border bg-card p-4"
                     >
                       <div className="h-4 w-2/3 rounded-lg bg-border/60 animate-pulse" />
                       <div className="mt-2 h-3 w-full rounded-lg bg-border/40 animate-pulse" />
@@ -444,7 +444,7 @@ export function DataTable<T extends RowData>({
           ) : (
             <div className="overflow-x-auto">
               <table className={`w-full ${minWidth} text-left`}>
-                <thead className="bg-page/60 border-b border-border">
+                <thead className="bg-card/60 border-b border-border/60">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <tr key={headerGroup.id}>
                       {headerGroup.headers.map((header) => {
@@ -457,7 +457,7 @@ export function DataTable<T extends RowData>({
                         return (
                           <th
                             key={header.id}
-                            className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${
+                            className={`px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-text-muted ${
                               meta?.align === 'right' ? 'text-right' : ''
                             } ${priorityClassFor(meta)}`}
                           >
@@ -465,7 +465,7 @@ export function DataTable<T extends RowData>({
                               <button
                                 type="button"
                                 onClick={() => list.toggleSort(sortKey)}
-                                className="inline-flex items-center gap-1 uppercase tracking-widest cursor-pointer hover:text-text-base transition-colors"
+                                className="inline-flex items-center gap-1 uppercase tracking-wider cursor-pointer hover:text-text-base transition-colors"
                               >
                                 {label} {sortIndicator(sortKey)}
                               </button>
@@ -478,7 +478,7 @@ export function DataTable<T extends RowData>({
                     </tr>
                   ))}
                 </thead>
-                <tbody className="divide-y divide-border/60">
+                <tbody className="divide-y divide-border/50 bg-page">
                   {isPending
                     ? Array.from({ length: 6 }, (_, i) => (
                         <tr key={i} data-slot="skeleton-row">
@@ -574,7 +574,7 @@ export function DataTable<T extends RowData>({
             </div>
           )}
           {!isPending && data.length === 0 && (
-            <p className="p-10 text-center text-sm font-bold text-text-muted">{emptyMessage}</p>
+            <p className="p-10 text-center text-sm font-medium text-text-muted">{emptyMessage}</p>
           )}
           <PaginationControl
             total={total}

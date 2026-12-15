@@ -23,7 +23,7 @@ function FlagState({ name, on }: { name: string; on: boolean }) {
   return (
     <span
       data-testid={`flag-${name}`}
-      className={on ? 'font-black text-red-600' : 'font-black text-text-base'}
+      className={on ? 'font-semibold text-red-600' : 'font-semibold text-text-base'}
     >
       {on ? 'LIGADO' : 'DESLIGADO'}
     </span>
@@ -64,7 +64,7 @@ export function ReplayConfirmDialog({
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="rounded-2xl border border-border px-5 py-3 text-sm font-bold text-text-base disabled:opacity-50"
+            className="rounded-2xl border border-border px-5 py-3 text-sm font-bold text-text-base disabled:opacity-45"
           >
             Cancelar
           </button>
@@ -72,7 +72,7 @@ export function ReplayConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={!matches || isPending || locked}
-            className="rounded-2xl bg-red-600 px-5 py-3 text-sm font-black text-white disabled:opacity-50"
+            className="rounded-2xl bg-red-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-45"
           >
             {isPending ? 'Enviando…' : 'Confirmar reenvio'}
           </button>

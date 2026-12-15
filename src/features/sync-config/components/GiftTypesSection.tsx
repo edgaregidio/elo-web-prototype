@@ -49,12 +49,12 @@ export function GiftTypesSection({
   return (
     <section
       aria-labelledby="sync-config-gift-types-title"
-      className="rounded-3xl border border-border bg-card p-6 shadow-sm space-y-4"
+      className="rounded-2xl border border-border bg-card p-6 space-y-4"
     >
       <div>
         <h2
           id="sync-config-gift-types-title"
-          className="text-lg font-black uppercase tracking-tighter text-text-base"
+          className="text-lg font-semibold uppercase tracking-tighter text-text-base"
         >
           Tipos de brinde por parceiro
         </h2>
@@ -155,12 +155,12 @@ function PartnerGiftTypes({
       className="rounded-2xl border border-border bg-input/40 p-4 space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-black text-text-base">{partnerLabel}</p>
+        <p className="text-sm font-semibold text-text-base">{partnerLabel}</p>
         <button
           type="button"
           disabled={disabled}
           onClick={() => onChange(null)}
-          className="text-xs font-bold text-primary hover:underline cursor-pointer disabled:opacity-50"
+          className="text-xs font-bold text-primary hover:underline cursor-pointer disabled:opacity-45"
         >
           Liberar todos os tipos
         </button>

@@ -164,7 +164,7 @@ export function EquipeNovo() {
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="flex max-w-xl flex-col gap-4 rounded-3xl border border-border bg-card p-8 shadow-sm"
+        className="flex max-w-xl flex-col gap-4 rounded-2xl border border-border bg-card p-8"
       >
         <label htmlFor="op-name" className={labelClass}>
           Nome
@@ -265,7 +265,7 @@ export function EquipeNovo() {
             type="button"
             onClick={() => void handleGenerate()}
             disabled={generating}
-            className="cursor-pointer self-start rounded-2xl border border-border px-5 py-2.5 text-sm font-bold text-text-base disabled:opacity-60"
+            className="cursor-pointer self-start rounded-2xl border border-border px-5 py-2.5 text-sm font-bold text-text-base disabled:opacity-45"
           >
             {generating ? 'Gerando…' : password ? 'Gerar outra senha' : 'Gerar senha'}
           </button>
@@ -276,7 +276,7 @@ export function EquipeNovo() {
         <button
           type="submit"
           disabled={!valid || create.isPending}
-          className="cursor-pointer self-end rounded-2xl bg-primary px-8 py-3 font-bold text-white hover:bg-primary-hover disabled:opacity-60"
+          className="cursor-pointer self-end rounded-xl bg-primary px-8 py-3 font-bold text-white hover:bg-primary-hover disabled:opacity-45"
         >
           {create.isPending ? 'Cadastrando…' : 'Cadastrar operador'}
         </button>

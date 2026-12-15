@@ -96,7 +96,7 @@ export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
         <button
           type="button"
           onClick={() => navigate('/usuarios/novo')}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors cursor-pointer"
         >
           <Plus size={18} /> Novo usuário do parceiro
         </button>

@@ -152,10 +152,10 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
   const schedule = closingWindow ? scheduledChangeLabel(closingWindow) : configuredSchedule
 
   return (
-    <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+    <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-black tracking-tighter text-text-base">
+          <h2 className="text-lg font-semibold tracking-tighter text-text-base">
             Fechamento e faturamento
           </h2>
           <p className="text-xs text-text-muted font-medium mt-1">
@@ -165,7 +165,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
         <Can perform="canManageStatementWindows">
           <Link
             to="/financeiro/janelas"
-            className="shrink-0 text-xs font-black text-primary hover:underline"
+            className="shrink-0 text-xs font-semibold text-primary hover:underline"
           >
             Ver todas as janelas
           </Link>
@@ -184,7 +184,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 type="button"
                 onClick={() => setEditingDay(true)}
                 disabled={!dialogWindow}
-                className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-black text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Pencil size={14} /> Alterar
               </button>
@@ -198,8 +198,8 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
         />
 
         {isEditingBilling ? (
-          <div className="rounded-2xl bg-page/50 border border-border/50 p-4 space-y-3">
-            <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+          <div className="rounded-2xl bg-page border border-border p-4 space-y-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
               CNPJ faturado
             </p>
             <Combobox
@@ -221,7 +221,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 type="button"
                 onClick={() => setBillingDraft(null)}
                 disabled={billingMutation.isPending}
-                className="flex-1 rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base"
+                className="flex-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-base"
               >
                 Cancelar
               </button>
@@ -231,7 +231,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 // Sem a lista, o único item escolhível é "Não definido": salvar
                 // apagaria o CNPJ faturado sem o usuário ter visto as opções.
                 disabled={billingMutation.isPending || !companiesQuery.isSuccess}
-                className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {billingMutation.isPending ? 'Salvando...' : 'Salvar'}
               </button>
@@ -257,7 +257,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 <button
                   type="button"
                   onClick={() => setBillingDraft(currentBillingId)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-black text-primary hover:border-primary"
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
                 >
                   <Pencil size={14} /> Alterar
                 </button>
@@ -288,12 +288,12 @@ function InfoRow({
   action?: ReactNode
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-page/50 border border-border/50 p-4 min-w-0">
+    <div className="flex items-center gap-3 rounded-2xl bg-page border border-border p-4 min-w-0">
       <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
         {icon}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</p>
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">{label}</p>
         <p className="text-sm font-bold text-text-base truncate mt-1">{value}</p>
         {detail && <p className="text-xs font-semibold text-amber-600 mt-0.5">{detail}</p>}
       </div>

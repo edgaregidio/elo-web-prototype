@@ -53,8 +53,8 @@ export function Partners() {
         meta: { sortKey: 'name', cardRole: 'title', priority: 'high' },
         cell: ({ row }) => (
           <div className="min-w-0">
-            <TruncatedText value={row.original.name} className="text-sm font-bold text-text-base" />
-            <p className="text-xs font-semibold text-text-muted font-mono">
+            <TruncatedText value={row.original.name} className="text-sm font-semibold text-text-base" />
+            <p className="text-xs font-normal text-text-muted font-mono">
               {row.original.document || '—'}
             </p>
           </div>
@@ -67,7 +67,7 @@ export function Partners() {
         cell: ({ row }) => (
           <TruncatedText
             value={row.original.city || '—'}
-            className="text-sm font-semibold text-text-muted"
+            className="text-sm font-normal text-text-muted"
           />
         ),
       },
@@ -78,7 +78,7 @@ export function Partners() {
         // linha): some primeiro em telas estreitas (PP-470).
         meta: { priority: 'low' },
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">
+          <span className="text-sm font-normal text-text-base">
             <TruncatedText value={row.original.segment || '—'} />
           </span>
         ),
@@ -112,7 +112,7 @@ export function Partners() {
         list={list}
         searchPlaceholder="Nome, documento, cidade ou segmento..."
         quickFilters={
-          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+          <div className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto">
             {[
               { id: 'ALL', label: 'Todos' },
               { id: 'true', label: 'Ativo' },
@@ -124,8 +124,8 @@ export function Partners() {
                   key={tab.label}
                   type="button"
                   onClick={() => list.setFilter('active', tab.id)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                    isActive ? 'bg-primary text-white' : 'text-text-muted hover:bg-primary/10'
+                  className={`px-4 py-2 rounded-xl text-xs transition-colors whitespace-nowrap cursor-pointer ${
+                    isActive ? 'bg-primary text-white font-semibold' : 'text-text-muted font-medium hover:bg-primary/10'
                   }`}
                 >
                   {tab.label}

@@ -20,7 +20,7 @@ export function EmailVerifiedBadge({ email, emailVerified }: EmailVerifiedBadgeP
   return emailVerified ? (
     <span
       data-testid="email-verified-badge"
-      className="inline-flex items-center gap-1 rounded-full bg-green-500/10 px-2.5 py-0.5 text-xs font-bold text-green-600 dark:text-green-400"
+      className="inline-flex items-center gap-1 rounded-full bg-green-500/10 px-2.5 py-0.5 text-xs font-semibold text-green-600 dark:text-green-400"
     >
       <CheckCircle2 size={12} aria-hidden="true" />
       Validado
@@ -28,7 +28,7 @@ export function EmailVerifiedBadge({ email, emailVerified }: EmailVerifiedBadgeP
   ) : (
     <span
       data-testid="email-verified-badge"
-      className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-bold text-amber-700 dark:text-amber-400"
+      className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400"
     >
       <MailWarning size={12} aria-hidden="true" />
       Não validado

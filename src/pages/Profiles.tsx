@@ -37,7 +37,7 @@ export function Profiles() {
     <div className="flex flex-col gap-6 px-1 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500 md:gap-8">
       <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-3xl font-black tracking-tighter text-text-base md:text-4xl">
+          <h1 className="text-3xl font-bold tracking-tighter text-text-base md:text-4xl">
             Perfis de acesso
           </h1>
           <p className="mt-1 text-sm font-medium text-text-muted md:text-base">
@@ -47,7 +47,7 @@ export function Profiles() {
         <button
           type="button"
           onClick={() => navigate('/perfis/novo')}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white transition-colors hover:bg-primary-hover"
+          className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
         >
           <Plus size={18} /> Novo perfil
         </button>
@@ -91,14 +91,14 @@ export function Profiles() {
         {profiles.isError ? (
           <div className="p-10 text-center">
             <ShieldCheck className="mx-auto mb-3 text-red-500" size={28} />
-            <h2 className="text-sm font-black text-text-base">
+            <h2 className="text-sm font-semibold text-text-base">
               Não foi possível carregar os perfis
             </h2>
             <p className="mt-1 text-sm text-text-muted">Tente novamente em alguns instantes.</p>
             <button
               type="button"
               onClick={() => void profiles.refetch()}
-              className="mt-4 cursor-pointer text-sm font-black text-primary"
+              className="mt-4 cursor-pointer text-sm font-semibold text-primary"
             >
               Tentar novamente
             </button>
@@ -112,7 +112,7 @@ export function Profiles() {
                     (heading) => (
                       <th
                         key={heading}
-                        className={`px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted ${heading === 'Ações' ? 'text-right' : ''}`}
+                        className={`px-6 py-4 text-[11px] font-semibold uppercase tracking-wider text-text-muted ${heading === 'Ações' ? 'text-right' : ''}`}
                       >
                         {heading}
                       </th>
@@ -165,7 +165,7 @@ export function Profiles() {
                         </td>
                         <td className="px-6 py-5">
                           <span
-                            className={`rounded-lg px-3 py-1 text-[10px] font-black uppercase ${profile.immutable ? 'bg-amber-500/10 text-amber-600' : 'bg-green-500/10 text-green-600'}`}
+                            className={`rounded-lg px-3 py-1 text-[10px] font-semibold uppercase ${profile.immutable ? 'bg-amber-500/10 text-amber-600' : 'bg-green-500/10 text-green-600'}`}
                           >
                             {profile.immutable ? 'Fixo' : 'Editável'}
                           </span>

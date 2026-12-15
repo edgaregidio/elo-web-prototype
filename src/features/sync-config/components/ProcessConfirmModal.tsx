@@ -77,7 +77,7 @@ export function ProcessConfirmModal({
             <div className="size-10 shrink-0 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
               <AlertTriangle size={20} />
             </div>
-            <h3 id="sync-config-process-title" className="font-black text-lg text-text-base">
+            <h3 id="sync-config-process-title" className="font-semibold text-lg text-text-base">
               Processar configuração?
             </h3>
           </div>

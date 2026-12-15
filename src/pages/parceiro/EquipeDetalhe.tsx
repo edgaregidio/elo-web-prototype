@@ -149,7 +149,7 @@ export function EquipeDetalhe() {
         aria-label="Senha do operador"
         className="flex max-w-xl flex-col gap-3 rounded-3xl border border-border bg-card p-6 shadow-sm"
       >
-        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">Senha</h2>
+        <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">Senha</h2>
         {!member.email && (
           <div role="note" className="flex flex-col items-start gap-2">
             <p className="text-sm font-semibold text-text-muted">

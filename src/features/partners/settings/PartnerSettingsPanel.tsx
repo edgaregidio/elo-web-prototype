@@ -153,7 +153,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-3 flex-wrap">
-              <h2 className="text-lg font-black tracking-tighter text-text-base">
+              <h2 className="text-lg font-semibold tracking-tighter text-text-base">
                 Detalhes do empreendimento
               </h2>
               <StatusBadge tone="slate" label="Sincronizado do TSE" />
@@ -167,7 +167,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
               <button
                 type="button"
                 onClick={() => setIsEditing(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-black text-primary hover:border-primary"
+                className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
               >
                 <Pencil size={14} /> Editar
               </button>
@@ -194,7 +194,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
               </p>
 
               <label className="block">
-                <span className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                   Prazo da fatura
                 </span>
                 <input
@@ -227,7 +227,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                     setEstablishmentDraft({})
                     setIsEditing(false)
                   }}
-                  className="flex-1 rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base"
+                  className="flex-1 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-text-base"
                 >
                   Cancelar
                 </button>
@@ -239,7 +239,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                     !hasEstablishmentChanges ||
                     invoicePaymentTermDaysError !== null
                   }
-                  className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {updateMutation.isPending ? 'Salvando...' : 'Salvar'}
                 </button>
@@ -273,7 +273,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
       <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-black tracking-tighter text-text-base">
+            <h2 className="text-lg font-semibold tracking-tighter text-text-base">
               Empresas clientes
             </h2>
             <p className="text-xs text-text-muted font-medium mt-1">
@@ -290,7 +290,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
               <button
                 type="button"
                 onClick={() => setCompaniesDraft(establishment.companies)}
-                className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-black text-primary hover:border-primary"
+                className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
               >
                 <Pencil size={14} /> Editar empresas
               </button>
@@ -316,7 +316,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                   type="button"
                   onClick={addCompany}
                   disabled={!companyPickerId}
-                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Plus size={14} /> Adicionar
                 </button>
@@ -341,7 +341,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                     setCompaniesDraft(null)
                     setCompanyPickerId(null)
                   }}
-                  className="flex-1 rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base"
+                  className="flex-1 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-text-base"
                 >
                   Cancelar
                 </button>
@@ -349,7 +349,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                   type="button"
                   onClick={() => setCompaniesMutation.mutate(companiesDraft.map((item) => item.id))}
                   disabled={setCompaniesMutation.isPending}
-                  className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {setCompaniesMutation.isPending ? 'Salvando...' : 'Salvar empresas'}
                 </button>
@@ -379,7 +379,7 @@ function InfoRow({ icon, label, value }: { icon: ReactNode; label: string; value
         {icon}
       </div>
       <div className="min-w-0">
-        <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</p>
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">{label}</p>
         <p className="text-sm font-bold text-text-base truncate mt-1">{value}</p>
       </div>
     </div>

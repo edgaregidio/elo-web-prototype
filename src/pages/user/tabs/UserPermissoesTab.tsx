@@ -35,7 +35,7 @@ export function UserPermissoesTab() {
       className="space-y-6"
     >
       <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-        <h2 className="mb-6 text-lg font-black uppercase tracking-tighter text-text-base">
+        <h2 className="mb-6 text-lg font-semibold uppercase tracking-tighter text-text-base">
           Perfil de Acesso
         </h2>
         {rolesQuery.isPending && (

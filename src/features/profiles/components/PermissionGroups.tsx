@@ -27,7 +27,7 @@ export function PermissionGroups({
         ) : (
           <section key={group.key} aria-label={group.label} data-testid="permission-group">
             <h4
-              className="mb-2 text-[11px] font-black uppercase tracking-widest text-text-muted"
+              className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-text-muted"
               title={group.description}
             >
               {group.label}

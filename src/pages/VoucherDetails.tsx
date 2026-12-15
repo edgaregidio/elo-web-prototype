@@ -76,7 +76,7 @@ import { queryKeys } from '../lib/query/query-keys'
 export function DetailCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
-      <h2 className="text-lg font-black tracking-tighter text-text-base">{title}</h2>
+      <h2 className="text-lg font-semibold tracking-tighter text-text-base">{title}</h2>
       <div className="mt-4 space-y-3">{children}</div>
     </div>
   )
@@ -107,7 +107,7 @@ function OptionalCard<T>({
         <button
           type="button"
           onClick={section.retry}
-          className="text-sm font-black text-primary cursor-pointer"
+          className="text-sm font-semibold text-primary cursor-pointer"
         >
           Tentar novamente
         </button>
@@ -248,7 +248,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
         <p className="mt-1 text-sm text-text-muted">
           Ele não existe ou está fora do escopo do seu acesso.
         </p>
-        <Link to={backTo} className="mt-3 inline-block font-black text-primary">
+        <Link to={backTo} className="mt-3 inline-block font-semibold text-primary">
           {partnerScope ? 'Voltar' : 'Voltar para vouchers'}
         </Link>
       </div>
@@ -259,7 +259,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
     return (
       <div className="p-10 text-center">
         <p className="font-bold text-text-base">Você está sem permissão para ver este voucher.</p>
-        <Link to={backTo} className="mt-3 inline-block font-black text-primary">
+        <Link to={backTo} className="mt-3 inline-block font-semibold text-primary">
           {partnerScope ? 'Voltar' : 'Voltar para vouchers'}
         </Link>
       </div>
@@ -272,7 +272,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
         <button
           type="button"
           onClick={() => void voucherQuery.refetch()}
-          className="mt-3 font-black text-primary cursor-pointer"
+          className="mt-3 font-semibold text-primary cursor-pointer"
         >
           Tentar novamente
         </button>
@@ -349,7 +349,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
   }
 
   const actionClass = (enabled: boolean) =>
-    `inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
+    `inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
       enabled
         ? 'border-border text-text-muted hover:border-primary hover:text-primary cursor-pointer'
         : 'border-border/40 text-text-muted/40 cursor-not-allowed'
@@ -373,7 +373,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
         )}
         <Link
           to={backTo}
-          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors print:hidden"
+          className="inline-flex w-fit items-center gap-2 text-xs font-semibold uppercase tracking-wider text-text-muted hover:text-primary transition-colors print:hidden"
         >
           <ArrowLeft size={16} />
           {partnerScope ? 'Voltar' : 'Voltar para vouchers'}
@@ -394,7 +394,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                 {partnerScope && !v.code ? (
                   // Sem `canConsumeByCode` a API não envia o código: o voucher é
                   // identificado por casal e brinde, não por um "—".
-                  <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none break-words">
+                  <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base leading-none break-words">
                     {v.beneficiary?.name ??
                       v.beneficiaryName ??
                       v.benefit?.name ??
@@ -406,12 +406,12 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                     as="h1"
                     code={v.code}
                     iconSize={18}
-                    className="text-3xl md:text-4xl font-black tracking-tighter text-text-base leading-none"
+                    className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base leading-none"
                   />
                 )}
                 <p className="text-sm text-text-muted font-medium mt-3">
                   Valor oficial:{' '}
-                  <span className="font-black text-text-base">
+                  <span className="font-semibold text-text-base">
                     <VoucherValue voucher={v} />
                   </span>
                   {/* Quantitativo não tem valor a ocultar: só o selo dele. */}
@@ -486,7 +486,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                           ? 'Voucher vencido: não pode mais ser cancelado.'
                           : 'Apenas vouchers disponíveis/emitidos podem ser cancelados'
                   }
-                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-black transition-colors ${
+                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
                     cancellable
                       ? 'border-red-200 text-red-600 hover:border-red-500 hover:bg-red-50 cursor-pointer'
                       : 'border-border/40 text-text-muted/40 cursor-not-allowed'
@@ -518,7 +518,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                 {v.establishment?.id && canViewPartner && (
                   <Link
                     to={partnerBasePath(v.establishment.id)}
-                    className="inline-block text-xs font-black text-primary hover:underline"
+                    className="inline-block text-xs font-semibold text-primary hover:underline"
                   >
                     Ver parceiro
                   </Link>
@@ -527,7 +527,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
             )}
             {options.length > 0 && (
               <div>
-                <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                   Valores do benefício
                 </p>
                 <div className="grid grid-cols-2 gap-2">
@@ -566,7 +566,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
             {v.beneficiaryKind === 'COUPLE' && v.beneficiaryTseId && (
               <div className="flex items-center gap-3 rounded-2xl bg-page/50 border border-border/50 p-4 min-w-0">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                     ID do casal no TSE
                   </p>
                   <p className="text-sm font-bold text-text-base truncate mt-1">
@@ -635,7 +635,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                 Substitui o voucher{' '}
                 <Link
                   to={`/vouchers/${v.replaces.id}`}
-                  className="font-mono font-black text-primary hover:underline"
+                  className="font-mono font-semibold text-primary hover:underline"
                 >
                   {v.replaces.code}
                 </Link>
@@ -657,7 +657,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
               />
               {v.cancellation.justification && (
                 <div>
-                  <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                     Justificativa
                   </p>
                   <p className="text-sm font-medium text-text-base">
@@ -670,7 +670,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                   Substituído pelo voucher{' '}
                   <Link
                     to={`/vouchers/${v.cancellation.replacedBy.id}`}
-                    className="font-mono font-black text-primary hover:underline"
+                    className="font-mono font-semibold text-primary hover:underline"
                   >
                     {v.cancellation.replacedBy.code}
                   </Link>
@@ -789,7 +789,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
           aria-label="Comprovante"
           className="print-receipt hidden print:block p-6 text-black"
         >
-          <h2 className="text-xl font-black">Comprovante de entrega</h2>
+          <h2 className="text-xl font-semibold">Comprovante de entrega</h2>
           <dl className="mt-4 space-y-2 text-sm">
             <div>
               <dt className="font-bold">Cliente</dt>

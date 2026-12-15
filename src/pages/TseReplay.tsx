@@ -75,7 +75,7 @@ export function TseReplay() {
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <div>
-        <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+        <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base">
           Reenviar do TSE
         </h1>
         <p className="text-sm md:text-base text-text-muted font-medium mt-1">

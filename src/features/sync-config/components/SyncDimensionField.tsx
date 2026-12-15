@@ -56,7 +56,7 @@ export function SyncDimensionField({
       <div>
         <h2
           id={`sync-config-${dimension}-title`}
-          className="text-lg font-black uppercase tracking-tighter text-text-base"
+          className="text-lg font-semibold uppercase tracking-tighter text-text-base"
         >
           {title}
         </h2>

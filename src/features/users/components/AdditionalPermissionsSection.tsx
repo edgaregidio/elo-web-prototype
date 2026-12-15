@@ -159,7 +159,7 @@ export function AdditionalPermissionsSection({
   return (
     <div>
       <div>
-        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+        <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
           Permissões adicionais
         </h2>
         <p className="mt-1 text-sm font-medium text-text-muted">
@@ -350,7 +350,7 @@ function AdditionalRow({
             <h4 className="break-words text-sm font-bold text-text-base">{label}</h4>
             {channel && <PermissionChannelBadge channel={channel} />}
             {grant.coveredByProfile && (
-              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400">
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400">
                 Coberta pelo perfil
               </span>
             )}

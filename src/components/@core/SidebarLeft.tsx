@@ -80,7 +80,7 @@ function SidebarNavLeaf({
       </span>
       {Boolean(badge) && (
         <span
-          className={`ml-auto rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-black text-white ${
+          className={`ml-auto rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-semibold text-white ${
             isRetracted ? 'lg:hidden' : ''
           }`}
         >
@@ -141,7 +141,7 @@ function SidebarNavGroup({
         {showHeaderBadge && (
           <span
             data-slot="group-badge"
-            className={`rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-black text-white ${
+            className={`rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-semibold text-white ${
               isRetracted ? 'lg:absolute lg:right-1 lg:top-1 lg:px-1.5' : 'ml-auto'
             } ${open ? 'hidden lg:inline' : ''}`}
           >

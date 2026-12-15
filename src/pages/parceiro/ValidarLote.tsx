@@ -141,7 +141,7 @@ export function ValidarLote() {
             type="button"
             aria-pressed={mode === m}
             onClick={() => chooseMode(m)}
-            className={`min-h-11 rounded-full border py-2 px-5 text-sm font-black uppercase ${
+            className={`min-h-11 rounded-full border py-2 px-5 text-sm font-semibold uppercase ${
               mode === m
                 ? 'border-primary bg-primary text-white'
                 : 'border-border bg-card text-text-base hover:bg-page'
@@ -193,7 +193,7 @@ export function ValidarLote() {
             <button
               type="button"
               onClick={() => store.dismissNotice()}
-              className="min-h-11 rounded-full border border-border bg-card px-4 text-xs font-black uppercase text-text-base hover:bg-page"
+              className="min-h-11 rounded-full border border-border bg-card px-4 text-xs font-semibold uppercase text-text-base hover:bg-page"
             >
               Entendi
             </button>
@@ -201,7 +201,7 @@ export function ValidarLote() {
               <button
                 type="button"
                 onClick={() => setConfirmingClear(true)}
-                className="min-h-11 rounded-full border border-border bg-card px-4 text-xs font-black uppercase text-text-base hover:bg-page"
+                className="min-h-11 rounded-full border border-border bg-card px-4 text-xs font-semibold uppercase text-text-base hover:bg-page"
               >
                 Limpar fila
               </button>

@@ -81,7 +81,7 @@ export function PhoneForm() {
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <h2
           id="account-phone-title"
-          className="text-lg font-black uppercase tracking-tighter text-text-base"
+          className="text-lg font-semibold uppercase tracking-tighter text-text-base"
         >
           Telefone de contato
         </h2>

@@ -47,7 +47,7 @@ export function BatchQueue({ items, highlightId = null, onRemove }: BatchQueuePr
             }`}
           >
             <div className="flex items-start justify-between gap-3">
-              <span className="min-w-0 break-words text-sm font-black text-text-base">
+              <span className="min-w-0 break-words text-sm font-semibold text-text-base">
                 {benefit ?? 'Brinde'}
               </span>
               <span className="shrink-0 text-sm font-bold text-text-base">
@@ -60,7 +60,7 @@ export function BatchQueue({ items, highlightId = null, onRemove }: BatchQueuePr
             {client && <span className="text-sm text-text-muted break-words">{client}</span>}
             <div className="flex items-center justify-between gap-3 text-xs text-text-muted">
               <span>{voucher.expiresAt ? `Vence em ${formatDate(voucher.expiresAt)}` : ''}</span>
-              <span className="font-black uppercase tracking-widest">
+              <span className="font-semibold uppercase tracking-wider">
                 {STATUS_LABELS[item.status]}
               </span>
             </div>
@@ -69,7 +69,7 @@ export function BatchQueue({ items, highlightId = null, onRemove }: BatchQueuePr
                 type="button"
                 onClick={() => onRemove(item)}
                 aria-label={`Remover ${benefit ?? 'brinde'}${client ? ` de ${client}` : ''} da fila`}
-                className="mt-1 min-h-11 self-start rounded-full border border-border bg-card px-4 text-xs font-black uppercase text-text-base hover:bg-page"
+                className="mt-1 min-h-11 self-start rounded-full border border-border bg-card px-4 text-xs font-semibold uppercase text-text-base hover:bg-page"
               >
                 Remover
               </button>

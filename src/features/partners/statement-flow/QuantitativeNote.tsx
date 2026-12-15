@@ -14,7 +14,7 @@ export function QuantitativeNote({ count, className = '' }: { count: number; cla
       <span className="sr-only"> (+ {label})</span>
       <span
         aria-hidden="true"
-        className={`block text-[11px] font-black text-quantitative ${className}`}
+        className={`block text-[11px] font-semibold text-quantitative ${className}`}
       >
         + {label}
       </span>

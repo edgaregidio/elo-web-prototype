@@ -143,7 +143,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
           const r = row.original
           if (r.kind === 'month') {
             return (
-              <span className="text-sm font-black text-text-base">{formatPeriod(r.period)}</span>
+              <span className="text-sm font-semibold text-text-base">{formatPeriod(r.period)}</span>
             )
           }
           // Nas linhas de um mês agrupado o período já está no cabeçalho do
@@ -228,7 +228,7 @@ export function PartnerFinancialTab({ partnerId }: { partnerId: string }) {
         // salas, que é o fechamento do mês (decisão do dono, 08/10).
         cell: ({ row }) =>
           row.original.kind === 'month' ? (
-            <span data-slot="month-total" className="text-sm font-black">
+            <span data-slot="month-total" className="text-sm font-semibold">
               {formatCentsBRL(row.original.totalDueCents)}
             </span>
           ) : (

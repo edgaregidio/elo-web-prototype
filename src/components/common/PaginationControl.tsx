@@ -24,11 +24,11 @@ export function PaginationControl({
 
   return (
     <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border/60 px-6 py-4 bg-card/20 text-text-base">
-      <div className="flex items-center gap-4 text-xs text-text-muted font-bold">
+      <div className="flex items-center gap-4 text-xs text-text-muted font-normal">
         <span>
-          Mostrando <strong className="text-text-base">{startItem}</strong> a{' '}
-          <strong className="text-text-base">{endItem}</strong> de{' '}
-          <strong className="text-text-base">{total}</strong> registros
+          Mostrando <strong className="font-semibold text-text-base">{startItem}</strong> a{' '}
+          <strong className="font-semibold text-text-base">{endItem}</strong> de{' '}
+          <strong className="font-semibold text-text-base">{total}</strong> registros
         </span>
 
         {onLimitChange && (
@@ -61,9 +61,9 @@ export function PaginationControl({
           <ChevronLeft size={18} />
         </button>
 
-        <span className="text-xs font-black px-3 text-text-muted">
-          Página <span className="text-text-base">{page}</span> de{' '}
-          <span className="text-text-base">{totalPages}</span>
+        <span className="text-xs font-normal px-3 text-text-muted">
+          Página <span className="font-semibold text-text-base">{page}</span> de{' '}
+          <span className="font-semibold text-text-base">{totalPages}</span>
         </span>
 
         <button

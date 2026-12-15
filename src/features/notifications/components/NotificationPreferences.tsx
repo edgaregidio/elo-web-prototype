@@ -83,7 +83,7 @@ export function NotificationPreferences() {
         <button
           type="button"
           onClick={() => void query.refetch()}
-          className="mt-3 text-sm font-black text-primary cursor-pointer"
+          className="mt-3 text-sm font-semibold text-primary cursor-pointer"
         >
           Tentar novamente
         </button>
@@ -108,13 +108,13 @@ export function NotificationPreferences() {
           <table className="w-full min-w-[560px] text-left">
             <thead className="bg-page/60 border-b border-border">
               <tr>
-                <th className="px-6 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted">
+                <th className="px-6 py-4 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                   Notificação
                 </th>
                 {CHANNELS.map(({ channel, header }) => (
                   <th
                     key={channel}
-                    className="px-6 py-4 text-center text-[11px] font-black uppercase tracking-widest text-text-muted"
+                    className="px-6 py-4 text-center text-[11px] font-semibold uppercase tracking-wider text-text-muted"
                   >
                     {header}
                   </th>
@@ -179,7 +179,7 @@ export function NotificationPreferences() {
           type="button"
           onClick={() => save.mutate(changes)}
           disabled={changes.length === 0 || save.isPending}
-          className="rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           {save.isPending ? 'Salvando...' : 'Salvar preferências'}
         </button>

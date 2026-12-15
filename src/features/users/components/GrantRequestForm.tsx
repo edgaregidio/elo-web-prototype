@@ -116,7 +116,7 @@ export function GrantRequestForm({
 
   return (
     <div className="mt-4 rounded-2xl border border-border bg-input/25 p-5">
-      <h3 className="text-sm font-black text-text-base">Solicitar permissão temporária</h3>
+      <h3 className="text-sm font-semibold text-text-base">Solicitar permissão temporária</h3>
       <p className="mt-1 text-xs font-medium text-text-muted">
         O pedido só vale depois que outro administrador aprovar em Solicitações.
       </p>

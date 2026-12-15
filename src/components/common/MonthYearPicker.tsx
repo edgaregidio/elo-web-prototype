@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { FIRST_PERIOD, MONTH_NAMES, clampPeriod, latestStatementPeriod } from '../../lib/period'
 
-const LABEL_CLASS = 'text-[11px] font-black uppercase tracking-widest text-text-muted'
+const LABEL_CLASS = 'text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 const SELECT_CLASS =
   'rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base cursor-pointer'
 

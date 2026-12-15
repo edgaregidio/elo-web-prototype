@@ -394,7 +394,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-black tracking-tighter text-text-base">Recorte global</h2>
+        <h2 className="text-2xl font-bold tracking-tighter text-text-base">Recorte global</h2>
         <p className="mt-1 text-sm md:text-base font-medium text-text-muted">
           Quais empresas, unidades, parceiros e tipos de brinde do TSE entram no Elo. Lista vazia
           significa “todos”.

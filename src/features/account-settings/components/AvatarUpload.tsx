@@ -63,7 +63,7 @@ export function AvatarUpload() {
     >
       <h2
         id="account-avatar-title"
-        className="text-lg font-black uppercase tracking-tighter text-text-base"
+        className="text-lg font-semibold uppercase tracking-tighter text-text-base"
       >
         Foto de perfil
       </h2>
@@ -78,7 +78,7 @@ export function AvatarUpload() {
         ) : (
           <div
             aria-hidden="true"
-            className="w-20 h-20 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center text-xl font-black text-primary"
+            className="w-20 h-20 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center text-xl font-semibold text-primary"
           >
             {initialsOf(user?.name || 'Usuário')}
           </div>

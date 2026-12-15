@@ -18,7 +18,7 @@ function WideningItem({
   if (widening.dimension === 'giftTypes') {
     return (
       <li>
-        <span className="font-black">
+        <span className="font-semibold">
           {DIMENSION_LABELS.giftTypes} de {optionLabel(widening.partner ?? '', partnerNames)}:
         </span>{' '}
         a restrição sai e o parceiro passa a trazer TODOS os seus tipos de brinde.
@@ -27,7 +27,7 @@ function WideningItem({
   }
   return (
     <li>
-      <span className="font-black">{DIMENSION_LABELS[widening.dimension]}:</span>{' '}
+      <span className="font-semibold">{DIMENSION_LABELS[widening.dimension]}:</span>{' '}
       {TO_ALL[widening.dimension]}
     </li>
   )
@@ -57,7 +57,7 @@ export function WideningWarning({
       <div className="flex items-start gap-3">
         <Info size={20} className="shrink-0 mt-0.5" />
         <div className="space-y-2 text-sm">
-          <p className="font-black">Esta mudança tira restrições: lista vazia é TODOS</p>
+          <p className="font-semibold">Esta mudança tira restrições: lista vazia é TODOS</p>
           <ul className="list-disc pl-5 space-y-1 font-medium">
             {widenings.map((widening) => (
               <WideningItem

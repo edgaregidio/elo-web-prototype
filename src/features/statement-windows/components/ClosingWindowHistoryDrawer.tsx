@@ -51,7 +51,7 @@ export function ClosingWindowHistoryDrawer({
       >
         <div className="flex items-start justify-between gap-4 mb-5">
           <div>
-            <h3 className="text-lg font-black tracking-tight text-text-base">
+            <h3 className="text-lg font-semibold tracking-tight text-text-base">
               {establishmentName}
             </h3>
             <p className="text-sm text-text-muted font-medium">Histórico do dia de fechamento</p>
@@ -103,7 +103,7 @@ export function ClosingWindowHistoryDrawer({
                   key={`${entry.changedAt}-${entry.change}-${entry.effectiveFrom}`}
                   className="rounded-2xl border border-border/70 bg-page/40 p-4 space-y-1"
                 >
-                  <p className="text-sm font-black text-text-base">{lines.title}</p>
+                  <p className="text-sm font-semibold text-text-base">{lines.title}</p>
                   <p className="text-xs font-medium text-text-muted">{lines.detail}</p>
                   <p className="text-xs font-medium text-text-muted">
                     {formatDateTime(entry.changedAt)} · {entry.changedBy.name ?? 'Conta removida'}

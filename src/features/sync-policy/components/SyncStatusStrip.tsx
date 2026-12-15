@@ -73,7 +73,7 @@ export function SyncStatusStrip({
       className="grid gap-4 rounded-3xl border border-border bg-card p-5 md:grid-cols-2"
     >
       <div className="space-y-1">
-        <p className="text-xs font-black uppercase tracking-wide text-text-muted">Recorte global</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Recorte global</p>
         {canGlobal ? (
           <GlobalFilterLine />
         ) : (
@@ -83,7 +83,7 @@ export function SyncStatusStrip({
         )}
       </div>
       <div className="space-y-1">
-        <p className="text-xs font-black uppercase tracking-wide text-text-muted">
+        <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
           Política por empresa e unidade
         </p>
         {canPolicy ? (

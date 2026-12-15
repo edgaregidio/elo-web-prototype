@@ -36,7 +36,7 @@ function Line({ item }: { item: BatchItem }) {
       className="rounded-2xl border border-border bg-card p-3 flex flex-col gap-1"
     >
       <div className="flex items-start justify-between gap-3">
-        <span className="min-w-0 break-words text-sm font-black text-text-base">{benefit}</span>
+        <span className="min-w-0 break-words text-sm font-semibold text-text-base">{benefit}</span>
         <span className="shrink-0 text-sm font-bold text-text-base">
           {formatPartnerVoucherValue({
             valueCents: voucher.valueSnapshotCents,
@@ -81,7 +81,7 @@ export function BatchResult({
     <section aria-label="Resultado do lote" className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
-          <h2 className="text-base font-black text-text-base">Validados ({validated.length})</h2>
+          <h2 className="text-base font-semibold text-text-base">Validados ({validated.length})</h2>
           <ul className="flex flex-col gap-2">
             {validated.map((item) => (
               <Line key={item.id} item={item} />
@@ -89,7 +89,7 @@ export function BatchResult({
           </ul>
         </div>
         <div className="flex flex-col gap-2">
-          <h2 className="text-base font-black text-text-base">Recusados ({refused.length})</h2>
+          <h2 className="text-base font-semibold text-text-base">Recusados ({refused.length})</h2>
           <ul className="flex flex-col gap-2">
             {refused.map((item) => (
               <Line key={item.id} item={item} />
@@ -103,7 +103,7 @@ export function BatchResult({
             type="button"
             disabled={retrying}
             onClick={onRetryPending}
-            className="min-h-11 rounded-full bg-primary px-6 py-3 font-black uppercase text-white hover:bg-primary-hover disabled:opacity-60"
+            className="min-h-11 rounded-full bg-primary px-6 py-3 font-semibold uppercase text-white hover:bg-primary-hover disabled:opacity-60"
           >
             Tentar novamente os pendentes
           </button>
@@ -112,7 +112,7 @@ export function BatchResult({
           type="button"
           data-primary-action
           onClick={onConclude}
-          className="min-h-11 rounded-full border border-border bg-card px-6 py-3 font-black uppercase text-text-base hover:bg-page"
+          className="min-h-11 rounded-full border border-border bg-card px-6 py-3 font-semibold uppercase text-text-base hover:bg-page"
         >
           Concluir
         </button>

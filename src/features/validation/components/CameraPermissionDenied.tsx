@@ -40,13 +40,13 @@ export function CameraPermissionDenied({
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <div>
-          <h2 className="text-xl font-black text-text-base">{title}</h2>
+          <h2 className="text-xl font-semibold text-text-base">{title}</h2>
           <p className="text-sm font-medium text-text-muted mt-1">{body}</p>
         </div>
         <button
           type="button"
           onClick={onUseGun}
-          className="self-start min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-black uppercase"
+          className="self-start min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover py-3 px-6 font-semibold uppercase"
         >
           {canConsumeByCode ? 'Usar pistola ou código' : 'Usar pistola'}
         </button>

@@ -19,10 +19,10 @@ interface ReplayJobPanelProps {
 function Count({ id, label, value }: { id: string; label: string; value: string | number }) {
   return (
     <div className="flex flex-col gap-1 rounded-2xl border border-border p-4">
-      <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
         {label}
       </span>
-      <span data-testid={`count-${id}`} className="text-2xl font-black text-text-base">
+      <span data-testid={`count-${id}`} className="text-2xl font-bold text-text-base">
         {value}
       </span>
     </div>
@@ -50,12 +50,12 @@ export function ReplayJobPanel({ accepted, resourceLabel, onNew }: ReplayJobPane
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black tracking-tighter text-text-base">
+          <h2 className="text-xl font-semibold tracking-tighter text-text-base">
             Reenvio de {resourceLabel}
           </h2>
           <p className="font-mono text-xs text-text-muted">{accepted.jobId}</p>
         </div>
-        <span className="rounded-full border border-border px-4 py-1 text-sm font-black text-text-base">
+        <span className="rounded-full border border-border px-4 py-1 text-sm font-semibold text-text-base">
           {job ? STATUS_LABEL[job.status] : gone ? 'Desconhecido' : 'Consultando…'}
         </span>
       </div>

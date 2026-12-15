@@ -150,7 +150,7 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Menu da conta"
-        className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center overflow-hidden text-sm font-black text-primary cursor-pointer"
+        className="w-10 h-10 rounded-full bg-primary/20 border-2 border-primary flex items-center justify-center overflow-hidden text-sm font-semibold text-primary cursor-pointer"
       >
         {avatarUrl && failedAvatar !== avatarUrl ? (
           <img

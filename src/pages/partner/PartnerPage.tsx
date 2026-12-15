@@ -97,7 +97,7 @@ export function PartnerPage() {
           <p className="font-bold text-red-500">Não foi possível carregar o parceiro.</p>
           <button
             onClick={() => void establishmentQuery.refetch()}
-            className="mt-3 font-black text-primary"
+            className="mt-3 font-semibold text-primary"
           >
             Tentar novamente
           </button>
@@ -142,11 +142,11 @@ export function PartnerPage() {
                 .join(' · ')}
               badges={
                 <>
-                  <span className="rounded-full bg-primary/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-primary">
+                  <span className="rounded-full bg-primary/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-primary">
                     Dados do TSE
                   </span>
                   <span
-                    className={`rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-widest ${
+                    className={`rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-wider ${
                       establishment.active
                         ? 'bg-green-500/10 text-green-500'
                         : 'bg-red-500/10 text-red-500'
@@ -164,7 +164,7 @@ export function PartnerPage() {
                 to={accountPath(partnerId)}
                 state={{ backTo: base, backLabel: 'Voltar para o parceiro' }}
                 data-slot="partner-account-link"
-                className="mt-4 inline-flex w-fit items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-primary hover:border-primary transition-colors"
+                className="mt-4 inline-flex w-fit items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-primary hover:border-primary transition-colors"
               >
                 Ver conta do parceiro
               </Link>
@@ -180,7 +180,7 @@ export function PartnerPage() {
         >
           <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-500" />
           <div>
-            <p className="text-sm font-black text-red-500">Inativo no TSE</p>
+            <p className="text-sm font-semibold text-red-500">Inativo no TSE</p>
             <p className="mt-0.5 text-xs font-semibold text-text-muted">
               O histórico financeiro continua disponível.
             </p>
@@ -198,7 +198,7 @@ export function PartnerPage() {
             to={`${tab.to}${search}`}
             end={tab.end}
             className={({ isActive }) =>
-              `whitespace-nowrap border-b-2 px-4 py-3 text-xs font-black uppercase tracking-widest transition-colors ${
+              `whitespace-nowrap border-b-2 px-4 py-3 text-xs font-semibold uppercase tracking-wider transition-colors ${
                 isActive
                   ? 'border-primary text-primary'
                   : 'border-transparent text-text-muted hover:text-text-base'

@@ -9,7 +9,7 @@ import { describeEntry, formatEntryAmount } from '../account'
 import { listAccountEntries } from '../api/account-api'
 import type { AccountEntry, ListAccountEntriesParams } from '../types/account.types'
 
-const TH_CLASS = 'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted'
+const TH_CLASS = 'px-5 py-4 text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 const TD_CLASS = 'px-5 py-4 text-sm text-text-base'
 
 /** De 30 em 30, como no App (PP-143). */
@@ -59,7 +59,7 @@ export function AccountEntriesList({
         <button
           type="button"
           onClick={() => void query.refetch()}
-          className="mt-3 text-sm font-black text-primary cursor-pointer"
+          className="mt-3 text-sm font-semibold text-primary cursor-pointer"
         >
           Tentar de novo
         </button>

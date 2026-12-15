@@ -36,7 +36,7 @@ export function ConfirmPaymentModal({
           </button>
         </div>
 
-        <h3 className="text-2xl font-black tracking-tighter text-text-base mt-5">
+        <h3 className="text-2xl font-bold tracking-tighter text-text-base mt-5">
           Confirmar pagamento?
         </h3>
         <p className="text-sm text-text-muted font-medium mt-2 leading-relaxed">
@@ -48,18 +48,18 @@ export function ConfirmPaymentModal({
         <div className="rounded-3xl bg-page/50 border border-border/50 p-4 mt-5 space-y-3">
           <div className="flex justify-between gap-4 text-sm">
             <span className="font-bold text-text-muted">Fatura</span>
-            <span className="font-black text-text-base">{statement.invoiceCode}</span>
+            <span className="font-semibold text-text-base">{statement.invoiceCode}</span>
           </div>
           <div className="flex justify-between gap-4 text-sm">
             <span className="font-bold text-text-muted">Brindes consumidos</span>
             <span className="text-right">
-              <span className="font-black text-text-base">{statement.consumedGifts}</span>
+              <span className="font-semibold text-text-base">{statement.consumedGifts}</span>
               <QuantitativeNote count={statement.quantitativeCount} />
             </span>
           </div>
           <div className="flex justify-between gap-4 text-sm">
             <span className="font-bold text-text-muted">Valor</span>
-            <span className="font-black text-primary">
+            <span className="font-semibold text-primary">
               {canViewMonetaryTotals ? formatCentsBRL(statement.invoiceAmountCents) : '—'}
             </span>
           </div>
@@ -68,7 +68,7 @@ export function ConfirmPaymentModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
           <button
             onClick={onClose}
-            className="cursor-pointer rounded-2xl border border-border bg-page/60 px-5 py-3 text-xs font-black uppercase tracking-widest text-text-base hover:border-primary/50 transition-all"
+            className="cursor-pointer rounded-2xl border border-border bg-page/60 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-text-base hover:border-primary/50 transition-all"
           >
             Cancelar
           </button>
@@ -76,7 +76,7 @@ export function ConfirmPaymentModal({
             type="button"
             disabled={isPending}
             onClick={onConfirm}
-            className="cursor-pointer rounded-2xl bg-primary px-5 py-3 text-xs font-black uppercase tracking-widest text-white hover:bg-primary-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="cursor-pointer rounded-2xl bg-primary px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-primary-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isPending ? 'Processando...' : 'Confirmar pagamento'}
           </button>

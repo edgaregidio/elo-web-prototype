@@ -35,7 +35,7 @@ export function OverviewSection() {
 
   return (
     <div className="rounded-[28px] border border-border bg-card/40 shadow-sm p-6 flex flex-col gap-4">
-      <h2 className="text-sm font-black uppercase tracking-widest text-text-muted">Visão geral</h2>
+      <h2 className="text-sm font-semibold uppercase tracking-wider text-text-muted">Visão geral</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <InfoRow icon={<UserIcon size={16} />} label="Nome" value={user?.name || '—'} />
         <InfoRow icon={<Mail size={16} />} label="E-mail" value={user?.email || '—'} />

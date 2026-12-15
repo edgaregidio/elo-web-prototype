@@ -116,8 +116,8 @@ const CARD_CLASS = 'rounded-[28px] border border-border bg-card/40 shadow-sm'
 function Amount({ label, cents, strong }: { label: string; cents: number; strong?: boolean }) {
   return (
     <div>
-      <p className="text-[11px] font-black uppercase tracking-widest text-text-muted">{label}</p>
-      <p className={`${strong ? 'text-2xl' : 'text-lg'} font-black text-text-base`}>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">{label}</p>
+      <p className={`${strong ? 'text-2xl' : 'text-lg'} font-semibold text-text-base`}>
         {formatCentsBRL(cents)}
       </p>
     </div>
@@ -527,14 +527,14 @@ function StatementMonthView({
       <header className="flex flex-col gap-4">
         <Link
           to="/financeiro"
-          className="inline-flex w-fit items-center gap-2 text-xs font-black uppercase tracking-widest text-text-muted hover:text-primary transition-colors"
+          className="inline-flex w-fit items-center gap-2 text-xs font-semibold uppercase tracking-wider text-text-muted hover:text-primary transition-colors"
         >
           <ArrowLeft size={16} />
           Voltar para o financeiro
         </Link>
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div>
-            <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+            <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base">
               Extrato{establishmentQuery.data ? ` — ${establishmentQuery.data.name}` : ''}
             </h1>
             <p className="text-sm md:text-base text-text-muted font-medium mt-1">
@@ -547,13 +547,13 @@ function StatementMonthView({
                 {detail.salesUnit !== undefined && (
                   <div className="flex gap-1.5">
                     <dt className="font-bold text-text-muted">Sala:</dt>
-                    <dd className="font-black text-text-base">{salesUnitLabel(detail)}</dd>
+                    <dd className="font-semibold text-text-base">{salesUnitLabel(detail)}</dd>
                   </div>
                 )}
                 {billing && (
                   <div className="flex gap-1.5">
                     <dt className="font-bold text-text-muted">Faturar contra:</dt>
-                    <dd className="font-black text-text-base">{billing}</dd>
+                    <dd className="font-semibold text-text-base">{billing}</dd>
                   </div>
                 )}
               </dl>
@@ -575,7 +575,7 @@ function StatementMonthView({
                         <Link
                           to={statementPagePath(establishmentId, period, s.id)}
                           aria-current={isCurrent ? 'page' : undefined}
-                          className={`inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-black transition-colors ${
+                          className={`inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition-colors ${
                             isCurrent
                               ? 'border-primary bg-primary/10 text-primary'
                               : 'border-border text-text-base hover:border-primary hover:text-primary'
@@ -614,7 +614,7 @@ function StatementMonthView({
                         type="button"
                         onClick={() => void handleExport(format)}
                         disabled={exporting !== null}
-                        className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {exporting === format ? (
                           <Loader2 size={18} className="animate-spin" />
@@ -649,7 +649,7 @@ function StatementMonthView({
           <button
             type="button"
             onClick={retryRead}
-            className="mt-3 text-sm font-black text-primary cursor-pointer"
+            className="mt-3 text-sm font-semibold text-primary cursor-pointer"
           >
             Tentar novamente
           </button>
@@ -658,7 +658,7 @@ function StatementMonthView({
 
       {!readError && notFound && (
         <div data-slot="statement-empty" className={`${CARD_CLASS} p-10 text-center`}>
-          <p className="text-lg font-black text-text-base">Sem movimento neste mês</p>
+          <p className="text-lg font-semibold text-text-base">Sem movimento neste mês</p>
           <p className="mt-1 text-sm text-text-muted font-medium">
             Este parceiro não tem extrato em{' '}
             {validPeriod ? formatPeriodLabel(period) : 'período válido'}. Escolha outro mês acima.
@@ -685,19 +685,19 @@ function StatementMonthView({
           <div className="flex items-center justify-between gap-4 pb-4 border-b border-border/60">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
                   {statement.invoiceCode}
                 </span>
                 <InvoiceStatus status={statement.status} />
               </div>
-              <h2 className="text-xl font-black tracking-tighter text-text-base mt-2">
+              <h2 className="text-xl font-semibold tracking-tighter text-text-base mt-2">
                 Extrato de {statement.month}
               </h2>
             </div>
           </div>
 
           <div>
-            <p className="text-[11px] font-black uppercase tracking-widest text-text-muted mb-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-3">
               Progresso do extrato
             </p>
             <div className="grid grid-cols-4 gap-2">
@@ -747,10 +747,10 @@ function StatementMonthView({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
-              <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                 Brindes consumidos
               </p>
-              <p className="text-lg font-black text-text-base mt-0.5">
+              <p className="text-lg font-semibold text-text-base mt-0.5">
                 {statement.consumedGifts.toLocaleString('pt-BR')}
                 {/* PP-25: os quantitativos à parte, como no Fechamento e no Financeiro. */}
                 <QuantitativeNote count={statement.quantitativeCount} />
@@ -758,10 +758,10 @@ function StatementMonthView({
             </div>
             {canViewMonetaryTotals && (
               <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
-                <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                   Valor a repassar
                 </p>
-                <p className="text-lg font-black text-primary mt-0.5">
+                <p className="text-lg font-semibold text-primary mt-0.5">
                   {formatCentsBRL(statement.invoiceAmountCents)}
                 </p>
               </div>
@@ -774,11 +774,11 @@ function StatementMonthView({
               className="flex flex-wrap items-end gap-5 rounded-2xl bg-page/50 border border-border/50 p-3.5"
             >
               <Amount label="Total devido" cents={detail.totalDueCents} strong />
-              <span className="text-lg font-black text-text-muted" aria-hidden="true">
+              <span className="text-lg font-semibold text-text-muted" aria-hidden="true">
                 =
               </span>
               <Amount label="Consumo" cents={detail.consumedTotalCents} />
-              <span className="text-lg font-black text-text-muted" aria-hidden="true">
+              <span className="text-lg font-semibold text-text-muted" aria-hidden="true">
                 +
               </span>
               <Amount label="Exceções aprovadas" cents={detail.exceptionsTotalCents} />
@@ -787,7 +787,7 @@ function StatementMonthView({
 
           {statement.rejectionReason && (
             <div className="rounded-2xl bg-red-500/10 border border-red-500/20 p-3.5">
-              <p className="text-xs font-black uppercase text-red-500 flex items-center gap-1.5">
+              <p className="text-xs font-semibold uppercase text-red-500 flex items-center gap-1.5">
                 <Ban size={14} /> Devolvido para correção
               </p>
               <p className="text-xs font-medium text-red-600 dark:text-red-400 mt-1">
@@ -821,7 +821,7 @@ function StatementMonthView({
                   type="button"
                   disabled={transitionMutation.isPending}
                   onClick={() => transitionMutation.mutate({ action: 'START_REVIEW' })}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all cursor-pointer shadow-md shadow-primary/20"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-primary-hover transition-all cursor-pointer shadow-md shadow-primary/20"
                 >
                   <Play size={15} /> Iniciar análise da GAV
                 </button>
@@ -838,7 +838,7 @@ function StatementMonthView({
                       setApproveRefusal(null)
                       setApproving(true)
                     }}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
                   >
                     <Check size={15} /> Aprovar extrato
                   </button>
@@ -846,7 +846,7 @@ function StatementMonthView({
                     type="button"
                     disabled={transitionMutation.isPending}
                     onClick={() => setRejecting(true)}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-red-700 transition-all cursor-pointer shadow-md shadow-red-600/20"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-red-700 transition-all cursor-pointer shadow-md shadow-red-600/20"
                   >
                     <Ban size={15} /> Rejeitar extrato
                   </button>
@@ -859,7 +859,7 @@ function StatementMonthView({
                 <button
                   type="button"
                   onClick={() => setInvoiceToConfirm(true)}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-black uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
                 >
                   <Check size={15} /> Confirmar pagamento
                 </button>
@@ -884,7 +884,7 @@ function StatementMonthView({
           )}
 
           <section data-slot="month-vouchers" className="flex flex-col gap-4">
-            <h2 className="text-lg font-black tracking-tighter text-text-base">Vouchers do mês</h2>
+            <h2 className="text-lg font-semibold tracking-tighter text-text-base">Vouchers do mês</h2>
             {vouchersMixed && (
               <p data-slot="vouchers-mixed" className="text-sm font-medium text-text-muted">
                 Este extrato não tem sala: a lista mostra os vouchers do parceiro no mês, de todas
@@ -900,7 +900,7 @@ function StatementMonthView({
                   <button
                     type="button"
                     onClick={() => void vouchersQuery.refetch()}
-                    className="mt-3 text-sm font-black text-primary cursor-pointer"
+                    className="mt-3 text-sm font-semibold text-primary cursor-pointer"
                   >
                     Tentar novamente
                   </button>
@@ -936,7 +936,7 @@ function StatementMonthView({
 
           <Can requirement="canViewAudit">
             <section data-slot="statement-audit" className={`${CARD_CLASS} p-6`}>
-              <h2 className="mb-4 text-sm font-black uppercase tracking-widest text-text-muted">
+              <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-text-muted">
                 Histórico de auditoria
               </h2>
               <AuditTimeline entity={STATEMENT_AUDIT_ENTITIES} entityId={statement.id} />

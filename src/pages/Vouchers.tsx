@@ -278,7 +278,7 @@ export function Vouchers() {
                 <VoucherCode
                   code={v.code}
                   to={`/vouchers/${v.id}`}
-                  className="font-black text-text-base"
+                  className="font-semibold text-text-base"
                 />
                 <p className="text-xs font-medium text-text-muted">
                   Emitido em: {formatDate(v.issuedAt)}
@@ -347,9 +347,9 @@ export function Vouchers() {
                   na coluna Status (PP-25), uma vez só. */}
               <div className="mt-1">
                 {isQuantitativeVoucher(v) ? (
-                  <span className="text-sm font-black text-text-muted">—</span>
+                  <span className="text-sm font-semibold text-text-muted">—</span>
                 ) : (
-                  <span className="text-sm font-black text-primary">
+                  <span className="text-sm font-semibold text-primary">
                     {formatCentsBRL(v.valueSnapshotCents)}
                   </span>
                 )}
@@ -416,7 +416,7 @@ export function Vouchers() {
             <button
               type="button"
               onClick={handleOpenIssueModal}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors"
             >
               <Plus size={18} /> Novo Voucher
             </button>

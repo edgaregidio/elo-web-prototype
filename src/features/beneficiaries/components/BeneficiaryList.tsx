@@ -675,7 +675,7 @@ export function BeneficiaryList({ preset }: { preset: BeneficiaryListPreset }) {
           />
           <div className="relative w-full max-w-lg rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-2xl font-black tracking-tighter text-text-base">
+              <h2 className="text-2xl font-bold tracking-tighter text-text-base">
                 {preset.editTitle}
               </h2>
               <button

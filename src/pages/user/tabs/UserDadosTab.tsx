@@ -58,7 +58,7 @@ export function UserDadosTab() {
   return (
     <form id="user-dados-form" noValidate onSubmit={handleSubmitDados} className="space-y-6">
       <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-        <h2 className="mb-6 text-lg font-black uppercase tracking-tighter text-text-base">
+        <h2 className="mb-6 text-lg font-semibold uppercase tracking-tighter text-text-base">
           Dados do Usuário
         </h2>
 
@@ -257,11 +257,11 @@ export function UserDadosTab() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div>
               <div className="flex items-center gap-3">
-                <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+                <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
                   Status do Usuário
                 </h2>
                 <span
-                  className={`rounded-lg px-3 py-1 text-[10px] font-black uppercase ${
+                  className={`rounded-lg px-3 py-1 text-[10px] font-semibold uppercase ${
                     form.isActive ? 'bg-green-500/10 text-green-500' : 'bg-red-500/10 text-red-500'
                   }`}
                 >

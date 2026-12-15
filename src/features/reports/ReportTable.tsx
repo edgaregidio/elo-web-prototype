@@ -77,7 +77,7 @@ export function ReportTable<Row>({
           type="button"
           onClick={exportCsv}
           disabled={rows.length === 0}
-          className="inline-flex items-center gap-2 rounded-2xl border border-border px-3 py-2 text-xs font-black text-primary transition-colors hover:border-primary disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+          className="inline-flex items-center gap-2 rounded-2xl border border-border px-3 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
         >
           <Download size={14} aria-hidden="true" /> Exportar CSV
         </button>
@@ -96,7 +96,7 @@ export function ReportTable<Row>({
                     aria-sort={
                       active ? (sort?.dir === 'asc' ? 'ascending' : 'descending') : undefined
                     }
-                    className={`p-3 text-[10px] font-black uppercase tracking-widest text-text-muted ${alignOf(column)}`}
+                    className={`p-3 text-[11px] font-semibold uppercase tracking-wider text-text-muted ${alignOf(column)}`}
                   >
                     {sortable ? (
                       <button
@@ -127,10 +127,10 @@ export function ReportTable<Row>({
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
                 className={`border-b border-border last:border-none ${onRowClick ? 'cursor-pointer hover:bg-page/60' : ''}`}
               >
-                {columns.map((column) => (
+                {columns.map((column, colIndex) => (
                   <td
                     key={column.key}
-                    className={`p-3 font-bold text-text-base ${alignOf(column)}`}
+                    className={`p-3 ${colIndex === 0 ? 'font-medium' : 'font-normal'} text-text-base ${alignOf(column)}`}
                   >
                     {formatCell(column.kind, column.value(row))}
                   </td>
@@ -144,7 +144,7 @@ export function ReportTable<Row>({
                 {columns.map((column) => (
                   <td
                     key={column.key}
-                    className={`p-3 font-black text-text-base ${alignOf(column)}`}
+                    className={`p-3 font-semibold text-text-base ${alignOf(column)}`}
                   >
                     {formatCell(column.kind, column.value(totalRow))}
                   </td>

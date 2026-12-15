@@ -55,7 +55,7 @@ export function ConfirmDelivery({ scan, voucher, onResult, onCancel }: ConfirmDe
           <ClipboardCheck size={28} aria-hidden="true" />
         </div>
         <div className="min-w-0">
-          <h2 className="text-xl sm:text-2xl font-black text-text-base break-words">
+          <h2 className="text-xl sm:text-2xl font-bold text-text-base break-words">
             Confira antes de entregar
           </h2>
           <p role="status" className="text-sm font-medium text-text-muted mt-1">
@@ -91,7 +91,7 @@ export function ConfirmDelivery({ scan, voucher, onResult, onCancel }: ConfirmDe
           disabled={isPending}
           data-primary-action
           onClick={confirm}
-          className="min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover disabled:opacity-60 py-3 px-6 font-black uppercase inline-flex items-center justify-center gap-2"
+          className="min-h-11 rounded-full bg-primary text-white hover:bg-primary-hover disabled:opacity-60 py-3 px-6 font-semibold uppercase inline-flex items-center justify-center gap-2"
         >
           {isPending && <Loader2 size={18} className="animate-spin" aria-hidden="true" />}
           Confirmar entrega
@@ -100,7 +100,7 @@ export function ConfirmDelivery({ scan, voucher, onResult, onCancel }: ConfirmDe
           type="button"
           disabled={isPending}
           onClick={onCancel}
-          className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page disabled:opacity-60 py-3 px-6 font-black uppercase"
+          className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page disabled:opacity-60 py-3 px-6 font-semibold uppercase"
         >
           Cancelar
         </button>

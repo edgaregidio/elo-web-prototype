@@ -116,7 +116,7 @@ const DETAILED_STATEMENT_REQUIREMENT = requirementForPath('/financeiro/detalhado
  * não couber rola na horizontal, dentro do `overflow-x-auto` da tabela.
  */
 const TH_CLASS =
-  'px-5 py-4 text-[11px] font-black uppercase tracking-widest text-text-muted whitespace-nowrap'
+  'px-5 py-4 text-[11px] font-semibold uppercase tracking-wider text-text-muted whitespace-nowrap'
 const TD_CLASS = 'px-5 py-4 text-sm text-text-base whitespace-nowrap'
 /** A única coluna de texto livre — é ela que tem teto, e corta com reticências. */
 const PARTNER_CELL_CLASS = 'flex flex-col gap-1 min-w-[180px] max-w-[320px]'
@@ -503,7 +503,7 @@ export function MonthlyClosing() {
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
         <div>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+          <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base">
             Fechamento Mensal
           </h1>
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">
@@ -513,7 +513,7 @@ export function MonthlyClosing() {
 
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
               Mês
             </span>
             <input
@@ -526,7 +526,7 @@ export function MonthlyClosing() {
           </label>
 
           <label className="flex flex-col gap-1 w-56">
-            <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
               Parceiro
             </span>
             <Combobox
@@ -545,7 +545,7 @@ export function MonthlyClosing() {
           </label>
 
           <label className="flex flex-col gap-1 w-56">
-            <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
               Empresa
             </span>
             <Combobox
@@ -561,7 +561,7 @@ export function MonthlyClosing() {
           </label>
 
           <label className="flex flex-col gap-1 w-56">
-            <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
               Sala
             </span>
             <Combobox
@@ -624,14 +624,14 @@ export function MonthlyClosing() {
               }`}
             >
               <span
-                className={`block text-[11px] font-black uppercase tracking-widest ${
+                className={`block text-[11px] font-semibold uppercase tracking-wider ${
                   isNotClosed ? 'text-red-600' : 'text-text-muted'
                 }`}
               >
                 {s.label}
               </span>
               <span
-                className={`block text-2xl font-black mt-1 ${
+                className={`block text-2xl font-bold mt-1 ${
                   isNotClosed ? 'text-red-600' : 'text-text-base'
                 }`}
               >
@@ -664,7 +664,7 @@ export function MonthlyClosing() {
                 setResults(null)
                 setPending({ action, ids: selectedIds, scope: 'batch' })
               }}
-              className="rounded-2xl border border-border px-4 py-2.5 text-sm font-black text-text-base enabled:hover:border-primary enabled:hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              className="rounded-2xl border border-border px-4 py-2.5 text-sm font-semibold text-text-base enabled:hover:border-primary enabled:hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
             >
               {label}
             </button>
@@ -690,7 +690,7 @@ export function MonthlyClosing() {
           data-slot="batch-results"
           className="rounded-3xl border border-amber-400/60 bg-amber-400/10 p-5"
         >
-          <p className="text-sm font-black text-text-base">
+          <p className="text-sm font-semibold text-text-base">
             {results.filter((i) => i.outcome === 'APPLIED').length} atualizado(s),{' '}
             {results.filter((i) => i.outcome === 'REFUSED').length} recusado(s). Os recusados
             continuam selecionados.
@@ -715,7 +715,7 @@ export function MonthlyClosing() {
             <button
               type="button"
               onClick={() => void query.refetch()}
-              className="mt-3 text-sm font-black text-primary cursor-pointer"
+              className="mt-3 text-sm font-semibold text-primary cursor-pointer"
             >
               Tentar novamente
             </button>
@@ -810,7 +810,7 @@ export function MonthlyClosing() {
                             {blockers.length > 0 && (
                               <span
                                 data-slot="row-blocker"
-                                className="flex items-center gap-1 text-xs font-black text-amber-600"
+                                className="flex items-center gap-1 text-xs font-semibold text-amber-600"
                               >
                                 <FileWarning size={14} className="shrink-0" aria-hidden="true" />
                                 <span className="truncate" title={blockers.join(', ')}>
@@ -859,7 +859,7 @@ export function MonthlyClosing() {
                           <button
                             type="button"
                             onClick={() => setNfRowId(item.id)}
-                            className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
+                            className="inline-flex items-center gap-1 text-sm font-semibold text-primary cursor-pointer"
                           >
                             {item.hasAttachment === false ? (
                               <>
@@ -901,7 +901,7 @@ export function MonthlyClosing() {
                             >
                               <Link
                                 to={detailedPath}
-                                className="inline-flex items-center gap-1 text-sm font-black text-primary"
+                                className="inline-flex items-center gap-1 text-sm font-semibold text-primary"
                               >
                                 Abrir <ExternalLink size={14} aria-hidden="true" />
                               </Link>
@@ -1015,7 +1015,7 @@ export function MonthlyClosing() {
           >
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
-                <h3 className="text-lg font-black tracking-tight text-text-base">
+                <h3 className="text-lg font-semibold tracking-tight text-text-base">
                   {nfRow.establishment?.name ?? 'Extrato'}
                 </h3>
                 <p className="text-sm text-text-muted font-medium">

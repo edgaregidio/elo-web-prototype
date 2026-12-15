@@ -23,11 +23,11 @@ function SummaryCard({
       data-slot="summary-card"
       className="rounded-3xl border border-border bg-card/40 p-4 shadow-sm"
     >
-      <span className="block text-[11px] font-black uppercase tracking-widest text-text-muted">
+      <span className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted">
         {label}
       </span>
       {value !== undefined && (
-        <span className="mt-1 block text-xl font-black text-text-base">{value}</span>
+        <span className="mt-1 block text-xl font-semibold text-text-base">{value}</span>
       )}
       {count !== undefined && (
         <span className="block text-xs font-bold text-text-muted">{count} lançamento(s)</span>
@@ -84,10 +84,10 @@ export function AccountSummaryCard({
               : 'border-border bg-card/40'
           }`}
         >
-          <span className="block text-[11px] font-black uppercase tracking-widest text-text-muted">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted">
             {currentReading.label}
           </span>
-          <span className="mt-1 block text-4xl font-black tracking-tighter text-text-base">
+          <span className="mt-1 block text-4xl font-bold tracking-tighter text-text-base">
             {currentReading.value}
           </span>
           <span className="block text-xs font-bold text-text-muted">

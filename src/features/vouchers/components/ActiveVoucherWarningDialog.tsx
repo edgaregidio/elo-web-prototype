@@ -54,7 +54,7 @@ export function ActiveVoucherWarningDialog({
             <div className="size-10 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
               <AlertTriangle size={20} />
             </div>
-            <h3 className="font-black text-lg text-text-base">Beneficiário já tem voucher ativo</h3>
+            <h3 className="font-semibold text-lg text-text-base">Beneficiário já tem voucher ativo</h3>
           </div>
           <button
             type="button"
@@ -83,7 +83,7 @@ export function ActiveVoucherWarningDialog({
                 className="flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-3"
               >
                 <div className="min-w-0">
-                  <p className="font-mono font-black text-sm text-text-base">{item.code}</p>
+                  <p className="font-mono font-semibold text-sm text-text-base">{item.code}</p>
                   <p className="text-xs font-semibold text-text-muted truncate">
                     {item.benefit.name}
                     {item.establishment && <> [{item.establishment.name}]</>}
@@ -110,7 +110,7 @@ export function ActiveVoucherWarningDialog({
                       onClick={() => onReplace(item.id)}
                       disabled={inUse}
                       aria-describedby={inUse ? `in-use-${item.id}` : undefined}
-                      className="px-3 py-2 rounded-xl border border-border text-xs font-black text-primary hover:bg-primary/10 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                      className="px-3 py-2 rounded-xl border border-border text-xs font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                     >
                       Trocar
                     </button>
@@ -134,7 +134,7 @@ export function ActiveVoucherWarningDialog({
           <button
             type="button"
             onClick={onIssueSecond}
-            className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors cursor-pointer"
+            className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-semibold transition-colors cursor-pointer"
           >
             Emitir um segundo
           </button>

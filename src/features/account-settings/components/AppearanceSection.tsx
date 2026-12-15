@@ -19,7 +19,7 @@ export function AppearanceSection() {
       <fieldset className="flex flex-col gap-3">
         <legend
           id="account-appearance-title"
-          className="mb-3 text-lg font-black uppercase tracking-tighter text-text-base"
+          className="mb-3 text-lg font-semibold uppercase tracking-tighter text-text-base"
         >
           Aparência
         </legend>

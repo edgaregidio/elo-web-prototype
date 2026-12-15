@@ -34,7 +34,7 @@ interface AccountAdjustmentDialogProps {
 
 const INPUT_CLASS =
   'w-full rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base'
-const LABEL_CLASS = 'text-[11px] font-black uppercase tracking-widest text-text-muted'
+const LABEL_CLASS = 'text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 
 /**
  * O acerto manual da conta (PP-141): direção, valor, data e justificativa.
@@ -140,7 +140,7 @@ export function AccountAdjustmentDialog({
         aria-labelledby="adjustment-title"
         className="w-full max-w-lg rounded-[28px] border border-border bg-card p-6 shadow-xl"
       >
-        <h2 id="adjustment-title" className="text-xl font-black tracking-tighter text-text-base">
+        <h2 id="adjustment-title" className="text-xl font-semibold tracking-tighter text-text-base">
           Lançar ajuste na conta
         </h2>
         <p className="mt-1 text-sm font-medium text-text-muted">
@@ -244,7 +244,7 @@ export function AccountAdjustmentDialog({
               type="button"
               onClick={onCancel}
               disabled={mutation.isPending}
-              className="rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Cancelar
             </button>
@@ -252,7 +252,7 @@ export function AccountAdjustmentDialog({
               type="submit"
               disabled={blocked || scopedRefused || mutation.isPending}
               aria-describedby={blocked ? 'adjustment-blockers' : undefined}
-              className="rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-white disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               {mutation.isPending ? 'Lançando…' : 'Lançar ajuste'}
             </button>

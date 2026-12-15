@@ -145,7 +145,7 @@ export function DetailedStatement() {
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div>
-          <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+          <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base">
             Extrato Detalhado
           </h1>
           <p className="text-sm md:text-base text-text-muted font-medium mt-1">
@@ -166,7 +166,7 @@ export function DetailedStatement() {
                   backLabel: 'Voltar ao extrato detalhado',
                 }}
                 data-slot="partner-account-shortcut"
-                className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-primary hover:border-primary transition-colors"
+                className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-primary hover:border-primary transition-colors"
               >
                 Ver conta do parceiro
               </Link>
@@ -176,7 +176,7 @@ export function DetailedStatement() {
             type="button"
             onClick={() => void handleExport('pdf')}
             disabled={exporting !== null}
-            className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {exporting === 'pdf' ? (
               <Loader2 size={18} className="animate-spin" />
@@ -189,7 +189,7 @@ export function DetailedStatement() {
             type="button"
             onClick={() => void handleExport('xlsx')}
             disabled={exporting !== null}
-            className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {exporting === 'xlsx' ? (
               <Loader2 size={18} className="animate-spin" />
@@ -243,7 +243,7 @@ export function DetailedStatement() {
             <button
               type="button"
               onClick={() => void query.refetch()}
-              className="mt-3 text-sm font-black text-primary cursor-pointer"
+              className="mt-3 text-sm font-semibold text-primary cursor-pointer"
             >
               Tentar novamente
             </button>

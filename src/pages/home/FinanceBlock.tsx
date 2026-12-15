@@ -12,7 +12,7 @@ export function FinanceBlock({ widgets }: { widgets: HomeWidgetId[] }) {
     <section className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-sm">
       <header className="flex items-center gap-3">
         <HandCoins className="text-primary" size={20} />
-        <h2 className="font-black text-lg text-text-base uppercase tracking-tighter">Financeiro</h2>
+        <h2 className="font-semibold text-lg text-text-base uppercase tracking-tighter">Financeiro</h2>
       </header>
       <HomeWidgets block="finance" widgets={widgets} />
     </section>

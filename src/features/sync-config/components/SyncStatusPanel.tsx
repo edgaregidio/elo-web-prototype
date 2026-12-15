@@ -177,7 +177,7 @@ export function SyncStatusPanel({
       <div className="flex items-center justify-between gap-2">
         <h2
           id="sync-config-status-title"
-          className="text-lg font-black uppercase tracking-tighter text-text-base"
+          className="text-lg font-semibold uppercase tracking-tighter text-text-base"
         >
           Status do processamento
         </h2>
@@ -250,7 +250,7 @@ export function SyncStatusPanel({
 
       {problem && (
         <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-3">
-          <p className="text-xs font-black text-red-600">{problem}</p>
+          <p className="text-xs font-semibold text-red-600">{problem}</p>
           {/* O texto de origem é a única pista do que aconteceu lá; fica
               recolhido, como diagnóstico para o superadmin, não como mensagem. */}
           {push?.error && (
@@ -272,7 +272,7 @@ export function SyncStatusPanel({
           nenhuma outra caixa o mostra (o CONFIRMED). */}
       {push && hasBackfillCaveat(push) && (
         <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
-          <p className="text-xs font-black text-amber-700 dark:text-amber-400">
+          <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
             O gav-tse aceitou a v{push.version}, mas os jobs de backfill desse envio não são
             conhecidos. Se a versão alargou o filtro, confira se o backfill começou — o detalhe
             técnico do envio, neste painel, diz como (e o runbook).

@@ -41,7 +41,7 @@ function VoucherTicketError() {
   return (
     <div className="py-8 text-center flex flex-col items-center gap-4 font-bold">
       <XCircle size={56} className="text-red-600" />
-      <h3 className="font-black text-2xl text-slate-900 uppercase tracking-tighter leading-none">
+      <h3 className="font-bold text-2xl text-slate-900 uppercase tracking-tighter leading-none">
         Inexistente
       </h3>
       <p className="text-[10px] font-bold text-slate-500 uppercase border-t border-dashed border-slate-300 pt-4 text-center leading-relaxed">
@@ -55,11 +55,11 @@ function VoucherTicket({ voucher }: { voucher: Voucher }) {
   return (
     <div className="flex flex-col gap-5 font-bold text-left">
       <div className="text-center border-b border-dashed border-slate-300 pb-4">
-        <p className="text-[10px] font-black text-slate-400 tracking-[0.3em] uppercase">
+        <p className="text-[10px] font-semibold text-slate-400 tracking-[0.3em] uppercase">
           GAV Resorts • Recibo
         </p>
         <h3
-          className={`text-2xl font-black mt-2 uppercase ${getStatusBadge(voucher.status).color}`}
+          className={`text-2xl font-bold mt-2 uppercase ${getStatusBadge(voucher.status).color}`}
         >
           {getStatusBadge(voucher.status).label}
         </h3>
@@ -70,10 +70,10 @@ function VoucherTicket({ voucher }: { voucher: Voucher }) {
           size={14}
           className="absolute -top-2 left-1/2 -translate-x-1/2 text-slate-300 rotate-90"
         />
-        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">
+        <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider leading-none">
           Brinde Autorizado
         </p>
-        <p className="text-xl font-black text-slate-900 mt-2 leading-tight">
+        <p className="text-xl font-semibold text-slate-900 mt-2 leading-tight">
           {voucher.benefit?.name ?? voucher.benefitName ?? formatVoucherValue(voucher)}
         </p>
         {/* Quantitativo: o selo no lugar do valor, nunca "R$ 0,00" (PP-95). */}
@@ -90,7 +90,7 @@ function VoucherTicket({ voucher }: { voucher: Voucher }) {
 
       <div className="space-y-4 text-left font-bold">
         <div>
-          <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">
+          <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider leading-none">
             Beneficiário
           </p>
           <p className="text-sm font-bold text-slate-900 uppercase mt-1">
@@ -99,7 +99,7 @@ function VoucherTicket({ voucher }: { voucher: Voucher }) {
         </div>
 
         <div>
-          <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none">
+          <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider leading-none">
             Estabelecimento
           </p>
           <p className="text-sm font-bold text-slate-900 uppercase mt-1">
@@ -112,7 +112,7 @@ function VoucherTicket({ voucher }: { voucher: Voucher }) {
           // voucher substituto não saem desta tela (o código é
           // credencial).
           <div>
-            <p className="text-[9px] font-black text-red-600/60 uppercase tracking-widest leading-none">
+            <p className="text-[9px] font-semibold text-red-600/60 uppercase tracking-wider leading-none">
               Motivo
             </p>
             <p className="text-sm font-bold text-red-600 uppercase mt-1">
@@ -131,10 +131,10 @@ function VoucherTicket({ voucher }: { voucher: Voucher }) {
           <div className="flex items-center gap-2">
             <ShieldCheck size={14} className="text-amber-600" />
             <div>
-              <p className="text-[9px] font-black uppercase text-amber-600/60 leading-none tracking-widest">
+              <p className="text-[9px] font-semibold uppercase text-amber-600/60 leading-none tracking-widest">
                 Consumido em
               </p>
-              <p className="text-xs font-black text-amber-600 mt-1 uppercase">
+              <p className="text-xs font-semibold text-amber-600 mt-1 uppercase">
                 {formatDate(voucher.consumedAt)}
               </p>
             </div>
@@ -143,7 +143,7 @@ function VoucherTicket({ voucher }: { voucher: Voucher }) {
 
         <div className="grid grid-cols-2 gap-4 font-bold pt-2 border-t border-dashed border-slate-200">
           <div>
-            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
+            <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">
               Benefício
             </p>
             <p className="text-[11px] font-bold text-slate-800 uppercase mt-1 truncate">
@@ -151,7 +151,7 @@ function VoucherTicket({ voucher }: { voucher: Voucher }) {
             </p>
           </div>
           <div>
-            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
+            <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">
               Código Voucher
             </p>
             <VoucherCode

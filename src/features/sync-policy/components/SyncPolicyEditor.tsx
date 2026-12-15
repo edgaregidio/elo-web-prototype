@@ -148,7 +148,7 @@ export function SyncPolicyEditor({
 
       <fieldset className="grid gap-3 sm:grid-cols-3" disabled={busy}>
         <label className="space-y-1 text-sm font-semibold text-text-base">
-          <span className="block text-xs font-black uppercase tracking-wide text-text-muted">
+          <span className="block text-xs font-semibold uppercase tracking-wide text-text-muted">
             Situação
           </span>
           <select

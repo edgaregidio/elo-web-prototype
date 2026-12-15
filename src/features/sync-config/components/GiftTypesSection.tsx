@@ -54,7 +54,7 @@ export function GiftTypesSection({
       <div>
         <h2
           id="sync-config-gift-types-title"
-          className="text-lg font-black uppercase tracking-tighter text-text-base"
+          className="text-lg font-semibold uppercase tracking-tighter text-text-base"
         >
           Tipos de brinde por parceiro
         </h2>
@@ -155,7 +155,7 @@ function PartnerGiftTypes({
       className="rounded-2xl border border-border bg-input/40 p-4 space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-black text-text-base">{partnerLabel}</p>
+        <p className="text-sm font-semibold text-text-base">{partnerLabel}</p>
         <button
           type="button"
           disabled={disabled}

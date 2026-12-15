@@ -84,10 +84,10 @@ export function Dialog({
           tabIndex={-1}
           className="relative outline-none w-full max-w-md rounded-3xl border border-border bg-card p-8 shadow-2xl animate-in zoom-in-95 duration-200"
         >
-          <DialogTitle as="h2" className="text-xl font-black tracking-tighter text-text-base">
+          <DialogTitle as="h2" className="text-lg font-semibold tracking-tight text-text-base">
             {title}
           </DialogTitle>
-          <div className="mt-4 text-sm font-medium text-text-muted">{children}</div>
+          <div className="mt-4 text-sm font-normal text-text-muted">{children}</div>
           <div className="mt-8 flex justify-end gap-3">{actions}</div>
         </DialogPanel>
       </div>

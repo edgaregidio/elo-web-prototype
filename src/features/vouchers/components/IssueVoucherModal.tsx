@@ -312,7 +312,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
               {fixedBeneficiary ? <QrCode size={22} /> : <Ticket size={22} />}
             </div>
             <div>
-              <h2 className="text-xl font-black tracking-tighter text-text-base">
+              <h2 className="text-xl font-semibold tracking-tighter text-text-base">
                 {fixedBeneficiary ? 'Emitir Voucher' : 'Novo Voucher'}
               </h2>
               {fixedBeneficiary && (
@@ -370,7 +370,7 @@ export function IssueVoucherModal({ fixedBeneficiary, onClose, onIssued }: Issue
           {beneficiary && replaceVoucherCode && (
             <p className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-xs font-semibold text-primary">
               Este voucher vai substituir o voucher{' '}
-              <span className="font-mono font-black">{replaceVoucherCode}</span>.{' '}
+              <span className="font-mono font-semibold">{replaceVoucherCode}</span>.{' '}
               <button type="button" onClick={undoReplace} className="underline cursor-pointer">
                 Desfazer troca
               </button>

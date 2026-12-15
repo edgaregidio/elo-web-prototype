@@ -5,7 +5,7 @@ import type { ReplayContext, TseReplayResource } from '../types/sync-ops.types'
 /** Quantas inválidas a tela lista antes de resumir em "+N". */
 const INVALID_PREVIEW = 20
 
-const fieldLabel = 'text-[11px] font-black uppercase tracking-widest text-text-muted'
+const fieldLabel = 'text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 const fieldBox =
   'rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base disabled:opacity-50'
 
@@ -136,7 +136,7 @@ export function ReplayForm({
           type="button"
           disabled={!canReview}
           onClick={onReview}
-          className="rounded-2xl bg-primary px-6 py-3 text-sm font-black text-white disabled:opacity-50"
+          className="rounded-2xl bg-primary px-6 py-3 text-sm font-semibold text-white disabled:opacity-50"
         >
           Revisar e reenviar
         </button>

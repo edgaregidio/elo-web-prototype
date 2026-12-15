@@ -48,7 +48,7 @@ function Block({
       aria-label={title}
       className="bg-card p-6 rounded-3xl border border-border shadow-sm text-left flex flex-col gap-3"
     >
-      <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground">
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {title}
       </h3>
       {body}
@@ -112,11 +112,11 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
         <Block title="Repasse do período" query={periodStatements}>
-          <p className="text-2xl font-black">{money(periodStatements.data?.repasseCents)}</p>
+          <p className="text-2xl font-bold">{money(periodStatements.data?.repasseCents)}</p>
         </Block>
 
         <Block title="Consumidos" query={consumed}>
-          <p className="text-2xl font-black">
+          <p className="text-2xl font-bold">
             {consumed.data ? consumed.data.total.toLocaleString('pt-BR') : '—'}
           </p>
           {canViewMonetaryTotals && totals?.sumCents !== undefined && (
@@ -131,7 +131,7 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
         </Block>
 
         <Block title="Pendentes de pagamento" query={periodStatements}>
-          <p className="text-2xl font-black">{money(periodStatements.data?.pendingCents)}</p>
+          <p className="text-2xl font-bold">{money(periodStatements.data?.pendingCents)}</p>
         </Block>
 
         <Block title="Aging" query={aging}>
@@ -154,11 +154,11 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
           <div className="flex gap-6">
             <div>
               <p className="text-xs text-muted-foreground">Uso</p>
-              <p className="text-2xl font-black">{pct(summary.data?.usageRate)}</p>
+              <p className="text-2xl font-bold">{pct(summary.data?.usageRate)}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Exceções</p>
-              <p className="text-2xl font-black">{pct(summary.data?.exceptionRate)}</p>
+              <p className="text-2xl font-bold">{pct(summary.data?.exceptionRate)}</p>
             </div>
           </div>
         </Block>

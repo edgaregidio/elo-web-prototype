@@ -367,7 +367,7 @@ export function UserPasswordActions({
   if (isSelf) {
     return (
       <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-        <h2 className="text-lg font-black uppercase tracking-tighter text-text-base">
+        <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
           Senha e acesso
         </h2>
         <p className="mt-1 text-sm font-medium text-text-muted">
@@ -400,18 +400,18 @@ export function UserPasswordActions({
       <h2
         ref={heading}
         tabIndex={-1}
-        className="text-lg font-black uppercase tracking-tighter text-text-base outline-none"
+        className="text-lg font-semibold uppercase tracking-tighter text-text-base outline-none"
       >
         Senha e acesso
       </h2>
       <div className="mt-3 flex flex-wrap gap-2">
         {user.mustChangePassword && (
-          <span className="rounded-lg bg-amber-500/10 px-3 py-1 text-[10px] font-black uppercase text-amber-600">
+          <span className="rounded-lg bg-amber-500/10 px-3 py-1 text-[10px] font-semibold uppercase text-amber-600">
             Troca de senha pendente
           </span>
         )}
         {temporaryBadge && (
-          <span className="rounded-lg bg-primary/10 px-3 py-1 text-[10px] font-black uppercase text-primary">
+          <span className="rounded-lg bg-primary/10 px-3 py-1 text-[10px] font-semibold uppercase text-primary">
             {temporaryBadge}
           </span>
         )}

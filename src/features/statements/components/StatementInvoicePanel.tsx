@@ -399,7 +399,7 @@ export function StatementInvoicePanel({
     <div className="rounded-2xl border border-border/70 bg-page/40 p-4 space-y-3">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h4 className="text-xs font-black uppercase text-text-base">Nota fiscal</h4>
+          <h4 className="text-xs font-semibold uppercase text-text-base">Nota fiscal</h4>
           <p className="text-[11px] font-medium text-text-muted">{stateLabel(statement)}</p>
           {availability === 'PRESENT' && attachment?.attachedBy && attachment.attachedAt && (
             <p className="text-[10px] font-medium text-text-muted mt-0.5">
@@ -416,7 +416,7 @@ export function StatementInvoicePanel({
               type="button"
               onClick={() => void handleRetryCheck()}
               disabled={isRetrying}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-black uppercase text-text-base hover:bg-page transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold uppercase text-text-base hover:bg-page transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <RefreshCw size={14} /> {isRetrying ? 'Consultando...' : 'Tentar novamente'}
             </button>
@@ -426,14 +426,14 @@ export function StatementInvoicePanel({
               <button
                 type="button"
                 onClick={handleView}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-primary-hover transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold uppercase text-white hover:bg-primary-hover transition-all cursor-pointer"
               >
                 <Eye size={14} /> Ver NF
               </button>
               <button
                 type="button"
                 onClick={handleDownload}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-black uppercase text-text-base hover:bg-page transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold uppercase text-text-base hover:bg-page transition-all cursor-pointer"
               >
                 <Download size={14} /> Baixar
               </button>
@@ -450,7 +450,7 @@ export function StatementInvoicePanel({
                 <button
                   type="button"
                   onClick={() => setMode('send')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-amber-600 transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold uppercase text-white hover:bg-amber-600 transition-all cursor-pointer"
                 >
                   <FileUp size={14} /> Enviar NF
                 </button>
@@ -460,7 +460,7 @@ export function StatementInvoicePanel({
                   type="button"
                   onClick={() => void handleResubmit()}
                   disabled={isResubmitting}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-black uppercase text-white hover:bg-amber-600 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold uppercase text-white hover:bg-amber-600 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <FileUp size={14} /> {isResubmitting ? 'Enviando...' : 'Enviar para análise'}
                 </button>
@@ -469,7 +469,7 @@ export function StatementInvoicePanel({
                 <button
                   type="button"
                   onClick={() => setMode('replace')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-black uppercase text-text-base hover:bg-page transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold uppercase text-text-base hover:bg-page transition-all cursor-pointer"
                 >
                   <RefreshCw size={14} /> Substituir
                 </button>
@@ -511,7 +511,7 @@ export function StatementInvoicePanel({
             aria-modal="true"
             className="w-full max-w-sm bg-card border border-border rounded-2xl p-5 shadow-2xl space-y-4"
           >
-            <h3 className="text-base font-black text-text-base">
+            <h3 className="text-base font-semibold text-text-base">
               {mode === 'replace' ? 'Substituir Nota Fiscal' : 'Excluir Nota Fiscal'}
             </h3>
             <p className="text-sm text-text-muted">
@@ -524,7 +524,7 @@ export function StatementInvoicePanel({
             </p>
             {mode === 'delete' && (
               <label className="flex flex-col gap-1">
-                <span className="text-[11px] font-black uppercase tracking-widest text-text-muted">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                   Motivo (opcional)
                 </span>
                 <textarea
@@ -540,7 +540,7 @@ export function StatementInvoicePanel({
                 type="button"
                 onClick={closeModals}
                 disabled={isSubmitting}
-                className="rounded-xl border border-border px-4 py-2 text-xs font-black uppercase text-text-base cursor-pointer disabled:opacity-50"
+                className="rounded-xl border border-border px-4 py-2 text-xs font-semibold uppercase text-text-base cursor-pointer disabled:opacity-50"
               >
                 Cancelar
               </button>
@@ -548,7 +548,7 @@ export function StatementInvoicePanel({
                 type="button"
                 onClick={handleConfirmDelete}
                 disabled={isSubmitting}
-                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-black uppercase text-white cursor-pointer disabled:opacity-50"
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold uppercase text-white cursor-pointer disabled:opacity-50"
               >
                 {isSubmitting ? 'Excluindo...' : 'Excluir'}
               </button>
@@ -570,7 +570,7 @@ export function StatementInvoicePanel({
             aria-modal="true"
             className="w-full max-w-sm bg-card border border-border rounded-2xl p-5 shadow-2xl space-y-4"
           >
-            <h3 className="text-base font-black text-text-base">
+            <h3 className="text-base font-semibold text-text-base">
               {status === 'REJECTED' ? 'Reenviar Nota Fiscal' : 'Enviar Nota Fiscal'}
             </h3>
             <input
@@ -590,7 +590,7 @@ export function StatementInvoicePanel({
                 type="button"
                 onClick={closeModals}
                 disabled={isSubmitting}
-                className="rounded-xl border border-border px-4 py-2 text-xs font-black uppercase text-text-base cursor-pointer disabled:opacity-50"
+                className="rounded-xl border border-border px-4 py-2 text-xs font-semibold uppercase text-text-base cursor-pointer disabled:opacity-50"
               >
                 Cancelar
               </button>
@@ -598,7 +598,7 @@ export function StatementInvoicePanel({
                 type="button"
                 onClick={handleSend}
                 disabled={!file || !!fileError || isSubmitting}
-                className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-black uppercase text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold uppercase text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? 'Enviando NF...' : 'Enviar'}
               </button>

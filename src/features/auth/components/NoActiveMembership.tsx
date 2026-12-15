@@ -27,7 +27,7 @@ export function NoActiveMembership() {
         </div>
 
         <div className="space-y-2">
-          <h1 className="text-2xl font-black tracking-tight text-text-base">Conta sem vínculo</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-text-base">Conta sem vínculo</h1>
           <p className="text-text-muted font-medium">
             Sua conta ainda não está vinculada a nenhuma empresa. Peça a um administrador da GAV
             para vinculá-la.

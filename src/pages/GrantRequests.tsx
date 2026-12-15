@@ -134,7 +134,7 @@ export function GrantRequests() {
   return (
     <div className="flex flex-col gap-6 px-1 pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500 md:gap-8">
       <div>
-        <h1 className="text-3xl font-black tracking-tighter text-text-base md:text-4xl">
+        <h1 className="text-3xl font-bold tracking-tighter text-text-base md:text-4xl">
           Solicitações de permissão
         </h1>
         <p className="mt-1 text-sm font-medium text-text-muted md:text-base">
@@ -190,13 +190,13 @@ export function GrantRequests() {
         {requests.isError ? (
           <div className="p-10 text-center">
             <ClipboardList className="mx-auto mb-3 text-red-500" size={28} />
-            <h2 className="text-sm font-black text-text-base">
+            <h2 className="text-sm font-semibold text-text-base">
               Não foi possível carregar as solicitações
             </h2>
             <button
               type="button"
               onClick={() => void requests.refetch()}
-              className="mt-4 cursor-pointer text-sm font-black text-primary"
+              className="mt-4 cursor-pointer text-sm font-semibold text-primary"
             >
               Tentar novamente
             </button>
@@ -227,7 +227,7 @@ export function GrantRequests() {
                         {labels.get(request.userId) ?? 'Usuário'}
                       </Link>
                       <span
-                        className={`rounded-lg px-3 py-1 text-[10px] font-black uppercase ${STATUS_STYLE[request.status]}`}
+                        className={`rounded-lg px-3 py-1 text-[10px] font-semibold uppercase ${STATUS_STYLE[request.status]}`}
                       >
                         {STATUS_LABEL[request.status]}
                       </span>

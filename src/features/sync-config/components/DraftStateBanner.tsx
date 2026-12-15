@@ -206,7 +206,7 @@ export function DraftStateBanner({
     >
       <div className="shrink-0 mt-0.5">{copy.icon}</div>
       <div>
-        <p className="text-base font-black">{copy.title}</p>
+        <p className="text-base font-semibold">{copy.title}</p>
         <p className="mt-1 text-sm font-medium">{copy.description}</p>
       </div>
     </div>

@@ -11,7 +11,7 @@ export function CombinedEffectBadge({ effect }: { effect: CombinedEffect }) {
   return (
     <span
       data-effect={effect.kind === 'blocked' ? effect.by : effect.kind}
-      className={`inline-flex rounded-full border px-3 py-1 text-xs font-bold ${TONE[effect.kind]}`}
+      className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${TONE[effect.kind]}`}
     >
       {combinedEffectText(effect)}
     </span>

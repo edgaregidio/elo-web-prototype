@@ -19,8 +19,8 @@ export function MiniMetric({
         highlight ? 'border-primary bg-primary/5' : 'border-border/50 bg-page/50'
       } ${className}`.trim()}
     >
-      <p className="text-[10px] font-black uppercase tracking-widest text-text-muted">{label}</p>
-      <p className="text-sm font-black text-text-base mt-1">{value}</p>
+      <p className="text-[11px] font-medium uppercase tracking-wider text-text-muted">{label}</p>
+      <p className="text-sm font-semibold text-text-base mt-1">{value}</p>
     </div>
   )
 }

@@ -26,11 +26,11 @@ export function UnitBox({ unit }: { unit: BusinessUnit }) {
     >
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
-          <p className="text-sm font-bold text-text-base truncate">{unit.name}</p>
+          <p className="text-sm font-semibold text-text-base truncate">{unit.name}</p>
           {cityLabel ? (
             <p className="text-xs text-text-muted mt-0.5">{cityLabel}</p>
           ) : (
-            <p className="mt-0.5 flex items-center gap-1.5 text-xs font-bold text-amber-600">
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-amber-600">
               <AlertTriangle size={12} /> Sem cidade
             </p>
           )}

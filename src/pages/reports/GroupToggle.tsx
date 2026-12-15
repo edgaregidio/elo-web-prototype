@@ -23,7 +23,7 @@ export function GroupToggle({
             disabled={Boolean(option.disabledReason)}
             title={option.disabledReason}
             onClick={() => onChange(option.value)}
-            className={`rounded-2xl border px-3 py-1.5 text-xs font-black transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`rounded-2xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
               active
                 ? 'border-primary bg-primary text-white'
                 : 'border-border text-text-base hover:border-primary'

@@ -35,7 +35,7 @@ export function ReportState<T>({
         <button
           type="button"
           onClick={() => void query.refetch()}
-          className="inline-flex items-center gap-1 text-sm font-black text-primary cursor-pointer"
+          className="inline-flex items-center gap-1 text-sm font-semibold text-primary cursor-pointer"
         >
           <RefreshCw size={14} aria-hidden="true" /> Tentar de novo
         </button>

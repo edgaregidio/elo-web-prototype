@@ -110,7 +110,7 @@ export function Notifications() {
             aria-controls={PANEL_ID}
             tabIndex={tab === item.id ? 0 : -1}
             onClick={() => setTab(item.id)}
-            className={`whitespace-nowrap border-b-2 px-4 py-3 text-xs font-black uppercase tracking-widest transition-colors cursor-pointer ${
+            className={`whitespace-nowrap border-b-2 px-4 py-3 text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
               tab === item.id
                 ? 'border-primary text-primary'
                 : 'border-transparent text-text-muted hover:text-text-base'
@@ -400,7 +400,7 @@ function NotificationInbox() {
           <button
             type="button"
             onClick={markSelected}
-            className="lg:ml-auto rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover transition-colors cursor-pointer"
+            className="lg:ml-auto rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors cursor-pointer"
           >
             Marcar como lidas ({selectedIds.length})
           </button>

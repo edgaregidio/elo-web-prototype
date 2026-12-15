@@ -109,8 +109,8 @@ export function Structure() {
   return (
     <div className="flex flex-col gap-6 pb-10">
       <header className="flex flex-col gap-1">
-        <h1 className="text-3xl font-black tracking-tight text-text-base">Estrutura</h1>
-        <p className="text-text-muted font-medium text-[10px] uppercase tracking-widest">
+        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-text-base">Estrutura</h1>
+        <p className="text-text-muted font-medium text-[11px] uppercase tracking-wider">
           Empresas e salas, com a política de sincronização efetiva
         </p>
       </header>
@@ -128,14 +128,14 @@ export function Structure() {
         <button
           type="button"
           onClick={expandAll}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base hover:border-primary"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-medium text-text-base hover:border-primary"
         >
           <ChevronsDown size={14} /> Expandir tudo
         </button>
         <button
           type="button"
           onClick={collapseAll}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-black text-text-base hover:border-primary"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-medium text-text-base hover:border-primary"
         >
           <ChevronsUp size={14} /> Recolher tudo
         </button>
@@ -145,10 +145,10 @@ export function Structure() {
         <button
           type="button"
           onClick={() => setView('tree')}
-          className={`px-4 py-2 text-xs font-black uppercase tracking-widest border-b-2 ${
+          className={`px-4 py-2 text-xs uppercase tracking-wider border-b-2 ${
             view === 'tree'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-text-muted hover:text-text-base'
+              ? 'border-primary text-primary font-semibold'
+              : 'border-transparent text-text-muted font-medium hover:text-text-base'
           }`}
         >
           Estrutura
@@ -156,7 +156,7 @@ export function Structure() {
         <button
           type="button"
           onClick={() => setView('pending')}
-          className={`px-4 py-2 text-xs font-black uppercase tracking-widest border-b-2 ${
+          className={`px-4 py-2 text-xs uppercase tracking-wider border-b-2 ${
             view === 'pending'
               ? 'border-primary text-primary'
               : 'border-transparent text-text-muted hover:text-text-base'
@@ -181,7 +181,7 @@ export function Structure() {
               <button
                 type="button"
                 onClick={() => void companiesQuery.refetch()}
-                className="mt-3 text-sm font-black text-primary cursor-pointer"
+                className="mt-3 text-sm font-semibold text-primary cursor-pointer"
               >
                 Tentar novamente
               </button>
@@ -214,7 +214,7 @@ export function Structure() {
               <button
                 type="button"
                 onClick={() => void pendingQuery.refetch()}
-                className="mt-3 text-sm font-black text-primary cursor-pointer"
+                className="mt-3 text-sm font-semibold text-primary cursor-pointer"
               >
                 Tentar novamente
               </button>

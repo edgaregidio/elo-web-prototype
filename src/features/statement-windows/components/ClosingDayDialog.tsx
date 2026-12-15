@@ -107,7 +107,7 @@ export function ClosingDayDialog({ closingWindow, onClose, onSaved }: ClosingDay
             type="button"
             onClick={save}
             disabled={mutation.isPending}
-            className="rounded-2xl bg-primary px-5 py-3 text-sm font-black text-white hover:bg-primary-hover disabled:opacity-50"
+            className="rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
           >
             {mutation.isPending ? 'Salvando...' : cancelsSchedule ? 'Cancelar troca' : 'Salvar'}
           </button>
@@ -133,7 +133,7 @@ export function ClosingDayDialog({ closingWindow, onClose, onSaved }: ClosingDay
         </dl>
 
         <label htmlFor={selectId} className="block">
-          <span className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
             Dia de fechamento
           </span>
           <select

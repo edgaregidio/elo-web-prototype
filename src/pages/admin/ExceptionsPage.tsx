@@ -73,9 +73,9 @@ export function ExceptionsPage() {
         header: 'Protocolo',
         cell: ({ row }) => (
           <div className="flex items-center gap-2">
-            <span className="font-mono font-black text-text-base">{row.original.protocolCode}</span>
+            <span className="font-mono font-semibold text-text-base">{row.original.protocolCode}</span>
             {row.original.provisionalCode && (
-              <span className="rounded-full border border-amber-400/60 bg-amber-400/10 px-2 py-0.5 text-[10px] font-black uppercase text-amber-600">
+              <span className="rounded-full border border-amber-400/60 bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-600">
                 provisório
               </span>
             )}
@@ -138,7 +138,7 @@ export function ExceptionsPage() {
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
       <div>
-        <h1 className="text-3xl md:text-4xl font-black tracking-tighter text-text-base">
+        <h1 className="text-3xl md:text-4xl font-bold tracking-tighter text-text-base">
           Exceções
         </h1>
         <p className="text-sm md:text-base text-text-muted font-medium mt-1">

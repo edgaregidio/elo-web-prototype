@@ -20,7 +20,7 @@ function NarrowingLine({
   const list = narrowing.ids.map((id) => optionLabel(id, idNames)).join(', ')
   return (
     <li>
-      <span className="font-black">{dimension}:</span>{' '}
+      <span className="font-semibold">{dimension}:</span>{' '}
       {narrowing.kind === 'restricted'
         ? `passa de TODOS para só ${list}. Os demais deixam de sincronizar.`
         : `${list} deixa(m) de sincronizar.`}
@@ -84,7 +84,7 @@ export function NarrowingWarning({
       <div className="flex items-start gap-3">
         <AlertTriangle size={20} className="shrink-0 mt-0.5" />
         <div className="space-y-2 text-sm">
-          <p className="font-black">Esta mudança estreita o que sincroniza</p>
+          <p className="font-semibold">Esta mudança estreita o que sincroniza</p>
           <ul className="list-disc pl-5 space-y-1 font-medium">
             {narrowings.map((narrowing) => (
               <NarrowingItem

@@ -22,7 +22,7 @@ export function VoucherNotificationsTable({ items }: { items: VoucherNotificatio
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] text-left text-sm">
-        <thead className="text-[10px] font-black uppercase tracking-widest text-text-muted">
+        <thead className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
           <tr>
             <th className="py-2 pr-3">Canal</th>
             <th className="py-2 pr-3">Modelo</th>

@@ -17,13 +17,13 @@ export function SecuritySection() {
             <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <KeyRound size={18} aria-hidden="true" />
             </div>
-            <h2 className="text-sm font-black uppercase tracking-widest text-text-muted">Senha</h2>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-text-muted">Senha</h2>
           </div>
           {!editing && (
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="cursor-pointer rounded-2xl border border-border px-5 py-2.5 text-sm font-black text-text-base hover:border-primary hover:text-primary transition-colors"
+              className="cursor-pointer rounded-2xl border border-border px-5 py-2.5 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors"
             >
               Alterar senha
             </button>

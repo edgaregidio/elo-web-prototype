@@ -34,7 +34,7 @@ export function PageHeader({
   return (
     <div className="flex flex-col gap-3">
       <nav aria-label="Trilha">
-        <ol className="flex flex-wrap items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-text-muted">
+        <ol className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-text-muted">
           {breadcrumb.map((crumb, index) => {
             const isLast = index === breadcrumb.length - 1
             return (
@@ -67,14 +67,14 @@ export function PageHeader({
             <h1
               ref={titleRef}
               tabIndex={titleRef ? -1 : undefined}
-              className="text-3xl md:text-4xl font-black tracking-tighter text-text-base outline-none"
+              className="text-2xl md:text-3xl font-bold tracking-tight text-text-base outline-none"
             >
               {title}
             </h1>
             {badges}
           </div>
           {subtitle && (
-            <p className="text-sm md:text-base text-text-muted font-medium mt-1">{subtitle}</p>
+            <p className="text-sm text-text-muted font-normal mt-1">{subtitle}</p>
           )}
         </div>
 

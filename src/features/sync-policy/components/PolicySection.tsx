@@ -170,7 +170,7 @@ function CompanyRow({
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <div className="space-y-1">
-        <p className="text-sm font-black text-text-base">
+        <p className="text-sm font-semibold text-text-base">
           {company.name}
           {company.tseId && (
             <span className="ml-2 text-xs font-semibold text-text-muted">TSE {company.tseId}</span>

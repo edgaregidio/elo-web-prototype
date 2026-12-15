@@ -87,7 +87,7 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-lg font-black text-text-base">Benefícios ({query.data?.total ?? 0})</h3>
+      <h3 className="text-lg font-semibold text-text-base">Benefícios ({query.data?.total ?? 0})</h3>
       <ListToolbar list={list} searchPlaceholder="Buscar benefício por nome..." />
       <DataTable
         columns={columns}

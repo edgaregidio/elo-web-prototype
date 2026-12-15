@@ -557,7 +557,7 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
             groups.map((group) => (
               <li key={group.key} role="presentation" className="mb-1 last:mb-0">
                 <div role="group" aria-label={group.label}>
-                  <p className="px-2 pb-1 pt-2 text-[10px] font-black uppercase tracking-widest text-text-muted">
+                  <p className="px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                     {group.label}
                   </p>
                   {group.isPending && (

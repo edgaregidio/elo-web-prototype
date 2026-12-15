@@ -145,7 +145,7 @@ export function SendVoucherEmailModal({
               <Mail size={20} />
             </div>
             <div>
-              <h3 className="font-black text-lg text-text-base">Enviar Voucher por E-mail</h3>
+              <h3 className="font-semibold text-lg text-text-base">Enviar Voucher por E-mail</h3>
               <p className="text-xs text-text-muted font-medium">
                 Código: <VoucherCode code={voucher.code} copyable={false} className="font-bold text-primary" />
               </p>
@@ -213,7 +213,7 @@ export function SendVoucherEmailModal({
           <button
             type="submit"
             disabled={sendEmailMutation.isPending || missingRequired}
-            className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-black transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-sm font-semibold transition-colors flex items-center gap-2 cursor-pointer shadow-lg shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {sendEmailMutation.isPending ? 'Enviando...' : 'Confirmar Envio'}
           </button>

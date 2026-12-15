@@ -310,7 +310,7 @@ export function DataTable<T extends RowData>({
   }
 
   return (
-    <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+    <div className="overflow-hidden rounded-[28px] border border-border bg-card shadow-sm">
       {isError ? (
         <div className="p-10 text-center">
           <p className="text-sm font-bold text-red-500">Não foi possível carregar a lista.</p>
@@ -423,7 +423,7 @@ export function DataTable<T extends RowData>({
                     <div
                       key={i}
                       data-slot="card-skeleton"
-                      className="rounded-2xl border border-border bg-card/40 p-4"
+                      className="rounded-2xl border border-border bg-card p-4"
                     >
                       <div className="h-4 w-2/3 rounded-lg bg-border/60 animate-pulse" />
                       <div className="mt-2 h-3 w-full rounded-lg bg-border/40 animate-pulse" />
@@ -444,7 +444,7 @@ export function DataTable<T extends RowData>({
           ) : (
             <div className="overflow-x-auto">
               <table className={`w-full ${minWidth} text-left`}>
-                <thead className="bg-page/60 border-b border-border">
+                <thead className="bg-page border-b border-border">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <tr key={headerGroup.id}>
                       {headerGroup.headers.map((header) => {

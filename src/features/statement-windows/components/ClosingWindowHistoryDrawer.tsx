@@ -101,7 +101,7 @@ export function ClosingWindowHistoryDrawer({
               return (
                 <li
                   key={`${entry.changedAt}-${entry.change}-${entry.effectiveFrom}`}
-                  className="rounded-2xl border border-border/70 bg-page/40 p-4 space-y-1"
+                  className="rounded-2xl border border-border/70 bg-page p-4 space-y-1"
                 >
                   <p className="text-sm font-semibold text-text-base">{lines.title}</p>
                   <p className="text-xs font-medium text-text-muted">{lines.detail}</p>

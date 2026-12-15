@@ -715,7 +715,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                   placeholder={canEditEmail ? undefined : 'Não informado'}
                   className={`mt-2 h-12 w-full rounded-xl border px-4 font-normal ${
                     !canEditEmail
-                      ? 'border-border/50 bg-input/40 text-text-muted cursor-not-allowed'
+                      ? 'border-border bg-input/40 text-text-muted cursor-not-allowed'
                       : (attempted && emailInvalid) || emailServerError
                         ? 'border-red-300 bg-input'
                         : 'border-border bg-input'

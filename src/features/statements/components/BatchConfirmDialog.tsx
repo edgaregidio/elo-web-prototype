@@ -121,7 +121,7 @@ export function BatchConfirmDialog({
           — {formatCentsBRL(totalCents)} no total.
         </p>
 
-        <ul className="mt-4 flex flex-col gap-1 rounded-2xl border border-border/60 p-3 max-h-48 overflow-y-auto">
+        <ul className="mt-4 flex flex-col gap-1 rounded-2xl border border-border p-3 max-h-48 overflow-y-auto">
           {statements.map((s) => (
             <li key={s.id} className="flex justify-between gap-3 text-sm">
               <span className="font-bold text-text-base">

@@ -241,7 +241,7 @@ export function Users() {
         list={list}
         searchPlaceholder="Nome, e-mail, perfil ou parceiro..."
         quickFilters={
-          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+          <div className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto">
             {[
               { id: 'ALL', label: 'Todos' },
               { id: 'true', label: 'Ativos' },

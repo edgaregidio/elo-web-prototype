@@ -78,7 +78,7 @@ function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRo
           className={`rounded-xl border p-2 transition-colors cursor-pointer ${
             renderable
               ? 'border-border text-text-muted hover:border-primary hover:text-primary'
-              : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+              : 'border-border text-text-muted/40 cursor-not-allowed'
           }`}
         >
           <FileText size={18} />
@@ -103,7 +103,7 @@ function VoucherRowActions({ voucher, canIssueVouchers, onSendEmail }: VoucherRo
           className={`rounded-xl border p-2 transition-colors cursor-pointer ${
             renderable
               ? 'border-border text-text-muted hover:border-primary hover:text-primary'
-              : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+              : 'border-border text-text-muted/40 cursor-not-allowed'
           }`}
         >
           <Mail size={18} />
@@ -442,7 +442,7 @@ export function Vouchers() {
             : []
         }
         quickFilters={
-          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+          <div className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto">
             {[
               { id: 'ALL', label: 'Todos' },
               { id: 'AVAILABLE', label: 'Disponíveis' },

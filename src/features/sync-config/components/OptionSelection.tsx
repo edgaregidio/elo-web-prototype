@@ -70,7 +70,7 @@ export function IdEntry({
           type="submit"
           disabled={disabled || value.trim() === ''}
           aria-label={`Adicionar ${label} pelo ID`}
-          className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-bold text-text-base hover:bg-border cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          className="inline-flex items-center gap-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-base hover:border-primary hover:text-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           <Plus size={14} />
           Adicionar ID
@@ -104,7 +104,7 @@ export function OptionChips({
         return (
           <li
             key={id}
-            className="inline-flex items-center gap-2 rounded-xl border border-border bg-input px-3 py-1.5 text-xs font-bold text-text-base"
+            className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-1.5 text-xs font-medium text-text-base shadow-2xs"
           >
             <span>{label}</span>
             <button
@@ -112,7 +112,7 @@ export function OptionChips({
               aria-label={`Remover ${label}`}
               disabled={disabled}
               onClick={() => onRemove(id)}
-              className="text-text-muted hover:text-red-500 cursor-pointer disabled:opacity-50"
+              className="rounded-md p-0.5 text-text-muted hover:bg-red-500/10 hover:text-red-500 cursor-pointer disabled:opacity-50 transition-colors"
             >
               <X size={14} />
             </button>

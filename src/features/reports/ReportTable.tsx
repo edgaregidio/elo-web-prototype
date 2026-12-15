@@ -86,7 +86,7 @@ export function ReportTable<Row>({
         <table className="w-full border-collapse text-sm">
           <caption className="sr-only">{caption}</caption>
           <thead>
-            <tr className="border-b border-border bg-page/60">
+            <tr className="border-b border-border bg-page">
               {columns.map((column) => {
                 const active = sort?.key === column.key
                 return (
@@ -125,7 +125,7 @@ export function ReportTable<Row>({
               <tr
                 key={rowKey(row)}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={`border-b border-border last:border-none ${onRowClick ? 'cursor-pointer hover:bg-page/60' : ''}`}
+                className={`border-b border-border last:border-none ${onRowClick ? 'cursor-pointer hover:bg-page' : ''}`}
               >
                 {columns.map((column, colIndex) => (
                   <td
@@ -140,7 +140,7 @@ export function ReportTable<Row>({
           </tbody>
           {totalRow && (
             <tfoot>
-              <tr className="border-t-2 border-border bg-page/60">
+              <tr className="border-t-2 border-border bg-page">
                 {columns.map((column) => (
                   <td
                     key={column.key}

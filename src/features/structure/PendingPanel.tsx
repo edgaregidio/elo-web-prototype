@@ -31,7 +31,7 @@ export function PendingPanel({ items, companies, onJumpToCompany }: PendingPanel
       {items.map((item, index) => (
         <li
           key={`${item.reason}:${item.subject.id}:${index}`}
-          className="rounded-2xl border border-border/50 bg-page/50 p-4"
+          className="rounded-2xl border border-border bg-card p-4 shadow-2xs"
         >
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div className="min-w-0">
@@ -59,7 +59,7 @@ export function PendingPanel({ items, companies, onJumpToCompany }: PendingPanel
                   disabled
                   title={CITY_LOOKUP_BLOCKED}
                   aria-label="Confirmar sugestão de cidade (indisponível)"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-medium text-text-muted opacity-60 cursor-not-allowed"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-page px-3 py-2 text-xs font-medium text-text-muted opacity-60 cursor-not-allowed"
                 >
                   <HelpCircle size={14} /> Confirmar sugestão
                 </button>
@@ -67,7 +67,7 @@ export function PendingPanel({ items, companies, onJumpToCompany }: PendingPanel
               <button
                 type="button"
                 onClick={() => onJumpToCompany(item.subject.companyId)}
-                className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
+                className="rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
               >
                 Ver na árvore
               </button>

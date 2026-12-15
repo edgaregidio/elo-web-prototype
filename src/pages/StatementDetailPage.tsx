@@ -111,7 +111,7 @@ const VOUCHER_COLUMNS: ConsumedVoucherColumn[] = [
   { id: 'benefit', label: 'Benefício' },
 ]
 
-const CARD_CLASS = 'rounded-[28px] border border-border bg-card/40 shadow-sm'
+const CARD_CLASS = 'rounded-[28px] border border-border bg-card shadow-sm'
 
 function Amount({ label, cents, strong }: { label: string; cents: number; strong?: boolean }) {
   return (
@@ -643,7 +643,7 @@ function StatementMonthView({
       {readError && (
         <div
           role="alert"
-          className="rounded-[28px] border border-border bg-card/40 p-10 text-center"
+          className="rounded-[28px] border border-border bg-card p-10 text-center"
         >
           <p className="text-sm font-bold text-red-500">{readError}</p>
           <button
@@ -681,8 +681,8 @@ function StatementMonthView({
       )}
 
       {!readError && !notFound && statement && (
-        <div className="rounded-[28px] md:rounded-[32px] border border-border bg-card/40 p-5 md:p-7 shadow-sm flex flex-col gap-5 max-w-3xl">
-          <div className="flex items-center justify-between gap-4 pb-4 border-b border-border/60">
+        <div className="rounded-[28px] md:rounded-[32px] border border-border bg-card p-5 md:p-7 shadow-sm flex flex-col gap-5 max-w-3xl">
+          <div className="flex items-center justify-between gap-4 pb-4 border-b border-border">
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
@@ -746,7 +746,7 @@ function StatementMonthView({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
+            <div className="rounded-2xl bg-page border border-border p-3.5">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                 Brindes consumidos
               </p>
@@ -757,7 +757,7 @@ function StatementMonthView({
               </p>
             </div>
             {canViewMonetaryTotals && (
-              <div className="rounded-2xl bg-page/50 border border-border/50 p-3.5">
+              <div className="rounded-2xl bg-page border border-border p-3.5">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                   Valor a repassar
                 </p>
@@ -771,7 +771,7 @@ function StatementMonthView({
           {canViewMonetaryTotals && detail && (
             <div
               data-slot="amount-breakdown"
-              className="flex flex-wrap items-end gap-5 rounded-2xl bg-page/50 border border-border/50 p-3.5"
+              className="flex flex-wrap items-end gap-5 rounded-2xl bg-page border border-border p-3.5"
             >
               <Amount label="Total devido" cents={detail.totalDueCents} strong />
               <span className="text-lg font-semibold text-text-muted" aria-hidden="true">
@@ -814,7 +814,7 @@ function StatementMonthView({
             }
           />
 
-          <div className="pt-5 border-t border-border/60 flex flex-wrap gap-2.5">
+          <div className="pt-5 border-t border-border flex flex-wrap gap-2.5">
             {statement.status === 'SUBMITTED' && (
               <Can requirement="canReviewStatements">
                 <button

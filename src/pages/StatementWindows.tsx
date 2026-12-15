@@ -203,7 +203,7 @@ export function StatementWindows() {
         list={list}
         searchPlaceholder="Nome ou CNPJ do parceiro..."
         quickFilters={
-          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+          <div className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto">
             {[
               { id: null, label: 'Todas' },
               ...STATEMENT_WINDOW_SITUATIONS.map((s) => ({ id: s, label: SITUATION_LABELS[s] })),

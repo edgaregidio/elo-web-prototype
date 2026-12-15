@@ -21,8 +21,8 @@ export function ReportState<T>({
   if (query.isPending) {
     return (
       <div role="status" aria-label="Carregando relatório" className="flex flex-col gap-3">
-        <div className="h-48 animate-pulse rounded-2xl bg-page/60" />
-        <div className="h-24 animate-pulse rounded-2xl bg-page/60" />
+        <div className="h-48 animate-pulse rounded-2xl bg-page" />
+        <div className="h-24 animate-pulse rounded-2xl bg-page" />
       </div>
     )
   }

@@ -396,7 +396,7 @@ export function StatementInvoicePanel({
   }
 
   return (
-    <div className="rounded-2xl border border-border/70 bg-page/40 p-4 space-y-3">
+    <div className="rounded-2xl border border-border/70 bg-page p-4 space-y-3">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h4 className="text-xs font-semibold uppercase text-text-base">Nota fiscal</h4>

@@ -75,7 +75,7 @@ import { queryKeys } from '../lib/query/query-keys'
 
 export function DetailCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+    <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
       <h2 className="text-lg font-semibold tracking-tighter text-text-base">{title}</h2>
       <div className="mt-4 space-y-3">{children}</div>
     </div>
@@ -352,7 +352,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
     `inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
       enabled
         ? 'border-border text-text-muted hover:border-primary hover:text-primary cursor-pointer'
-        : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+        : 'border-border text-text-muted/40 cursor-not-allowed'
     }`
 
   return (
@@ -379,7 +379,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
           {partnerScope ? 'Voltar' : 'Voltar para vouchers'}
         </Link>
 
-        <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 shadow-sm overflow-hidden relative">
+        <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 shadow-sm overflow-hidden relative">
           <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="flex items-start gap-4 md:gap-5 min-w-0">
               <div className="w-16 h-16 md:w-20 md:h-20 shrink-0 bg-primary rounded-[24px] flex items-center justify-center text-white shadow-xl">
@@ -489,7 +489,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                   className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
                     cancellable
                       ? 'border-red-200 text-red-600 hover:border-red-500 hover:bg-red-50 cursor-pointer'
-                      : 'border-border/40 text-text-muted/40 cursor-not-allowed'
+                      : 'border-border text-text-muted/40 cursor-not-allowed'
                   }`}
                 >
                   <Ban size={16} /> Cancelar
@@ -564,7 +564,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
               <InfoRow icon={<Mail size={16} />} label="E-mail" value={v.beneficiary.email} />
             )}
             {v.beneficiaryKind === 'COUPLE' && v.beneficiaryTseId && (
-              <div className="flex items-center gap-3 rounded-2xl bg-page/50 border border-border/50 p-4 min-w-0">
+              <div className="flex items-center gap-3 rounded-2xl bg-page border border-border p-4 min-w-0">
                 <div className="min-w-0 flex-1">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                     ID do casal no TSE

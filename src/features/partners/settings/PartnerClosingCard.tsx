@@ -152,7 +152,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
   const schedule = closingWindow ? scheduledChangeLabel(closingWindow) : configuredSchedule
 
   return (
-    <div className="bg-card/40 backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+    <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold tracking-tighter text-text-base">
@@ -198,7 +198,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
         />
 
         {isEditingBilling ? (
-          <div className="rounded-2xl bg-page/50 border border-border/50 p-4 space-y-3">
+          <div className="rounded-2xl bg-page border border-border p-4 space-y-3">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
               CNPJ faturado
             </p>
@@ -288,7 +288,7 @@ function InfoRow({
   action?: ReactNode
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-page/50 border border-border/50 p-4 min-w-0">
+    <div className="flex items-center gap-3 rounded-2xl bg-page border border-border p-4 min-w-0">
       <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
         {icon}
       </div>

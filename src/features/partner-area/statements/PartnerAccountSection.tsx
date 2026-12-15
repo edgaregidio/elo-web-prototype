@@ -41,7 +41,7 @@ export function PartnerAccountSection({
       {summary.isError ? (
         <div
           role="alert"
-          className="rounded-[28px] border border-border bg-card/40 p-8 text-center"
+          className="rounded-[28px] border border-border bg-card p-8 text-center"
         >
           <p className="text-sm font-bold text-red-500">{normalizeError(summary.error).message}</p>
           <button

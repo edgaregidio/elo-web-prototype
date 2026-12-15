@@ -28,7 +28,7 @@ const TONES: Record<OutcomeTone, string> = {
 
 export function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex flex-col items-start gap-1 py-2 border-b border-border/50 last:border-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+    <div className="flex flex-col items-start gap-1 py-2 border-b border-border last:border-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <dt className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">{label}</dt>
       <dd className="min-w-0 break-words text-sm font-bold text-text-base sm:text-right">
         {value}
@@ -139,7 +139,7 @@ export function ValidationResult({
       </div>
 
       {copy.hidesVoucher && copy.guidance && (
-        <p className="rounded-2xl bg-page/50 border border-border/50 p-4 text-sm text-text-muted">
+        <p className="rounded-2xl bg-page border border-border p-4 text-sm text-text-muted">
           {copy.guidance}
         </p>
       )}

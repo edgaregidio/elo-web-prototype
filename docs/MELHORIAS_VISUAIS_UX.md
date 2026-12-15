@@ -23,6 +23,7 @@
 | :---: | --- | :---: | --- |
 | 00 | Setup de branch, repo pessoal e documento vivo | Concluído | `docs/MELHORIAS_VISUAIS_UX.md` |
 | 01 | Refinamento Tipográfico — Espessuras e Tamanhos (Montserrat) | Concluído | `StatusBadge.tsx`, `DataTable.tsx`, `PageHeader.tsx`, `ReportTable.tsx`, `ListCard.tsx`, `ListToolbar.tsx`, `PaginationControl.tsx`, `Dialog.tsx`, `MiniMetric.tsx`, `InfoRow.tsx`, `Partners.tsx`, `Structure.tsx`, `CompanyBox.tsx`, `UnitBox.tsx`, `PendingPanel.tsx`, `SyncConfig.tsx` + padronização global (122 arquivos) |
+| 02 | Hierarquia de Superfícies — Cards, Inputs, Botões, Chips e Bordas | Concluído | `src/index.css`, `AdminBlock.tsx`, `MonthlyClosing.tsx`, `CompanyBox.tsx`, `UnitBox.tsx`, `PendingPanel.tsx`, `GrantRequests.tsx`, `OptionSelection.tsx`, `ReplayForm.tsx` + varredura global (50 arquivos) |
 
 ---
 
@@ -74,6 +75,34 @@
 - `font-black` / `font-extrabold` em textos médios/pequenos, botões, tags, tabelas e labels → `font-semibold`.
 - `font-bold` dentro de pills `rounded-full` → `font-semibold`.
 - `uppercase tracking-widest` → `uppercase tracking-wider`.
+
+---
+
+### Etapa 02 — Hierarquia de Superfícies (Cards, Inputs, Botões, Chips e Bordas)
+- **Data:** 15/12/2026
+- **Diagnóstico:** O portal sofria de "choque de superfícies" causado por três fatores combinados:
+  1. Em `src/index.css`, `--color-border` no tema claro era `#f3f4f6` (praticamente invisível sobre `#ffffff` e `#f9fafb`), e `--color-input` (`#f0f0f0` no light / `#1a1a1a` no dark) confundia-se com `--color-card` (`#f9fafb` no light / `#1a1a1a` no dark — literalmente a mesma cor no modo escuro).
+  2. Telas diferentes usavam opacidades arbitrárias (`bg-card/40`, `bg-card/50`, `bg-page/40`, `bg-page/50`, ou nenhum fundo), criando múltiplos tons de cinza e cards "brancos" misturados com cards cinzas (Início, Fechamento Mensal, Estrutura, Solicitações, Sincronização TSE, Reenviar TSE).
+  3. Controles internos aos cards (atalhos do Início, textareas do Reenviar TSE, chips removíveis com `X` no TSE, botões secundários) não se destacavam da superfície do card pai.
+
+#### Arquitetura de 3 Camadas Adotada (`src/index.css`)
+
+| Camada | Token | Light (Antes → Depois) | Dark (Antes → Depois) | Papel |
+| --- | --- | --- | --- | --- |
+| **Camada 0 — Página** | `--color-page` | `#ffffff` (mantido) | `#000000` (mantido) | Fundo principal da tela |
+| **Camada 1 — Card / Container** | `--color-card` | `#f9fafb` → `#f4f5f7` | `#1a1a1a` → `#141417` | Superfície padrão de **todos** os cards, containers de tabela e barras de abas (`bg-card`) |
+| **Camada 2 — Controles dentro do Card** | `--color-input` / `bg-page` | `#f0f0f0` → `#ffffff` | `#1a1a1a` → `#222227` | Inputs, textareas, selects, botões secundários, atalhos, sub-cards e chips com `X` |
+| **Bordas** | `--color-border` | `#f3f4f6` → `#e2e5ea` | `#262626` → `#2b2b30` | Delimitação limpa e nítida em todos os cards, tabelas, botões e inputs |
+
+#### Principais Correções Aplicadas
+1. `src/index.css` — atualização dos tokens `--color-card`, `--color-input` e `--color-border` (Light e Dark).
+2. `src/pages/home/AdminBlock.tsx` — botões de atalho (PJ, Casais, Funcionários, Relatórios, Usuários) alterados de `bg-page/40` para `bg-page border-border shadow-2xs font-semibold`, destacando-se claramente dentro do card.
+3. `src/pages/MonthlyClosing.tsx` — os 7 cards de etapa no topo ganharam `bg-card` quando inativos (antes ficavam transparentes/brancos).
+4. `src/features/structure/CompanyBox.tsx`, `UnitBox.tsx`, `PendingPanel.tsx` — `CompanyBox` e cards de `PendingPanel` padronizados em `bg-card border-border`; `UnitBox` (sub-card interno) e botões secundários em `bg-page border-border`.
+5. `src/pages/GrantRequests.tsx` — container principal e barra de abas padronizados em `bg-card border-border`; botões secundários (`Recusar`, `Cancelar pedido`) em `bg-page border-border`.
+6. `src/features/sync-config/components/OptionSelection.tsx` — chips removíveis (`OptionChips` com `X`) alterados para `bg-page border-border shadow-2xs font-medium` (contraste limpo contra o card cinza); botão `Adicionar ID` em `bg-page`.
+7. `src/features/sync-ops/components/ReplayForm.tsx` — `fieldBox` (`select`, `textarea` de Chaves do TSE e `textarea` de Motivo) alterado de `bg-card` (mesma cor do card!) para `bg-input border-border font-normal outline-none focus:border-primary`.
+8. **Varredura Global (50 arquivos em `src/`):** eliminadas opacidades inconsistentes (`bg-card/20..80` → `bg-card`, `bg-page/40..60` → `bg-page`, `border-border/40..60` → `border-border`) para garantir um único padrão visual de ponta a ponta.
 
 ---
 

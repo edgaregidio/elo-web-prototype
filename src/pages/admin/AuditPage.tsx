@@ -45,7 +45,7 @@ export function AuditPage() {
       <div
         role="tablist"
         aria-label="Abas de auditoria"
-        className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl w-fit"
+        className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl w-fit"
       >
         {canViewAudit && (
           <button

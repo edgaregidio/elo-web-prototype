@@ -150,7 +150,7 @@ export function ExceptionsPage() {
         list={list}
         searchPlaceholder="Pesquisar não disponível em Exceções — use os filtros."
         quickFilters={
-          <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+          <div className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto">
             {STATUS_TABS.map((tab) => {
               const isActive = (list.filters.status ?? 'OPEN') === tab.id
               return (

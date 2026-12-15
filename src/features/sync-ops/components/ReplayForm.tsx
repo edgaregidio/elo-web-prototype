@@ -7,7 +7,7 @@ const INVALID_PREVIEW = 20
 
 const fieldLabel = 'text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 const fieldBox =
-  'rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold text-text-base disabled:opacity-50'
+  'rounded-2xl border border-border bg-input px-4 py-3 text-sm font-normal text-text-base outline-none focus:border-primary transition-colors disabled:opacity-50'
 
 export interface ReplayFormState {
   resource: TseReplayResource | ''

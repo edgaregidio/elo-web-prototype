@@ -640,7 +640,7 @@ function LatestVouchersWidget({ title }: { title: string }) {
         <div className="overflow-x-auto rounded-2xl border border-border">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-border bg-page/60">
+              <tr className="border-b border-border bg-page">
                 {['Código', 'Status', 'Beneficiário', 'Emitido em'].map((h) => (
                   <th
                     key={h}

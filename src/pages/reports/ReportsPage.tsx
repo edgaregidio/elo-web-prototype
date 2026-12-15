@@ -38,7 +38,7 @@ export function ReportsPage() {
       <div
         role="tablist"
         aria-label="Relatórios"
-        className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto"
+        className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto"
       >
         {REPORT_TABS.map((tab) => {
           const active = tab.key === ctx.filters.tab

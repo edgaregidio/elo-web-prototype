@@ -161,7 +161,7 @@ export function GrantRequests() {
         </div>
       )}
 
-      <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-card/50 p-1.5 self-start">
+      <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-1.5 self-start">
         {[
           { id: '', label: 'Todas' },
           ...GRANT_REQUEST_STATUSES.map((id) => ({ id, label: STATUS_LABEL[id] })),
@@ -186,7 +186,7 @@ export function GrantRequests() {
         </p>
       )}
 
-      <section className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+      <section className="overflow-hidden rounded-[28px] border border-border bg-card shadow-sm">
         {requests.isError ? (
           <div className="p-10 text-center">
             <ClipboardList className="mx-auto mb-3 text-red-500" size={28} />
@@ -278,7 +278,7 @@ export function GrantRequests() {
                             disabled={busy}
                             aria-label={`Recusar solicitação de ${labels.get(request.userId) ?? 'usuário'}`}
                             onClick={() => decide.mutate({ id: request.id, approve: false })}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-bold text-text-muted hover:border-red-500/40 hover:text-red-600 disabled:opacity-60"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-muted hover:border-red-500/40 hover:text-red-600 disabled:opacity-60"
                           >
                             <X size={14} /> Recusar
                           </button>
@@ -289,7 +289,7 @@ export function GrantRequests() {
                           type="button"
                           disabled={busy}
                           onClick={() => cancel.mutate(request.id)}
-                          className="cursor-pointer rounded-xl border border-border px-3 py-2 text-xs font-bold text-text-muted hover:text-primary disabled:opacity-60"
+                          className="cursor-pointer rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-muted hover:text-primary disabled:opacity-60"
                         >
                           Cancelar pedido
                         </button>

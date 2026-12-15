@@ -30,7 +30,7 @@ export function CompanyBox({ company, expanded, onToggle }: CompanyBoxProps) {
   return (
     <div
       id={`company-box-${company.id}`}
-      className="rounded-[28px] border border-border bg-card/40 p-5 md:p-6 shadow-sm"
+      className="rounded-[28px] border border-border bg-card p-5 md:p-6 shadow-sm"
     >
       <button
         type="button"

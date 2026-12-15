@@ -620,7 +620,7 @@ export function MonthlyClosing() {
                     : 'border-red-400/50 bg-red-400/5 hover:border-red-500'
                   : active
                     ? 'border-primary bg-primary/10'
-                    : 'border-border hover:border-primary/60'
+                    : 'border-border bg-card hover:border-primary/60'
               }`}
             >
               <span
@@ -708,7 +708,7 @@ export function MonthlyClosing() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+      <div className="overflow-hidden rounded-[28px] border border-border bg-card shadow-sm">
         {query.isError ? (
           <div className="p-10 text-center">
             <p className="text-sm font-bold text-red-500">{errorMessage}</p>
@@ -723,7 +723,7 @@ export function MonthlyClosing() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-left">
-              <thead className="bg-page/60 border-b border-border">
+              <thead className="bg-page border-b border-border">
                 <tr>
                   <th className={TH_CLASS}>
                     <input

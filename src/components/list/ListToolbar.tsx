@@ -146,7 +146,7 @@ export function ListToolbar({
               value={list.searchInput}
               onChange={(e) => list.setSearch(e.target.value)}
               placeholder={searchPlaceholder}
-              className="w-full bg-card/50 border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
+              className="w-full bg-card border border-border rounded-2xl py-4 pl-12 pr-10 outline-none focus:border-primary text-sm text-text-base"
             />
             {list.searchInput && (
               <button
@@ -172,7 +172,7 @@ export function ListToolbar({
             className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-medium transition-colors cursor-pointer ${
               filterCount > 0
                 ? 'border-primary/40 bg-primary/10 text-primary'
-                : 'border-border bg-card/50 text-text-muted hover:text-text-base'
+                : 'border-border bg-card text-text-muted hover:text-text-base'
             }`}
           >
             <SlidersHorizontal size={16} />
@@ -184,7 +184,7 @@ export function ListToolbar({
       {panelOpen && (
         <div
           id="list-toolbar-advanced-panel"
-          className="rounded-2xl border border-border bg-card/50 p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-top-2 duration-200"
+          className="rounded-2xl border border-border bg-card p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 animate-in fade-in slide-in-from-top-2 duration-200"
         >
           {visibleAdvancedFields.map((field) => (
             <div key={field.name}>

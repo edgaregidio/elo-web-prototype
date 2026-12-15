@@ -53,7 +53,7 @@ export function AdminBlock({ widgets }: { widgets: HomeWidgetId[] }) {
               <li key={to}>
                 <Link
                   to={contextHref(to, { companyId, companyExplicit, period, unitIds }, can)}
-                  className="flex items-center gap-3 rounded-2xl border border-border bg-page/40 p-4 text-sm font-bold text-text-base transition-colors hover:border-primary hover:text-primary"
+                  className="flex items-center gap-3 rounded-2xl border border-border bg-page p-4 text-sm font-semibold text-text-base shadow-2xs transition-colors hover:border-primary hover:text-primary"
                 >
                   <Icon size={18} className="flex-shrink-0 text-primary" />
                   <span>{label}</span>

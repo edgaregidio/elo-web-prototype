@@ -45,7 +45,7 @@ export function ConfirmPaymentModal({
           <strong className="text-text-base">{establishmentName}</strong>.
         </p>
 
-        <div className="rounded-3xl bg-page/50 border border-border/50 p-4 mt-5 space-y-3">
+        <div className="rounded-3xl bg-page border border-border p-4 mt-5 space-y-3">
           <div className="flex justify-between gap-4 text-sm">
             <span className="font-bold text-text-muted">Fatura</span>
             <span className="font-semibold text-text-base">{statement.invoiceCode}</span>
@@ -68,7 +68,7 @@ export function ConfirmPaymentModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-6">
           <button
             onClick={onClose}
-            className="cursor-pointer rounded-2xl border border-border bg-page/60 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-text-base hover:border-primary/50 transition-all"
+            className="cursor-pointer rounded-2xl border border-border bg-page px-5 py-3 text-xs font-semibold uppercase tracking-wider text-text-base hover:border-primary/50 transition-all"
           >
             Cancelar
           </button>

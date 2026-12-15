@@ -277,7 +277,7 @@ export function FinanceQueue() {
         subtitle="Fila de extratos para revisão — ações ficam na página de cada extrato."
       />
 
-      <div className="flex items-center gap-1 bg-card/50 border border-border p-1.5 rounded-2xl overflow-x-auto">
+      <div className="flex items-center gap-1 bg-card border border-border p-1.5 rounded-2xl overflow-x-auto">
         {TABS.map((tab, i) => {
           const isActive = (list.filters.status ?? DEFAULT_TAB) === tab.key
           const count = tabCountQueries[i]?.data?.total

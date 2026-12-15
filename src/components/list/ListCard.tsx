@@ -110,7 +110,7 @@ export function ListCard<T extends RowData>({ row, onRowClick, getRowHref }: Lis
   return (
     <div
       onClick={isClickable ? handleClick : undefined}
-      className={`rounded-2xl border border-border bg-card/40 p-4 ${isClickable ? 'cursor-pointer hover:bg-primary/5 transition-colors' : ''}`}
+      className={`rounded-2xl border border-border bg-card p-4 ${isClickable ? 'cursor-pointer hover:bg-primary/5 transition-colors' : ''}`}
     >
       {title && (
         <div className="text-sm font-semibold text-text-base">

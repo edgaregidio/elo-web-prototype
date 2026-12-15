@@ -54,7 +54,7 @@ export function AccountEntriesList({
 
   if (query.isError) {
     return (
-      <div role="alert" className="rounded-[28px] border border-border bg-card/40 p-8 text-center">
+      <div role="alert" className="rounded-[28px] border border-border bg-card p-8 text-center">
         <p className="text-sm font-bold text-red-500">{normalizeError(query.error).message}</p>
         <button
           type="button"
@@ -71,10 +71,10 @@ export function AccountEntriesList({
   const columns = showValues ? 4 : 2
 
   return (
-    <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+    <div className="overflow-hidden rounded-[28px] border border-border bg-card shadow-sm">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-left">
-          <thead className="bg-page/60 border-b border-border">
+          <thead className="bg-page border-b border-border">
             <tr>
               <th className={TH_CLASS}>Data</th>
               <th className={TH_CLASS}>Descrição</th>

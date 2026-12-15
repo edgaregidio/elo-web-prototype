@@ -36,7 +36,7 @@ const STATUS_TONE: Record<ExceptionStatus, 'amber' | 'green' | 'red' | 'slate'> 
   REJECTED: 'red',
 }
 
-const CARD_CLASS = 'rounded-[28px] border border-border bg-card/40 shadow-sm'
+const CARD_CLASS = 'rounded-[28px] border border-border bg-card shadow-sm'
 
 /**
  * `/excecoes/:id` (PP-108). O 409 de veredito duplicado (`EXCEPTION_ALREADY_ADJUDICATED`)
@@ -221,7 +221,7 @@ export function ExceptionDetailPage() {
           </div>
 
           {exception.decision && (
-            <div className="rounded-2xl border border-border/60 bg-page/50 p-4">
+            <div className="rounded-2xl border border-border bg-page p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                 Veredito
               </p>
@@ -260,7 +260,7 @@ export function ExceptionDetailPage() {
           ) : (
             <div className="flex flex-col gap-3">
               {exception.attachments.map((attachment) => (
-                <div key={attachment.key} className="rounded-2xl border border-border/60 p-3">
+                <div key={attachment.key} className="rounded-2xl border border-border p-3">
                   {exceptionAttachmentAvailability(attachment) === 'PRESENT' &&
                   attachment.viewUrl ? (
                     <a

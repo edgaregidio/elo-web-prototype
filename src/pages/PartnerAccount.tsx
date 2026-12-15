@@ -413,7 +413,7 @@ export function PartnerAccount() {
         <div
           data-slot="account-error"
           role="alert"
-          className="rounded-[28px] border border-border bg-card/40 p-10 text-center"
+          className="rounded-[28px] border border-border bg-card p-10 text-center"
         >
           <p className="text-sm font-bold text-red-500">{readError}</p>
           <button
@@ -439,10 +439,10 @@ export function PartnerAccount() {
             summaryQuery.data && <AccountSummaryCard summary={summaryQuery.data} />
           )}
 
-          <div className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+          <div className="overflow-hidden rounded-[28px] border border-border bg-card shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left">
-                <thead className="bg-page/60 border-b border-border">
+                <thead className="bg-page border-b border-border">
                   <tr>
                     <th className={TH_CLASS}>Data</th>
                     <th className={TH_CLASS}>Descrição</th>

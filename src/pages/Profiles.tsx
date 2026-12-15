@@ -61,10 +61,10 @@ export function Profiles() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Nome, rótulo ou descrição do perfil..."
-            className="w-full rounded-2xl border border-border bg-card/50 py-4 pr-4 pl-12 text-sm text-text-base outline-none transition-colors placeholder:text-text-muted focus:border-primary"
+            className="w-full rounded-2xl border border-border bg-card py-4 pr-4 pl-12 text-sm text-text-base outline-none transition-colors placeholder:text-text-muted focus:border-primary"
           />
         </div>
-        <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-card/50 p-1.5">
+        <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-1.5">
           {[
             { id: 'all', label: 'Todos' },
             { id: 'gav', label: 'Central GAV' },
@@ -87,7 +87,7 @@ export function Profiles() {
         </div>
       </div>
 
-      <section className="overflow-hidden rounded-[28px] border border-border bg-card/40 shadow-sm">
+      <section className="overflow-hidden rounded-[28px] border border-border bg-card shadow-sm">
         {profiles.isError ? (
           <div className="p-10 text-center">
             <ShieldCheck className="mx-auto mb-3 text-red-500" size={28} />
@@ -106,7 +106,7 @@ export function Profiles() {
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-[760px] w-full text-left">
-              <thead className="border-b border-border bg-page/60">
+              <thead className="border-b border-border bg-page">
                 <tr>
                   {['Perfil', 'Tipo', 'Permissões', 'Usuários', 'Status', 'Ações'].map(
                     (heading) => (

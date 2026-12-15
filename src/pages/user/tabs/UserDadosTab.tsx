@@ -83,7 +83,7 @@ export function UserDadosTab() {
                     ? `Estabelecimento do operador (${operatorEstablishmentId(currentUser)!.slice(0, 8)})`
                     : 'GAV Central / Própria empresa')
                 }
-                className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
+                className="h-12 w-full rounded-xl border border-border bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
               />
             ) : isGavCentral ? (
               <input
@@ -91,7 +91,7 @@ export function UserDadosTab() {
                 readOnly
                 disabled
                 value="GAV Central (Todas as empresas)"
-                className="h-12 w-full rounded-xl border border-border/50 bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
+                className="h-12 w-full rounded-xl border border-border bg-input/40 px-4 text-sm font-bold text-text-muted cursor-not-allowed"
               />
             ) : (
               <Combobox

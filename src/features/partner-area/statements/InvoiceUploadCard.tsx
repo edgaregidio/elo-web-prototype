@@ -79,7 +79,7 @@ export function InvoiceUploadCard({
   return (
     <section
       aria-labelledby="invoice-upload-title"
-      className="flex flex-col gap-3 rounded-3xl border border-border bg-card/40 p-5"
+      className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-5"
     >
       <h2
         id="invoice-upload-title"

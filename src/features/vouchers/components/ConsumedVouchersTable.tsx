@@ -181,7 +181,7 @@ export function ConsumedVouchersTable({
     <>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-left">
-          <thead className="bg-page/60 border-b border-border">
+          <thead className="bg-page border-b border-border">
             <tr>
               {columns.map((column) => (
                 <th key={column.id} className={TH_CLASS}>
@@ -215,7 +215,7 @@ export function ConsumedVouchersTable({
                       />
                     ))}
                     {showValues && (
-                      <tr data-slot="day-subtotal" className="bg-page/40">
+                      <tr data-slot="day-subtotal" className="bg-page">
                         <td
                           colSpan={columns.length}
                           className="px-6 py-2 text-xs font-semibold text-text-muted uppercase tracking-wide"
@@ -256,7 +256,7 @@ export function ConsumedVouchersTable({
       </div>
 
       {showFooter && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border/60 px-6 py-5 bg-page/40">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border px-6 py-5 bg-page">
           <div />
           <div className="text-right">
             <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">

@@ -46,7 +46,7 @@ function Block({
   return (
     <section
       aria-label={title}
-      className="bg-card p-6 rounded-3xl border border-border shadow-sm text-left flex flex-col gap-3"
+      className="bg-card p-6 rounded-3xl border border-border text-left flex flex-col gap-3"
     >
       <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {title}

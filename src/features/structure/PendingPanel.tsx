@@ -31,7 +31,7 @@ export function PendingPanel({ items, companies, onJumpToCompany }: PendingPanel
       {items.map((item, index) => (
         <li
           key={`${item.reason}:${item.subject.id}:${index}`}
-          className="rounded-2xl border border-border bg-card p-4 shadow-2xs"
+          className="rounded-2xl border border-border bg-card p-4"
         >
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div className="min-w-0">

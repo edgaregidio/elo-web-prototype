@@ -103,7 +103,7 @@ export function NotificationPreferences() {
         no sistema; o push é configurado no aplicativo.
       </p>
 
-      <div className="overflow-hidden rounded-[28px] border border-border bg-card shadow-sm">
+      <div className="overflow-hidden rounded-[28px] border border-border bg-card">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-left">
             <thead className="bg-page border-b border-border">

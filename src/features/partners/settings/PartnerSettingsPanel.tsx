@@ -149,7 +149,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
 
   return (
     <>
-      <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+      <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-3 flex-wrap">
@@ -270,7 +270,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
 
       <PartnerClosingCard establishment={establishment} />
 
-      <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+      <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold tracking-tighter text-text-base">

@@ -59,7 +59,7 @@ export function AvatarUpload() {
   return (
     <section
       aria-labelledby="account-avatar-title"
-      className="rounded-3xl border border-border bg-card p-8 shadow-sm flex flex-col gap-4"
+      className="rounded-3xl border border-border bg-card p-8 flex flex-col gap-4"
     >
       <h2
         id="account-avatar-title"

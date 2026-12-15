@@ -34,7 +34,7 @@ export function UserPermissoesTab() {
       onSubmit={isEditing ? handleSubmitPermissoes : (event) => event.preventDefault()}
       className="space-y-6"
     >
-      <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+      <div className="rounded-3xl border border-border bg-card p-8">
         <h2 className="mb-6 text-lg font-semibold uppercase tracking-tighter text-text-base">
           Perfil de Acesso
         </h2>

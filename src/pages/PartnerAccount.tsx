@@ -439,7 +439,7 @@ export function PartnerAccount() {
             summaryQuery.data && <AccountSummaryCard summary={summaryQuery.data} />
           )}
 
-          <div className="overflow-hidden rounded-[28px] border border-border bg-card shadow-sm">
+          <div className="overflow-hidden rounded-[28px] border border-border bg-card">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left">
                 <thead className="bg-page border-b border-border">

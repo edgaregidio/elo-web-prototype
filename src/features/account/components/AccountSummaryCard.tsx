@@ -21,7 +21,7 @@ function SummaryCard({
   return (
     <div
       data-slot="summary-card"
-      className="rounded-3xl border border-border bg-card p-4 shadow-sm"
+      className="rounded-3xl border border-border bg-card p-4"
     >
       <span className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted">
         {label}
@@ -78,7 +78,7 @@ export function AccountSummaryCard({
         <div
           data-slot="current-balance"
           data-credit={currentReading.isCredit}
-          className={`rounded-[28px] border p-6 shadow-sm ${
+          className={`rounded-[28px] border p-6 ${
             currentReading.isCredit
               ? 'border-emerald-500/60 bg-emerald-500/10'
               : 'border-border bg-card'

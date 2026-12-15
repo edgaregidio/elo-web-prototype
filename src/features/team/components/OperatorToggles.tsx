@@ -83,7 +83,7 @@ export function OperatorToggles({
   return (
     <section
       aria-label="Acessos do operador"
-      className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6 shadow-sm"
+      className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6"
     >
       {names.map((name) => {
         const checked = member[name]

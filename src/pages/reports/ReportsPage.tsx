@@ -62,7 +62,7 @@ export function ReportsPage() {
       <section
         role="tabpanel"
         aria-label={REPORT_TABS.find((t) => t.key === ctx.filters.tab)?.label}
-        className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-6 shadow-sm"
+        className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-6"
       >
         <ReportsFilters ctx={ctx} />
         {/* `key`: trocar de aba remonta (o estado de ordenação da tabela não vaza). */}

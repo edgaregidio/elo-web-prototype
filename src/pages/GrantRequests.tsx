@@ -186,7 +186,7 @@ export function GrantRequests() {
         </p>
       )}
 
-      <section className="overflow-hidden rounded-[28px] border border-border bg-card shadow-sm">
+      <section className="overflow-hidden rounded-[28px] border border-border bg-card">
         {requests.isError ? (
           <div className="p-10 text-center">
             <ClipboardList className="mx-auto mb-3 text-red-500" size={28} />

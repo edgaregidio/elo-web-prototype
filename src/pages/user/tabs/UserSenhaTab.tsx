@@ -41,7 +41,7 @@ export function UserSenhaTab() {
   }
 
   return (
-    <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+    <div className="rounded-3xl border border-border bg-card p-8">
       <div className="md:col-span-2">
         <div className="mb-2 flex items-center justify-between">
           <label htmlFor="user-password" className="block text-sm font-bold text-text-base">

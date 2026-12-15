@@ -28,7 +28,7 @@ export function OperationsBlock({ widgets }: { widgets: HomeWidgetId[] }) {
   }
 
   return (
-    <section className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-sm">
+    <section className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Ticket className="text-primary" size={20} />

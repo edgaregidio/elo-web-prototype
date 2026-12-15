@@ -75,7 +75,7 @@ import { queryKeys } from '../lib/query/query-keys'
 
 export function DetailCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+    <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6">
       <h2 className="text-lg font-semibold tracking-tighter text-text-base">{title}</h2>
       <div className="mt-4 space-y-3">{children}</div>
     </div>
@@ -379,7 +379,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
           {partnerScope ? 'Voltar' : 'Voltar para vouchers'}
         </Link>
 
-        <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 shadow-sm overflow-hidden relative">
+        <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 overflow-hidden relative">
           <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="flex items-start gap-4 md:gap-5 min-w-0">
               <div className="w-16 h-16 md:w-20 md:h-20 shrink-0 bg-primary rounded-[24px] flex items-center justify-center text-white shadow-xl">

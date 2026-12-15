@@ -366,7 +366,7 @@ export function UserPasswordActions({
 
   if (isSelf) {
     return (
-      <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+      <section className="rounded-3xl border border-border bg-card p-8">
         <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
           Senha e acesso
         </h2>
@@ -396,7 +396,7 @@ export function UserPasswordActions({
           : 'Senha temporária expirada'
 
   return (
-    <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+    <section className="rounded-3xl border border-border bg-card p-8">
       <h2
         ref={heading}
         tabIndex={-1}

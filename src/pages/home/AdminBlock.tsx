@@ -38,7 +38,7 @@ export function AdminBlock({ widgets }: { widgets: HomeWidgetId[] }) {
   }, [can])
 
   return (
-    <section className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-sm">
+    <section className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6">
       <header className="flex items-center gap-3">
         <Settings className="text-primary" size={20} />
         <h2 className="font-semibold text-lg text-text-base uppercase tracking-tighter">
@@ -53,7 +53,7 @@ export function AdminBlock({ widgets }: { widgets: HomeWidgetId[] }) {
               <li key={to}>
                 <Link
                   to={contextHref(to, { companyId, companyExplicit, period, unitIds }, can)}
-                  className="flex items-center gap-3 rounded-2xl border border-border bg-page p-4 text-sm font-semibold text-text-base shadow-2xs transition-colors hover:border-primary hover:text-primary"
+                  className="flex items-center gap-3 rounded-2xl border border-border bg-page p-4 text-sm font-semibold text-text-base transition-colors hover:border-primary hover:text-primary"
                 >
                   <Icon size={18} className="flex-shrink-0 text-primary" />
                   <span>{label}</span>

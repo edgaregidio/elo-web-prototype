@@ -172,7 +172,7 @@ export function SyncStatusPanel({
   return (
     <section
       aria-labelledby="sync-config-status-title"
-      className="rounded-3xl border border-border bg-card p-6 shadow-sm space-y-4"
+      className="rounded-3xl border border-border bg-card p-6 space-y-4"
     >
       <div className="flex items-center justify-between gap-2">
         <h2

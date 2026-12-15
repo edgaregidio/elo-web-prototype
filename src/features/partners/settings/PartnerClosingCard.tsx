@@ -152,7 +152,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
   const schedule = closingWindow ? scheduledChangeLabel(closingWindow) : configuredSchedule
 
   return (
-    <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6 shadow-sm">
+    <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold tracking-tighter text-text-base">

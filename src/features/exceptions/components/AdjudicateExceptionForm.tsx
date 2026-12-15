@@ -58,7 +58,7 @@ export function AdjudicateExceptionForm({
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-[28px] border border-border bg-card p-6 shadow-sm">
+    <div className="flex flex-col gap-4 rounded-[28px] border border-border bg-card p-6">
       <h2 className="text-lg font-semibold tracking-tighter text-text-base">Adjudicar</h2>
 
       {/* Na confirmação os campos travam: o veredito enviado é o que foi

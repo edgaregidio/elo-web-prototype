@@ -102,7 +102,7 @@ export function EquipeDetalhe() {
       {header(displayName)}
       <section
         aria-label="Dados do operador"
-        className="flex max-w-xl flex-col gap-3 rounded-3xl border border-border bg-card p-6 shadow-sm"
+        className="flex max-w-xl flex-col gap-3 rounded-3xl border border-border bg-card p-6"
       >
         <div className="flex flex-wrap gap-1.5">
           {teamBadges(member).map((badge) => (
@@ -147,7 +147,7 @@ export function EquipeDetalhe() {
       {establishmentId && <OperatorToggles establishmentId={establishmentId} member={member} />}
       <section
         aria-label="Senha do operador"
-        className="flex max-w-xl flex-col gap-3 rounded-3xl border border-border bg-card p-6 shadow-sm"
+        className="flex max-w-xl flex-col gap-3 rounded-3xl border border-border bg-card p-6"
       >
         <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">Senha</h2>
         {!member.email && (

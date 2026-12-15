@@ -498,7 +498,7 @@ function SyncConfigScreen({ userId }: { userId: string }) {
         </div>
       )}
 
-      <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-6 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs font-semibold text-text-muted">{processHint(status)}</p>
         <div className="flex flex-col gap-3 sm:flex-row">
           {state === 'unsaved' && (

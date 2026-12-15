@@ -48,7 +48,7 @@ export function ConfirmDelivery({ scan, voucher, onResult, onCancel }: ConfirmDe
   return (
     <section
       aria-label="Conferência da entrega"
-      className="rounded-3xl border border-border bg-card p-4 sm:p-6 shadow-sm flex flex-col gap-6"
+      className="rounded-3xl border border-border bg-card p-4 sm:p-6 flex flex-col gap-6"
     >
       <div className="flex items-start gap-4">
         <div className="w-14 h-14 rounded-full flex items-center justify-center shrink-0 bg-primary/10 text-primary">

@@ -684,7 +684,7 @@ function GavUserForm({ userId }: { userId?: string }) {
         }}
         className="space-y-6 w-full min-w-0"
       >
-        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
+        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 min-w-0">
           <h2 className="mb-5 text-lg font-semibold uppercase tracking-tighter">Dados</h2>
           <div className="grid gap-5 md:grid-cols-2">
             <label className="text-sm font-bold">
@@ -801,7 +801,7 @@ function GavUserForm({ userId }: { userId?: string }) {
             </p>
           )}
         </section>
-        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
+        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 min-w-0">
           <div className="mb-5">
             <h2 className="text-lg font-semibold uppercase tracking-tighter">Perfil</h2>
             <p className="mt-1 text-sm font-medium text-text-muted">
@@ -838,7 +838,7 @@ function GavUserForm({ userId }: { userId?: string }) {
           )}
         </section>
         {editing && (
-          <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
+          <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 min-w-0">
             {isCentralAccount && (
               <>
                 {isEditingSelf && (
@@ -872,7 +872,7 @@ function GavUserForm({ userId }: { userId?: string }) {
             <UserGrantsHistory userId={userId!} />
           </section>
         )}
-        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
+        <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 min-w-0">
           <h2 className="text-lg font-semibold uppercase tracking-tighter">Vínculos e cidades</h2>
           {!canManageStructure ? (
             <p className="mt-3 text-sm text-text-muted">
@@ -1134,7 +1134,7 @@ function GavUserForm({ userId }: { userId?: string }) {
           )}
         </section>
         {editing && (
-          <section className="flex items-center justify-between gap-4 rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
+          <section className="flex items-center justify-between gap-4 rounded-3xl border border-border bg-card p-5 sm:p-8 min-w-0">
             <div className="min-w-0">
               <h2 className="text-lg font-semibold uppercase tracking-tighter">Situação</h2>
               <p className="text-sm text-text-muted">

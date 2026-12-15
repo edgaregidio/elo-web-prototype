@@ -76,7 +76,7 @@ export function PhoneForm() {
   return (
     <section
       aria-labelledby="account-phone-title"
-      className="rounded-3xl border border-border bg-card p-8 shadow-sm"
+      className="rounded-3xl border border-border bg-card p-8"
     >
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <h2

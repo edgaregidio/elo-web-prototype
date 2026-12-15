@@ -36,7 +36,7 @@ const STATUS_TONE: Record<ExceptionStatus, 'amber' | 'green' | 'red' | 'slate'> 
   REJECTED: 'red',
 }
 
-const CARD_CLASS = 'rounded-[28px] border border-border bg-card shadow-sm'
+const CARD_CLASS = 'rounded-[28px] border border-border bg-card'
 
 /**
  * `/excecoes/:id` (PP-108). O 409 de veredito duplicado (`EXCEPTION_ALREADY_ADJUDICATED`)

@@ -24,6 +24,7 @@
 | 00 | Setup de branch, repo pessoal e documento vivo | Concluído | `docs/MELHORIAS_VISUAIS_UX.md` |
 | 01 | Refinamento Tipográfico — Espessuras e Tamanhos (Montserrat) | Concluído | `StatusBadge.tsx`, `DataTable.tsx`, `PageHeader.tsx`, `ReportTable.tsx`, `ListCard.tsx`, `ListToolbar.tsx`, `PaginationControl.tsx`, `Dialog.tsx`, `MiniMetric.tsx`, `InfoRow.tsx`, `Partners.tsx`, `Structure.tsx`, `CompanyBox.tsx`, `UnitBox.tsx`, `PendingPanel.tsx`, `SyncConfig.tsx` + padronização global (122 arquivos) |
 | 02 | Hierarquia de Superfícies — Cards, Inputs, Botões, Chips e Bordas | Concluído | `src/index.css`, `AdminBlock.tsx`, `MonthlyClosing.tsx`, `CompanyBox.tsx`, `UnitBox.tsx`, `PendingPanel.tsx`, `GrantRequests.tsx`, `OptionSelection.tsx`, `ReplayForm.tsx` + varredura global (50 arquivos) |
+| 03 | Alinhamento com Produção (`pp-876` gráficos/sidebar), Tabelas Limpas e Cards Flat (sem sombras) | Concluído | `src/components/charts/*`, `SidebarLeft.tsx`, `ReportTable.tsx`, `DataTable.tsx` + remoção global de sombras de card (53 arquivos) |
 
 ---
 
@@ -103,6 +104,16 @@
 6. `src/features/sync-config/components/OptionSelection.tsx` — chips removíveis (`OptionChips` com `X`) alterados para `bg-page border-border shadow-2xs font-medium` (contraste limpo contra o card cinza); botão `Adicionar ID` em `bg-page`.
 7. `src/features/sync-ops/components/ReplayForm.tsx` — `fieldBox` (`select`, `textarea` de Chaves do TSE e `textarea` de Motivo) alterado de `bg-card` (mesma cor do card!) para `bg-input border-border font-normal outline-none focus:border-primary`.
 8. **Varredura Global (50 arquivos em `src/`):** eliminadas opacidades inconsistentes (`bg-card/20..80` → `bg-card`, `bg-page/40..60` → `bg-page`, `border-border/40..60` → `border-border`) para garantir um único padrão visual de ponta a ponta.
+
+---
+
+### Etapa 03 — Alinhamento com Produção (`pp-876`), Tabelas Limpas e Remoção de Sombras de Cards
+- **Data:** 15/12/2026
+- **Contexto:** A `main` recebida no `.zip` estava no commit `3e428316`, anterior ao merge da branch de produção `release/pp-876-ajustes-interface-graficos` (que trouxe os gráficos responsivos do `visx` com tooltips/eixos corrigidos e o scroll vertical da sidebar).
+- **Alterações aplicadas:**
+  1. **Alinhamento com produção (`release/pp-876-ajustes-interface-graficos`):** incorporados os 6 commits de gráficos responsivos, tooltips, estados unificados (`PP-878`) e ajustes da sidebar (`PP-877`), corrigindo os rótulos/eixos quebrados nos gráficos de Relatórios.
+  2. **Tabelas limpas (`ReportTable.tsx` e `DataTable.tsx`):** container de tabela com superfície contínua `bg-page` e divisores sutis (`border-border/40` / `divide-border/50`) em vez de grades escuras pesadas entre todas as linhas, mantendo o visual leve de produção com a tipografia refinada da Etapa 01.
+  3. **Cards 100% flat (sem sombras):** removidas todas as classes `shadow-2xs`, `shadow-xs`, `shadow-sm` e `shadow-md` de cards/containers em 53 arquivos (mantendo `shadow-lg`/`shadow-2xl` apenas em overlays flutuantes como modais, popovers e tooltips).
 
 ---
 

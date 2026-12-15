@@ -104,7 +104,7 @@ export function OptionChips({
         return (
           <li
             key={id}
-            className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-1.5 text-xs font-medium text-text-base shadow-2xs"
+            className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-1.5 text-xs font-medium text-text-base"
           >
             <span>{label}</span>
             <button

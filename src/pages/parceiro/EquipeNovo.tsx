@@ -164,7 +164,7 @@ export function EquipeNovo() {
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="flex max-w-xl flex-col gap-4 rounded-3xl border border-border bg-card p-8 shadow-sm"
+        className="flex max-w-xl flex-col gap-4 rounded-3xl border border-border bg-card p-8"
       >
         <label htmlFor="op-name" className={labelClass}>
           Nome

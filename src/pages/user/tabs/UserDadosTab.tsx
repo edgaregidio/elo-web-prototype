@@ -57,7 +57,7 @@ export function UserDadosTab() {
 
   return (
     <form id="user-dados-form" noValidate onSubmit={handleSubmitDados} className="space-y-6">
-      <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+      <div className="rounded-3xl border border-border bg-card p-8">
         <h2 className="mb-6 text-lg font-semibold uppercase tracking-tighter text-text-base">
           Dados do Usuário
         </h2>
@@ -242,7 +242,7 @@ export function UserDadosTab() {
                 }`}
               >
                 <span
-                  className={`flex h-5 w-5 transform items-center justify-center rounded-full bg-white shadow-md transition-transform duration-300 ${
+                  className={`flex h-5 w-5 transform items-center justify-center rounded-full bg-white transition-transform duration-300 ${
                     form.isPagana ? 'translate-x-6' : 'translate-x-1'
                   }`}
                 />
@@ -253,7 +253,7 @@ export function UserDadosTab() {
       </div>
 
       {isEditing && (
-        <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+        <div className="rounded-3xl border border-border bg-card p-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div>
               <div className="flex items-center gap-3">
@@ -281,7 +281,7 @@ export function UserDadosTab() {
               }`}
             >
               <span
-                className={`flex h-6 w-6 transform items-center justify-center rounded-full bg-white text-slate-800 shadow-md transition-transform duration-300 ${
+                className={`flex h-6 w-6 transform items-center justify-center rounded-full bg-white text-slate-800 transition-transform duration-300 ${
                   form.isActive ? 'translate-x-7' : 'translate-x-1'
                 }`}
               >

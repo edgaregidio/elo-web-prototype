@@ -172,7 +172,7 @@ export function UserGrantsPanel({
 
   if (isEditingSelf && variant === 'manage') {
     return (
-      <section className="rounded-3xl border border-border bg-card p-8 shadow-sm">
+      <section className="rounded-3xl border border-border bg-card p-8">
         <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">Concessões</h2>
         <p className="mt-3 text-sm font-medium text-text-muted">
           As próprias concessões não podem ser alteradas nesta tela. Peça a outro administrador.
@@ -190,7 +190,7 @@ export function UserGrantsPanel({
       : grants
 
   return (
-    <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 shadow-sm min-w-0">
+    <section className="rounded-3xl border border-border bg-card p-5 sm:p-8 min-w-0">
       <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
         {variant === 'manage' ? 'Concessões' : 'Histórico de concessões'}
       </h2>

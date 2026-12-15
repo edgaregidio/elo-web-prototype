@@ -283,7 +283,7 @@ export function SidebarLeft({
           aria-expanded={!isRetracted}
           className={`
             hidden lg:flex absolute -right-3 top-10 w-6 h-6 bg-primary text-white rounded-full items-center justify-center border-2 border-page z-50
-            hover:scale-110 transition-transform shadow-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card
+            hover:scale-110 transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card
           `}
         >
           {isRetracted ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}

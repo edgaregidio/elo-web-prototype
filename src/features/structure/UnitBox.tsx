@@ -22,7 +22,7 @@ export function UnitBox({ unit }: { unit: BusinessUnit }) {
   return (
     <div
       id={`unit-box-${unit.id}`}
-      className="rounded-2xl border border-border bg-page p-4 min-w-0 shadow-2xs"
+      className="rounded-2xl border border-border bg-page p-4 min-w-0"
     >
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">

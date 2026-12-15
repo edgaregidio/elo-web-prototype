@@ -236,7 +236,7 @@ export function DetailedStatement() {
         ]}
       />
 
-      <div className="overflow-hidden rounded-[28px] border border-border bg-card shadow-sm">
+      <div className="overflow-hidden rounded-[28px] border border-border bg-card">
         {query.isError ? (
           <div className="p-10 text-center">
             <p className="text-sm font-bold text-red-500">{errorMessage}</p>

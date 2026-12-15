@@ -305,7 +305,7 @@ export function ProfileForm() {
         }}
         className="space-y-6"
       >
-        <section className="grid gap-5 rounded-3xl border border-border bg-card p-8 shadow-sm md:grid-cols-2">
+        <section className="grid gap-5 rounded-3xl border border-border bg-card p-8 md:grid-cols-2">
           <h2 className="col-span-full text-lg font-semibold uppercase tracking-tighter text-text-base">
             Dados do perfil
           </h2>
@@ -367,7 +367,7 @@ export function ProfileForm() {
             </select>
           </label>
         </section>
-        <section className="rounded-3xl border border-border bg-card p-6 shadow-sm md:p-8">
+        <section className="rounded-3xl border border-border bg-card p-6 md:p-8">
           <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-lg font-semibold uppercase tracking-tighter text-text-base">
@@ -443,7 +443,7 @@ export function ProfileForm() {
                         key={flag}
                         className={`group relative flex min-w-0 items-start gap-4 rounded-2xl border p-4 transition-all ${
                           selected
-                            ? 'border-primary bg-primary/5 shadow-sm shadow-primary/10'
+                            ? 'border-primary bg-primary/5 shadow-primary/10'
                             : 'border-border bg-input/25 hover:border-primary/40 hover:bg-primary/[0.02]'
                         } ${
                           disabled

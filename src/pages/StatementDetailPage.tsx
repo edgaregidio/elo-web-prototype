@@ -111,7 +111,7 @@ const VOUCHER_COLUMNS: ConsumedVoucherColumn[] = [
   { id: 'benefit', label: 'Benefício' },
 ]
 
-const CARD_CLASS = 'rounded-[28px] border border-border bg-card shadow-sm'
+const CARD_CLASS = 'rounded-[28px] border border-border bg-card'
 
 function Amount({ label, cents, strong }: { label: string; cents: number; strong?: boolean }) {
   return (
@@ -681,7 +681,7 @@ function StatementMonthView({
       )}
 
       {!readError && !notFound && statement && (
-        <div className="rounded-[28px] md:rounded-[32px] border border-border bg-card p-5 md:p-7 shadow-sm flex flex-col gap-5 max-w-3xl">
+        <div className="rounded-[28px] md:rounded-[32px] border border-border bg-card p-5 md:p-7 flex flex-col gap-5 max-w-3xl">
           <div className="flex items-center justify-between gap-4 pb-4 border-b border-border">
             <div>
               <div className="flex items-center gap-2">
@@ -729,7 +729,7 @@ function StatementMonthView({
                   <div
                     className={`size-9 rounded-xl flex items-center justify-center transition-all ${
                       step.active
-                        ? 'bg-primary text-white shadow-md shadow-primary/20 scale-105'
+                        ? 'bg-primary text-white shadow-primary/20 scale-105'
                         : 'bg-page border border-border text-text-muted'
                     }`}
                   >
@@ -821,7 +821,7 @@ function StatementMonthView({
                   type="button"
                   disabled={transitionMutation.isPending}
                   onClick={() => transitionMutation.mutate({ action: 'START_REVIEW' })}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-primary-hover transition-all cursor-pointer shadow-md shadow-primary/20"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-primary-hover transition-all cursor-pointer shadow-primary/20"
                 >
                   <Play size={15} /> Iniciar análise da GAV
                 </button>
@@ -838,7 +838,7 @@ function StatementMonthView({
                       setApproveRefusal(null)
                       setApproving(true)
                     }}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-green-600/20"
                   >
                     <Check size={15} /> Aprovar extrato
                   </button>
@@ -846,7 +846,7 @@ function StatementMonthView({
                     type="button"
                     disabled={transitionMutation.isPending}
                     onClick={() => setRejecting(true)}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-red-700 transition-all cursor-pointer shadow-md shadow-red-600/20"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-red-700 transition-all cursor-pointer shadow-red-600/20"
                   >
                     <Ban size={15} /> Rejeitar extrato
                   </button>
@@ -859,7 +859,7 @@ function StatementMonthView({
                 <button
                   type="button"
                   onClick={() => setInvoiceToConfirm(true)}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-md shadow-green-600/20"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-green-600/20"
                 >
                   <Check size={15} /> Confirmar pagamento
                 </button>

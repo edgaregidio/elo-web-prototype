@@ -115,7 +115,7 @@ export function OperatorEmailDialog({
             setError(null)
           }}
           aria-describedby="operator-email-hint"
-          className="w-full rounded-2xl border border-border bg-page px-4 py-3 font-semibold text-text-base outline-none focus:border-primary"
+          className="w-full rounded-2xl border border-border bg-surface px-4 py-3 font-semibold text-text-base outline-none focus:border-primary"
         />
         <p id="operator-email-hint" className="text-sm font-medium text-text-muted">
           {hint}

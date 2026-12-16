@@ -139,7 +139,7 @@ export function ValidationResult({
       </div>
 
       {copy.hidesVoucher && copy.guidance && (
-        <p className="rounded-2xl bg-page border border-border p-4 text-sm text-text-muted">
+        <p className="rounded-2xl bg-surface border border-border p-4 text-sm text-text-muted">
           {copy.guidance}
         </p>
       )}
@@ -186,7 +186,7 @@ export function ValidationResult({
           type="button"
           data-primary-action
           onClick={onRetry}
-          className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page py-3 px-6 font-semibold uppercase"
+          className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-surface py-3 px-6 font-semibold uppercase"
         >
           Tentar novamente
         </button>

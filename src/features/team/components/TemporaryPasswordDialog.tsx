@@ -83,7 +83,7 @@ export function TemporaryPasswordDialog({
           Senha temporária:
           <span
             data-testid="temporary-password"
-            className="mt-1 block select-all break-all rounded-2xl border border-border bg-page px-4 py-3 font-mono text-base font-bold text-text-base"
+            className="mt-1 block select-all break-all rounded-2xl border border-border bg-surface px-4 py-3 font-mono text-base font-bold text-text-base"
           >
             {password}
           </span>

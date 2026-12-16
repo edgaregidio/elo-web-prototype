@@ -50,7 +50,7 @@ export function RejectStatementModal({
             label="Motivo da Rejeição (obrigatório)"
             labelClassName="mb-1 block text-xs font-semibold uppercase text-text-muted"
             placeholder="Ex: Nota fiscal ilegível — reenvie o documento digitalizado."
-            textareaClassName="w-full rounded-2xl border border-border bg-page p-4 text-sm text-text-base outline-none focus:border-primary transition-all resize-none"
+            textareaClassName="w-full rounded-2xl border border-border bg-surface p-4 text-sm text-text-base outline-none focus:border-primary transition-all resize-none"
           />
         </div>
 
@@ -58,7 +58,7 @@ export function RejectStatementModal({
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-semibold uppercase tracking-wider text-text-base hover:bg-page transition-all"
+            className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-semibold uppercase tracking-wider text-text-base hover:bg-surface transition-all"
           >
             Cancelar
           </button>

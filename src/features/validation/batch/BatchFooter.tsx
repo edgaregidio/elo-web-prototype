@@ -41,7 +41,7 @@ export function BatchFooter({ summary, onConfirm, onClear, disabled = false }: B
           type="button"
           disabled={empty || disabled}
           onClick={onClear}
-          className="min-h-11 rounded-full border border-border bg-card px-6 py-3 font-semibold uppercase text-text-base hover:bg-page disabled:opacity-45"
+          className="min-h-11 rounded-full border border-border bg-card px-6 py-3 font-semibold uppercase text-text-base hover:bg-surface disabled:opacity-45"
         >
           Limpar fila
         </button>

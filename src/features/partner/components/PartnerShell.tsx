@@ -57,7 +57,7 @@ export function PartnerHeader({ isOpen, toggleMobile, theme, toggleTheme }: Part
   const name = user?.establishment?.name?.trim() || 'Área do parceiro'
 
   return (
-    <header className="h-16 bg-page/80 backdrop-blur-md border-b border-border px-4 sm:px-6 md:px-10 flex items-center justify-between gap-3 sticky top-0 z-30">
+    <header className="h-16 bg-surface/80 backdrop-blur-md border-b border-border px-4 sm:px-6 md:px-10 flex items-center justify-between gap-3 sticky top-0 z-30">
       <div className="flex items-center gap-2 min-w-0">
         <button
           type="button"

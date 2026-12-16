@@ -5,9 +5,10 @@
 @theme {
   --font-sans: 'Montserrat', sans-serif;
 
-  /* Cores Light (Hierarquia de superfícies: page -> card -> input/elemento elevado) */
+  /* Cores Light (Hierarquia de superfícies: page -> card -> surface/input) */
   --color-page: #ffffff;
   --color-card: #f4f5f7;
+  --color-surface: #ffffff;
   --color-text-base: #1f1f1f;
   --color-text-muted: #6b7280;
   --color-primary: #820ad1;
@@ -30,14 +31,16 @@
 @variant dark (&:where(.dark, .dark *));
 
 .dark {
-  --color-page: #000000;
-  --color-card: #141417;
+  /* Hierarquia Dark por elevação (quanto mais elevado, mais claro — sem "buracos" pretos) */
+  --color-page: #0b0b0e;
+  --color-card: #141418;
+  --color-surface: #1c1c22;
   --color-text-base: #ffffff;
   --color-text-muted: #a3a3a3;
   --color-primary: #820ad1;
   --color-primary-hover: #6a08aa;
-  --color-border: #2b2b30;
-  --color-input: #222227;
+  --color-border: #2c2c35;
+  --color-input: #222229;
   --color-quantitative: #38bdf8;
 
   /* Os mesmos três matizes, com o passo do escuro (validado contra #1a1a1a). */

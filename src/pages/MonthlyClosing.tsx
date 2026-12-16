@@ -746,7 +746,7 @@ export function MonthlyClosing() {
                   <th className={TH_CLASS}>Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/50 bg-page">
+              <tbody className="divide-y divide-border/50 bg-surface">
                 {query.isPending ? (
                   Array.from({ length: 6 }, (_, i) => (
                     <tr key={i} data-slot="skeleton-row">
@@ -1029,7 +1029,7 @@ export function MonthlyClosing() {
                 type="button"
                 onClick={() => setNfRowId(null)}
                 aria-label="Fechar"
-                className="size-9 rounded-xl bg-page border border-border flex items-center justify-center text-text-muted hover:text-text-base transition-colors cursor-pointer"
+                className="size-9 rounded-xl bg-surface border border-border flex items-center justify-center text-text-muted hover:text-text-base transition-colors cursor-pointer"
               >
                 <X size={18} />
               </button>

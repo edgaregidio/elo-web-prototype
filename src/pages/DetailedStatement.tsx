@@ -163,7 +163,7 @@ export function DetailedStatement() {
                     backLabel: 'Voltar ao extrato detalhado',
                   }}
                   data-slot="partner-account-shortcut"
-                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-4 py-2.5 text-sm font-semibold text-primary hover:border-primary transition-colors"
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold text-primary hover:border-primary transition-colors"
                 >
                   Ver conta do parceiro
                 </Link>
@@ -173,7 +173,7 @@ export function DetailedStatement() {
               type="button"
               onClick={() => void handleExport('pdf')}
               disabled={exporting !== null}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-4 py-2.5 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {exporting === 'pdf' ? (
                 <Loader2 size={18} className="animate-spin" />
@@ -186,7 +186,7 @@ export function DetailedStatement() {
               type="button"
               onClick={() => void handleExport('xlsx')}
               disabled={exporting !== null}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-4 py-2.5 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {exporting === 'xlsx' ? (
                 <Loader2 size={18} className="animate-spin" />

@@ -14,7 +14,7 @@ import { useAuth } from '../../auth/context/use-auth'
 import { updateMeApi } from '../../auth/api/auth-api'
 
 const inputClass =
-  'w-full rounded-2xl border border-border bg-page px-4 py-3 text-text-base font-semibold outline-none focus:border-primary'
+  'w-full rounded-2xl border border-border bg-surface px-4 py-3 text-text-base font-semibold outline-none focus:border-primary'
 
 /**
  * PP-747 — "Telefone de contato" em `/conta`. Só celular brasileiro com DDD;

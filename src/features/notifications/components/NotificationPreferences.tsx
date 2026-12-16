@@ -121,7 +121,7 @@ export function NotificationPreferences() {
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/50 bg-page">
+            <tbody className="divide-y divide-border/50 bg-surface">
               {types.map((type) => (
                 <tr key={type}>
                   <td className="px-6 py-4 text-sm font-bold text-text-base">

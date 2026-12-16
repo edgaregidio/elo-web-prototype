@@ -396,7 +396,7 @@ export function StatementInvoicePanel({
   }
 
   return (
-    <div className="rounded-2xl border border-border/70 bg-page p-4 space-y-3">
+    <div className="rounded-2xl border border-border/70 bg-surface p-4 space-y-3">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h4 className="text-xs font-semibold uppercase text-text-base">Nota fiscal</h4>
@@ -416,7 +416,7 @@ export function StatementInvoicePanel({
               type="button"
               onClick={() => void handleRetryCheck()}
               disabled={isRetrying}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold uppercase text-text-base hover:bg-page transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold uppercase text-text-base hover:bg-surface transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <RefreshCw size={14} /> {isRetrying ? 'Consultando...' : 'Tentar novamente'}
             </button>
@@ -433,7 +433,7 @@ export function StatementInvoicePanel({
               <button
                 type="button"
                 onClick={handleDownload}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold uppercase text-text-base hover:bg-page transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold uppercase text-text-base hover:bg-surface transition-all cursor-pointer"
               >
                 <Download size={14} /> Baixar
               </button>
@@ -469,7 +469,7 @@ export function StatementInvoicePanel({
                 <button
                   type="button"
                   onClick={() => setMode('replace')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold uppercase text-text-base hover:bg-page transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold uppercase text-text-base hover:bg-surface transition-all cursor-pointer"
                 >
                   <RefreshCw size={14} /> Substituir
                 </button>
@@ -531,7 +531,7 @@ export function StatementInvoicePanel({
                   value={deleteReason}
                   onChange={(e) => setDeleteReason(e.target.value)}
                   rows={2}
-                  className="rounded-xl border border-border bg-page px-3 py-2 text-sm text-text-base"
+                  className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-base"
                 />
               </label>
             )}

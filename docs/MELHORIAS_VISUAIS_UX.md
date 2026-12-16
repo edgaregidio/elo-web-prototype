@@ -31,6 +31,7 @@
 | 06 | Padronização Global (7 itens): `PageHeader`, `border-radius`, Botões Secundários, `<StatusBadge>`, `disabled`, Abas, Respiro e Cards Fechamento | Concluído | `MonthlyClosing.tsx`, `Profiles.tsx`, `GrantRequests.tsx`, `Structure.tsx`, `SyncConfig.tsx`, `TseReplay.tsx`, `AuditPage.tsx`, `ExceptionsPage.tsx`, `DetailedStatement.tsx`, `ReplayForm.tsx` + varredura global (108 arquivos) |
 | 07 | Refinamento da Sidebar (`SidebarLeft`) — Proporção, Densidade, Tipografia e Linha Guia | Concluído | `src/components/@core/SidebarLeft.tsx` |
 | 08 | Simplificação da Navegação Lateral — Remover Submenus Redundantes (`Vouchers`, `Consultar`, `Parceiros`) | Concluído | `src/components/@core/nav-items.ts`, `src/components/@core/nav-items.test.ts` |
+| 09 | Polimento do Tema Dark — Token de Elevação (`--color-surface`) sem Alterar o Tema Light | Concluído | `src/index.css` + 64 arquivos de tabelas, sub-cards, chips e botões internos |
 
 ---
 
@@ -187,6 +188,22 @@
 - **Alterações aplicadas em `src/components/@core/nav-items.ts` (e `nav-items.test.ts`):**
   - `Vouchers` (`/vouchers`), `Consultar` (`/consultar`) e `Parceiros` (`/parceiros`) promovidos para itens diretos (`kind: 'leaf'`) na raiz da sidebar, igual a `Início`, `Relatórios` e `Estrutura`, mantendo exatamente as mesmas permissões (`canReadQrCodeAndCode`, `canValidateVouchers`, `PARTNERS_LIST`).
   - Permanecem como grupos apenas os menus que realmente possuem múltiplos sub-itens distintos: **Brindes** (`PJ`, `Casais`, `Funcionários`), **Financeiro** e **Administração**.
+
+---
+
+### Etapa 09 — Polimento do Tema Dark com Token de Elevação (`--color-surface`)
+- **Data:** 15/12/2026
+- **Diagnóstico:** No tema claro, usar `bg-page` (`#ffffff`) dentro de `bg-card` (`#f4f5f7`) criava elevação limpa. Porém, no tema escuro, `bg-page` voltava para `#000000` (preto puro), fazendo tabelas dentro de cards (Início, Relatórios) e o corpo das tabelas standalone parecerem "buracos vazados" até o fundo da tela.
+- **Solução de Design System (0% de mudança no Tema Light):**
+  - Criado o token semântico **`--color-surface`** em `src/index.css`:
+    - **Light:** `--color-page: #ffffff` · `--color-card: #f4f5f7` · **`--color-surface: #ffffff`** · `--color-input: #ffffff` · `--color-border: #e2e5ea` (exatamente igual ao Light já aprovado).
+    - **Dark (elevação progressiva — mais claro quanto mais elevado):**
+      - `--color-page: #0b0b0e` (fundo grafite profundo confortável)
+      - `--color-card: #141418` (cards principais e cabeçalhos de tabela standalone)
+      - **`--color-surface: #1c1c22`** (tabelas dentro de cards, corpo das tabelas standalone, sub-cards, botões secundários e chips com `X` — destaca-se acima do card sem parecer vazado!)
+      - `--color-input: #222229` (inputs e textareas)
+      - `--color-border: #2c2c35` (bordas limpas)
+  - Substituído `bg-page` por `bg-surface` em **64 arquivos** de tabelas, sub-cards, chips e botões internos (mantendo `bg-page` exclusivamente nos layouts raiz de página).
 
 ---
 

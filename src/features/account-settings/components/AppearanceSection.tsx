@@ -26,7 +26,7 @@ export function AppearanceSection() {
         {OPTIONS.map((option) => (
           <label
             key={option.value}
-            className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-page px-4 py-3 has-[:checked]:border-primary"
+            className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-surface px-4 py-3 has-[:checked]:border-primary"
           >
             <input
               type="radio"

@@ -196,7 +196,7 @@ function CompanyRow({
           type="button"
           onClick={onToggleUnits}
           aria-expanded={unitsOpen}
-          className="rounded-xl border border-border bg-page px-3.5 py-1.5 text-xs font-semibold text-text-base hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
+          className="rounded-xl border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-text-base hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
         >
           {unitsOpen ? 'Ocultar unidades' : 'Unidades'}
         </button>
@@ -204,7 +204,7 @@ function CompanyRow({
           type="button"
           onClick={onEdit}
           aria-expanded={editing}
-          className="rounded-xl border border-primary/70 bg-page px-3.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/5 hover:border-primary transition-colors cursor-pointer"
+          className="rounded-xl border border-primary/70 bg-surface px-3.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/5 hover:border-primary transition-colors cursor-pointer"
         >
           {canEdit ? 'Editar sincronização' : 'Ver política'}
         </button>
@@ -278,7 +278,7 @@ function UnitList({
                   type="button"
                   onClick={() => setEditing(isEditing ? null : { kind: 'unit', id: unit.id })}
                   aria-expanded={isEditing}
-                  className="rounded-xl border border-primary/70 bg-page px-3.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/5 hover:border-primary transition-colors cursor-pointer"
+                  className="rounded-xl border border-primary/70 bg-surface px-3.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/5 hover:border-primary transition-colors cursor-pointer"
                 >
                   {canEdit ? 'Editar sincronização' : 'Ver política'}
                 </button>

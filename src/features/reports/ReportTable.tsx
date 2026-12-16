@@ -77,16 +77,16 @@ export function ReportTable<Row>({
           type="button"
           onClick={exportCsv}
           disabled={rows.length === 0}
-          className="inline-flex items-center gap-2 rounded-2xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+          className="inline-flex items-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
         >
           <Download size={14} aria-hidden="true" /> Exportar CSV
         </button>
       </div>
-      <div className="overflow-x-auto rounded-2xl border border-border/60 bg-page">
+      <div className="overflow-x-auto rounded-2xl border border-border/60 bg-surface">
         <table className="w-full border-collapse text-sm">
           <caption className="sr-only">{caption}</caption>
           <thead>
-            <tr className="border-b border-border/60 bg-page">
+            <tr className="border-b border-border/60 bg-surface">
               {columns.map((column) => {
                 const active = sort?.key === column.key
                 return (

@@ -167,7 +167,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
               <button
                 type="button"
                 onClick={() => setIsEditing(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
               >
                 <Pencil size={14} /> Editar
               </button>
@@ -212,7 +212,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                     })
                   }}
                   placeholder="Ex: 30"
-                  className="mt-2 w-full rounded-xl border border-border bg-page px-4 py-3 text-sm font-bold text-text-base outline-none focus:border-primary"
+                  className="mt-2 w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm font-bold text-text-base outline-none focus:border-primary"
                 />
                 {invoicePaymentTermDaysError && (
                   <p className="mt-1.5 text-xs font-bold text-red-500">
@@ -227,7 +227,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                     setEstablishmentDraft({})
                     setIsEditing(false)
                   }}
-                  className="flex-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-base"
+                  className="flex-1 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-text-base"
                 >
                   Cancelar
                 </button>
@@ -290,7 +290,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
               <button
                 type="button"
                 onClick={() => setCompaniesDraft(establishment.companies)}
-                className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
               >
                 <Pencil size={14} /> Editar empresas
               </button>
@@ -341,7 +341,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
                     setCompaniesDraft(null)
                     setCompanyPickerId(null)
                   }}
-                  className="flex-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-base"
+                  className="flex-1 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-text-base"
                 >
                   Cancelar
                 </button>
@@ -374,7 +374,7 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
 
 function InfoRow({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-page border border-border p-4 min-w-0">
+    <div className="flex items-center gap-3 rounded-2xl bg-surface border border-border p-4 min-w-0">
       <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
         {icon}
       </div>
@@ -395,7 +395,7 @@ function CompanyRow({
   onRemove?: () => void
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-page border border-border p-4 min-w-0">
+    <div className="flex items-center gap-3 rounded-2xl bg-surface border border-border p-4 min-w-0">
       <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
         <Briefcase size={16} />
       </div>

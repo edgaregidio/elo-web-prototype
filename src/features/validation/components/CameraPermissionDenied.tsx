@@ -35,7 +35,7 @@ export function CameraPermissionDenied({
       role="status"
       className="rounded-2xl border border-border bg-card p-4 sm:p-6 flex items-start gap-4"
     >
-      <div className="w-14 h-14 rounded-full flex items-center justify-center shrink-0 bg-page text-text-muted">
+      <div className="w-14 h-14 rounded-full flex items-center justify-center shrink-0 bg-surface text-text-muted">
         <CameraOff size={24} aria-hidden="true" />
       </div>
       <div className="flex min-w-0 flex-col gap-4">

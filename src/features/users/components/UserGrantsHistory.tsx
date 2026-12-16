@@ -341,7 +341,7 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel?: Permis
 
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             {channel && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
                 {channel === 'web' ? (
                   <Monitor size={12} className="text-blue-500" />
                 ) : channel === 'app' ? (
@@ -356,7 +356,7 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel?: Permis
             {/* PP-362: `grantedVia` é interno (`manual`, `request:<id>` ou, em linha
                 antiga, nome de perfil): só a origem classificada vira texto. */}
             {origin && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
                 <Layers size={12} className="text-text-muted/70" />
                 {origin}
               </span>
@@ -366,13 +366,13 @@ function GrantRow({ grant, channel }: { grant: PermissionGrant; channel?: Permis
                 PRIMEIRA concessão e não muda quando ela é concedida de novo;
                 `grantedBy` é quem concedeu por ÚLTIMO. */}
             {createdAt && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
                 <Clock size={12} className="text-text-muted/70" />
                 {`Concedida pela primeira vez em ${createdAt}`}
               </span>
             )}
             {grantedByLabel && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-page/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface/80 px-2.5 py-1 text-xs font-semibold text-text-muted border border-border">
                 <UserRound size={12} className="text-text-muted/70" />
                 {`Última concessão por ${grantedByLabel}`}
               </span>

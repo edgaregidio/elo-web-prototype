@@ -62,7 +62,7 @@ export function ClosingWindowHistoryDrawer({
               onClick={() => void query.refetch()}
               disabled={query.isFetching}
               aria-label="Atualizar histórico"
-              className="size-9 rounded-xl bg-page border border-border flex items-center justify-center text-text-muted hover:text-text-base transition-colors cursor-pointer disabled:opacity-45"
+              className="size-9 rounded-xl bg-surface border border-border flex items-center justify-center text-text-muted hover:text-text-base transition-colors cursor-pointer disabled:opacity-45"
             >
               <RefreshCw size={16} />
             </button>
@@ -70,7 +70,7 @@ export function ClosingWindowHistoryDrawer({
               type="button"
               onClick={onClose}
               aria-label="Fechar"
-              className="size-9 rounded-xl bg-page border border-border flex items-center justify-center text-text-muted hover:text-text-base transition-colors cursor-pointer"
+              className="size-9 rounded-xl bg-surface border border-border flex items-center justify-center text-text-muted hover:text-text-base transition-colors cursor-pointer"
             >
               <X size={18} />
             </button>
@@ -101,7 +101,7 @@ export function ClosingWindowHistoryDrawer({
               return (
                 <li
                   key={`${entry.changedAt}-${entry.change}-${entry.effectiveFrom}`}
-                  className="rounded-2xl border border-border/70 bg-page p-4 space-y-1"
+                  className="rounded-2xl border border-border/70 bg-surface p-4 space-y-1"
                 >
                   <p className="text-sm font-semibold text-text-base">{lines.title}</p>
                   <p className="text-xs font-medium text-text-muted">{lines.detail}</p>

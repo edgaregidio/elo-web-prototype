@@ -100,7 +100,7 @@ export function ConfirmDelivery({ scan, voucher, onResult, onCancel }: ConfirmDe
           type="button"
           disabled={isPending}
           onClick={onCancel}
-          className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-page disabled:opacity-45 py-3 px-6 font-semibold uppercase"
+          className="min-h-11 rounded-full border border-border bg-card text-text-base hover:bg-surface disabled:opacity-45 py-3 px-6 font-semibold uppercase"
         >
           Cancelar
         </button>

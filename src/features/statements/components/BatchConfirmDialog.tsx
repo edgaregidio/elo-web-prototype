@@ -191,7 +191,7 @@ export function BatchConfirmDialog({
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="rounded-2xl border border-border bg-page px-4 py-3 text-sm text-text-base"
+                className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-text-base"
               />
             </label>
           </>
@@ -204,7 +204,7 @@ export function BatchConfirmDialog({
               onChange={setReason}
               label="Motivo da rejeição"
               labelClassName="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
-              textareaClassName="rounded-2xl border border-border bg-page px-4 py-3 text-sm text-text-base"
+              textareaClassName="rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-text-base"
             />
           </div>
         )}

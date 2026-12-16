@@ -25,7 +25,7 @@ import { queryKeys } from '../../lib/query/query-keys'
 type PasswordMode = 'temporary' | 'defined'
 
 const inputClass =
-  'w-full rounded-2xl border border-border bg-page px-4 py-3 text-text-base font-semibold outline-none focus:border-primary'
+  'w-full rounded-2xl border border-border bg-surface px-4 py-3 text-text-base font-semibold outline-none focus:border-primary'
 const labelClass = 'text-sm font-bold text-text-muted'
 
 /** O e-mail como a API compara a credencial: sem as pontas e sem caixa (PP-437). */
@@ -249,7 +249,7 @@ export function EquipeNovo() {
         <label htmlFor="op-password" className={labelClass}>
           {mode === 'temporary' ? 'Senha temporária' : 'Senha'}
         </label>
-        <div className="flex items-center gap-2 rounded-2xl border border-border bg-page px-4 py-1 focus-within:border-primary">
+        <div className="flex items-center gap-2 rounded-2xl border border-border bg-surface px-4 py-1 focus-within:border-primary">
           <PasswordInput
             id="op-password"
             autoComplete="new-password"

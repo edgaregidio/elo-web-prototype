@@ -16,7 +16,7 @@ export function MiniMetric({
   return (
     <div
       className={`rounded-2xl border p-3 ${
-        highlight ? 'border-primary bg-primary/5' : 'border-border bg-page'
+        highlight ? 'border-primary bg-primary/5' : 'border-border bg-surface'
       } ${className}`.trim()}
     >
       <p className="text-[11px] font-medium uppercase tracking-wider text-text-muted">{label}</p>

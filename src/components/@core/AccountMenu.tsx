@@ -286,7 +286,7 @@ export function AccountMenu({ theme, toggleTheme }: AccountMenuProps) {
               role="dialog"
               aria-modal="true"
               aria-labelledby="logout-confirm-title"
-              className="relative bg-page w-full max-w-sm rounded-2xl p-8 shadow-2xl border border-border animate-in zoom-in duration-200"
+              className="relative bg-surface w-full max-w-sm rounded-2xl p-8 shadow-2xl border border-border animate-in zoom-in duration-200"
             >
               <div className="flex flex-col items-center text-center gap-6">
                 <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center">

@@ -451,7 +451,7 @@ export function PartnerAccount() {
                     {showBalance && <th className={`${TH_CLASS} text-right`}>Saldo após</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/50 bg-page">
+                <tbody className="divide-y divide-border/50 bg-surface">
                   {entriesQuery.isPending ? (
                     Array.from({ length: 6 }, (_, i) => (
                       <tr key={i} data-slot="skeleton-row">

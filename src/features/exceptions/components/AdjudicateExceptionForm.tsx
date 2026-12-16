@@ -94,7 +94,7 @@ export function AdjudicateExceptionForm({
             onChange={(e) => setValueDraft(e.target.value)}
             disabled={confirming}
             placeholder="0,00"
-            className="rounded-2xl border border-border bg-page px-4 py-3 text-sm text-text-base outline-none focus:border-primary"
+            className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-text-base outline-none focus:border-primary"
           />
           {valueDraft && !valueValid && (
             <span className="text-xs font-bold text-red-500">
@@ -114,7 +114,7 @@ export function AdjudicateExceptionForm({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             disabled={confirming}
-            className="rounded-2xl border border-border bg-page px-4 py-3 text-sm text-text-base outline-none focus:border-primary resize-none"
+            className="rounded-2xl border border-border bg-surface px-4 py-3 text-sm text-text-base outline-none focus:border-primary resize-none"
           />
         </label>
       )}

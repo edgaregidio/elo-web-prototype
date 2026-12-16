@@ -639,10 +639,10 @@ function LatestVouchersWidget({ title }: { title: string }) {
         <p className="text-sm font-bold text-text-muted">Nenhum voucher emitido ainda.</p>
       )}
       {query.isSuccess && vouchers.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-border/60 bg-page">
+        <div className="overflow-x-auto rounded-2xl border border-border/60 bg-surface">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-border/60 bg-page">
+              <tr className="border-b border-border/60 bg-surface">
                 {['Código', 'Status', 'Beneficiário', 'Emitido em'].map((h) => (
                   <th
                     key={h}
@@ -653,7 +653,7 @@ function LatestVouchersWidget({ title }: { title: string }) {
                 ))}
               </tr>
             </thead>
-            <tbody className="bg-page">
+            <tbody className="bg-surface">
               {vouchers.map((voucher) => {
                 const badge = VOUCHER_STATUS_BADGE[voucher.status] ?? {
                   tone: 'slate' as const,

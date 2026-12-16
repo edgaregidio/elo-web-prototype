@@ -54,8 +54,8 @@ export function VoucherTimeline({ timeline }: { timeline: VoucherTimelineData })
               data-superseded={superseded || undefined}
               className={`flex gap-3 rounded-2xl border p-3 ${
                 superseded
-                  ? 'border-dashed border-border bg-page/20'
-                  : 'border-border bg-page'
+                  ? 'border-dashed border-border bg-surface/20'
+                  : 'border-border bg-surface'
               }`}
             >
               <div

@@ -17,7 +17,7 @@ export function ChartLoading({
     <div
       role="status"
       aria-label={label}
-      className="w-full animate-pulse rounded-2xl bg-page/60"
+      className="w-full animate-pulse rounded-2xl bg-surface/60"
       style={{ aspectRatio: `${CHART_WIDTH} / ${height}` }}
     />
   )

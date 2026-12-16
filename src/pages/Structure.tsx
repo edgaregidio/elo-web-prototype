@@ -128,14 +128,14 @@ export function Structure() {
         <button
           type="button"
           onClick={expandAll}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-page px-3.5 py-2.5 text-xs font-semibold text-text-base hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-xs font-semibold text-text-base hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
         >
           <ChevronsDown size={14} /> Expandir tudo
         </button>
         <button
           type="button"
           onClick={collapseAll}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-page px-3.5 py-2.5 text-xs font-semibold text-text-base hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-xs font-semibold text-text-base hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
         >
           <ChevronsUp size={14} /> Recolher tudo
         </button>

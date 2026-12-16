@@ -62,25 +62,25 @@ function SidebarNavLeaf({
       onClick={onNavigate}
       title={isRetracted ? entry.label : undefined}
       aria-current={active ? 'page' : undefined}
-      className={`flex cursor-pointer items-center rounded-xl py-3 font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card
-        ${indent ? 'pl-8 pr-4' : 'px-4'}
-        ${isRetracted ? 'lg:justify-center' : 'gap-4'}
+      className={`flex cursor-pointer items-center rounded-xl text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card
+        ${indent ? 'px-2.5 py-1.5' : 'px-3 py-2'}
+        ${isRetracted ? 'lg:justify-center' : 'gap-2.5'}
         ${
           active
-            ? 'bg-primary text-white shadow-lg shadow-primary/20'
-            : 'text-text-muted hover:bg-primary/10 hover:text-primary'
+            ? 'bg-primary font-semibold text-white'
+            : 'font-medium text-text-muted hover:bg-primary/10 hover:text-primary'
         }
       `}
     >
       <span className="flex-shrink-0">
-        <Icon size={20} />
+        <Icon size={indent ? 15 : 17} />
       </span>
       <span className={`truncate font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
         {entry.label}
       </span>
       {Boolean(badge) && (
         <span
-          className={`ml-auto rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-semibold text-white ${
+          className={`ml-auto min-w-[18px] rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white ${
             isRetracted ? 'lg:hidden' : ''
           }`}
         >
@@ -119,20 +119,20 @@ function SidebarNavGroup({
   const showHeaderBadge = childrenBadge > 0 && (!open || isRetracted)
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-0.5">
       <button
         type="button"
         onClick={onHeaderClick}
         aria-expanded={open}
         title={isRetracted ? entry.label : undefined}
-        className={`relative flex w-full cursor-pointer items-center rounded-xl font-medium transition-all px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card
-          ${isRetracted ? 'lg:justify-center' : 'justify-between gap-4'}
-          ${active ? 'bg-primary/10 text-primary' : 'text-text-muted hover:bg-primary/10 hover:text-primary'}
+        className={`relative flex w-full cursor-pointer items-center rounded-xl px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card
+          ${isRetracted ? 'lg:justify-center' : 'justify-between gap-2.5'}
+          ${active ? 'bg-primary/10 font-semibold text-primary' : 'font-medium text-text-muted hover:bg-primary/10 hover:text-primary'}
         `}
       >
-        <span className={`flex min-w-0 items-center ${isRetracted ? '' : 'gap-4'}`}>
+        <span className={`flex min-w-0 items-center ${isRetracted ? '' : 'gap-2.5'}`}>
           <span className="flex-shrink-0">
-            <Icon size={20} />
+            <Icon size={17} />
           </span>
           <span className={`truncate font-sans ${isRetracted ? 'lg:hidden' : 'block'}`}>
             {entry.label}
@@ -141,21 +141,23 @@ function SidebarNavGroup({
         {showHeaderBadge && (
           <span
             data-slot="group-badge"
-            className={`rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-semibold text-white ${
-              isRetracted ? 'lg:absolute lg:right-1 lg:top-1 lg:px-1.5' : 'ml-auto'
+            className={`min-w-[18px] rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white ${
+              isRetracted ? 'lg:absolute lg:right-1 lg:top-1' : 'ml-auto'
             } ${open ? 'hidden lg:inline' : ''}`}
           >
             {childrenBadge}
           </span>
         )}
         <ChevronDown
-          size={16}
+          size={15}
           className={`flex-shrink-0 transition-transform ${isRetracted ? 'lg:hidden' : ''} ${open ? 'rotate-180' : ''}`}
         />
       </button>
 
       {open && (
-        <div className={`flex flex-col gap-1 ${isRetracted ? 'lg:hidden' : ''}`}>
+        <div
+          className={`ml-4 mt-0.5 flex flex-col gap-0.5 border-l border-border pl-2.5 ${isRetracted ? 'lg:hidden' : ''}`}
+        >
           {entry.children.map((child) => (
             <SidebarNavLeaf
               key={child.to}
@@ -270,10 +272,10 @@ export function SidebarLeft({
 
       <aside
         className={`
-        fixed lg:static inset-y-0 left-0 z-50 bg-card border-r border-border py-9 px-6 flex flex-col transition-all duration-300
+        fixed lg:static inset-y-0 left-0 z-50 bg-card border-r border-border py-5 px-3 flex flex-col transition-all duration-300
         ${isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
-        ${isRetracted ? 'lg:w-24' : 'lg:w-72'}
-        w-72
+        ${isRetracted ? 'lg:w-[72px]' : 'lg:w-64'}
+        w-64
       `}
       >
         <button
@@ -282,7 +284,7 @@ export function SidebarLeft({
           aria-label={isRetracted ? 'Expandir menu' : 'Recolher menu'}
           aria-expanded={!isRetracted}
           className={`
-            hidden lg:flex absolute -right-3 top-10 w-6 h-6 bg-primary text-white rounded-full items-center justify-center border-2 border-page z-50
+            hidden lg:flex absolute -right-3 top-6 w-6 h-6 bg-primary text-white rounded-full items-center justify-center border-2 border-page z-50
             hover:scale-110 transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card
           `}
         >
@@ -290,10 +292,10 @@ export function SidebarLeft({
         </button>
 
         <div
-          className={`flex items-center gap-3 mb-12 ${isRetracted ? 'lg:justify-center' : 'justify-between'}`}
+          className={`flex items-center gap-2.5 mb-6 px-2 ${isRetracted ? 'lg:justify-center lg:px-0' : 'justify-between'}`}
         >
-          <div className="flex items-center gap-3 overflow-hidden">
-            <div className="w-10 h-10 flex-shrink-0 flex items-center justify-center overflow-hidden">
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center overflow-hidden">
               <img
                 src="/logo-vouncher.svg"
                 className="w-full h-full object-contain dark:hidden"
@@ -307,7 +309,7 @@ export function SidebarLeft({
               />
             </div>
             <span
-              className={`font-bold text-xl tracking-tight text-text-base whitespace-nowrap ${isRetracted ? 'lg:hidden' : 'block'}`}
+              className={`font-bold text-base tracking-tight text-text-base whitespace-nowrap ${isRetracted ? 'lg:hidden' : 'block'}`}
             >
               Elo GAV
             </span>
@@ -318,12 +320,12 @@ export function SidebarLeft({
             aria-label="Fechar menu"
             className="lg:hidden rounded-lg p-1 text-text-muted hover:text-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           >
-            <X size={24} aria-hidden="true" />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
         <nav
-          className="-mx-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden px-2 py-1"
+          className="-mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-1 py-1"
           aria-label="Menu principal"
         >
           {items.map((entry) =>

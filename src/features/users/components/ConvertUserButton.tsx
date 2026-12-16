@@ -67,7 +67,7 @@ export function ConvertUserButton({ user }: { user: User }) {
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className={`${buttonBase} self-start border border-amber-500/40 text-amber-800 hover:bg-amber-500/10 dark:text-amber-300`}
+        className={`${buttonBase} w-full justify-center border border-amber-500/40 text-amber-800 hover:bg-amber-500/10 sm:w-auto sm:self-start dark:text-amber-300`}
       >
         {target === 'partner' ? 'Converter para usuário parceiro' : 'Converter para usuário GAV'}
       </button>

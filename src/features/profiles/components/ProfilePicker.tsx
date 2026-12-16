@@ -177,7 +177,7 @@ export function ProfilePicker({
             type="button"
             aria-expanded={permissionsOpen}
             onClick={() => setPermissionsOpen((open) => !open)}
-            className={`group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors ${
+            className={`group flex w-full cursor-pointer flex-col gap-3 px-4 py-3.5 text-left transition-colors md:flex-row md:items-center md:justify-between ${
               permissionsOpen
                 ? 'bg-primary/[0.05] hover:bg-primary/[0.08]'
                 : 'bg-surface hover:bg-primary/[0.04]'
@@ -196,14 +196,14 @@ export function ProfilePicker({
                 </span>
                 <h3 className="text-sm font-semibold text-text-base">Permissões do perfil</h3>
                 {selected.permissions !== undefined && (
-                  <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary dark:border dark:border-purple-400/30 dark:bg-primary/25 dark:text-purple-200">
+                  <span className="whitespace-nowrap rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary dark:border dark:border-purple-400/30 dark:bg-primary/25 dark:text-purple-200">
                     {selected.permissions.length}{' '}
                     {selected.permissions.length === 1 ? 'permissão' : 'permissões'}
                   </span>
                 )}
               </div>
               {!permissionsOpen && selectedGroups.length > 0 && (
-                <p className="mt-1.5 pl-9 truncate text-xs text-text-muted">
+                <p className="mt-1.5 truncate text-xs text-text-muted md:pl-9">
                   {selectedGroups
                     .filter((g) => g.label)
                     .map((g) => `${g.label} (${g.names.length})`)
@@ -212,7 +212,7 @@ export function ProfilePicker({
               )}
             </div>
             <span
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors md:w-auto md:py-1.5 ${
                 permissionsOpen
                   ? 'border-primary/35 bg-surface text-primary dark:border-purple-400/45 dark:bg-primary/25 dark:text-purple-100'
                   : 'border-primary/30 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:group-hover:border-primary dark:group-hover:bg-primary dark:group-hover:text-white'

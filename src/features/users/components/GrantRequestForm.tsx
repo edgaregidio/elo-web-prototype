@@ -128,13 +128,13 @@ export function GrantRequestForm({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className={`group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors ${
+        className={`group flex w-full cursor-pointer flex-col gap-3 px-4 py-3.5 text-left transition-colors md:flex-row md:items-center md:justify-between ${
           open ? 'bg-primary/[0.05] hover:bg-primary/[0.08]' : 'bg-surface hover:bg-primary/[0.04]'
         }`}
       >
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-start gap-2.5 md:items-center">
           <span
-            className={`flex size-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+            className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border transition-colors md:mt-0 ${
               open
                 ? 'border-primary bg-primary text-white'
                 : 'border-border/70 bg-card text-text-muted group-hover:border-primary/30 group-hover:text-primary dark:group-hover:border-purple-400/40 dark:group-hover:text-purple-200'
@@ -142,24 +142,24 @@ export function GrantRequestForm({
           >
             <Send size={13} />
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-semibold text-text-base">
                 Solicitar permissão temporária
               </h3>
               {chosen.length > 0 && (
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary dark:border dark:border-purple-400/30 dark:bg-primary/25 dark:text-purple-100">
+                <span className="whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary dark:border dark:border-purple-400/30 dark:bg-primary/25 dark:text-purple-100">
                   {chosen.length} {chosen.length === 1 ? 'selecionada' : 'selecionadas'}
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-text-muted">
+            <p className="mt-1 text-xs text-text-muted">
               O pedido só vale depois que outro administrador aprovar em Solicitações.
             </p>
           </div>
         </div>
         <span
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+          className={`inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors md:w-auto md:py-1.5 ${
             open
               ? 'border-primary/35 bg-surface text-primary dark:border-purple-400/45 dark:bg-primary/25 dark:text-purple-100'
               : 'border-primary/30 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:group-hover:border-primary dark:group-hover:bg-primary dark:group-hover:text-white'

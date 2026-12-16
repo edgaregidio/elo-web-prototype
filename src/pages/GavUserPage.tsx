@@ -927,12 +927,12 @@ function GavUserForm({ userId }: { userId?: string }) {
               </div>
               <fieldset
                 disabled={!membershipsReady || writeMutation.isPending}
-                className="mt-5 space-y-3"
+                className="mt-5 w-full min-w-0 space-y-3"
               >
                 {memberships.map((membership) => (
                   <div
                     key={membership.company.id}
-                    className="rounded-2xl border border-border bg-surface p-4 min-w-0"
+                    className="w-full min-w-0 rounded-2xl border border-border bg-surface p-4"
                   >
                     <div className="flex items-center justify-between gap-3 min-w-0">
                       <strong className="min-w-0 truncate text-sm font-semibold">
@@ -968,7 +968,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                       type="button"
                       disabled={!membership.active}
                       onClick={() => setUnitsForCompanyId(membership.company.id)}
-                      className="mt-3 cursor-pointer text-xs font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-45"
+                      className="mt-3 cursor-pointer text-xs font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-45 dark:text-purple-300"
                     >
                       Escolher salas específicas
                     </button>
@@ -976,7 +976,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                       <button
                         type="button"
                         onClick={() => allowAllUnits(membership.company)}
-                        className="mt-3 ml-4 cursor-pointer text-xs font-semibold text-primary hover:underline"
+                        className="mt-3 ml-4 cursor-pointer text-xs font-semibold text-primary hover:underline dark:text-purple-300"
                       >
                         Liberar todas as salas
                       </button>
@@ -993,7 +993,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                             ),
                           )
                         }
-                        className="mt-3 cursor-pointer text-xs font-semibold text-primary hover:underline"
+                        className="mt-3 cursor-pointer text-xs font-semibold text-primary hover:underline dark:text-purple-300"
                       >
                         Reativar vínculo
                       </button>
@@ -1054,7 +1054,7 @@ function GavUserForm({ userId }: { userId?: string }) {
               </fieldset>
               <fieldset
                 disabled={!citiesReady || writeMutation.isPending}
-                className="mt-5 rounded-2xl border border-border bg-surface p-4"
+                className="mt-5 w-full min-w-0 rounded-2xl border border-border bg-surface p-4"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
@@ -1068,7 +1068,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                   <button
                     type="button"
                     onClick={() => setCityIds([])}
-                    className="cursor-pointer rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-text-base transition-colors hover:border-primary hover:text-primary"
+                    className="w-full cursor-pointer rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-text-base transition-colors hover:border-primary hover:text-primary sm:w-auto dark:hover:border-purple-400/45 dark:hover:text-purple-200"
                   >
                     Usar cidades das salas
                   </button>
@@ -1079,16 +1079,16 @@ function GavUserForm({ userId }: { userId?: string }) {
                     {cityIds.map((cityId) => (
                       <span
                         key={cityId}
-                        className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"
+                        className="inline-flex max-w-full items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary dark:border dark:border-purple-400/35 dark:bg-primary/25 dark:text-purple-100"
                       >
-                        {cityLabelById[cityId] ?? cityId}
+                        <span className="truncate">{cityLabelById[cityId] ?? cityId}</span>
                         <button
                           type="button"
                           aria-label={`Remover cidade ${cityLabelById[cityId] ?? cityId}`}
                           onClick={() =>
                             setCityIds((current) => current.filter((id) => id !== cityId))
                           }
-                          className="rounded-full text-primary hover:text-red-600"
+                          className="shrink-0 cursor-pointer rounded-full text-primary hover:text-red-500 dark:text-purple-200 dark:hover:text-red-400"
                         >
                           <X size={12} />
                         </button>
@@ -1176,14 +1176,16 @@ function GavUserForm({ userId }: { userId?: string }) {
             temporaryPasswordReceivedAt={userQuery.dataUpdatedAt}
           />
         )}
-        {editing && userQuery.data && (
-          <ConvertUserButton key={`convert-${userQuery.data.id}`} user={userQuery.data} />
-        )}
-        <div className="flex justify-end">
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            {editing && userQuery.data && (
+              <ConvertUserButton key={`convert-${userQuery.data.id}`} user={userQuery.data} />
+            )}
+          </div>
           <button
             type="submit"
             disabled={writeMutation.isPending || (editing && !userQuery.data)}
-            className="rounded-xl bg-primary px-6 py-3 font-semibold text-white disabled:opacity-45"
+            className="w-full cursor-pointer rounded-xl bg-primary px-6 py-3 text-center text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
           >
             {writeMutation.isPending ? 'Salvando...' : 'Salvar usuário GAV'}
           </button>

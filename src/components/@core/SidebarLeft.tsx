@@ -420,16 +420,16 @@ export function SidebarLeft({
               />
             ),
           )}
-        </nav>
 
-        {theme !== undefined && toggleTheme !== undefined && (
-          <SidebarCompactFooter
-            theme={theme}
-            toggleTheme={toggleTheme}
-            isRetracted={isRetracted}
-            onNavigate={handleNavigate}
-          />
-        )}
+          {theme !== undefined && toggleTheme !== undefined && (
+            <SidebarCompactFooter
+              theme={theme}
+              toggleTheme={toggleTheme}
+              isRetracted={isRetracted}
+              onNavigate={handleNavigate}
+            />
+          )}
+        </nav>
       </aside>
     </>
   )

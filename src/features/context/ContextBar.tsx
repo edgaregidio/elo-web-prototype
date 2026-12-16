@@ -36,8 +36,10 @@ const UNIT_PLACEHOLDER_CLASS = clsx('hidden sm:inline-flex', TRIGGER_PADDING, TR
 const COMPACT_TRIGGER_CLASS = clsx(TRIGGER_DISPLAY, 'px-2 sm:px-3', TRIGGER_BASE)
 
 const OPTIONS_CLASS =
-  'z-50 mt-1 max-h-60 w-max min-w-[12rem] overflow-y-auto rounded-xl border border-border ' +
+  'z-50 max-h-60 w-max min-w-[12rem] max-w-[calc(100vw-24px)] overflow-y-auto rounded-xl border border-border ' +
   'bg-card p-1 shadow-lg outline-none'
+
+const LISTBOX_ANCHOR = { to: 'bottom start' as const, gap: 4, padding: 12 }
 
 const OPTION_CLASS =
   'cursor-pointer select-none rounded-lg px-3 py-2 text-xs font-bold text-text-base data-focus:bg-primary/10 data-selected:text-primary'
@@ -114,7 +116,7 @@ function CompanySelector() {
           <span className="min-w-0 max-w-[10rem] truncate">{selected?.name ?? 'Empresa'}</span>
           <ChevronDown size={14} aria-hidden="true" className="shrink-0" />
         </ListboxButton>
-        <ListboxOptions anchor="bottom start" className={OPTIONS_CLASS}>
+        <ListboxOptions anchor={LISTBOX_ANCHOR} className={OPTIONS_CLASS}>
           {options.map((option) => (
             <ListboxOption key={option.id ?? '__all__'} value={option.id} className={OPTION_CLASS}>
               {option.name}
@@ -168,7 +170,7 @@ function UnitSelector() {
           <span className="max-w-[10rem] truncate">{label}</span>
           <ChevronDown size={14} aria-hidden="true" className="shrink-0" />
         </ListboxButton>
-        <ListboxOptions anchor="bottom start" className={OPTIONS_CLASS}>
+        <ListboxOptions anchor={LISTBOX_ANCHOR} className={OPTIONS_CLASS}>
           {units.map((unit) => (
             <ListboxOption key={unit.id} value={unit.id} className={OPTION_CLASS}>
               {unit.name}
@@ -189,6 +191,7 @@ const PICK_APPLY_DELAY_MS = 400
 
 function PeriodSelector() {
   const { period, setPeriod, supports } = useWorkContext()
+  const inputRef = useRef<HTMLInputElement>(null)
 
   // Sem `?periodo=` numa tela que ainda assim mostra um mês certo
   // (Relatórios): o campo mostra esse mês, só para exibição — não escreve
@@ -258,14 +261,27 @@ function PeriodSelector() {
     if (event.key === 'Enter') commit(event.currentTarget)
   }
 
+  const openPicker = () => {
+    const input = inputRef.current
+    if (!input) return
+    input.focus()
+    try {
+      input.showPicker?.()
+    } catch {
+      // Navegadores sem suporte a showPicker ou bloqueio de segurança mantêm foco normal.
+    }
+  }
+
   return (
-    // Abaixo de sm o campo fica mais compacto (sem o ícone, padding menor) para
-    // caber ao lado da busca a 360 px; o próprio seletor de mês já mostra o
-    // ícone de calendário do navegador.
-    <label className={clsx(COMPACT_TRIGGER_CLASS, 'max-w-full cursor-text')}>
+    // Clicar em qualquer ponto do botão abre o calendário nativo via `showPicker()`.
+    <label
+      onClick={openPicker}
+      className={clsx(COMPACT_TRIGGER_CLASS, 'max-w-full cursor-pointer')}
+    >
       <Calendar size={14} aria-hidden="true" className="hidden shrink-0 sm:block" />
       <span className="sr-only">Período</span>
       <input
+        ref={inputRef}
         type="month"
         aria-label="Período"
         value={draft}

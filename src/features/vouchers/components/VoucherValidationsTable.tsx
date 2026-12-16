@@ -36,9 +36,9 @@ export function VoucherValidationsTable({ items }: { items: VoucherValidation[] 
     return <p className="text-sm font-medium text-text-muted">Nenhuma validação registrada.</p>
   }
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border/60 bg-page">
+    <div className="overflow-x-auto rounded-2xl border border-border/60 bg-surface">
       <table className="w-full min-w-[640px] text-left text-sm border-collapse">
-        <thead className="border-b border-border/60 bg-page text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+        <thead className="border-b border-border/60 bg-surface text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           <tr>
             <th className="p-3">Data</th>
             <th className="p-3">Ação</th>
@@ -48,7 +48,7 @@ export function VoucherValidationsTable({ items }: { items: VoucherValidation[] 
             <th className="p-3">Conexão</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border/40 bg-page">
+        <tbody className="divide-y divide-border/40 bg-surface">
           {items.map((v) => (
             <tr key={v.id}>
               <td className="p-3 text-text-muted">{formatDateTime(v.occurredAt)}</td>

@@ -117,7 +117,7 @@ export function ClosingDayDialog({ closingWindow, onClose, onSaved }: ClosingDay
       <div className="flex flex-col gap-4">
         <p className="text-base font-bold text-text-base">{closingWindow.name}</p>
 
-        <dl className="grid grid-cols-1 gap-2 rounded-2xl border border-border/70 bg-page p-4 text-xs">
+        <dl className="grid grid-cols-1 gap-2 rounded-2xl border border-border/70 bg-surface p-4 text-xs">
           <div className="flex justify-between gap-3">
             <dt className="font-bold uppercase tracking-wider">Vigente</dt>
             <dd className="font-bold text-text-base">

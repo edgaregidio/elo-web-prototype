@@ -112,7 +112,7 @@ export function BatchResult({
           type="button"
           data-primary-action
           onClick={onConclude}
-          className="min-h-11 rounded-full border border-border bg-card px-6 py-3 font-semibold uppercase text-text-base hover:bg-page"
+          className="min-h-11 rounded-full border border-border bg-card px-6 py-3 font-semibold uppercase text-text-base hover:bg-surface"
         >
           Concluir
         </button>

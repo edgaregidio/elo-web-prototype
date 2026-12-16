@@ -124,7 +124,7 @@ export function Validar() {
               className={`min-h-11 rounded-full border py-2 px-5 text-sm font-semibold uppercase ${
                 mode === m
                   ? 'border-primary bg-primary text-white'
-                  : 'border-border bg-card text-text-base hover:bg-page'
+                  : 'border-border bg-card text-text-base hover:bg-surface'
               }`}
             >
               {m === 'gun' ? 'Pistola' : 'Webcam'}

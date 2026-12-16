@@ -564,7 +564,7 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
               <InfoRow icon={<Mail size={16} />} label="E-mail" value={v.beneficiary.email} />
             )}
             {v.beneficiaryKind === 'COUPLE' && v.beneficiaryTseId && (
-              <div className="flex items-center gap-3 rounded-2xl bg-page border border-border p-4 min-w-0">
+              <div className="flex items-center gap-3 rounded-2xl bg-surface border border-border p-4 min-w-0">
                 <div className="min-w-0 flex-1">
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                     ID do casal no TSE

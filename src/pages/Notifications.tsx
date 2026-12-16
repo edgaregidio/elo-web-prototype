@@ -323,7 +323,7 @@ function NotificationInbox() {
                 onClick={() => open(row.original)}
                 aria-label={`Abrir ${row.original.title}`}
                 title="Abrir"
-                className="inline-flex items-center gap-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-bold text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-bold text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
               >
                 <ExternalLink size={14} aria-hidden="true" /> Abrir
               </button>
@@ -335,7 +335,7 @@ function NotificationInbox() {
               type="button"
               onClick={() => markRead(row.original.id)}
               aria-label={`Marcar como lida ${row.original.title}`}
-              className="rounded-xl border border-border bg-page px-3 py-2 text-xs font-bold text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
+              className="rounded-xl border border-border bg-surface px-3 py-2 text-xs font-bold text-text-muted transition-colors hover:border-primary hover:text-primary cursor-pointer"
             >
               Marcar como lida
             </button>

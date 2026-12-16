@@ -478,7 +478,7 @@ export function DataTable<T extends RowData>({
                     </tr>
                   ))}
                 </thead>
-                <tbody className="divide-y divide-border/50 bg-page">
+                <tbody className="divide-y divide-border/50 bg-surface">
                   {isPending
                     ? Array.from({ length: 6 }, (_, i) => (
                         <tr key={i} data-slot="skeleton-row">

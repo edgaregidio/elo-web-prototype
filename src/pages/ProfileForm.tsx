@@ -479,7 +479,7 @@ export function ProfileForm() {
                               {presentation.labelOf(flag)}
                             </strong>
                             {channel && (
-                              <small className="shrink-0 rounded bg-page px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
+                              <small className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[10px] font-bold text-text-muted">
                                 {PERMISSION_CHANNEL_LABEL[channel]}
                               </small>
                             )}

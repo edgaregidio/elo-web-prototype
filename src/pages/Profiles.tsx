@@ -123,7 +123,7 @@ export function Profiles() {
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/50 bg-page">
+              <tbody className="divide-y divide-border/50 bg-surface">
                 {profiles.isPending
                   ? Array.from({ length: 5 }, (_, index) => (
                       <tr key={index}>

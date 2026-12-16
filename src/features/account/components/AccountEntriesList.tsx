@@ -86,7 +86,7 @@ export function AccountEntriesList({
               )}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/50 bg-page">
+          <tbody className="divide-y divide-border/50 bg-surface">
             {query.isPending ? (
               <tr>
                 <td colSpan={columns} className="px-5 py-8 text-center text-sm text-text-muted">

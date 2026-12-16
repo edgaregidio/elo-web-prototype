@@ -20,9 +20,9 @@ export function VoucherNotificationsTable({ items }: { items: VoucherNotificatio
     return <p className="text-sm font-medium text-text-muted">Nenhum envio registrado.</p>
   }
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border/60 bg-page">
+    <div className="overflow-x-auto rounded-2xl border border-border/60 bg-surface">
       <table className="w-full min-w-[640px] text-left text-sm border-collapse">
-        <thead className="border-b border-border/60 bg-page text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+        <thead className="border-b border-border/60 bg-surface text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           <tr>
             <th className="p-3">Canal</th>
             <th className="p-3">Modelo</th>
@@ -32,7 +32,7 @@ export function VoucherNotificationsTable({ items }: { items: VoucherNotificatio
             <th className="p-3">Detalhe</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border/40 bg-page">
+        <tbody className="divide-y divide-border/40 bg-surface">
           {items.map((n) => (
             <tr key={n.id}>
               <td className="p-3 font-medium text-text-base">{n.channel}</td>

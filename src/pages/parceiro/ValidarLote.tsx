@@ -144,7 +144,7 @@ export function ValidarLote() {
             className={`min-h-11 rounded-full border py-2 px-5 text-sm font-semibold uppercase ${
               mode === m
                 ? 'border-primary bg-primary text-white'
-                : 'border-border bg-card text-text-base hover:bg-page'
+                : 'border-border bg-card text-text-base hover:bg-surface'
             }`}
           >
             {m === 'gun' ? 'Pistola' : 'Webcam'}
@@ -193,7 +193,7 @@ export function ValidarLote() {
             <button
               type="button"
               onClick={() => store.dismissNotice()}
-              className="min-h-11 rounded-full border border-border bg-card px-4 text-xs font-semibold uppercase text-text-base hover:bg-page"
+              className="min-h-11 rounded-full border border-border bg-card px-4 text-xs font-semibold uppercase text-text-base hover:bg-surface"
             >
               Entendi
             </button>
@@ -201,7 +201,7 @@ export function ValidarLote() {
               <button
                 type="button"
                 onClick={() => setConfirmingClear(true)}
-                className="min-h-11 rounded-full border border-border bg-card px-4 text-xs font-semibold uppercase text-text-base hover:bg-page"
+                className="min-h-11 rounded-full border border-border bg-card px-4 text-xs font-semibold uppercase text-text-base hover:bg-surface"
               >
                 Limpar fila
               </button>

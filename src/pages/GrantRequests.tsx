@@ -279,7 +279,7 @@ export function GrantRequests() {
                             disabled={busy}
                             aria-label={`Recusar solicitação de ${labels.get(request.userId) ?? 'usuário'}`}
                             onClick={() => decide.mutate({ id: request.id, approve: false })}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-muted hover:border-red-500/40 hover:text-red-600 disabled:opacity-45"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-text-muted hover:border-red-500/40 hover:text-red-600 disabled:opacity-45"
                           >
                             <X size={14} /> Recusar
                           </button>
@@ -290,7 +290,7 @@ export function GrantRequests() {
                           type="button"
                           disabled={busy}
                           onClick={() => cancel.mutate(request.id)}
-                          className="cursor-pointer rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-muted hover:text-primary disabled:opacity-45"
+                          className="cursor-pointer rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-text-muted hover:text-primary disabled:opacity-45"
                         >
                           Cancelar pedido
                         </button>

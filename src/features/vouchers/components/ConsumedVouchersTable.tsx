@@ -191,7 +191,7 @@ export function ConsumedVouchersTable({
               {showValues && <th className={`${TH_CLASS} text-right`}>Valor</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border/50 bg-page">
+          <tbody className="divide-y divide-border/50 bg-surface">
             {isPending ? (
               Array.from({ length: 6 }, (_, i) => (
                 <tr key={i} data-slot="skeleton-row">
@@ -215,7 +215,7 @@ export function ConsumedVouchersTable({
                       />
                     ))}
                     {showValues && (
-                      <tr data-slot="day-subtotal" className="bg-page">
+                      <tr data-slot="day-subtotal" className="bg-surface">
                         <td
                           colSpan={columns.length}
                           className="px-6 py-2 text-xs font-semibold text-text-muted uppercase tracking-wide"
@@ -256,7 +256,7 @@ export function ConsumedVouchersTable({
       </div>
 
       {showFooter && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border px-6 py-5 bg-page">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border px-6 py-5 bg-surface">
           <div />
           <div className="text-right">
             <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">

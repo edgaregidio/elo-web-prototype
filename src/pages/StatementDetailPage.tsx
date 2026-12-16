@@ -730,7 +730,7 @@ function StatementMonthView({
                     className={`size-9 rounded-xl flex items-center justify-center transition-all ${
                       step.active
                         ? 'bg-primary text-white shadow-primary/20 scale-105'
-                        : 'bg-page border border-border text-text-muted'
+                        : 'bg-surface border border-border text-text-muted'
                     }`}
                   >
                     {step.icon}
@@ -746,7 +746,7 @@ function StatementMonthView({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-page border border-border p-3.5">
+            <div className="rounded-2xl bg-surface border border-border p-3.5">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                 Brindes consumidos
               </p>
@@ -757,7 +757,7 @@ function StatementMonthView({
               </p>
             </div>
             {canViewMonetaryTotals && (
-              <div className="rounded-2xl bg-page border border-border p-3.5">
+              <div className="rounded-2xl bg-surface border border-border p-3.5">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
                   Valor a repassar
                 </p>
@@ -771,7 +771,7 @@ function StatementMonthView({
           {canViewMonetaryTotals && detail && (
             <div
               data-slot="amount-breakdown"
-              className="flex flex-wrap items-end gap-5 rounded-2xl bg-page border border-border p-3.5"
+              className="flex flex-wrap items-end gap-5 rounded-2xl bg-surface border border-border p-3.5"
             >
               <Amount label="Total devido" cents={detail.totalDueCents} strong />
               <span className="text-lg font-semibold text-text-muted" aria-hidden="true">

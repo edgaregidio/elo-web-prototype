@@ -184,7 +184,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 type="button"
                 onClick={() => setEditingDay(true)}
                 disabled={!dialogWindow}
-                className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Pencil size={14} /> Alterar
               </button>
@@ -198,7 +198,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
         />
 
         {isEditingBilling ? (
-          <div className="rounded-2xl bg-page border border-border p-4 space-y-3">
+          <div className="rounded-2xl bg-surface border border-border p-4 space-y-3">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">
               CNPJ faturado
             </p>
@@ -221,7 +221,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 type="button"
                 onClick={() => setBillingDraft(null)}
                 disabled={billingMutation.isPending}
-                className="flex-1 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-text-base"
+                className="flex-1 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-text-base"
               >
                 Cancelar
               </button>
@@ -257,7 +257,7 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 <button
                   type="button"
                   onClick={() => setBillingDraft(currentBillingId)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-page px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
                 >
                   <Pencil size={14} /> Alterar
                 </button>
@@ -288,7 +288,7 @@ function InfoRow({
   action?: ReactNode
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-page border border-border p-4 min-w-0">
+    <div className="flex items-center gap-3 rounded-2xl bg-surface border border-border p-4 min-w-0">
       <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
         {icon}
       </div>

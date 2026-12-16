@@ -121,7 +121,7 @@ function PermissionsCatalogStatus({ error = false }: { error?: boolean }) {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-page p-6">
+    <main className="flex min-h-screen items-center justify-center bg-surface p-6">
       <div className="max-w-md rounded-2xl border border-border bg-card p-8 text-center">
         <h1 className="text-lg font-semibold text-text-base">
           {error ? 'Não foi possível carregar suas permissões' : 'Carregando permissões'}

@@ -71,7 +71,7 @@ export function ConfirmProfilePermissionsModal({
             type="button"
             onClick={onCancel}
             disabled={pending}
-            className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-semibold uppercase tracking-wider text-text-base transition-all hover:bg-page disabled:opacity-45"
+            className="cursor-pointer rounded-2xl border border-border px-5 py-3 text-xs font-semibold uppercase tracking-wider text-text-base transition-all hover:bg-surface disabled:opacity-45"
           >
             Cancelar
           </button>

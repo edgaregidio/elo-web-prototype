@@ -221,7 +221,7 @@ export function ExceptionDetailPage() {
           </div>
 
           {exception.decision && (
-            <div className="rounded-2xl border border-border bg-page p-4">
+            <div className="rounded-2xl border border-border bg-surface p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
                 Veredito
               </p>

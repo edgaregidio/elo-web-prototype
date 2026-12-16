@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { ChevronDown, Plus } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import { queryKeys } from '../../../lib/query/query-keys'
@@ -33,6 +33,8 @@ interface AddAdditionalPermissionFormProps {
    */
   activeGrants: readonly { permission: PermissionName; expiresAt: string | null }[]
   isPagana: boolean
+  /** Define se o bloco começa expandido (padrão: true). */
+  defaultOpen?: boolean
 }
 
 const RESERVED_REASON = 'Só a Pagana pode conceder.'
@@ -55,8 +57,10 @@ export function AddAdditionalPermissionForm({
   profileFlags,
   activeGrants,
   isPagana,
+  defaultOpen = true,
 }: AddAdditionalPermissionFormProps) {
   const queryClient = useQueryClient()
+  const [open, setOpen] = useState(defaultOpen)
   const catalog = usePermissionsCatalog(true)
   const presentation = usePermissionPresentation()
   const { labelOf, namedLabelOf, channelOf } = presentation
@@ -158,138 +162,194 @@ export function AddAdditionalPermissionForm({
     )
 
   return (
-    <div className="mt-4 rounded-2xl border border-border bg-input/25 p-5">
-      <h3 className="text-sm font-semibold text-text-base">Adicionar permissão</h3>
-      <p className="mt-1 text-xs font-medium text-text-muted">
-        Só aparece o que o perfil atual do usuário não dá. Use quando o acesso precisa ir além do
-        perfil.
-      </p>
-      <fieldset className="mt-3" disabled={grant.isPending}>
-        <legend className="sr-only">Permissões a adicionar</legend>
-        {options.length === 0 && catalog.isSuccess && (
-          <p className="text-xs font-medium text-text-muted">
-            O perfil e as permissões adicionais já cobrem tudo o que existe.
-          </p>
-        )}
-        <PermissionGroups groups={groups} className="space-y-3">
-          {(group) => (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {group.names.map((name) => {
-                const requiredBy = suggested.get(name)
-                const reserved = reservedFor(name)
-                const unavailable = !reserved && needsUnavailable(name)
-                const notHeld = !reserved && !unavailable && passwordBeyond(name)
-                const channel = channelOf(name)
-                const includes = presentation.includesOf(name)
-                const nameId = `${idPrefix}-${name}`
-                return (
-                  <label
-                    key={name}
-                    className="flex items-start gap-2 text-xs font-bold text-text-muted"
-                  >
-                    <input
-                      type="checkbox"
-                      className="mt-0.5"
-                      // O nome acessível é só o da permissão: o chip de canal e as
-                      // notas ficam dentro do label (clicáveis), mas fora do nome.
-                      aria-labelledby={nameId}
-                      checked={chosen.includes(name) || requiredBy !== undefined}
-                      disabled={requiredBy !== undefined || reserved || unavailable || notHeld}
-                      onChange={() => toggle(name)}
-                    />
-                    <span className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span id={nameId} className="break-words">
-                          {labelOf(name)}
-                        </span>
-                        {channel && <PermissionChannelBadge channel={channel} />}
-                      </span>
-                      {includes && (
-                        <span className="block text-[11px] font-medium text-text-muted">
-                          {includes}
-                        </span>
-                      )}
-                      {requiredBy !== undefined && (
-                        <span className="block text-[11px] font-semibold text-text-muted">
-                          {`Exigida por ${labelOf(requiredBy)}.`}
-                        </span>
-                      )}
-                      {reserved && (
-                        <span className="block text-[11px] font-semibold text-text-muted">
-                          {RESERVED_REASON}
-                        </span>
-                      )}
-                      {unavailable && (
-                        <span className="block text-[11px] font-semibold text-text-muted">
-                          {UNAVAILABLE_PREREQUISITE_REASON}
-                        </span>
-                      )}
-                      {notHeld && (
-                        <span className="block text-[11px] font-semibold text-text-muted">
-                          {PASSWORD_REASON}
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                )
-              })}
+    <div
+      className={`mt-4 overflow-hidden rounded-2xl border bg-surface transition-colors ${
+        open ? 'border-primary/35' : 'border-border hover:border-primary/30'
+      }`}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className={`group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors ${
+          open ? 'bg-primary/[0.05] hover:bg-primary/[0.08]' : 'bg-surface hover:bg-primary/[0.04]'
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+              open
+                ? 'bg-primary text-white'
+                : 'bg-primary/10 text-primary group-hover:bg-primary/15'
+            }`}
+          >
+            <Plus size={15} />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-text-base">Adicionar permissão</h3>
+              {catalog.isSuccess && (
+                <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] font-semibold text-text-muted">
+                  {options.length} {options.length === 1 ? 'disponível' : 'disponíveis'}
+                </span>
+              )}
+              {chosen.length > 0 && (
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  {chosen.length} {chosen.length === 1 ? 'selecionada' : 'selecionadas'}
+                </span>
+              )}
             </div>
-          )}
-        </PermissionGroups>
-      </fieldset>
-      {/* Concessão direta com prazo é do superadmin Pagana (a API recusa os
-          demais com 403 SUPERADMIN_REQUIRED): os outros usam o pedido. */}
-      {!isPagana ? (
-        <p className="mt-3 text-[11px] font-medium text-text-muted">
-          Sem prazo. Para uma permissão temporária, use “Solicitar permissão temporária”.
-        </p>
-      ) : (
-        <label className="mt-3 block text-xs font-bold text-text-muted sm:max-w-xs">
-          Válida até (opcional)
-          <input
-            type="datetime-local"
-            aria-label="Válida até"
-            value={expiresAt}
-            aria-invalid={!expiryValid}
-            onChange={(event) => {
-              const value = event.target.value
-              setExpiresAt(value)
-              setExpiryValid(value === '' || new Date(value).getTime() > Date.now())
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.preventDefault()
-            }}
-            className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-          />
-          {!expiryValid && (
-            <span className="mt-1 block text-[11px] font-semibold text-red-600">
-              Escolha uma data futura.
-            </span>
-          )}
-          {expiresAt === '' && (
-            <span className="mt-1 block text-[11px] font-medium text-text-muted">
-              Sem data, a permissão fica sem prazo.
-            </span>
-          )}
-        </label>
-      )}
-      <div className="mt-4">
-        <button
-          type="button"
-          disabled={chosen.length === 0 || !expiryValid || grant.isPending}
-          onClick={() => {
-            // A data válida na escolha pode ter virado passado até o clique.
-            if (expiresAt !== '' && !(new Date(expiresAt).getTime() > Date.now())) {
-              setExpiryValid(false)
-              return
-            }
-            grant.mutate()
-          }}
-          className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+            <p className="mt-0.5 text-xs text-text-muted">
+              Só aparece o que o perfil atual do usuário não dá. Use quando o acesso precisa ir além
+              do perfil.
+            </p>
+          </div>
+        </div>
+        <span
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            open
+              ? 'border-primary/35 bg-surface text-primary'
+              : 'border-primary/30 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white'
+          }`}
         >
-          <Plus size={16} /> Adicionar permissões
-        </button>
-      </div>
+          {open ? 'Ocultar' : 'Adicionar'}
+          <ChevronDown
+            size={14}
+            className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+          />
+        </span>
+      </button>
+
+      {open && (
+        <div className="border-t border-border p-4 sm:p-5">
+          <fieldset disabled={grant.isPending}>
+            <legend className="sr-only">Permissões a adicionar</legend>
+            {options.length === 0 && catalog.isSuccess && (
+              <p className="text-xs font-medium text-text-muted">
+                O perfil e as permissões adicionais já cobrem tudo o que existe.
+              </p>
+            )}
+            <PermissionGroups groups={groups} className="space-y-3">
+              {(group) => (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {group.names.map((name) => {
+                    const requiredBy = suggested.get(name)
+                    const reserved = reservedFor(name)
+                    const unavailable = !reserved && needsUnavailable(name)
+                    const notHeld = !reserved && !unavailable && passwordBeyond(name)
+                    const channel = channelOf(name)
+                    const includes = presentation.includesOf(name)
+                    const nameId = `${idPrefix}-${name}`
+                    return (
+                      <label
+                        key={name}
+                        className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border/70 bg-card/40 p-2.5 text-xs font-medium text-text-base transition-colors hover:border-primary/40"
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          // O nome acessível é só o da permissão: o chip de canal e as
+                          // notas ficam dentro do label (clicáveis), mas fora do nome.
+                          aria-labelledby={nameId}
+                          checked={chosen.includes(name) || requiredBy !== undefined}
+                          disabled={requiredBy !== undefined || reserved || unavailable || notHeld}
+                          onChange={() => toggle(name)}
+                        />
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span id={nameId} className="break-words font-semibold text-text-base">
+                              {labelOf(name)}
+                            </span>
+                            {channel && <PermissionChannelBadge channel={channel} />}
+                          </span>
+                          {includes && (
+                            <span className="mt-0.5 block text-[11px] font-normal text-text-muted">
+                              {includes}
+                            </span>
+                          )}
+                          {requiredBy !== undefined && (
+                            <span className="mt-0.5 block text-[11px] font-semibold text-text-muted">
+                              {`Exigida por ${labelOf(requiredBy)}.`}
+                            </span>
+                          )}
+                          {reserved && (
+                            <span className="mt-0.5 block text-[11px] font-semibold text-text-muted">
+                              {RESERVED_REASON}
+                            </span>
+                          )}
+                          {unavailable && (
+                            <span className="mt-0.5 block text-[11px] font-semibold text-text-muted">
+                              {UNAVAILABLE_PREREQUISITE_REASON}
+                            </span>
+                          )}
+                          {notHeld && (
+                            <span className="mt-0.5 block text-[11px] font-semibold text-text-muted">
+                              {PASSWORD_REASON}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            </PermissionGroups>
+          </fieldset>
+          {/* Concessão direta com prazo é do superadmin Pagana (a API recusa os
+              demais com 403 SUPERADMIN_REQUIRED): os outros usam o pedido. */}
+          {!isPagana ? (
+            <p className="mt-3 text-[11px] font-medium text-text-muted">
+              Sem prazo. Para uma permissão temporária, use “Solicitar permissão temporária”.
+            </p>
+          ) : (
+            <label className="mt-4 block text-xs font-semibold text-text-muted sm:max-w-xs">
+              Válida até (opcional)
+              <input
+                type="datetime-local"
+                aria-label="Válida até"
+                value={expiresAt}
+                aria-invalid={!expiryValid}
+                onChange={(event) => {
+                  const value = event.target.value
+                  setExpiresAt(value)
+                  setExpiryValid(value === '' || new Date(value).getTime() > Date.now())
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.preventDefault()
+                }}
+                className="mt-1.5 h-10 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+              />
+              {!expiryValid && (
+                <span className="mt-1 block text-[11px] font-semibold text-red-600">
+                  Escolha uma data futura.
+                </span>
+              )}
+              {expiresAt === '' && (
+                <span className="mt-1 block text-[11px] font-medium text-text-muted">
+                  Sem data, a permissão fica sem prazo.
+                </span>
+              )}
+            </label>
+          )}
+          <div className="mt-4">
+            <button
+              type="button"
+              disabled={chosen.length === 0 || !expiryValid || grant.isPending}
+              onClick={() => {
+                // A data válida na escolha pode ter virado passado até o clique.
+                if (expiresAt !== '' && !(new Date(expiresAt).getTime() > Date.now())) {
+                  setExpiryValid(false)
+                  return
+                }
+                grant.mutate()
+              }}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Plus size={16} /> Adicionar permissões
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

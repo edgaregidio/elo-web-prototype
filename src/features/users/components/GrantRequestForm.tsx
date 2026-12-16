@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Send } from 'lucide-react'
+import { ChevronDown, Send } from 'lucide-react'
 import { notify } from '../../../components/@core/CustomToast'
 import { COMMON_API_ERROR_MESSAGES, describeApiError } from '../../../lib/api/describe-api-error'
 import {
@@ -27,6 +27,8 @@ interface GrantRequestFormProps {
    * recusa criar (409 `PERMISSION_COVERED_BY_PROFILE`), e aí a conta é relida.
    */
   profileFlags?: readonly PermissionName[]
+  /** Define se o bloco começa expandido (padrão: true). */
+  defaultOpen?: boolean
 }
 
 /**
@@ -38,9 +40,11 @@ export function GrantRequestForm({
   userId,
   flags: allFlags,
   profileFlags = [],
+  defaultOpen = true,
 }: GrantRequestFormProps) {
   const flags = allFlags.filter((flag) => !profileFlags.includes(flag))
   const queryClient = useQueryClient()
+  const [open, setOpen] = useState(defaultOpen)
   const { labelOf, namedLabelOf, includesOf, group, grantableSet } = usePermissionPresentation()
   const [selected, setSelected] = useState<PermissionName[]>([])
   const [expiresAt, setExpiresAt] = useState('')
@@ -115,113 +119,166 @@ export function GrantRequestForm({
     )
 
   return (
-    <div className="mt-4 rounded-2xl border border-border bg-input/25 p-5">
-      <h3 className="text-sm font-semibold text-text-base">Solicitar permissão temporária</h3>
-      <p className="mt-1 text-xs font-medium text-text-muted">
-        O pedido só vale depois que outro administrador aprovar em Solicitações.
-      </p>
-      <fieldset className="mt-3">
-        <legend className="sr-only">Permissões solicitadas</legend>
-        <PermissionGroups groups={group(flags)} className="space-y-3">
-          {(permissionGroup) => (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {permissionGroup.names.map((flag) => {
-                const requiredBy = suggested.get(flag)
-                const includes = includesOf(flag)
-                const unavailable = requiredBy === undefined && needsUnavailable(flag)
-                return (
-                  <label
-                    key={flag}
-                    className="flex items-start gap-2 text-xs font-bold text-text-muted"
-                  >
-                    <input
-                      type="checkbox"
-                      className="mt-0.5"
-                      // `chosen`, não `selected`: uma marcada que ficou travada
-                      // (fecho inconcedível) não vai no envio e não aparece marcada.
-                      checked={chosen.includes(flag) || requiredBy !== undefined}
-                      disabled={requiredBy !== undefined || unavailable}
-                      onChange={() => toggle(flag)}
-                    />
-                    <span className="min-w-0">
-                      {labelOf(flag)}
-                      {includes && (
-                        <span className="block text-[11px] font-medium text-text-muted">
-                          {includes}
-                        </span>
-                      )}
-                      {requiredBy !== undefined && (
-                        <span className="block text-[11px] font-semibold text-text-muted">
-                          {`Exigida por ${labelOf(requiredBy)}.`}
-                        </span>
-                      )}
-                      {unavailable && (
-                        <span className="block text-[11px] font-semibold text-text-muted">
-                          {UNAVAILABLE_PREREQUISITE_REASON}
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                )
-              })}
+    <div
+      className={`mt-3 overflow-hidden rounded-2xl border bg-surface transition-colors ${
+        open ? 'border-primary/35' : 'border-border hover:border-primary/30'
+      }`}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className={`group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors ${
+          open ? 'bg-primary/[0.05] hover:bg-primary/[0.08]' : 'bg-surface hover:bg-primary/[0.04]'
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className={`flex size-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+              open
+                ? 'border-primary bg-primary text-white'
+                : 'border-border/70 bg-card text-text-muted group-hover:border-primary/30 group-hover:text-primary'
+            }`}
+          >
+            <Send size={13} />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-text-base">
+                Solicitar permissão temporária
+              </h3>
+              {chosen.length > 0 && (
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  {chosen.length} {chosen.length === 1 ? 'selecionada' : 'selecionadas'}
+                </span>
+              )}
             </div>
-          )}
-        </PermissionGroups>
-      </fieldset>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="block text-xs font-bold text-text-muted">
-          Válido até
-          <input
-            type="datetime-local"
-            value={expiresAt}
-            onChange={(event) => {
-              setExpiresAt(event.target.value)
-              setExpiryValid(isFuture(event.target.value))
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.preventDefault()
-            }}
-            aria-label="Validade do pedido"
-            aria-invalid={expiresAt !== '' && !expiryValid}
-            className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-          />
-          {expiresAt !== '' && !expiryValid && (
-            <span className="mt-1 block text-[11px] font-semibold text-red-600">
-              Escolha uma data futura.
-            </span>
-          )}
-        </label>
-        <label className="block text-xs font-bold text-text-muted">
-          Justificativa
-          <input
-            type="text"
-            value={justification}
-            maxLength={MAX_JUSTIFICATION}
-            onChange={(event) => setJustification(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.preventDefault()
-            }}
-            aria-label="Justificativa do pedido"
-            className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
-          />
-        </label>
-      </div>
-      <div className="mt-4">
-        <button
-          type="button"
-          disabled={!canSubmit || request.isPending}
-          onClick={() => {
-            if (!isFuture(expiresAt)) {
-              setExpiryValid(false)
-              return
-            }
-            request.mutate()
-          }}
-          className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+            <p className="mt-0.5 text-xs text-text-muted">
+              O pedido só vale depois que outro administrador aprovar em Solicitações.
+            </p>
+          </div>
+        </div>
+        <span
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            open
+              ? 'border-primary/35 bg-surface text-primary'
+              : 'border-primary/30 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white'
+          }`}
         >
-          <Send size={16} /> Enviar solicitação
-        </button>
-      </div>
+          {open ? 'Ocultar' : 'Solicitar'}
+          <ChevronDown
+            size={14}
+            className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+          />
+        </span>
+      </button>
+
+      {open && (
+        <div className="border-t border-border p-4 sm:p-5">
+          <fieldset>
+            <legend className="sr-only">Permissões solicitadas</legend>
+            <PermissionGroups groups={group(flags)} className="space-y-3">
+              {(permissionGroup) => (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {permissionGroup.names.map((flag) => {
+                    const requiredBy = suggested.get(flag)
+                    const includes = includesOf(flag)
+                    const unavailable = requiredBy === undefined && needsUnavailable(flag)
+                    return (
+                      <label
+                        key={flag}
+                        className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border/70 bg-card/40 p-2.5 text-xs font-medium text-text-base transition-colors hover:border-primary/40"
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          // `chosen`, não `selected`: uma marcada que ficou travada
+                          // (fecho inconcedível) não vai no envio e não aparece marcada.
+                          checked={chosen.includes(flag) || requiredBy !== undefined}
+                          disabled={requiredBy !== undefined || unavailable}
+                          onChange={() => toggle(flag)}
+                        />
+                        <span className="min-w-0">
+                          <span className="font-semibold text-text-base">{labelOf(flag)}</span>
+                          {includes && (
+                            <span className="mt-0.5 block text-[11px] font-normal text-text-muted">
+                              {includes}
+                            </span>
+                          )}
+                          {requiredBy !== undefined && (
+                            <span className="mt-0.5 block text-[11px] font-semibold text-text-muted">
+                              {`Exigida por ${labelOf(requiredBy)}.`}
+                            </span>
+                          )}
+                          {unavailable && (
+                            <span className="mt-0.5 block text-[11px] font-semibold text-text-muted">
+                              {UNAVAILABLE_PREREQUISITE_REASON}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            </PermissionGroups>
+          </fieldset>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-text-muted">
+              Válido até
+              <input
+                type="datetime-local"
+                value={expiresAt}
+                onChange={(event) => {
+                  setExpiresAt(event.target.value)
+                  setExpiryValid(isFuture(event.target.value))
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.preventDefault()
+                }}
+                aria-label="Validade do pedido"
+                aria-invalid={expiresAt !== '' && !expiryValid}
+                className="mt-1.5 h-10 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+              />
+              {expiresAt !== '' && !expiryValid && (
+                <span className="mt-1 block text-[11px] font-semibold text-red-600">
+                  Escolha uma data futura.
+                </span>
+              )}
+            </label>
+            <label className="block text-xs font-semibold text-text-muted">
+              Justificativa
+              <input
+                type="text"
+                value={justification}
+                maxLength={MAX_JUSTIFICATION}
+                onChange={(event) => setJustification(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.preventDefault()
+                }}
+                aria-label="Justificativa do pedido"
+                className="mt-1.5 h-10 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
+              />
+            </label>
+          </div>
+          <div className="mt-4">
+            <button
+              type="button"
+              disabled={!canSubmit || request.isPending}
+              onClick={() => {
+                if (!isFuture(expiresAt)) {
+                  setExpiryValid(false)
+                  return
+                }
+                request.mutate()
+              }}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Send size={16} /> Enviar solicitação
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

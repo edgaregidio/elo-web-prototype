@@ -29,6 +29,8 @@
 | 04 | Padronização de Tabelas (Tipo A Standalone vs Tipo B em Card) e Variantes de Botões em Cards | Concluído | `HomeWidgets.tsx`, `Profiles.tsx`, `MonthlyClosing.tsx`, `PartnerAccount.tsx`, `AccountEntriesList.tsx`, `NotificationPreferences.tsx`, `ConsumedVouchersTable.tsx`, `VoucherNotificationsTable.tsx`, `VoucherValidationsTable.tsx`, `OptionSelection.tsx`, `PolicySection.tsx` |
 | 05 | Estado Disabled de Botão Primário (`+ Adicionar ID`) e Alinhamento dos Cards de Fechamento Mensal | Concluído | `OptionSelection.tsx`, `MonthlyClosing.tsx` |
 | 06 | Padronização Global (7 itens): `PageHeader`, `border-radius`, Botões Secundários, `<StatusBadge>`, `disabled`, Abas, Respiro e Cards Fechamento | Concluído | `MonthlyClosing.tsx`, `Profiles.tsx`, `GrantRequests.tsx`, `Structure.tsx`, `SyncConfig.tsx`, `TseReplay.tsx`, `AuditPage.tsx`, `ExceptionsPage.tsx`, `DetailedStatement.tsx`, `ReplayForm.tsx` + varredura global (108 arquivos) |
+| 07 | Refinamento da Sidebar (`SidebarLeft`) — Proporção, Densidade, Tipografia e Linha Guia | Concluído | `src/components/@core/SidebarLeft.tsx` |
+| 08 | Simplificação da Navegação Lateral — Remover Submenus Redundantes (`Vouchers`, `Consultar`, `Parceiros`) | Concluído | `src/components/@core/nav-items.ts`, `src/components/@core/nav-items.test.ts` |
 
 ---
 
@@ -163,6 +165,28 @@
   5. **Badges migrados para `<StatusBadge>`:** `Profiles.tsx` (`Fixo`/`Editável`) e `GrantRequests.tsx` (`Pendente`/`Aprovado`/`Recusado`/`Expirado`/`Cancelado`) agora usam `<StatusBadge>` oficial em vez de `<span>` customizados.
   6. **Estado `disabled` unificado:** todas as opacidades divergentes (`disabled:opacity-40/50/60`) padronizadas para **`disabled:opacity-45`** (e `disabled:cursor-not-allowed` garantido em `ReplayForm.tsx` e botões primários).
   7. **Abas e largura de página padronizadas:** âncoras de `SyncConfig.tsx` padronizadas com sub-navegação `border-b-2` (igual `Structure.tsx`), e removido `max-w-7xl mx-auto` isolado de `SyncConfig.tsx` para manter a mesma largura e respiro (`flex flex-col gap-6 pb-10 px-1`) das demais telas.
+
+---
+
+### Etapa 07 — Refinamento da Sidebar (`SidebarLeft.tsx`)
+- **Data:** 15/12/2026
+- **Diretriz:** tornar a navegação lateral mais enxuta, moderna e legível (evitando truncamento prematuro de rótulos) **preservando 100% da identidade Elo GAV** (logo, botão de recolher roxo, item ativo `bg-primary` e grupo ativo `bg-primary/10`).
+- **Alterações aplicadas em `src/components/@core/SidebarLeft.tsx`:**
+  - **Largura e padding externo:** `<aside>` de `w-72` / `lg:w-24` e `py-9 px-6` para **`w-64` (256px) / `lg:w-[72px]`** e **`py-5 px-3`** — libera área útil para tabelas/gráficos e elimina o excesso de margem lateral.
+  - **Cabeçalho do logo:** `mb-12` → `mb-6 px-2`, logo `40px` → `32px`, título `text-xl` → `text-base font-bold`, botão de recolher roxo reposicionado para `top-6`.
+  - **Tipografia e densidade dos itens:** fonte reduzida de `16px` herdado para **`text-[13px]`** (`font-semibold` ativo / `font-medium` inativo), padding de `px-4 py-3 gap-4` para **`px-3 py-2 gap-2.5`** e ícones de `20px` para **`17px`** (principais) / **`15px`** (sub-itens).
+  - **Sub-itens (grupos expandidos):** substituído `pl-8` solto por contêiner com linha guia vertical sutil (`ml-4 mt-0.5 border-l border-border pl-2.5`) e padding `px-2.5 py-1.5`.
+  - **Item ativo flat:** removida a sombra pesada `shadow-lg shadow-primary/20`, mantendo `bg-primary text-white`.
+  - **Badges de contagem:** refinados para `min-w-[18px] px-1.5 py-0.5 text-[10px] leading-none text-center`.
+
+---
+
+### Etapa 08 — Simplificação da Navegação Lateral (`nav-items.ts`)
+- **Data:** 15/12/2026
+- **Diagnóstico:** No código original (`v0-original-empresa`), `Parceiros` era um grupo com apenas 1 filho de mesmo nome (`Parceiros › Parceiros`, resquício da remoção do item `Benefícios` na PP-101) e `Vouchers` era um grupo com o filho `Vouchers` repetindo o próprio título + `Consultar`. Isso exigia um clique extra desnecessário para acessar telas frequentes.
+- **Alterações aplicadas em `src/components/@core/nav-items.ts` (e `nav-items.test.ts`):**
+  - `Vouchers` (`/vouchers`), `Consultar` (`/consultar`) e `Parceiros` (`/parceiros`) promovidos para itens diretos (`kind: 'leaf'`) na raiz da sidebar, igual a `Início`, `Relatórios` e `Estrutura`, mantendo exatamente as mesmas permissões (`canReadQrCodeAndCode`, `canValidateVouchers`, `PARTNERS_LIST`).
+  - Permanecem como grupos apenas os menus que realmente possuem múltiplos sub-itens distintos: **Brindes** (`PJ`, `Casais`, `Funcionários`), **Financeiro** e **Administração**.
 
 ---
 

@@ -239,6 +239,25 @@
 
 ---
 
+### Etapa 12 — Sincronização com o TSE (`/sync-config`): Política por Empresa/Unidade e Editor de Sincronização
+- **Data:** 16/12/2026
+- **Diagnóstico:** Na seção *Política por empresa e unidade*, a lista aberta de unidades ficava poluída (linha lateral crua com tags pesadas de status) e o painel *Editar sincronização* (empresa e unidade) exibia `select` e `Switch` desalinhados, textos de herança soltos e botões fora do padrão de raio, peso e contraste no Dark Mode.
+- **Alterações aplicadas (estritamente visuais — zero alteração em API/lógica):**
+  1. **`CombinedEffectBadge.tsx`:** refinado para indicador compacto e leve (`px-2.5 py-0.5 text-[11px] font-medium`) com bolinha de status (`size-1.5`) e tons suaves em Light e Dark Mode.
+  2. **`PolicySection.tsx`:**
+     - Busca de empresas padronizada com ícone `Search` e `rounded-xl h-10`.
+     - Linhas de empresa com tag `TSE` em monospace discreta (`bg-surface`), botões responsivos (`Unidades` com `ChevronDown` rotativo e `Editar sincronização` com `SlidersHorizontal` e alto contraste no Dark Mode).
+     - Lista expandida de unidades migrada para o **padrão Tipo B dentro de card** (`rounded-xl border border-border bg-surface divide-y divide-border/60`), com linhas limpas e painel do editor isolado abaixo da unidade em edição.
+  3. **`SyncPolicyEditor.tsx`, `SyncFromPicker.tsx` e `InheritanceNote.tsx`:**
+     - Editor enxuto sem aninhamento excessivo de cards: na empresa abre em 1 painel `bg-surface`; na unidade abre **embutido direto na linha** (`embedded`), sem borda extra.
+     - `InheritanceNote` estilizado como nota limpa com filete roxo à esquerda (`border-l-2`), destacando **Gravado:** e **Vale:**.
+     - Grid alinhado (`md:grid-cols-3 md:items-end`): `Situação` (`h-10`) e os dois `Switch` (*Sincronizar vouchers*, *Enviar e-mail na emissão*) em caixas de mesma altura (`h-10 rounded-xl`), perfeitamente alinhados na base.
+     - `SyncFromPicker` separado por divisória fina (`border-t`) com `Herdar da empresa` alinhado no topo, input `h-10 bg-input` e texto auxiliar discreto.
+     - Rodapé padronizado (`Fechar`, `Revisar alterações`, `Confirmar e salvar`) em `rounded-xl font-semibold`, largura total no mobile e contraste lavanda no Dark Mode.
+  4. **`SyncStatusStrip.tsx` e `SyncConfig.tsx`:** blocos de status elevados em `bg-surface` dentro do card e hover de alto contraste nas abas âncora no Dark Mode.
+
+---
+
 ## 4. Guia Rápido para Implementação pela TI (Resumo Final)
 
 > Esta seção será consolidada ao final de todas as etapas, após aprovação final, contendo:

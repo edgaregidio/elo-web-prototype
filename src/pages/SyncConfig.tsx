@@ -65,7 +65,7 @@ export function SyncConfig() {
             <a
               key={anchor.id}
               href={`#${anchor.id}`}
-              className="border-b-2 border-transparent px-4 py-2 text-xs font-semibold uppercase tracking-wider text-text-muted transition-colors hover:border-primary hover:text-primary"
+              className="border-b-2 border-transparent px-4 py-2 text-xs font-semibold uppercase tracking-wider text-text-muted transition-colors hover:border-primary hover:text-primary dark:hover:border-purple-400 dark:hover:text-purple-200"
             >
               {anchor.label}
             </a>

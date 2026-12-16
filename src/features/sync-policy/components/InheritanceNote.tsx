@@ -39,17 +39,20 @@ export function InheritanceNote({
     <div
       role="note"
       aria-label="Herança da política"
-      className="text-xs font-medium text-text-muted"
+      className="border-l-2 border-primary/40 pl-3 py-0.5 space-y-0.5 text-xs text-text-muted dark:border-purple-400/50"
     >
-      <p>{explanation}</p>
+      <p className="font-medium text-text-base">{explanation}</p>
       {row && (
         <p>
-          Gravado: {POLICY_STATUS_LABELS[row.status] ?? row.status} · vouchers{' '}
-          {yesNo(row.syncVouchers)} · e-mail {yesNo(row.sendIssuedEmail)} ·{' '}
+          <span className="font-semibold text-text-base">Gravado:</span>{' '}
+          {POLICY_STATUS_LABELS[row.status] ?? row.status} · vouchers {yesNo(row.syncVouchers)} ·
+          e-mail {yesNo(row.sendIssuedEmail)} ·{' '}
           {row.syncFrom ? `desde ${formatSyncFrom(row.syncFrom)}` : 'data herdada'}
         </p>
       )}
-      <p>Vale: {effectiveText}</p>
+      <p>
+        <span className="font-semibold text-text-base">Vale:</span> {effectiveText}
+      </p>
     </div>
   )
 }

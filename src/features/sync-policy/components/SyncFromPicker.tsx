@@ -41,27 +41,33 @@ export function SyncFromPicker({
   const max = todayInSaoPaulo(now)
 
   return (
-    <fieldset className="space-y-2" disabled={disabled}>
-      <legend className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-        Sincronizar a partir de
-      </legend>
-      {isUnit && (
-        <Switch
-          checked={inheriting}
-          onChange={(checked) => {
-            setOwnDate(!checked)
-            onChange(checked ? null : (inheritFrom ?? null))
-          }}
-          label={
-            <>
-              Herdar da empresa
-              {inheritFrom ? ` (${formatSyncFrom(inheritFrom)})` : ' (a empresa não tem data)'}
-            </>
-          }
-        />
-      )}
+    <fieldset
+      className="w-full min-w-0 border-t border-border/70 pt-3.5 space-y-2.5"
+      disabled={disabled}
+    >
+      <legend className="sr-only">Sincronizar a partir de</legend>
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+          Sincronizar a partir de
+        </span>
+        {isUnit && (
+          <Switch
+            checked={inheriting}
+            onChange={(checked) => {
+              setOwnDate(!checked)
+              onChange(checked ? null : (inheritFrom ?? null))
+            }}
+            label={
+              <span className="text-xs font-medium text-text-base">
+                Herdar da empresa
+                {inheritFrom ? ` (${formatSyncFrom(inheritFrom)})` : ' (a empresa não tem data)'}
+              </span>
+            }
+          />
+        )}
+      </div>
       {!inheriting && (
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <label htmlFor={id} className="sr-only">
             Data de início
           </label>
@@ -80,17 +86,17 @@ export function SyncFromPicker({
               if (value && shown?.date === date) return
               onChange(toSyncFromInstant(date))
             }}
-            className="rounded-xl border border-border bg-input px-3 py-2 text-sm font-semibold text-text-base"
+            className="h-10 w-full rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base sm:w-52"
           />
           {shown?.nonMidnight && (
-            <p className="text-xs font-medium text-text-muted">
+            <p className="text-[11px] font-medium text-text-muted">
               O valor gravado não é a meia-noite de São Paulo ({new Date(value!).toISOString()}).
               Ele é mantido como está até você escolher outra data.
             </p>
           )}
         </div>
       )}
-      <p className="text-xs font-medium text-text-muted">
+      <p className="text-[11px] leading-relaxed text-text-muted">
         Só a data: vale desde 00:00 (horário de Brasília) do dia escolhido, e no máximo hoje.
         Brindes cadastrados no TSE antes dela não viram voucher. Um casal cadastrado antes da data
         pode ficar de fora mesmo com brinde novo — a admissão do casal pelo brinde está a caminho

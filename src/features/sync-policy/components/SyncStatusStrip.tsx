@@ -70,26 +70,28 @@ export function SyncStatusStrip({
     <div
       role="region"
       aria-label="Status dos envios ao gav-tse"
-      className="grid gap-4 rounded-2xl border border-border bg-card p-5 md:grid-cols-2"
+      className="grid gap-3 rounded-2xl border border-border bg-card p-4 md:grid-cols-2"
     >
-      <div className="space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Recorte global</p>
+      <div className="rounded-xl border border-border bg-surface p-3.5 space-y-1">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+          Recorte global
+        </p>
         {canGlobal ? (
           <GlobalFilterLine />
         ) : (
-          <p className="text-sm font-semibold text-text-muted">
+          <p className="text-sm font-medium text-text-muted">
             Gerido pelo super-admin da Pagana.
           </p>
         )}
       </div>
-      <div className="space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+      <div className="rounded-xl border border-border bg-surface p-3.5 space-y-1">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           Política por empresa e unidade
         </p>
         {canPolicy ? (
           <PolicyPushStatus status={policy.data} failed={policy.isError} watch={watch} now={now} />
         ) : (
-          <p className="text-sm font-semibold text-text-muted">
+          <p className="text-sm font-medium text-text-muted">
             O status do envio requer a permissão canConfigureCompanySync.
           </p>
         )}

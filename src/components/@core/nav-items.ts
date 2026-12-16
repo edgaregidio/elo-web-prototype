@@ -81,25 +81,18 @@ export const PARTNERS_LIST: PermissionRequirement = 'canManageMasterData'
 export const NAV_ITEMS: readonly NavEntry[] = [
   { kind: 'leaf', label: 'Início', to: '/', icon: Home },
   {
-    kind: 'group',
+    kind: 'leaf',
     label: 'Vouchers',
+    to: '/vouchers',
     icon: Ticket,
-    children: [
-      {
-        kind: 'leaf',
-        label: 'Vouchers',
-        to: '/vouchers',
-        icon: Ticket,
-        requirement: 'canReadQrCodeAndCode',
-      },
-      {
-        kind: 'leaf',
-        label: 'Consultar',
-        to: '/consultar',
-        icon: ShieldCheck,
-        requirement: 'canValidateVouchers',
-      },
-    ],
+    requirement: 'canReadQrCodeAndCode',
+  },
+  {
+    kind: 'leaf',
+    label: 'Consultar',
+    to: '/consultar',
+    icon: ShieldCheck,
+    requirement: 'canValidateVouchers',
   },
   {
     kind: 'group',
@@ -129,24 +122,14 @@ export const NAV_ITEMS: readonly NavEntry[] = [
       },
     ],
   },
+  // "Benefícios" saiu do menu (PP-101) e os benefícios vivem na aba do parceiro
+  // (PP-102). Como restou apenas 1 item, Parceiros vira botão direto na raiz.
   {
-    kind: 'group',
+    kind: 'leaf',
     label: 'Parceiros',
+    to: '/parceiros',
     icon: Store,
-    children: [
-      // "Benefícios" saiu do menu (PP-101, decisão do dono do produto) e a
-      // tela antiga foi removida; os benefícios vivem na aba do parceiro
-      // (PP-102). GET /establishments exige canManageMasterData no
-      // nível da classe na API — a lista de parceiros segue a mesma regra
-      // aqui, em vez do PARTNERS_READ mais amplo que a tela de detalhe usa.
-      {
-        kind: 'leaf',
-        label: 'Parceiros',
-        to: '/parceiros',
-        icon: Store,
-        requirement: PARTNERS_LIST,
-      },
-    ],
+    requirement: PARTNERS_LIST,
   },
   {
     kind: 'leaf',

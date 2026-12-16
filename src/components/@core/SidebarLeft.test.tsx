@@ -145,17 +145,13 @@ describe('SidebarLeft', () => {
 
   it('grupo que contém a rota atual começa aberto e os demais fechados; clicar alterna', async () => {
     const user = userEvent.setup()
-    renderSidebar({ path: '/vouchers' })
+    renderSidebar({ path: '/brindes/pj' })
 
-    expect(screen.getByRole('button', { name: /Vouchers/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute(
       'aria-expanded',
       'true',
     )
-    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    )
-    expect(screen.getByRole('button', { name: /Parceiros/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /Financeiro/ })).toHaveAttribute(
       'aria-expanded',
       'false',
     )
@@ -164,9 +160,12 @@ describe('SidebarLeft', () => {
       'false',
     )
 
-    await user.click(screen.getByRole('button', { name: /Brindes/ }))
+    await user.click(screen.getByRole('button', { name: /Administração/ }))
 
-    expect(screen.getByRole('button', { name: /Brindes/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /Administração/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
   })
 
   it('/parceiros/abc ativa o item "Parceiros" com aria-current="page"', () => {
@@ -340,12 +339,12 @@ describe('SidebarLeft', () => {
   })
 
   it('retraído + drawer mobile: grupo aberto continua mostrando seus filhos', () => {
-    renderSidebar({ path: '/vouchers', isOpen: true, isRetracted: true })
+    renderSidebar({ path: '/brindes/pj', isOpen: true, isRetracted: true })
 
-    const group = screen.getByRole('button', { name: /Vouchers/ })
+    const group = screen.getByRole('button', { name: /Brindes/ })
     expect(group).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('link', { name: 'Vouchers' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Consultar' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'PJ' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Casais' })).toBeInTheDocument()
   })
   it('os botões de ícone têm nome acessível e o de recolher expõe o estado', async () => {
     const user = userEvent.setup()

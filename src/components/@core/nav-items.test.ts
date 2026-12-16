@@ -45,7 +45,7 @@ describe('visibleNav', () => {
       labels(
         visibleNav(canFrom(['canReadQrCodeAndCode', 'canIssueVouchers', 'canValidateVouchers'])),
       ),
-    ).toEqual(['Início', 'Vouchers'])
+    ).toEqual(['Início', 'Vouchers', 'Consultar'])
   })
 
   // `canViewPartnerStatementPage` é flag de parceiro: a API de estabelecimentos
@@ -54,10 +54,10 @@ describe('visibleNav', () => {
   it('parceiro (sem canManageMasterData: sem Parceiros no menu, PP-101)', () => {
     expect(
       labels(visibleNav(canFrom(['canValidateVouchers', 'canViewPartnerStatementPage']))),
-    ).toEqual(['Início', 'Vouchers'])
+    ).toEqual(['Início', 'Consultar'])
   })
 
-  it('grupo Parceiros só aparece com canManageMasterData (PP-101)', () => {
+  it('item Parceiros só aparece com canManageMasterData (PP-101)', () => {
     const semPermissao = visibleNav(canFrom(['canReviewStatements'])).find(
       (e) => e.label === 'Parceiros',
     )
@@ -66,9 +66,8 @@ describe('visibleNav', () => {
     const comPermissao = visibleNav(canFrom(['canManageMasterData'])).find(
       (e) => e.label === 'Parceiros',
     )
-    expect(comPermissao?.kind === 'group' && comPermissao.children.map((c) => c.label)).toEqual([
-      'Parceiros',
-    ])
+    expect(comPermissao?.kind).toBe('leaf')
+    expect(comPermissao?.kind === 'leaf' && comPermissao.to).toBe('/parceiros')
   })
 
   it('sem permissão nenhuma só Início', () => {

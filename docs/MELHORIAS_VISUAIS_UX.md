@@ -30,6 +30,7 @@
 | 05 | Estado Disabled de Botão Primário (`+ Adicionar ID`) e Alinhamento dos Cards de Fechamento Mensal | Concluído | `OptionSelection.tsx`, `MonthlyClosing.tsx` |
 | 06 | Padronização Global (7 itens): `PageHeader`, `border-radius`, Botões Secundários, `<StatusBadge>`, `disabled`, Abas, Respiro e Cards Fechamento | Concluído | `MonthlyClosing.tsx`, `Profiles.tsx`, `GrantRequests.tsx`, `Structure.tsx`, `SyncConfig.tsx`, `TseReplay.tsx`, `AuditPage.tsx`, `ExceptionsPage.tsx`, `DetailedStatement.tsx`, `ReplayForm.tsx` + varredura global (108 arquivos) |
 | 07 | Refinamento da Sidebar (`SidebarLeft`) — Proporção, Densidade, Tipografia e Linha Guia | Concluído | `src/components/@core/SidebarLeft.tsx` |
+| 08 | Simplificação da Navegação Lateral — Remover Submenus Redundantes (`Vouchers`, `Consultar`, `Parceiros`) | Concluído | `src/components/@core/nav-items.ts`, `src/components/@core/nav-items.test.ts` |
 
 ---
 
@@ -177,6 +178,15 @@
   - **Sub-itens (grupos expandidos):** substituído `pl-8` solto por contêiner com linha guia vertical sutil (`ml-4 mt-0.5 border-l border-border pl-2.5`) e padding `px-2.5 py-1.5`.
   - **Item ativo flat:** removida a sombra pesada `shadow-lg shadow-primary/20`, mantendo `bg-primary text-white`.
   - **Badges de contagem:** refinados para `min-w-[18px] px-1.5 py-0.5 text-[10px] leading-none text-center`.
+
+---
+
+### Etapa 08 — Simplificação da Navegação Lateral (`nav-items.ts`)
+- **Data:** 15/12/2026
+- **Diagnóstico:** No código original (`v0-original-empresa`), `Parceiros` era um grupo com apenas 1 filho de mesmo nome (`Parceiros › Parceiros`, resquício da remoção do item `Benefícios` na PP-101) e `Vouchers` era um grupo com o filho `Vouchers` repetindo o próprio título + `Consultar`. Isso exigia um clique extra desnecessário para acessar telas frequentes.
+- **Alterações aplicadas em `src/components/@core/nav-items.ts` (e `nav-items.test.ts`):**
+  - `Vouchers` (`/vouchers`), `Consultar` (`/consultar`) e `Parceiros` (`/parceiros`) promovidos para itens diretos (`kind: 'leaf'`) na raiz da sidebar, igual a `Início`, `Relatórios` e `Estrutura`, mantendo exatamente as mesmas permissões (`canReadQrCodeAndCode`, `canValidateVouchers`, `PARTNERS_LIST`).
+  - Permanecem como grupos apenas os menus que realmente possuem múltiplos sub-itens distintos: **Brindes** (`PJ`, `Casais`, `Funcionários`), **Financeiro** e **Administração**.
 
 ---
 

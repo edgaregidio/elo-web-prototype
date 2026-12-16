@@ -126,54 +126,37 @@ describe('Navbar', () => {
     expect(container.querySelector('[data-slot="context"]')).toBeInTheDocument()
   })
 
-  // I2 (PP-98 PR3): no celular, a busca expandida ocupa a linha do cabeçalho
-  // e o ContextBar se esconde (em vez de ser espremido a 0 px) até ela
-  // recolher. Em sm+ nada muda (`sm:block`).
-  it('busca expandida no celular esconde o ContextBar; recolher mostra de novo', async () => {
-    const user = userEvent.setup()
+  // Etapa 10: abaixo de xl (mobile e tablet), o ContextBar vai para a sidebar
+  // e o campo de busca fica sempre aberto ocupando o espaço central.
+  it('abaixo de xl esconde o ContextBar na Navbar e mantém a busca sempre aberta', () => {
     const { container } = renderNavbar()
     const context = container.querySelector('[data-slot="context"]') as HTMLElement
     const search = container.querySelector('[data-slot="search"]') as HTMLElement
-    expect(context).not.toHaveClass('hidden')
-
-    await user.click(screen.getByRole('button', { name: 'Buscar' }))
-
-    expect(search).toHaveAttribute('data-expanded', 'true')
-    expect(context).toHaveClass('hidden', 'sm:block')
+    expect(context).toHaveClass('hidden', 'xl:block')
     expect(search).toHaveClass('flex-1')
-
-    await user.keyboard('{Escape}')
-
-    expect(search).toHaveAttribute('data-expanded', 'false')
-    expect(context).not.toHaveClass('hidden')
-    expect(search).not.toHaveClass('flex-1')
+    expect(screen.getByRole('combobox', { name: 'Buscar' })).toBeInTheDocument()
   })
 
-  // Residual do re-review da PR3: espaçamento menor só abaixo de sm, para o
-  // contexto caber ao lado da busca a 360 px; sm+ mantém o de antes.
-  it('espaçamento do cabeçalho é compacto abaixo de sm e o de sempre em sm+', () => {
+  it('espaçamento do cabeçalho adapta-se para mobile, tablet e desktop', () => {
     const { container } = renderNavbar()
     const nav = container.querySelector('nav') as HTMLElement
-    expect(nav).toHaveClass('px-4', 'sm:px-6', 'md:px-10', 'gap-2', 'sm:gap-3')
-    expect(nav).not.toHaveClass('px-6')
+    expect(nav).toHaveClass('px-4', 'sm:px-6', 'xl:px-10', 'gap-3')
   })
 
-  it('"Atualizar dados da tela" continua', () => {
+  it('botão "Atualizar dados da tela" fica oculto (comentado na Etapa 10)', () => {
     renderNavbar()
-    expect(screen.getByTitle('Atualizar dados da tela')).toBeInTheDocument()
+    expect(screen.queryByTitle('Atualizar dados da tela')).not.toBeInTheDocument()
   })
 
   // PP-91: o sino não é decorativo — tem nome acessível com o contador e
-  // abre um painel de verdade, entre o "Atualizar" e o menu da conta.
+  // abre um painel de verdade antes do menu da conta.
   it('o sino é real: nome acessível com o contador e abre o painel', async () => {
     mockUser = { ...userWithName('Maria Souza'), notifications: { unreadCount: 2 } }
     renderNavbar()
     const user = userEvent.setup()
 
     const bell = screen.getByRole('button', { name: 'Notificações, 2 não lidas' })
-    const refresh = screen.getByTitle('Atualizar dados da tela')
     const account = screen.getByRole('button', { name: 'Menu da conta' })
-    expect(refresh.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(bell.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     await user.click(bell)

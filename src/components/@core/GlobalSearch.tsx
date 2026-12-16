@@ -452,29 +452,9 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
       ref={containerRef}
       data-slot="search"
       data-expanded={isFieldOpen}
-      className={`relative ${isFieldOpen ? 'flex-1 min-w-0 sm:flex-none' : ''}`}
+      className="relative flex-1 min-w-0 xl:flex-none"
     >
-      {/* Abaixo de sm o campo fica recolhido neste botão; em sm+ ele nunca
-          aparece (`sm:hidden`) porque o campo já vem inline. */}
-      <button
-        type="button"
-        aria-label="Buscar"
-        onClick={expandAndFocus}
-        // `hidden` e `inline-flex` são mutuamente exclusivos aqui: com as duas
-        // classes juntas o Tailwind v4 deixa `inline-flex` vencer e o botão
-        // continuava visível, empilhado sobre o campo expandido (visto só no
-        // navegador de verdade a 360 px; o jsdom não aplica o CSS).
-        className={`${isFieldOpen ? 'hidden' : 'inline-flex'} h-10 w-10 items-center
-          justify-center rounded-xl border border-border text-text-muted transition-colors
-          hover:text-primary sm:hidden`}
-      >
-        <Search aria-hidden="true" size={18} />
-      </button>
-
-      <div
-        className={`relative items-center ${isFieldOpen ? 'flex w-full' : 'hidden'} sm:flex
-          sm:w-52 md:w-64`}
-      >
+      <div className="relative flex w-full items-center xl:w-64">
         <Search
           aria-hidden="true"
           size={16}
@@ -497,15 +477,6 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
             setIsOpen(true)
             setIsFieldOpen(true)
           }}
-          // Sair do campo sempre recolhe no celular (o texto fica, e reabrir
-          // o restaura): com texto ele ficava expandido e o cabeçalho mantinha
-          // o ContextBar escondido até o usuário apagar tudo à mão — e
-          // celular não tem Escape. Os resultados não roubam o foco
-          // (`onMouseDown` com `preventDefault`), então clicar num deles não
-          // passa por aqui. Fecha o painel também: sem isso, saída por Tab
-          // (desktop) ou pelo fechamento do teclado virtual (mobile, sem
-          // `mousedown`) deixava o listbox aberto sobre a tela sem campo
-          // visível para fechá-lo.
           onBlur={() => {
             setIsOpen(false)
             setIsFieldOpen(false)
@@ -524,21 +495,13 @@ export function GlobalSearch({ onExpandedChange }: GlobalSearchProps = {}) {
       </div>
 
       {showPanel && (
-        // Abaixo de sm o painel ocupa a largura do cabeçalho (1rem de cada lado)
-        // e começa logo abaixo dele (top-20 = altura do nav), em vez de se
-        // prender à borda direita do campo — a 360 px isso deixava parte dele
-        // fora da tela (I2, PP-98). O `fixed` aqui é relativo ao <nav>, não à
-        // tela: o `backdrop-blur` do nav cria um containing block para
-        // descendentes fixed. No celular o nav é largura total e fica no topo
-        // (sticky), então o resultado medido é o mesmo. Em sm+ volta a ficar
-        // preso ao campo.
         <ul
           id={LISTBOX_ID}
           role="listbox"
           aria-label="Resultados da busca"
-          className="fixed left-4 right-4 top-20 z-50 mt-1 max-h-80 overflow-y-auto rounded-xl
-            border border-border bg-card p-2 shadow-lg sm:absolute sm:left-auto sm:right-0
-            sm:top-auto sm:w-80"
+          className="fixed left-4 right-4 top-16 sm:top-20 z-50 mt-1 max-h-80 overflow-y-auto rounded-xl
+            border border-border bg-card p-2 shadow-lg xl:absolute xl:left-auto xl:right-0
+            xl:top-auto xl:w-80"
         >
           {isCode && (
             <li role="presentation" className="px-2 py-2 text-sm font-bold text-text-muted">

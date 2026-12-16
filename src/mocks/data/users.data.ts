@@ -1,13 +1,174 @@
 import type { GrantRequest } from '../../features/users/api/grant-requests-api'
 import type { UserMembership } from '../../features/users/api/user-access-api'
 import type { PermissionGrant, User } from '../../features/users/types/user.types'
+import { API_PERMISSION_CATALOG } from '../../test/permission-catalog.fixture'
 import { daysAgoIso, daysFromNowIso } from './dates'
 import {
+  ADMIN_GAV_PROFILE_PERMISSIONS,
   ALL_ACTIVE_PERMISSIONS,
+  ANALISTA_PERMISSIONS,
+  ASSISTENTE_CONTRATOS_PERMISSIONS,
   FINANCE_PERMISSIONS,
+  OPERACIONAL_ADM_PERMISSIONS,
+  PARTNER_FINANCE_PERMISSIONS,
   PARTNER_MANAGER_PERMISSIONS,
   PARTNER_OPERATOR_PERMISSIONS,
+  SUPERVISOR_PERMISSIONS,
 } from './profiles.data'
+
+const CHANNEL_BY_PERMISSION = new Map(API_PERMISSION_CATALOG.map((p) => [p.name, p.channel]))
+
+function makeGrant(
+  id: string,
+  permission: string,
+  opts: {
+    daysAgo?: number
+    expiresInDays?: number | null
+    expiredDaysAgo?: number
+    revokedDaysAgo?: number
+    coveredByProfile?: boolean
+    grantedByName?: string | null
+  } = {},
+): PermissionGrant {
+  const channel = CHANNEL_BY_PERMISSION.get(permission) ?? 'web'
+  const status = opts.revokedDaysAgo
+    ? 'REVOKED'
+    : opts.expiredDaysAgo
+      ? 'EXPIRED'
+      : 'ACTIVE'
+  return {
+    id,
+    permission,
+    channel,
+    effective: status === 'ACTIVE',
+    expiresAt: opts.expiredDaysAgo
+      ? daysAgoIso(opts.expiredDaysAgo)
+      : opts.expiresInDays
+        ? daysFromNowIso(opts.expiresInDays)
+        : null,
+    grantedVia: 'manual',
+    grantedBy: opts.grantedByName === null ? null : 'usr-admin-01',
+    grantedByName: opts.grantedByName === undefined ? 'Operação Pagana' : opts.grantedByName,
+    createdAt: daysAgoIso(opts.daysAgo ?? 12),
+    status,
+    revokedAt: opts.revokedDaysAgo ? daysAgoIso(opts.revokedDaysAgo) : null,
+    revokedBy: opts.revokedDaysAgo ? 'usr-admin-01' : null,
+    origin: { kind: 'manual' },
+    coveredByProfile: Boolean(opts.coveredByProfile),
+  }
+}
+
+// Permissões extras do usuário "Richard John (Acesso Completo)" — reproduz a tela de produção
+// com dezenas de cards verdinhos (incluindo vários marcados como "Coberta pelo perfil",
+// além de concessões vencidas e revogadas no histórico), deixando ainda 4 permissões livres
+// para testar a seção "Adicionar permissão".
+const FULL_USER_ACTIVE_GRANTS: PermissionGrant[] = [
+  // Vouchers
+  makeGrant('grant-full-01', 'voucher.viewTotals', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-02', 'voucher.downloadPdf', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-03', 'voucher.issue', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-04', 'voucher.view', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-05', 'voucher.viewContact', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-06', 'voucher.issueCorporate', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-07', 'voucher.export', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-08', 'voucher.sendEmail', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-09', 'canViewDetailedStatement', {
+    daysAgo: 49,
+    coveredByProfile: true,
+    grantedByName: 'Operação Pagana',
+  }),
+  makeGrant('grant-full-10', 'canReadQrCodeAndCode', {
+    daysAgo: 49,
+    coveredByProfile: true,
+    grantedByName: 'Operação Pagana',
+  }),
+  // Exceções
+  makeGrant('grant-full-11', 'exception.adjudicate', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-12', 'exception.create', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-13', 'exception.view', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-14', 'canRegisterManualException', {
+    daysAgo: 49,
+    coveredByProfile: true,
+    grantedByName: 'Operação Pagana',
+  }),
+  makeGrant('grant-full-15', 'canAdjudicateExceptions', {
+    daysAgo: 49,
+    coveredByProfile: true,
+    grantedByName: 'Operação Pagana',
+  }),
+  // Extratos
+  makeGrant('grant-full-16', 'canManageStatementWindows', {
+    daysAgo: 1,
+    coveredByProfile: true,
+    grantedByName: 'Operação Pagana',
+  }),
+  makeGrant('grant-full-17', 'canReviewStatements', {
+    daysAgo: 49,
+    coveredByProfile: true,
+    grantedByName: 'Operação Pagana',
+  }),
+  // Conta do parceiro
+  makeGrant('grant-full-18', 'partnerAccount.view', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-19', 'partnerAccount.export', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-20', 'partnerAccount.adjust', { daysAgo: 12, grantedByName: null }),
+  // Painel
+  makeGrant('grant-full-21', 'dashboard.view', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-22', 'canViewMonthlyHistory', {
+    daysAgo: 49,
+    coveredByProfile: true,
+    grantedByName: 'Operação Pagana',
+  }),
+  // Benefícios e Beneficiários
+  makeGrant('grant-full-23', 'benefit.view', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-24', 'canManageMasterData', {
+    daysAgo: 49,
+    coveredByProfile: true,
+    grantedByName: 'Operação Pagana',
+  }),
+  makeGrant('grant-full-25', 'beneficiary.manage', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-26', 'beneficiary.view', { daysAgo: 12, grantedByName: null }),
+  // Parceiros
+  makeGrant('grant-full-27', 'establishment.view', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-28', 'establishment.manage', { daysAgo: 12, grantedByName: null }),
+  // Usuários
+  makeGrant('grant-full-29', 'user.update', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-30', 'canRequirePasswordChange', {
+    daysAgo: 49,
+    coveredByProfile: true,
+    grantedByName: 'Operação Pagana',
+  }),
+  // Concessões
+  makeGrant('grant-full-31', 'grant.view', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-32', 'grant.exportMatrix', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-33', 'grant.revoke', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-34', 'grant.assign', { daysAgo: 12, grantedByName: null }),
+  // Pedidos de concessão
+  makeGrant('grant-full-35', 'grantRequest.decide', { daysAgo: 12, grantedByName: null }),
+  makeGrant('grant-full-36', 'grantRequest.view', { daysAgo: 12, grantedByName: null }),
+  // Sincronização TSE
+  makeGrant('grant-full-37', 'canReplayTseRecords', {
+    daysAgo: 56,
+    coveredByProfile: false,
+    grantedByName: 'Operação Pagana',
+  }),
+  makeGrant('grant-full-38', 'canManageGlobalSyncConfig', {
+    daysAgo: 20,
+    expiresInDays: 30,
+    coveredByProfile: false,
+    grantedByName: 'Operação Pagana',
+  }),
+  // Vencidas e revogadas (para testar status EXPIRED e REVOKED no histórico)
+  makeGrant('grant-full-39', 'canAttachFilesToGav', {
+    daysAgo: 60,
+    expiredDaysAgo: 5,
+    grantedByName: 'Operação Pagana',
+  }),
+  makeGrant('grant-full-40', 'canConfigureCompanySync', {
+    daysAgo: 90,
+    revokedDaysAgo: 10,
+    grantedByName: 'Operação Pagana',
+  }),
+]
 
 export const INITIAL_USERS: User[] = [
   {
@@ -21,10 +182,10 @@ export const INITIAL_USERS: User[] = [
     roleId: 'prof-admin-gav',
     role: {
       id: 'prof-admin-gav',
-      name: 'ADMIN_GAV',
-      label: 'Administrador GAV',
-      description: 'Acesso completo à central GAV',
-      permissions: ALL_ACTIVE_PERMISSIONS,
+      name: 'ADMINISTRATIVO',
+      label: 'Administrativo',
+      description: 'Administra a operação central da GAV.',
+      permissions: ADMIN_GAV_PROFILE_PERMISSIONS,
     },
     permissions: ALL_ACTIVE_PERMISSIONS,
     additionalPermissions: [],
@@ -42,6 +203,132 @@ export const INITIAL_USERS: User[] = [
     version: 3,
   },
   {
+    id: 'usr-full-grants',
+    login: 'operacao.completa@gav.com.br',
+    name: 'Richard John (Todas Permissões + Extras)',
+    email: 'operacao.completa@gav.com.br',
+    pendingEmail: null,
+    phone: '62991234567',
+    avatarKey: null,
+    roleId: 'prof-admin-gav',
+    role: {
+      id: 'prof-admin-gav',
+      name: 'ADMINISTRATIVO',
+      label: 'Administrativo',
+      description: 'Administra a operação central da GAV.',
+      permissions: ADMIN_GAV_PROFILE_PERMISSIONS,
+    },
+    permissions: ALL_ACTIVE_PERMISSIONS,
+    additionalPermissions: FULL_USER_ACTIVE_GRANTS.filter((g) => g.status === 'ACTIVE').map(
+      (g) => g.permission,
+    ),
+    establishmentId: null,
+    establishment: null,
+    pagana: false,
+    appAccessEnabled: true,
+    active: true,
+    mustChangePassword: false,
+    temporaryPasswordExpiresAt: null,
+    emailVerified: true,
+    emailVerifiedAt: daysAgoIso(100),
+    createdAt: daysAgoIso(240),
+    updatedAt: daysAgoIso(1),
+    version: 5,
+  },
+  {
+    id: 'usr-supervisor-01',
+    login: 'supervisor@gav.com.br',
+    name: 'Camila Nogueira',
+    email: 'supervisor@gav.com.br',
+    pendingEmail: null,
+    phone: '62998445566',
+    avatarKey: null,
+    roleId: 'prof-supervisor',
+    role: {
+      id: 'prof-supervisor',
+      name: 'SUPERVISOR',
+      label: 'Supervisor',
+      description: 'Supervisor de sala (cópia Administrativo)',
+      permissions: SUPERVISOR_PERMISSIONS,
+    },
+    permissions: [...SUPERVISOR_PERMISSIONS, 'canApproveGrantRequests', 'canManageStatementWindows'],
+    additionalPermissions: ['canApproveGrantRequests', 'canManageStatementWindows'],
+    establishmentId: null,
+    establishment: null,
+    pagana: false,
+    appAccessEnabled: true,
+    active: true,
+    mustChangePassword: false,
+    temporaryPasswordExpiresAt: null,
+    emailVerified: true,
+    emailVerifiedAt: daysAgoIso(85),
+    createdAt: daysAgoIso(210),
+    updatedAt: daysAgoIso(3),
+    version: 2,
+  },
+  {
+    id: 'usr-analista-01',
+    login: 'analista@gav.com.br',
+    name: 'Lucas Andrade',
+    email: 'analista@gav.com.br',
+    pendingEmail: null,
+    phone: '62997334455',
+    avatarKey: null,
+    roleId: 'prof-analista',
+    role: {
+      id: 'prof-analista',
+      name: 'ANALISTA',
+      label: 'Analista',
+      description: 'Equipe de sala (cópia Operacional)',
+      permissions: ANALISTA_PERMISSIONS,
+    },
+    permissions: ANALISTA_PERMISSIONS,
+    additionalPermissions: [],
+    establishmentId: null,
+    establishment: null,
+    pagana: false,
+    appAccessEnabled: false,
+    active: true,
+    mustChangePassword: false,
+    temporaryPasswordExpiresAt: null,
+    emailVerified: true,
+    emailVerifiedAt: daysAgoIso(70),
+    createdAt: daysAgoIso(190),
+    updatedAt: daysAgoIso(6),
+    version: 1,
+  },
+  {
+    id: 'usr-operacional-01',
+    login: 'operacional@gav.com.br',
+    name: 'Beatriz Martins',
+    email: 'operacional@gav.com.br',
+    pendingEmail: null,
+    phone: '62996223344',
+    avatarKey: null,
+    roleId: 'prof-operacional-adm',
+    role: {
+      id: 'prof-operacional-adm',
+      name: 'OPERACIONAL_ADMINISTRATIVO',
+      label: 'Operacional Administrativo',
+      description: 'Emite vouchers sem acessar totais financeiros.',
+      permissions: OPERACIONAL_ADM_PERMISSIONS,
+    },
+    permissions: [...OPERACIONAL_ADM_PERMISSIONS, 'canCancelVouchers'],
+    additionalPermissions: ['canCancelVouchers'],
+    establishmentId: null,
+    establishment: null,
+    pagana: false,
+    appAccessEnabled: false,
+    active: true,
+    mustChangePassword: false,
+    temporaryPasswordExpiresAt: null,
+    emailVerified: true,
+    emailVerifiedAt: daysAgoIso(65),
+    createdAt: daysAgoIso(170),
+    updatedAt: daysAgoIso(8),
+    version: 1,
+  },
+  {
     id: 'usr-fin-01',
     login: 'financeiro@gav.com.br',
     name: 'Mariana Souza',
@@ -52,13 +339,13 @@ export const INITIAL_USERS: User[] = [
     roleId: 'prof-financeiro',
     role: {
       id: 'prof-financeiro',
-      name: 'FINANCEIRO_GAV',
-      label: 'Analista Financeiro',
-      description: 'Revisão de extratos e contas',
+      name: 'FINANCEIRO',
+      label: 'Financeiro',
+      description: 'Cuida de extratos e revisão de notas fiscais.',
       permissions: FINANCE_PERMISSIONS,
     },
-    permissions: FINANCE_PERMISSIONS,
-    additionalPermissions: ['voucher.cancel'],
+    permissions: [...FINANCE_PERMISSIONS, 'canCancelVouchers', 'canViewAudit'],
+    additionalPermissions: ['canCancelVouchers', 'canViewAudit'],
     establishmentId: null,
     establishment: null,
     pagana: false,
@@ -73,6 +360,37 @@ export const INITIAL_USERS: User[] = [
     version: 2,
   },
   {
+    id: 'usr-assistente-01',
+    login: 'contratos@gav.com.br',
+    name: 'Felipe Costa',
+    email: 'contratos@gav.com.br',
+    pendingEmail: null,
+    phone: '62995112233',
+    avatarKey: null,
+    roleId: 'prof-assistente-contratos',
+    role: {
+      id: 'prof-assistente-contratos',
+      name: 'ASSISTENTE_CONTRATOS',
+      label: 'Assistente de contratos',
+      description: 'Equipe de sala (cópia Operacional)',
+      permissions: ASSISTENTE_CONTRATOS_PERMISSIONS,
+    },
+    permissions: ASSISTENTE_CONTRATOS_PERMISSIONS,
+    additionalPermissions: [],
+    establishmentId: null,
+    establishment: null,
+    pagana: false,
+    appAccessEnabled: false,
+    active: true,
+    mustChangePassword: false,
+    temporaryPasswordExpiresAt: null,
+    emailVerified: true,
+    emailVerifiedAt: daysAgoIso(50),
+    createdAt: daysAgoIso(140),
+    updatedAt: daysAgoIso(9),
+    version: 1,
+  },
+  {
     id: 'usr-partner-01',
     login: 'parceiro@gav.com.br',
     name: 'Ricardo Almeida (Gestor)',
@@ -83,9 +401,10 @@ export const INITIAL_USERS: User[] = [
     roleId: 'prof-parceiro-gestor',
     role: {
       id: 'prof-parceiro-gestor',
-      name: 'PARCEIRO_GESTOR',
-      label: 'Gestor do Parceiro',
-      description: 'Gestão do estabelecimento parceiro',
+      name: 'ADMINISTRADOR_PARCEIRO',
+      label: 'Administrador do Parceiro',
+      description:
+        'Administra a operação do próprio estabelecimento: usuários, vales, extratos e exceções.',
       permissions: PARTNER_MANAGER_PERMISSIONS,
     },
     permissions: PARTNER_MANAGER_PERMISSIONS,
@@ -104,6 +423,37 @@ export const INITIAL_USERS: User[] = [
     version: 1,
   },
   {
+    id: 'usr-partner-fin-01',
+    login: 'financeiro.parceiro@sabordapraia.com.br',
+    name: 'Fernanda Lima',
+    email: 'financeiro.parceiro@sabordapraia.com.br',
+    pendingEmail: null,
+    phone: '81998887766',
+    avatarKey: null,
+    roleId: 'prof-parceiro-financeiro',
+    role: {
+      id: 'prof-parceiro-financeiro',
+      name: 'FINANCEIRO_DO_PARCEIRO',
+      label: 'FINANCEIRO DO PARCEIRO',
+      description: 'Financeiro, tendo acesso a extratos, resumos e fechamento.',
+      permissions: PARTNER_FINANCE_PERMISSIONS,
+    },
+    permissions: PARTNER_FINANCE_PERMISSIONS,
+    additionalPermissions: [],
+    establishmentId: 'est-01',
+    establishment: { id: 'est-01', name: 'Restaurante Sabor da Praia', city: 'Porto de Galinhas' },
+    pagana: false,
+    appAccessEnabled: false,
+    active: true,
+    mustChangePassword: false,
+    temporaryPasswordExpiresAt: null,
+    emailVerified: true,
+    emailVerifiedAt: daysAgoIso(60),
+    createdAt: daysAgoIso(130),
+    updatedAt: daysAgoIso(7),
+    version: 1,
+  },
+  {
     id: 'usr-partner-02',
     login: 'caixa.praia@sabordapraia.com.br',
     name: 'Aline Vasconcelos',
@@ -114,9 +464,10 @@ export const INITIAL_USERS: User[] = [
     roleId: 'prof-parceiro-operador',
     role: {
       id: 'prof-parceiro-operador',
-      name: 'PARCEIRO_OPERADOR',
-      label: 'Operador de Caixa',
-      description: 'Validação de vouchers no caixa',
+      name: 'OPERADOR_BALCAO',
+      label: 'Operador de Balcão',
+      description:
+        'Atende no balcão: valida vales, consulta código e QR e registra exceções manuais. Não vê totais financeiros.',
       permissions: PARTNER_OPERATOR_PERMISSIONS,
     },
     permissions: PARTNER_OPERATOR_PERMISSIONS,
@@ -145,9 +496,10 @@ export const INITIAL_USERS: User[] = [
     roleId: 'prof-parceiro-gestor',
     role: {
       id: 'prof-parceiro-gestor',
-      name: 'PARCEIRO_GESTOR',
-      label: 'Gestor do Parceiro',
-      description: 'Gestão do estabelecimento parceiro',
+      name: 'ADMINISTRADOR_PARCEIRO',
+      label: 'Administrador do Parceiro',
+      description:
+        'Administra a operação do próprio estabelecimento: usuários, vales, extratos e exceções.',
       permissions: PARTNER_MANAGER_PERMISSIONS,
     },
     permissions: PARTNER_MANAGER_PERMISSIONS,
@@ -176,9 +528,10 @@ export const INITIAL_USERS: User[] = [
     roleId: 'prof-parceiro-operador',
     role: {
       id: 'prof-parceiro-operador',
-      name: 'PARCEIRO_OPERADOR',
-      label: 'Operador de Caixa',
-      description: 'Validação de vouchers no caixa',
+      name: 'OPERADOR_BALCAO',
+      label: 'Operador de Balcão',
+      description:
+        'Atende no balcão: valida vales, consulta código e QR e registra exceções manuais. Não vê totais financeiros.',
       permissions: PARTNER_OPERATOR_PERMISSIONS,
     },
     permissions: PARTNER_OPERATOR_PERMISSIONS,
@@ -229,6 +582,49 @@ export const INITIAL_USER_MEMBERSHIPS: Record<string, UserMembership[]> = {
       active: true,
     },
   ],
+  'usr-full-grants': [
+    {
+      companyId: 'comp-gav-porto',
+      companyName: 'GAV Porto de Galinhas Resorts S.A.',
+      allUnits: true,
+      unitIds: ['unit-pg-muro-alto', 'unit-pg-vila'],
+      active: true,
+    },
+    {
+      companyId: 'comp-gav-salinas',
+      companyName: 'GAV Salinas Park Resort Ltda.',
+      allUnits: true,
+      unitIds: ['unit-sl-atalaia'],
+      active: true,
+    },
+  ],
+  'usr-supervisor-01': [
+    {
+      companyId: 'comp-gav-porto',
+      companyName: 'GAV Porto de Galinhas Resorts S.A.',
+      allUnits: true,
+      unitIds: ['unit-pg-muro-alto', 'unit-pg-vila'],
+      active: true,
+    },
+  ],
+  'usr-analista-01': [
+    {
+      companyId: 'comp-gav-porto',
+      companyName: 'GAV Porto de Galinhas Resorts S.A.',
+      allUnits: false,
+      unitIds: ['unit-pg-muro-alto'],
+      active: true,
+    },
+  ],
+  'usr-operacional-01': [
+    {
+      companyId: 'comp-gav-salinas',
+      companyName: 'GAV Salinas Park Resort Ltda.',
+      allUnits: true,
+      unitIds: ['unit-sl-atalaia'],
+      active: true,
+    },
+  ],
   'usr-fin-01': [
     {
       companyId: 'comp-gav-porto',
@@ -245,6 +641,15 @@ export const INITIAL_USER_MEMBERSHIPS: Record<string, UserMembership[]> = {
       active: true,
     },
   ],
+  'usr-assistente-01': [
+    {
+      companyId: 'comp-gav-gramado',
+      companyName: 'GAV Serra Gaúcha Hospitality S.A.',
+      allUnits: true,
+      unitIds: ['unit-gr-borges'],
+      active: true,
+    },
+  ],
 }
 
 export const INITIAL_USER_CITIES: Record<string, string[]> = {
@@ -255,27 +660,44 @@ export const INITIAL_USER_CITIES: Record<string, string[]> = {
     'city-gramado',
     'city-goiania',
   ],
+  'usr-full-grants': ['city-porto-galinhas', 'city-salinopolis'],
+  'usr-supervisor-01': ['city-porto-galinhas'],
+  'usr-analista-01': ['city-porto-galinhas'],
+  'usr-operacional-01': ['city-salinopolis'],
   'usr-fin-01': ['city-porto-galinhas', 'city-salinopolis'],
+  'usr-assistente-01': ['city-gramado'],
 }
 
 export const INITIAL_USER_GRANTS: Record<string, PermissionGrant[]> = {
-  'usr-fin-01': [
-    {
-      id: 'grant-01',
-      permission: 'voucher.cancel',
-      channel: 'web',
-      effective: true,
-      expiresAt: daysFromNowIso(45),
-      grantedVia: 'manual',
-      grantedBy: 'usr-admin-01',
+  'usr-full-grants': FULL_USER_ACTIVE_GRANTS,
+  'usr-supervisor-01': [
+    makeGrant('grant-sup-01', 'canApproveGrantRequests', {
+      daysAgo: 20,
+      expiresInDays: 60,
       grantedByName: 'Edgar Silva (Admin GAV)',
-      createdAt: daysAgoIso(15),
-      status: 'ACTIVE',
-      revokedAt: null,
-      revokedBy: null,
-      origin: { kind: 'manual' },
-      coveredByProfile: false,
-    },
+    }),
+    makeGrant('grant-sup-02', 'canManageStatementWindows', {
+      daysAgo: 10,
+      grantedByName: 'Operação Pagana',
+    }),
+  ],
+  'usr-operacional-01': [
+    makeGrant('grant-op-01', 'canCancelVouchers', {
+      daysAgo: 8,
+      expiresInDays: 30,
+      grantedByName: 'Edgar Silva (Admin GAV)',
+    }),
+  ],
+  'usr-fin-01': [
+    makeGrant('grant-01', 'canCancelVouchers', {
+      daysAgo: 15,
+      expiresInDays: 45,
+      grantedByName: 'Edgar Silva (Admin GAV)',
+    }),
+    makeGrant('grant-02', 'canViewAudit', {
+      daysAgo: 5,
+      grantedByName: 'Operação Pagana',
+    }),
   ],
 }
 
@@ -283,7 +705,7 @@ export const INITIAL_GRANT_REQUESTS: GrantRequest[] = [
   {
     id: 'greq-01',
     userId: 'usr-fin-01',
-    permissions: ['audit.view', 'securityEvent.view'],
+    permissions: ['canViewSecurityEvents'],
     expiresAt: daysFromNowIso(30),
     justification: 'Conferência de eventos do fechamento mensal de Porto de Galinhas.',
     requestedBy: 'usr-fin-01',
@@ -295,7 +717,7 @@ export const INITIAL_GRANT_REQUESTS: GrantRequest[] = [
   {
     id: 'greq-02',
     userId: 'usr-fin-01',
-    permissions: ['voucher.cancel'],
+    permissions: ['canCancelVouchers'],
     expiresAt: daysFromNowIso(45),
     justification: 'Necessário para estornar vouchers emitidos em duplicidade na virada do mês.',
     requestedBy: 'usr-fin-01',

@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, Moon, Sun, X } from 'lucide-react'
 import { usePermission } from '../../features/auth/hooks/use-permission'
 import { requirementForPath } from '../../features/auth/permissions/route-permissions'
 import { contextHref } from '../../features/context/context-href'
+import { ContextBar } from '../../features/context/ContextBar'
 import { useWorkContext } from '../../features/context/use-work-context'
 import { listExceptions } from '../../features/exceptions/api/exceptions-api'
+import { useUnreadCount } from '../../features/notifications/hooks/use-unread-count'
+import { badgeText } from '../../features/notifications/unread-label'
 import { queryKeys } from '../../lib/query/query-keys'
 import { type NavEntry, type NavGroup, type NavLeaf, visibleNav } from './nav-items'
 import { mostSpecificActiveTo } from './nav-active'
@@ -16,6 +19,8 @@ interface SidebarLeftProps {
   isRetracted: boolean
   toggleMobile: () => void
   toggleRetract: () => void
+  theme?: string
+  toggleTheme?: () => void
 }
 
 /** `to` de cada folha → o href já com o contexto de trabalho (PP-98). */
@@ -176,11 +181,73 @@ function SidebarNavGroup({
   )
 }
 
+function SidebarCompactFooter({
+  theme,
+  toggleTheme,
+  isRetracted,
+  onNavigate,
+}: {
+  theme: string
+  toggleTheme: () => void
+  isRetracted: boolean
+  onNavigate: () => void
+}) {
+  const unreadQuery = useUnreadCount()
+  const unreadCount = unreadQuery.data ?? 0
+  const isDark = theme === 'dark'
+
+  return (
+    <div
+      className={`xl:hidden mt-3 border-t border-border pt-3 flex flex-col gap-1.5 ${
+        isRetracted ? 'lg:hidden' : ''
+      }`}
+    >
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label="Alternar tema"
+        aria-pressed={isDark}
+        className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-text-muted transition-colors hover:bg-primary/10 hover:text-primary"
+      >
+        <span className="flex-shrink-0">
+          {isDark ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+        </span>
+        <span className="truncate font-sans">{isDark ? 'Tema claro' : 'Tema escuro'}</span>
+      </button>
+
+      <Link
+        to="/notificacoes"
+        onClick={onNavigate}
+        className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium text-text-muted transition-colors hover:bg-primary/10 hover:text-primary"
+      >
+        <span className="flex-shrink-0">
+          <Bell size={17} aria-hidden="true" />
+        </span>
+        <span className="truncate font-sans">Notificações</span>
+        {unreadCount > 0 && (
+          <span className="ml-auto min-w-[18px] rounded-full bg-primary px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white">
+            {badgeText(unreadCount)}
+          </span>
+        )}
+      </Link>
+
+      <div className="mt-2 border-t border-border/60 pt-3">
+        <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+          Filtros de contexto
+        </p>
+        <ContextBar layout="stacked" />
+      </div>
+    </div>
+  )
+}
+
 export function SidebarLeft({
   isOpen,
   isRetracted,
   toggleMobile,
   toggleRetract,
+  theme,
+  toggleTheme,
 }: SidebarLeftProps) {
   const location = useLocation()
   // O contexto já validado pelo provider, nunca a query crua: um `?empresa`
@@ -352,6 +419,15 @@ export function SidebarLeft({
                 badges={badges}
               />
             ),
+          )}
+
+          {theme !== undefined && toggleTheme !== undefined && (
+            <SidebarCompactFooter
+              theme={theme}
+              toggleTheme={toggleTheme}
+              isRetracted={isRetracted}
+              onNavigate={handleNavigate}
+            />
           )}
         </nav>
       </aside>

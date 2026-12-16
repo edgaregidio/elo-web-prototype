@@ -32,6 +32,7 @@
 | 07 | Refinamento da Sidebar (`SidebarLeft`) — Proporção, Densidade, Tipografia e Linha Guia | Concluído | `src/components/@core/SidebarLeft.tsx` |
 | 08 | Simplificação da Navegação Lateral — Remover Submenus Redundantes (`Vouchers`, `Consultar`, `Parceiros`) | Concluído | `src/components/@core/nav-items.ts`, `src/components/@core/nav-items.test.ts` |
 | 09 | Polimento do Tema Dark — Token de Elevação (`--color-surface`) sem Alterar o Tema Light | Concluído | `src/index.css` + 64 arquivos de tabelas, sub-cards, chips e botões internos |
+| 10 | Responsividade da Navbar e Sidebar (Mobile, Tablet/iPad e Desktop) | Concluído | `Navbar.tsx`, `GlobalSearch.tsx`, `SidebarLeft.tsx`, `DefaultLayout.tsx`, `ContextBar.tsx` |
 
 ---
 
@@ -205,6 +206,36 @@
       - `--color-input: #222229` (inputs e textareas)
       - `--color-border: #2c2c35` (bordas limpas)
   - Substituído `bg-page` por `bg-surface` em **64 arquivos** de tabelas, sub-cards, chips e botões internos (mantendo `bg-page` exclusivamente nos layouts raiz de página).
+
+---
+
+### Etapa 10 — Responsividade da Navbar e Sidebar (Mobile, Tablet/iPad e Desktop)
+- **Data:** 16/12/2026
+- **Diagnóstico:** Em celulares (`< 1024px`) e tablets/iPads (`1024px–1279px`), os 3 seletores do `ContextBar` (Empresa, Salas e Data) quebravam em múltiplas linhas e vazavam da altura fixa da `Navbar`, além de disputar espaço com a busca recolhida, tema, notificações e reload.
+- **Alterações aplicadas:**
+  1. **`Navbar.tsx` (limpa em 1 linha em qualquer resolução):**
+     - **Mobile & Tablet (`< xl` / `< 1280px`):** exibe apenas `[Menu Hambúrguer (< lg)]` — `[Campo de Busca sempre aberto]` — `[Avatar do Usuário]`.
+     - **Desktop (`xl+` / `>= 1280px`):** mantém `[ContextBar]` — `[Busca]` — `[Tema]` — `[Notificações]` — `[Avatar]`.
+     - **Botão de Reload (`RefreshCw`):** **comentado** (sem excluir) no `Navbar.tsx` até decisão final de produto.
+  2. **`GlobalSearch.tsx`:** campo de busca sempre aberto inline também no mobile e tablet (`flex-1 min-w-0`), sem exigir clique prévio no botão de lupa.
+  3. **`ContextBar.tsx`:** adicionada variante `layout="stacked"` (seletores em largura total `w-full` com fundo `bg-surface`), dropdowns (`ListboxOptions`) protegidos contra overflow da viewport (`anchor={{ to: 'bottom start', gap: 4, padding: 12 }}` + `max-w-[calc(100vw-24px)]`) e `PeriodSelector` abrindo o calendário nativo (`showPicker()`) ao clicar/tocar em qualquer área do botão.
+  4. **`SidebarLeft.tsx` e `DefaultLayout.tsx`:** logo abaixo do último item de menu (dentro da mesma área rolável, com separador `border-t border-border`, visível em `< xl` no menu mobile e tablets/iPads), adicionada seção contendo:
+     - **Tema** (alternar claro/escuro);
+     - **Notificações** (atalho direto para `/notificacoes` com o mesmo contador roxo `useUnreadCount()`);
+     - **Filtros de contexto** (`ContextBar layout="stacked"` — Empresa, Salas e Data).
+
+---
+
+### Etapa 11 — Tela de Usuário GAV: Permissões Compactas, Blocos Recolhíveis e Padronização Visual
+- **Data:** 16/12/2026
+- **Diagnóstico:** A tela de detalhe/edição de Usuário GAV (`GavUserPage`) sofria com scroll excessivo quando a conta possuía muitas permissões (cada permissão adicional e cada item do histórico virava um card verde alto, e "Permissões do perfil" aparecia como um log vertical de 1 coluna), além de desvios de superfície (`bg-input/25`, `bg-card` invertido em inputs), `font-bold` remanescente em labels/botões e botão `+ Adicionar` sem estilo `disabled:opacity-45`.
+- **Alterações aplicadas (estritamente visuais — zero alteração em API/lógica):**
+  1. **`ProfilePicker.tsx`:** bloco **Permissões do perfil** elevado em `bg-surface`, **recolhível** (`defaultPermissionsOpen={false}` na página), exibindo contagem + resumo de categorias quando fechado e **grid limpo de 2 colunas** quando aberto.
+  2. **`AdditionalPermissionsSection.tsx`:** substituídos os cards verdes gigantes por **lista compacta Tipo B** (`bg-surface` + `divide-y`), com badges de resumo no cabeçalho (`ativas`, `vencidas`, `redundantes`), **filtro rápido local** + **grupos recolhíveis por categoria** (quando > 6 itens) e linhas enxutas (~52px) com botão `Revogar` padronizado em `bg-surface`.
+  3. **`AddAdditionalPermissionForm.tsx` e `GrantRequestForm.tsx`:** migrados de `bg-input/25` para **`bg-surface`**, recolhíveis (`defaultOpen={false}` na página) com contador de disponíveis e checkboxes refinados em `font-medium`/`font-semibold`.
+  4. **`UserGrantsHistory.tsx`:** migrado para bloco **`bg-surface` recolhível** (`defaultOpen={false}` na página) com **lista compacta Tipo B**, metadados em linha única, badges limpos (sem `animate-pulse`) e sem poluição de código técnico cru.
+  5. **Padrão de blocos recolhíveis (Accordion) e responsividade Mobile/Tablet:** cabeçalhos em coluna (`flex-col`) no mobile/tablet (`< md`) com título + contagem `whitespace-nowrap` lado a lado e botão de ação em largura total abaixo (evitando espremer o texto); no Dark Mode, botões roxos, tags de cidade e links (`Escolher salas específicas`) usam lavanda clara de alto contraste (`dark:text-purple-100/200/300` + `dark:bg-primary/25`).
+  6. **`GavUserPage.tsx` e `ConvertUserButton.tsx`:** padronizados cards de empresa e bloco **Escopo de cidades** em `bg-surface` com `w-full min-w-0` nos `<fieldset>` (corrigindo overflow lateral no mobile), inputs de cidades em `bg-input`, botão **`+ Adicionar`** com `disabled:opacity-45`, barra final responsiva (`Salvar usuário GAV` e `Converter para usuário parceiro` em largura total no mobile), e labels/botões em `font-semibold`.
 
 ---
 

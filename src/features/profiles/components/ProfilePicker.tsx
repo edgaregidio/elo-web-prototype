@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
+import { Check, ChevronDown, Shield } from 'lucide-react'
 import { diffProfilePermissions } from '../profile-diff'
 import { usePermissionPresentation } from '../../auth/hooks/use-permission-presentation'
 import type { PermissionName } from '../../auth/permissions/permission-catalog'
@@ -23,6 +24,8 @@ interface ProfilePickerProps {
   disabled?: boolean
   /** Falso esconde a lista de permissões (decisão D-5 / PP-366). */
   showPermissions?: boolean
+  /** Define se a lista de permissões do perfil começa expandida (padrão: true). */
+  defaultPermissionsOpen?: boolean
 }
 
 const RESTRICTED_REASON =
@@ -33,8 +36,11 @@ function PermissionRow({ flag }: { flag: PermissionName }) {
   const { labelOf, channelOf } = usePermissionPresentation()
   const channel = channelOf(flag)
   return (
-    <li className="flex items-center justify-between gap-3 text-sm text-text-base">
-      <span className="min-w-0 break-words">{labelOf(flag)}</span>
+    <li className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-card/50 px-3 py-2 text-xs font-medium text-text-base">
+      <span className="flex min-w-0 items-center gap-2">
+        <Check size={13} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+        <span className="min-w-0 break-words">{labelOf(flag)}</span>
+      </span>
       {channel && <PermissionChannelBadge channel={channel} />}
     </li>
   )
@@ -77,8 +83,10 @@ export function ProfilePicker({
   currentProfile,
   disabled = false,
   showPermissions = true,
+  defaultPermissionsOpen = true,
 }: ProfilePickerProps) {
   const reasonId = useId()
+  const [permissionsOpen, setPermissionsOpen] = useState(defaultPermissionsOpen)
   const presentation = usePermissionPresentation()
   const options = profiles.filter((profile) => profile.kind === kind)
   const selected = options.find((profile) => profile.id === value)
@@ -104,16 +112,21 @@ export function ProfilePicker({
       : null
   const changed = Boolean(currentRoleId) && Boolean(value) && currentRoleId !== value
 
+  const selectedGroups =
+    selected?.permissions && selected.permissions.length > 0
+      ? presentation.group(selected.permissions)
+      : []
+
   return (
     <div className="space-y-4">
-      <label className="block text-xs font-bold text-text-muted">
+      <label className="block text-xs font-semibold text-text-muted">
         Perfil
         <select
           value={value}
           onChange={(event) => onChange(event.target.value)}
           disabled={disabled}
           aria-describedby={hasLockedOption ? reasonId : undefined}
-          className="mt-1 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base disabled:cursor-not-allowed disabled:opacity-45"
+          className="mt-1.5 h-11 w-full min-w-0 rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base disabled:cursor-not-allowed disabled:opacity-45"
         >
           {!selected && !archivedCurrent && <option value="">Selecione um perfil</option>}
           {archivedCurrent && (
@@ -146,45 +159,100 @@ export function ProfilePicker({
         </p>
       )}
       {selected && (
-        <div>
-          <p className="font-mono text-xs text-text-muted">{selected.name}</p>
-          {selected.description && (
-            <p className="mt-1 text-xs text-text-muted">{selected.description}</p>
-          )}
+        <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+          <span className="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-text-muted">
+            {selected.name}
+          </span>
+          {selected.description && <span>{selected.description}</span>}
         </div>
       )}
       {selected && showPermissions && (
         <section
           aria-label="Permissões do perfil"
-          className="rounded-2xl border border-border bg-input/25 p-4"
+          className={`overflow-hidden rounded-2xl border bg-surface transition-colors ${
+            permissionsOpen ? 'border-primary/35' : 'border-border hover:border-primary/30'
+          }`}
         >
-          <h3 className="text-sm font-semibold text-text-base">Permissões do perfil</h3>
-          {selected.permissions === undefined ? (
-            <p className="mt-2 text-sm text-text-muted">
-              As permissões deste perfil não estão visíveis para o seu usuário.
-            </p>
-          ) : selected.permissions.length === 0 ? (
-            <p className="mt-2 text-sm text-text-muted">Este perfil não tem permissões.</p>
-          ) : (
-            <PermissionGroups
-              groups={presentation.group(selected.permissions)}
-              className="mt-2 space-y-3"
-            >
-              {(group) => (
-                <ul className="space-y-1.5">
-                  {group.names.map((flag) => (
-                    <PermissionRow key={flag} flag={flag} />
-                  ))}
-                </ul>
+          <button
+            type="button"
+            aria-expanded={permissionsOpen}
+            onClick={() => setPermissionsOpen((open) => !open)}
+            className={`group flex w-full cursor-pointer flex-col gap-3 px-4 py-3.5 text-left transition-colors md:flex-row md:items-center md:justify-between ${
+              permissionsOpen
+                ? 'bg-primary/[0.05] hover:bg-primary/[0.08]'
+                : 'bg-surface hover:bg-primary/[0.04]'
+            }`}
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                    permissionsOpen
+                      ? 'bg-primary text-white'
+                      : 'bg-primary/10 text-primary group-hover:bg-primary/15 dark:bg-primary/25 dark:text-purple-200'
+                  }`}
+                >
+                  <Shield size={14} />
+                </span>
+                <h3 className="text-sm font-semibold text-text-base">Permissões do perfil</h3>
+                {selected.permissions !== undefined && (
+                  <span className="whitespace-nowrap rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary dark:border dark:border-purple-400/30 dark:bg-primary/25 dark:text-purple-200">
+                    {selected.permissions.length}{' '}
+                    {selected.permissions.length === 1 ? 'permissão' : 'permissões'}
+                  </span>
+                )}
+              </div>
+              {!permissionsOpen && selectedGroups.length > 0 && (
+                <p className="mt-1.5 truncate text-xs text-text-muted md:pl-9">
+                  {selectedGroups
+                    .filter((g) => g.label)
+                    .map((g) => `${g.label} (${g.names.length})`)
+                    .join(' · ')}
+                </p>
               )}
-            </PermissionGroups>
+            </div>
+            <span
+              className={`inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors md:w-auto md:py-1.5 ${
+                permissionsOpen
+                  ? 'border-primary/35 bg-surface text-primary dark:border-purple-400/45 dark:bg-primary/25 dark:text-purple-100'
+                  : 'border-primary/30 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:group-hover:border-primary dark:group-hover:bg-primary dark:group-hover:text-white'
+              }`}
+            >
+              {permissionsOpen ? 'Ocultar' : 'Ver permissões'}
+              <ChevronDown
+                size={14}
+                className={`transition-transform duration-200 ${permissionsOpen ? 'rotate-180' : ''}`}
+              />
+            </span>
+          </button>
+
+          {permissionsOpen && (
+            <div className="border-t border-border p-4">
+              {selected.permissions === undefined ? (
+                <p className="text-sm text-text-muted">
+                  As permissões deste perfil não estão visíveis para o seu usuário.
+                </p>
+              ) : selected.permissions.length === 0 ? (
+                <p className="text-sm text-text-muted">Este perfil não tem permissões.</p>
+              ) : (
+                <PermissionGroups groups={selectedGroups} className="space-y-4">
+                  {(group) => (
+                    <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                      {group.names.map((flag) => (
+                        <PermissionRow key={flag} flag={flag} />
+                      ))}
+                    </ul>
+                  )}
+                </PermissionGroups>
+              )}
+            </div>
           )}
         </section>
       )}
       {diff && (diff.added.length > 0 || diff.removed.length > 0) && (
         <section
           aria-label="O que muda com a troca de perfil"
-          className="grid gap-3 rounded-2xl border border-border p-4 sm:grid-cols-2"
+          className="grid gap-3 rounded-2xl border border-border bg-surface p-4 sm:grid-cols-2"
         >
           <DiffList
             title="Entra"
@@ -201,7 +269,7 @@ export function ProfilePicker({
         </section>
       )}
       {changed && (
-        <p role="status" className="text-sm font-bold text-amber-600">
+        <p role="status" className="text-sm font-semibold text-amber-600">
           {SESSIONS_ENDED_NOTICE}
         </p>
       )}

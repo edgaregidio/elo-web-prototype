@@ -687,16 +687,16 @@ function GavUserForm({ userId }: { userId?: string }) {
         <section className="rounded-2xl border border-border bg-card p-5 sm:p-8 min-w-0">
           <h2 className="mb-5 text-lg font-semibold uppercase tracking-tighter">Dados</h2>
           <div className="grid gap-5 md:grid-cols-2">
-            <label className="text-sm font-bold">
+            <label className="text-sm font-semibold">
               Nome
               <input
                 value={name}
                 onChange={(event) => setField('name', event.target.value)}
-                className="mt-2 h-12 w-full rounded-xl border border-border bg-input px-4 font-normal"
+                className="mt-2 h-11 w-full rounded-xl border border-border bg-input px-4 text-sm font-normal"
               />
             </label>
             <div>
-              <label className="text-sm font-bold">
+              <label className="text-sm font-semibold">
                 E-mail
                 <input
                   // `type="text"` de propósito (como o `EmailField` do login): o
@@ -713,7 +713,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                     setEmailServerError(null)
                   }}
                   placeholder={canEditEmail ? undefined : 'Não informado'}
-                  className={`mt-2 h-12 w-full rounded-xl border px-4 font-normal ${
+                  className={`mt-2 h-11 w-full rounded-xl border px-4 text-sm font-normal ${
                     !canEditEmail
                       ? 'border-border bg-input/40 text-text-muted cursor-not-allowed'
                       : (attempted && emailInvalid) || emailServerError
@@ -769,24 +769,24 @@ function GavUserForm({ userId }: { userId?: string }) {
                 />
               </div>
             )}
-            <label className="text-sm font-bold">
+            <label className="text-sm font-semibold">
               Telefone
               <input
                 value={phone}
                 onChange={(event) => setField('phone', event.target.value)}
                 placeholder="+55 11 99999-9999"
-                className="mt-2 h-12 w-full rounded-xl border border-border bg-input px-4 font-normal"
+                className="mt-2 h-11 w-full rounded-xl border border-border bg-input px-4 text-sm font-normal"
               />
             </label>
             {!editing && (
-              <label className="text-sm font-bold">
+              <label className="text-sm font-semibold">
                 Senha inicial
                 <input
                   type="password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="Mínimo 8 caracteres"
-                  className="mt-2 h-12 w-full rounded-xl border border-border bg-input px-4 font-normal"
+                  className="mt-2 h-11 w-full rounded-xl border border-border bg-input px-4 text-sm font-normal"
                 />
               </label>
             )}
@@ -821,13 +821,14 @@ function GavUserForm({ userId }: { userId?: string }) {
               currentRoleId={currentRoleId}
               currentProfile={currentProfile}
               disabled={isEditingSelf}
+              defaultPermissionsOpen={false}
             />
           ) : profilesQuery.isError ? (
             <p className="text-sm font-medium text-text-muted">
               Não foi possível carregar os perfis.{' '}
               <button
                 type="button"
-                className="font-bold text-primary underline"
+                className="font-semibold text-primary underline"
                 onClick={() => void profilesQuery.refetch()}
               >
                 Tentar de novo
@@ -856,6 +857,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                   canRevoke={isPagana && !isEditingSelf}
                   canAdd={!isEditingSelf}
                   isPagana={isPagana}
+                  defaultAddOpen={false}
                 />
                 {/* Conta de parceiro nem chega aqui: a API recusa o pedido dela com
                     `PARTNER_PERMISSIONS_FIXED`, como recusa a concessão. */}
@@ -864,12 +866,13 @@ function GavUserForm({ userId }: { userId?: string }) {
                     userId={userId!}
                     flags={gavPermissions}
                     profileFlags={profileFlags}
+                    defaultOpen={false}
                   />
                 )}
               </>
             )}
             {/* Só leitura: a revogação mora na seção de adicionais. */}
-            <UserGrantsHistory userId={userId!} />
+            <UserGrantsHistory userId={userId!} defaultOpen={false} />
           </section>
         )}
         <section className="rounded-2xl border border-border bg-card p-5 sm:p-8 min-w-0">
@@ -917,22 +920,24 @@ function GavUserForm({ userId }: { userId?: string }) {
                   type="button"
                   disabled={!membershipsReady || !companyId}
                   onClick={addCompany}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 h-11 font-bold text-white"
+                  className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Plus size={16} /> Adicionar
                 </button>
               </div>
               <fieldset
                 disabled={!membershipsReady || writeMutation.isPending}
-                className="mt-5 space-y-4"
+                className="mt-5 w-full min-w-0 space-y-3"
               >
                 {memberships.map((membership) => (
                   <div
                     key={membership.company.id}
-                    className="rounded-2xl border border-border p-4 min-w-0"
+                    className="w-full min-w-0 rounded-2xl border border-border bg-surface p-4"
                   >
                     <div className="flex items-center justify-between gap-3 min-w-0">
-                      <strong className="min-w-0 truncate">{membership.company.name}</strong>
+                      <strong className="min-w-0 truncate text-sm font-semibold">
+                        {membership.company.name}
+                      </strong>
                       {/* Excluir um vínculo já salvo é só do superadmin Pagana
                           (a API responde 403 SUPERADMIN_REQUIRED); um vínculo
                           ainda não salvo qualquer um desfaz. */}
@@ -940,7 +945,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                         <button
                           type="button"
                           aria-label={`Remover ${membership.company.name}`}
-                          className="shrink-0 text-text-muted hover:text-red-600"
+                          className="shrink-0 cursor-pointer text-text-muted transition-colors hover:text-red-600"
                           onClick={() =>
                             setMemberships((current) =>
                               current.filter((item) => item.company.id !== membership.company.id),
@@ -963,7 +968,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                       type="button"
                       disabled={!membership.active}
                       onClick={() => setUnitsForCompanyId(membership.company.id)}
-                      className="mt-3 text-sm font-bold text-primary"
+                      className="mt-3 cursor-pointer text-xs font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-45 dark:text-purple-300"
                     >
                       Escolher salas específicas
                     </button>
@@ -971,7 +976,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                       <button
                         type="button"
                         onClick={() => allowAllUnits(membership.company)}
-                        className="mt-3 ml-4 text-sm font-bold text-primary"
+                        className="mt-3 ml-4 cursor-pointer text-xs font-semibold text-primary hover:underline dark:text-purple-300"
                       >
                         Liberar todas as salas
                       </button>
@@ -988,7 +993,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                             ),
                           )
                         }
-                        className="mt-3 text-sm font-bold text-primary"
+                        className="mt-3 cursor-pointer text-xs font-semibold text-primary hover:underline dark:text-purple-300"
                       >
                         Reativar vínculo
                       </button>
@@ -1049,7 +1054,7 @@ function GavUserForm({ userId }: { userId?: string }) {
               </fieldset>
               <fieldset
                 disabled={!citiesReady || writeMutation.isPending}
-                className="mt-5 rounded-2xl border border-border bg-input/30 p-4"
+                className="mt-5 w-full min-w-0 rounded-2xl border border-border bg-surface p-4"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
@@ -1063,7 +1068,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                   <button
                     type="button"
                     onClick={() => setCityIds([])}
-                    className="rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-text-base transition-colors hover:border-primary hover:text-primary"
+                    className="w-full cursor-pointer rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-text-base transition-colors hover:border-primary hover:text-primary sm:w-auto dark:hover:border-purple-400/45 dark:hover:text-purple-200"
                   >
                     Usar cidades das salas
                   </button>
@@ -1074,16 +1079,16 @@ function GavUserForm({ userId }: { userId?: string }) {
                     {cityIds.map((cityId) => (
                       <span
                         key={cityId}
-                        className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary"
+                        className="inline-flex max-w-full items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary dark:border dark:border-purple-400/35 dark:bg-primary/25 dark:text-purple-100"
                       >
-                        {cityLabelById[cityId] ?? cityId}
+                        <span className="truncate">{cityLabelById[cityId] ?? cityId}</span>
                         <button
                           type="button"
                           aria-label={`Remover cidade ${cityLabelById[cityId] ?? cityId}`}
                           onClick={() =>
                             setCityIds((current) => current.filter((id) => id !== cityId))
                           }
-                          className="rounded-full text-primary hover:text-red-600"
+                          className="shrink-0 cursor-pointer rounded-full text-primary hover:text-red-500 dark:text-purple-200 dark:hover:text-red-400"
                         >
                           <X size={12} />
                         </button>
@@ -1093,12 +1098,12 @@ function GavUserForm({ userId }: { userId?: string }) {
                 )}
 
                 {availableCities.length > 0 && (
-                  <label className="mt-4 block text-xs font-bold text-text-muted">
+                  <label className="mt-4 block text-xs font-semibold text-text-muted">
                     Adicionar cidade das salas exibidas
                     <select
                       value=""
                       onChange={(event) => addExplicitCity(event.target.value)}
-                      className="mt-2 h-11 w-full rounded-xl border border-border bg-card px-3 text-sm font-normal text-text-base"
+                      className="mt-1.5 h-10 w-full rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
                     >
                       <option value="">Selecione uma cidade</option>
                       {availableCities.map((city) => (
@@ -1110,7 +1115,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                   </label>
                 )}
 
-                <label className="mt-4 block text-xs font-bold text-text-muted">
+                <label className="mt-4 block text-xs font-semibold text-text-muted">
                   IDs de cidades explícitas (fallback técnico)
                   <input
                     value={cityIdsDraft ?? cityIds.join(',')}
@@ -1126,7 +1131,7 @@ function GavUserForm({ userId }: { userId?: string }) {
                       commitCityIdsDraft()
                     }}
                     placeholder="Vazio = cidades das salas vinculadas"
-                    className="mt-2 h-11 w-full rounded-xl border border-border bg-card px-3 text-sm font-normal text-text-base"
+                    className="mt-1.5 h-10 w-full rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
                   />
                 </label>
               </fieldset>
@@ -1171,14 +1176,16 @@ function GavUserForm({ userId }: { userId?: string }) {
             temporaryPasswordReceivedAt={userQuery.dataUpdatedAt}
           />
         )}
-        {editing && userQuery.data && (
-          <ConvertUserButton key={`convert-${userQuery.data.id}`} user={userQuery.data} />
-        )}
-        <div className="flex justify-end">
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            {editing && userQuery.data && (
+              <ConvertUserButton key={`convert-${userQuery.data.id}`} user={userQuery.data} />
+            )}
+          </div>
           <button
             type="submit"
             disabled={writeMutation.isPending || (editing && !userQuery.data)}
-            className="rounded-xl bg-primary px-6 py-3 font-semibold text-white disabled:opacity-45"
+            className="w-full cursor-pointer rounded-xl bg-primary px-6 py-3 text-center text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
           >
             {writeMutation.isPending ? 'Salvando...' : 'Salvar usuário GAV'}
           </button>

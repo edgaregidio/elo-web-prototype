@@ -2,6 +2,7 @@ import type { PermissionProfile } from '../../features/profiles/types/profile.ty
 import type { TeamMember } from '../../features/team/types/team.types'
 import type { GrantRequest } from '../../features/users/api/grant-requests-api'
 import type { PermissionGrant, User } from '../../features/users/types/user.types'
+import { API_PERMISSION_CATALOG } from '../../test/permission-catalog.fixture'
 import { daysFromNowIso } from '../data/dates'
 import {
   matchesSearch,
@@ -46,7 +47,11 @@ export const usersHandlers: MockHandler = async ({
 
   // Profiles
   if (method === 'GET' && path === '/profiles') {
-    return jsonResponse(db.profiles)
+    const withCounts = db.profiles.map((p) => ({
+      ...p,
+      userCount: db.users.filter((u) => u.roleId === p.id).length,
+    }))
+    return jsonResponse(withCounts)
   }
   if (method === 'POST' && path === '/profiles') {
     const body = await parseJsonBody<Omit<PermissionProfile, 'id' | 'immutable'>>(init)
@@ -251,42 +256,82 @@ export const usersHandlers: MockHandler = async ({
   if (userGrantsMatch) {
     const userId = decodeURIComponent(userGrantsMatch[1])
     const permission = userGrantsMatch[2] ? decodeURIComponent(userGrantsMatch[2]) : null
+    const targetUser = db.users.find((u) => u.id === userId)
+    const targetProfile = targetUser
+      ? db.profiles.find((p) => p.id === targetUser.roleId)
+      : undefined
+    const profilePermSet = new Set(targetProfile?.permissions ?? [])
+
     if (method === 'GET' && !permission) {
       const status = searchParams.get('status')
-      const list = (db.userGrants[userId] ?? []).filter((g) => !status || g.status === status)
-      return jsonResponse(paginate(list, searchParams))
+      const createdFrom = searchParams.get('createdFrom')
+      const createdTo = searchParams.get('createdTo')
+      const fromMs = createdFrom ? Date.parse(createdFrom) : NaN
+      const toMs = createdTo ? Date.parse(createdTo) : NaN
+      const list = (db.userGrants[userId] ?? [])
+        .filter((g) => {
+          if (status && g.status !== status) return false
+          const createdMs = g.createdAt ? Date.parse(g.createdAt) : NaN
+          if (!Number.isNaN(fromMs) && (Number.isNaN(createdMs) || createdMs < fromMs)) return false
+          if (!Number.isNaN(toMs) && (Number.isNaN(createdMs) || createdMs >= toMs)) return false
+          return true
+        })
+        .map((g) => ({
+          ...g,
+          coveredByProfile: g.coveredByProfile || profilePermSet.has(g.permission),
+        }))
+      return jsonResponse(paginate(list, searchParams, 50))
     }
     if (method === 'POST' && !permission) {
       const body = await parseJsonBody<{ permissions?: string[]; expiresAt?: string }>(init)
       const now = new Date().toISOString()
-      const created: PermissionGrant[] = (body.permissions ?? []).map((perm) => ({
-        id: `grant-${++db.nextId}`,
-        permission: perm,
-        channel: 'web',
-        effective: true,
-        expiresAt: body.expiresAt ?? null,
-        grantedVia: 'manual',
-        grantedBy: currentUserId ?? 'usr-admin-01',
-        grantedByName: 'Edgar Silva (Admin GAV)',
-        createdAt: now,
-        status: 'ACTIVE',
-        revokedAt: null,
-        revokedBy: null,
-        origin: { kind: 'manual' },
-        coveredByProfile: false,
-      }))
+      const caller = db.users.find((u) => u.id === currentUserId)
+      const callerName = caller?.name ?? 'Edgar Silva (Admin GAV)'
+      const created: PermissionGrant[] = (body.permissions ?? []).map((perm) => {
+        const def = API_PERMISSION_CATALOG.find((p) => p.name === perm)
+        return {
+          id: `grant-${++db.nextId}`,
+          permission: perm,
+          channel: def?.channel ?? 'web',
+          effective: true,
+          expiresAt: body.expiresAt ?? null,
+          grantedVia: 'manual',
+          grantedBy: currentUserId ?? 'usr-admin-01',
+          grantedByName: callerName,
+          createdAt: now,
+          status: 'ACTIVE',
+          revokedAt: null,
+          revokedBy: null,
+          origin: { kind: 'manual' },
+          coveredByProfile: profilePermSet.has(perm),
+        }
+      })
       db.userGrants[userId] = [...created, ...(db.userGrants[userId] ?? [])]
+      if (targetUser) {
+        const activePerms = new Set(
+          db.userGrants[userId].filter((g) => g.status === 'ACTIVE').map((g) => g.permission),
+        )
+        targetUser.additionalPermissions = [...activePerms]
+      }
       return jsonResponse(created, 201)
     }
     if (method === 'DELETE' && permission) {
       const list = db.userGrants[userId] ?? []
+      let found = false
       for (const g of list) {
-        if (g.permission === permission && g.status === 'ACTIVE') {
+        if (g.permission === permission && (g.status === 'ACTIVE' || g.status === 'EXPIRED')) {
           g.status = 'REVOKED'
           g.revokedAt = new Date().toISOString()
           g.revokedBy = currentUserId ?? 'usr-admin-01'
           g.effective = false
+          found = true
         }
+      }
+      if (!found) return errorResponse(404, 'Concessão não encontrada')
+      if (targetUser) {
+        targetUser.additionalPermissions = list
+          .filter((g) => g.status === 'ACTIVE')
+          .map((g) => g.permission)
       }
       return noContentResponse()
     }

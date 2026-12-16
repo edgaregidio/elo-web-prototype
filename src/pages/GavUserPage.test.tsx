@@ -117,7 +117,15 @@ function grantsPage(items: PermissionGrant[]): PageResult<PermissionGrant> {
 }
 
 /** O seletor de adicionais (o pedido temporário também tem caixas de seleção). */
+async function openAddAdditionalForm() {
+  const toggle = await screen.findByRole('button', { name: /Adicionar permissão/i })
+  if (toggle.getAttribute('aria-expanded') === 'false') {
+    fireEvent.click(toggle)
+  }
+}
+
 async function additionalBox(name: RegExp) {
+  await openAddAdditionalForm()
   const group = await screen.findByRole('group', { name: 'Permissões a adicionar' })
   return within(group).findByRole('checkbox', { name })
 }
@@ -1774,6 +1782,7 @@ describe('GavUserPage — perfil governa o usuário (PP-367)', () => {
     renderPage()
     const select = await screen.findByRole('combobox', { name: 'Perfil' })
     await waitFor(() => expect(select).toHaveValue('role-gav'))
+    fireEvent.click(screen.getByRole('button', { name: /Permissões do perfil/i }))
     expect(
       await screen.findByText('Gerenciar usuários', { selector: 'li span' }),
     ).toBeInTheDocument()
@@ -1991,6 +2000,7 @@ describe('GavUserPage — permissões adicionais e troca de perfil (PP-370, PP-5
       )
       renderPage()
       await screen.findByTestId('additional-row')
+      await openAddAdditionalForm()
       fireEvent.change(screen.getByLabelText('Válida até'), {
         target: { value: '2099-01-01T00:00' },
       })
@@ -2037,6 +2047,7 @@ describe('GavUserPage — permissões adicionais e troca de perfil (PP-370, PP-5
       )
       renderPage()
       await waitFor(() => expect(screen.getAllByTestId('additional-row')).toHaveLength(2))
+      await openAddAdditionalForm()
       fireEvent.change(screen.getByLabelText('Válida até'), {
         target: { value: '2099-01-01T00:00' },
       })

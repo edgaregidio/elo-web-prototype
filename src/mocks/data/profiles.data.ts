@@ -5,55 +5,96 @@ import { API_PERMISSION_CATALOG } from '../../test/permission-catalog.fixture'
 // em `NAV_ITEMS` e `ROUTE_PERMISSIONS` para liberar todas as telas do portal.
 export const ALL_ACTIVE_PERMISSIONS: string[] = API_PERMISSION_CATALOG.map((p) => p.name)
 
+// Perfil Administrativo (Central GAV) — espelho do perfil de produção (23 permissões).
+// Deixa de fora propositalmente algumas permissões de validação/TSE/vínculos para
+// permitir testar concessões adicionais em "Adicionar permissão".
+export const ADMIN_GAV_PROFILE_PERMISSIONS: string[] = [
+  'canReadQrCodeAndCode',
+  'canGenerateCorporateGifts',
+  'canIssueVouchers',
+  'canViewDetailedStatement',
+  'canCancelVouchers',
+  'canRegisterManualException',
+  'canAdjudicateExceptions',
+  'canViewPartnerStatementPage',
+  'canReviewStatements',
+  'canManageStatementWindows',
+  'canViewMonthlyHistory',
+  'canManageMasterData',
+  'canViewCompanyStructure',
+  'canManageUsers',
+  'canSetUserPasswords',
+  'canRequirePasswordChange',
+  'canViewAudit',
+  'canViewSecurityEvents',
+  'canApproveGrantRequests',
+  'canViewTenantWideStatements',
+]
+
+// Supervisor de sala (cópia Administrativo)
+export const SUPERVISOR_PERMISSIONS: string[] = [
+  'canReadQrCodeAndCode',
+  'canGenerateCorporateGifts',
+  'canIssueVouchers',
+  'canViewDetailedStatement',
+  'canCancelVouchers',
+  'canRegisterManualException',
+  'canAdjudicateExceptions',
+  'canViewPartnerStatementPage',
+  'canReviewStatements',
+  'canViewMonthlyHistory',
+  'canManageMasterData',
+  'canViewCompanyStructure',
+  'canManageUsers',
+  'canSetUserPasswords',
+  'canRequirePasswordChange',
+  'canViewAudit',
+  'canViewSecurityEvents',
+]
+
+// Analista — Equipe de sala (cópia Operacional)
+export const ANALISTA_PERMISSIONS: string[] = [
+  'canReadQrCodeAndCode',
+  'canGenerateCorporateGifts',
+  'canIssueVouchers',
+  'canViewDetailedStatement',
+  'canRegisterManualException',
+  'canViewMonthlyHistory',
+  'canViewCompanyStructure',
+]
+
+// Operacional Administrativo — Emite vouchers sem acessar totais financeiros
+export const OPERACIONAL_ADM_PERMISSIONS: string[] = [
+  'canReadQrCodeAndCode',
+  'canGenerateCorporateGifts',
+  'canIssueVouchers',
+  'canRegisterManualException',
+  'canManageMasterData',
+  'canViewCompanyStructure',
+]
+
+// Financeiro — Cuida de extratos e revisão de notas fiscais
 export const FINANCE_PERMISSIONS: string[] = [
-  'dashboard.view',
-  'voucher.view',
-  'voucher.viewTotals',
-  'voucher.export',
-  'statement.view',
-  'statement.export',
-  'statement.review',
-  'statement.markPaid',
-  'statement.manageWindows',
-  'statement.viewTenantWide',
-  'partnerAccount.view',
-  'partnerAccount.export',
-  'partnerAccount.adjust',
-  'exception.view',
-  'exception.adjudicate',
-  'establishment.view',
-  'company.view',
-  // Legadas usadas nos menus e guardas de rota
   'canReadQrCodeAndCode',
   'canViewMonthlyHistory',
+  'canViewPartnerStatementPage',
   'canReviewStatements',
   'canViewDetailedStatement',
   'canManageStatementWindows',
-  'canViewTenantWideStatements',
   'canAdjudicateExceptions',
   'canViewCompanyStructure',
 ]
 
+// Assistente de contratos — Equipe de sala (cópia Operacional)
+export const ASSISTENTE_CONTRATOS_PERMISSIONS: string[] = [
+  'canReadQrCodeAndCode',
+  'canIssueVouchers',
+  'canGenerateCorporateGifts',
+  'canRegisterManualException',
+]
+
+// Administrador do Parceiro — Administra a operação do próprio estabelecimento
 export const PARTNER_MANAGER_PERMISSIONS: string[] = [
-  'dashboard.view',
-  'voucher.view',
-  'voucher.viewTotals',
-  'validation.consume',
-  'validation.consumeByCode',
-  'statement.view',
-  'statement.attach',
-  'statement.export',
-  'partnerAccount.view',
-  'partnerAccount.export',
-  'exception.view',
-  'exception.create',
-  'user.view',
-  'user.create',
-  'user.update',
-  'user.deactivate',
-  'user.resetPassword',
-  'user.requirePasswordChange',
-  // Legadas usadas na área do parceiro
   'canReadQrCodeAndCode',
   'canViewMonthlyHistory',
   'canViewPartnerStatementPage',
@@ -66,36 +107,61 @@ export const PARTNER_MANAGER_PERMISSIONS: string[] = [
   'canRequirePasswordChange',
 ]
 
+// Operador de Balcão — Atende no balcão: valida vales, consulta código e QR e registra exceções
 export const PARTNER_OPERATOR_PERMISSIONS: string[] = [
-  'voucher.view',
-  'validation.consume',
-  'validation.consumeByCode',
-  'exception.view',
-  'exception.create',
-  // Legadas
   'canReadQrCodeAndCode',
   'canValidateVouchers',
   'canConsumeByCode',
   'canRegisterManualException',
 ]
 
+// FINANCEIRO DO PARCEIRO — Acesso a extratos, resumos e fechamento
+export const PARTNER_FINANCE_PERMISSIONS: string[] = [
+  'canReadQrCodeAndCode',
+  'canViewMonthlyHistory',
+  'canViewPartnerStatementPage',
+  'canAttachFilesToGav',
+]
+
 export const INITIAL_PROFILES: PermissionProfile[] = [
   {
     id: 'prof-admin-gav',
-    name: 'ADMIN_GAV',
-    label: 'Administrador GAV',
-    description: 'Acesso completo a todas as operações da central GAV e gestão do sistema.',
+    name: 'ADMINISTRATIVO',
+    label: 'Administrativo',
+    description: 'Administra a operação central da GAV.',
     kind: 'gav',
-    immutable: true,
-    permissions: ALL_ACTIVE_PERMISSIONS,
-    restricted: true,
+    immutable: false,
+    permissions: ADMIN_GAV_PROFILE_PERMISSIONS,
+    restricted: false,
     userCount: 2,
   },
   {
+    id: 'prof-analista',
+    name: 'ANALISTA',
+    label: 'Analista',
+    description: 'Equipe de sala (cópia Operacional)',
+    kind: 'gav',
+    immutable: false,
+    permissions: ANALISTA_PERMISSIONS,
+    restricted: false,
+    userCount: 1,
+  },
+  {
+    id: 'prof-assistente-contratos',
+    name: 'ASSISTENTE_CONTRATOS',
+    label: 'Assistente de contratos',
+    description: 'Equipe de sala (cópia Operacional)',
+    kind: 'gav',
+    immutable: false,
+    permissions: ASSISTENTE_CONTRATOS_PERMISSIONS,
+    restricted: false,
+    userCount: 1,
+  },
+  {
     id: 'prof-financeiro',
-    name: 'FINANCEIRO_GAV',
-    label: 'Analista Financeiro',
-    description: 'Revisão de extratos, pagamentos, conta corrente de parceiros e relatórios.',
+    name: 'FINANCEIRO',
+    label: 'Financeiro',
+    description: 'Cuida de extratos e revisão de notas fiscais.',
     kind: 'gav',
     immutable: false,
     permissions: FINANCE_PERMISSIONS,
@@ -103,10 +169,33 @@ export const INITIAL_PROFILES: PermissionProfile[] = [
     userCount: 1,
   },
   {
+    id: 'prof-parceiro-financeiro',
+    name: 'FINANCEIRO_DO_PARCEIRO',
+    label: 'FINANCEIRO DO PARCEIRO',
+    description: 'Financeiro, tendo acesso a extratos, resumos e fechamento.',
+    kind: 'partner',
+    immutable: true,
+    permissions: PARTNER_FINANCE_PERMISSIONS,
+    restricted: false,
+    userCount: 1,
+  },
+  {
+    id: 'prof-operacional-adm',
+    name: 'OPERACIONAL_ADMINISTRATIVO',
+    label: 'Operacional Administrativo',
+    description: 'Emite vouchers sem acessar totais financeiros.',
+    kind: 'gav',
+    immutable: false,
+    permissions: OPERACIONAL_ADM_PERMISSIONS,
+    restricted: false,
+    userCount: 1,
+  },
+  {
     id: 'prof-parceiro-gestor',
-    name: 'PARCEIRO_GESTOR',
-    label: 'Gestor do Parceiro',
-    description: 'Validação de vouchers, envio de notas fiscais, extratos e gestão da equipe local.',
+    name: 'ADMINISTRADOR_PARCEIRO',
+    label: 'Administrador do Parceiro',
+    description:
+      'Administra a operação do próprio estabelecimento: usuários, vales, extratos e exceções.',
     kind: 'partner',
     immutable: true,
     permissions: PARTNER_MANAGER_PERMISSIONS,
@@ -115,13 +204,25 @@ export const INITIAL_PROFILES: PermissionProfile[] = [
   },
   {
     id: 'prof-parceiro-operador',
-    name: 'PARCEIRO_OPERADOR',
-    label: 'Operador de Caixa',
-    description: 'Leitura e baixa de vouchers no atendimento ao cliente.',
+    name: 'OPERADOR_BALCAO',
+    label: 'Operador de Balcão',
+    description:
+      'Atende no balcão: valida vales, consulta código e QR e registra exceções manuais. Não vê totais financeiros.',
     kind: 'partner',
-    immutable: false,
+    immutable: true,
     permissions: PARTNER_OPERATOR_PERMISSIONS,
     restricted: false,
     userCount: 2,
+  },
+  {
+    id: 'prof-supervisor',
+    name: 'SUPERVISOR',
+    label: 'Supervisor',
+    description: 'Supervisor de sala (cópia Administrativo)',
+    kind: 'gav',
+    immutable: false,
+    permissions: SUPERVISOR_PERMISSIONS,
+    restricted: false,
+    userCount: 1,
   },
 ]

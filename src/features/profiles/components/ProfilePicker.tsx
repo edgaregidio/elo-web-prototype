@@ -189,14 +189,14 @@ export function ProfilePicker({
                   className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
                     permissionsOpen
                       ? 'bg-primary text-white'
-                      : 'bg-primary/10 text-primary group-hover:bg-primary/15'
+                      : 'bg-primary/10 text-primary group-hover:bg-primary/15 dark:bg-primary/25 dark:text-purple-200'
                   }`}
                 >
                   <Shield size={14} />
                 </span>
                 <h3 className="text-sm font-semibold text-text-base">Permissões do perfil</h3>
                 {selected.permissions !== undefined && (
-                  <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                  <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary dark:border dark:border-purple-400/30 dark:bg-primary/25 dark:text-purple-200">
                     {selected.permissions.length}{' '}
                     {selected.permissions.length === 1 ? 'permissão' : 'permissões'}
                   </span>
@@ -214,8 +214,8 @@ export function ProfilePicker({
             <span
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 permissionsOpen
-                  ? 'border-primary/35 bg-surface text-primary'
-                  : 'border-primary/30 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white'
+                  ? 'border-primary/35 bg-surface text-primary dark:border-purple-400/45 dark:bg-primary/25 dark:text-purple-100'
+                  : 'border-primary/30 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:group-hover:border-primary dark:group-hover:bg-primary dark:group-hover:text-white'
               }`}
             >
               {permissionsOpen ? 'Ocultar' : 'Ver permissões'}

@@ -137,7 +137,7 @@ export function GrantRequestForm({
             className={`flex size-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${
               open
                 ? 'border-primary bg-primary text-white'
-                : 'border-border/70 bg-card text-text-muted group-hover:border-primary/30 group-hover:text-primary'
+                : 'border-border/70 bg-card text-text-muted group-hover:border-primary/30 group-hover:text-primary dark:group-hover:border-purple-400/40 dark:group-hover:text-purple-200'
             }`}
           >
             <Send size={13} />
@@ -148,7 +148,7 @@ export function GrantRequestForm({
                 Solicitar permissão temporária
               </h3>
               {chosen.length > 0 && (
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary dark:border dark:border-purple-400/30 dark:bg-primary/25 dark:text-purple-100">
                   {chosen.length} {chosen.length === 1 ? 'selecionada' : 'selecionadas'}
                 </span>
               )}
@@ -161,8 +161,8 @@ export function GrantRequestForm({
         <span
           className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
             open
-              ? 'border-primary/35 bg-surface text-primary'
-              : 'border-primary/30 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white'
+              ? 'border-primary/35 bg-surface text-primary dark:border-purple-400/45 dark:bg-primary/25 dark:text-purple-100'
+              : 'border-primary/30 bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:group-hover:border-primary dark:group-hover:bg-primary dark:group-hover:text-white'
           }`}
         >
           {open ? 'Ocultar' : 'Solicitar'}

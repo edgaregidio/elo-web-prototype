@@ -250,7 +250,7 @@ export function AdditionalPermissionsSection({
             <button
               type="button"
               onClick={toggleAllGroups}
-              className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-primary/35 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-white"
+              className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-primary/35 bg-primary/10 px-3.5 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-white dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:hover:border-primary dark:hover:bg-primary dark:hover:text-white"
             >
               {allCollapsed ? <ChevronsUpDown size={14} /> : <ChevronsDownUp size={14} />}
               {allCollapsed ? 'Expandir grupos' : 'Recolher grupos'}
@@ -318,8 +318,8 @@ export function AdditionalPermissionsSection({
                     title={group.description}
                     className={`group flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-left transition-colors ${
                       isCollapsed
-                        ? 'bg-card hover:bg-primary/[0.06]'
-                        : 'bg-primary/[0.06] hover:bg-primary/[0.09]'
+                        ? 'bg-card hover:bg-primary/[0.06] dark:hover:bg-primary/15'
+                        : 'bg-primary/[0.06] hover:bg-primary/[0.09] dark:bg-primary/15 dark:hover:bg-primary/20'
                     }`}
                   >
                     <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-text-base">
@@ -327,8 +327,8 @@ export function AdditionalPermissionsSection({
                         size={14}
                         className={`shrink-0 transition-transform duration-150 ${
                           isCollapsed
-                            ? 'text-text-muted group-hover:text-primary'
-                            : 'rotate-90 text-primary'
+                            ? 'text-text-muted group-hover:text-primary dark:group-hover:text-purple-200'
+                            : 'rotate-90 text-primary dark:text-purple-200'
                         }`}
                       />
                       {group.label}
@@ -336,7 +336,7 @@ export function AdditionalPermissionsSection({
                         className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                           isCollapsed
                             ? 'border-border bg-surface text-text-muted'
-                            : 'border-primary/25 bg-surface text-primary'
+                            : 'border-primary/25 bg-surface text-primary dark:border-purple-400/35 dark:bg-primary/25 dark:text-purple-100'
                         }`}
                       >
                         {groupRows.length}
@@ -345,8 +345,8 @@ export function AdditionalPermissionsSection({
                     <span
                       className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                         isCollapsed
-                          ? 'border-border bg-surface text-text-muted group-hover:border-primary/35 group-hover:text-primary'
-                          : 'border-primary/25 bg-surface text-primary'
+                          ? 'border-border bg-surface text-text-muted group-hover:border-primary/35 group-hover:text-primary dark:group-hover:border-purple-400/40 dark:group-hover:bg-primary/25 dark:group-hover:text-purple-100'
+                          : 'border-primary/25 bg-surface text-primary dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100'
                       }`}
                     >
                       {isCollapsed ? 'Expandir' : 'Recolher'}

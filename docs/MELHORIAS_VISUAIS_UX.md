@@ -179,6 +179,7 @@
   - **Sub-itens (grupos expandidos):** substituído `pl-8` solto por contêiner com linha guia vertical sutil (`ml-4 mt-0.5 border-l border-border pl-2.5`) e padding `px-2.5 py-1.5`.
   - **Item ativo flat:** removida a sombra pesada `shadow-lg shadow-primary/20`, mantendo `bg-primary text-white`.
   - **Badges de contagem:** refinados para `min-w-[18px] px-1.5 py-0.5 text-[10px] leading-none text-center`.
+  - **Destaque de grupo ativo:** o cabeçalho do grupo só recebe destaque roxo (`bg-primary/10 font-semibold text-primary`) quando está **aberto** (`active && open`); quando fechado, mantém o estado neutro.
 
 ---
 

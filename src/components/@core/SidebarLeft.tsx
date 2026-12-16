@@ -127,7 +127,7 @@ function SidebarNavGroup({
         title={isRetracted ? entry.label : undefined}
         className={`relative flex w-full cursor-pointer items-center rounded-xl px-3 py-2 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card
           ${isRetracted ? 'lg:justify-center' : 'justify-between gap-2.5'}
-          ${active ? 'bg-primary/10 font-semibold text-primary' : 'font-medium text-text-muted hover:bg-primary/10 hover:text-primary'}
+          ${active && open ? 'bg-primary/10 font-semibold text-primary' : 'font-medium text-text-muted hover:bg-primary/10 hover:text-primary'}
         `}
       >
         <span className={`flex min-w-0 items-center ${isRetracted ? '' : 'gap-2.5'}`}>

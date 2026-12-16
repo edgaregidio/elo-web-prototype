@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { Menu as MenuIcon, RefreshCw } from 'lucide-react'
+// import { useState } from 'react'
+// import { useQueryClient } from '@tanstack/react-query'
+// import { Menu as MenuIcon, RefreshCw } from 'lucide-react'
+import { Menu as MenuIcon } from 'lucide-react'
 import { AccountMenu } from './AccountMenu'
 import { ThemeToggleButton } from './ThemeToggleButton'
 import { GlobalSearch } from './GlobalSearch'
@@ -14,11 +15,9 @@ interface NavbarProps {
 }
 
 export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
+  /* Botão de reload desativado temporariamente (mantido comentado para decisão futura):
   const queryClient = useQueryClient()
   const [isRefreshing, setIsRefreshing] = useState(false)
-  // No celular a busca expandida toma a linha do cabeçalho e o ContextBar se
-  // esconde até ela recolher, em vez de ser espremido a 0 px (I2, PP-98).
-  const [isSearchExpanded, setIsSearchExpanded] = useState(false)
 
   const handleRefresh = async () => {
     setIsRefreshing(true)
@@ -36,31 +35,31 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
       }, 500)
     }
   }
+  */
 
   return (
-    <nav className="h-20 bg-page/80 backdrop-blur-md border-b border-border px-4 sm:px-6 md:px-10 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30">
-      <div
-        className={`flex items-center gap-2 sm:gap-4 min-w-0 ${isSearchExpanded ? 'flex-none sm:flex-1' : 'flex-1'}`}
-      >
-        <button onClick={toggleMobile} className="lg:hidden p-2 hover:bg-card rounded-lg">
-          <MenuIcon size={24} />
+    <nav className="h-16 sm:h-20 bg-page/80 backdrop-blur-md border-b border-border px-4 sm:px-6 xl:px-10 flex items-center justify-between gap-3 sticky top-0 z-30">
+      <div className="flex items-center gap-2 sm:gap-4 min-w-0 xl:flex-1">
+        <button
+          type="button"
+          onClick={toggleMobile}
+          aria-label="Abrir menu"
+          className="lg:hidden p-2 hover:bg-card rounded-xl text-text-base cursor-pointer"
+        >
+          <MenuIcon size={22} />
         </button>
 
-        {/* Contexto de trabalho (empresa/sala/período — PR 2). */}
-        <div
-          data-slot="context"
-          className={`flex-1 min-w-0 ${isSearchExpanded ? 'hidden sm:block' : ''}`}
-        >
+        {/* Contexto de trabalho (empresa/sala/período): no desktop fica na Navbar;
+            em mobile e tablet (< xl) vai para o rodapé da Sidebar. */}
+        <div data-slot="context" className="hidden xl:block flex-1 min-w-0">
           <ContextBar />
         </div>
       </div>
 
-      <div
-        className={`flex items-center gap-2 sm:gap-3 md:gap-6 ${isSearchExpanded ? 'flex-1 min-w-0 sm:flex-none' : ''}`}
-      >
-        <GlobalSearch onExpandedChange={setIsSearchExpanded} />
+      <div className="flex flex-1 xl:flex-none items-center justify-end gap-2.5 sm:gap-3 min-w-0">
+        <GlobalSearch />
 
-        {/* Botão de Refresh para recarregar as requisições ativas da tela atual */}
+        {/* Botão de Refresh comentado temporariamente conforme definição de UX:
         <button
           type="button"
           onClick={handleRefresh}
@@ -69,10 +68,14 @@ export function Navbar({ toggleMobile, theme, toggleTheme }: NavbarProps) {
         >
           <RefreshCw size={20} className={isRefreshing ? 'animate-spin text-primary' : ''} />
         </button>
+        */}
 
-        <ThemeToggleButton theme={theme} toggleTheme={toggleTheme} />
-        {/* O sino da caixa de notificações (PP-91). */}
-        <NotificationBell />
+        {/* Tema e Notificações ficam na Navbar apenas em desktop (xl+);
+            em mobile e tablet (< xl) ficam no rodapé da Sidebar. */}
+        <div className="hidden xl:flex items-center gap-3">
+          <ThemeToggleButton theme={theme} toggleTheme={toggleTheme} />
+          <NotificationBell />
+        </div>
 
         <AccountMenu theme={theme} toggleTheme={toggleTheme} />
       </div>

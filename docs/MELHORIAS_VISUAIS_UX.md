@@ -32,6 +32,7 @@
 | 07 | Refinamento da Sidebar (`SidebarLeft`) — Proporção, Densidade, Tipografia e Linha Guia | Concluído | `src/components/@core/SidebarLeft.tsx` |
 | 08 | Simplificação da Navegação Lateral — Remover Submenus Redundantes (`Vouchers`, `Consultar`, `Parceiros`) | Concluído | `src/components/@core/nav-items.ts`, `src/components/@core/nav-items.test.ts` |
 | 09 | Polimento do Tema Dark — Token de Elevação (`--color-surface`) sem Alterar o Tema Light | Concluído | `src/index.css` + 64 arquivos de tabelas, sub-cards, chips e botões internos |
+| 10 | Responsividade da Navbar e Sidebar (Mobile, Tablet/iPad e Desktop) | Concluído | `Navbar.tsx`, `GlobalSearch.tsx`, `SidebarLeft.tsx`, `DefaultLayout.tsx`, `ContextBar.tsx` |
 
 ---
 
@@ -205,6 +206,23 @@
       - `--color-input: #222229` (inputs e textareas)
       - `--color-border: #2c2c35` (bordas limpas)
   - Substituído `bg-page` por `bg-surface` em **64 arquivos** de tabelas, sub-cards, chips e botões internos (mantendo `bg-page` exclusivamente nos layouts raiz de página).
+
+---
+
+### Etapa 10 — Responsividade da Navbar e Sidebar (Mobile, Tablet/iPad e Desktop)
+- **Data:** 16/12/2026
+- **Diagnóstico:** Em celulares (`< 1024px`) e tablets/iPads (`1024px–1279px`), os 3 seletores do `ContextBar` (Empresa, Salas e Data) quebravam em múltiplas linhas e vazavam da altura fixa da `Navbar`, além de disputar espaço com a busca recolhida, tema, notificações e reload.
+- **Alterações aplicadas:**
+  1. **`Navbar.tsx` (limpa em 1 linha em qualquer resolução):**
+     - **Mobile & Tablet (`< xl` / `< 1280px`):** exibe apenas `[Menu Hambúrguer (< lg)]` — `[Campo de Busca sempre aberto]` — `[Avatar do Usuário]`.
+     - **Desktop (`xl+` / `>= 1280px`):** mantém `[ContextBar]` — `[Busca]` — `[Tema]` — `[Notificações]` — `[Avatar]`.
+     - **Botão de Reload (`RefreshCw`):** **comentado** (sem excluir) no `Navbar.tsx` até decisão final de produto.
+  2. **`GlobalSearch.tsx`:** campo de busca sempre aberto inline também no mobile e tablet (`flex-1 min-w-0`), sem exigir clique prévio no botão de lupa.
+  3. **`ContextBar.tsx`:** adicionada variante `layout="stacked"` (seletores em largura total `w-full` com fundo `bg-surface`) para uso dentro da sidebar.
+  4. **`SidebarLeft.tsx` e `DefaultLayout.tsx`:** abaixo da lista de menus (visível em `< xl`, ou seja, no menu hambúrguer mobile e no rodapé da sidebar em tablets/iPads), adicionada seção separada por divisor (`border-t border-border`) contendo:
+     - **Tema** (alternar claro/escuro);
+     - **Notificações** (atalho direto para `/notificacoes` com o mesmo contador roxo `useUnreadCount()`);
+     - **Filtros de contexto** (`ContextBar layout="stacked"` — Empresa, Salas e Data).
 
 ---
 

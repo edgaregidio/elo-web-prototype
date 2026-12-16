@@ -288,16 +288,22 @@ function PeriodSelector() {
 }
 
 /**
- * Os três seletores do contexto de trabalho (empresa, sala, período) no
- * slot reservado do `Navbar`. `flex-wrap` deixa os seletores que não cabem
- * numa linha caírem para a seguinte — mas o cabeçalho tem altura fixa (h-20),
- * então só cabem DUAS linhas (medido a 360 px: empresa + período ocupam
- * ~76 px de 80). Com os três seletores empilhados o conteúdo vazava do
- * cabeçalho; por isso, abaixo de sm, o aviso desabilitado de sala some, a
- * empresa trunca numa linha e os gatilhos ficam mais compactos. Um seletor a
- * mais no celular precisa de outro desenho (ex.: botão compacto com painel).
+ * Os três seletores do contexto de trabalho (empresa, sala, período).
+ * - `layout="inline"` (padrão): usado na Navbar em desktop (`xl+`).
+ * - `layout="stacked"`: usado no rodapé da Sidebar em mobile e tablet (`< xl`),
+ *   com seletores empilhados em largura total para nunca quebrar a Navbar.
  */
-export function ContextBar() {
+export function ContextBar({ layout = 'inline' }: { layout?: 'inline' | 'stacked' }) {
+  if (layout === 'stacked') {
+    return (
+      <div className="flex flex-col gap-2 [&_button]:w-full [&_button]:justify-between [&_button]:bg-surface [&_label]:w-full [&_label]:justify-between [&_label]:bg-surface [&_input]:flex-1">
+        <CompanySelector />
+        <UnitSelector />
+        <PeriodSelector />
+      </div>
+    )
+  }
+
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <CompanySelector />

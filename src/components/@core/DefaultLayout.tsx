@@ -42,7 +42,12 @@ export function DefaultLayout({ bare = false }: { bare?: boolean }) {
   return (
     <WorkContextProvider>
       <div className="flex h-screen overflow-hidden bg-page transition-colors duration-300">
-        {!bare && (partnerArea ? <PartnerShell {...menuProps} /> : <SidebarLeft {...menuProps} />)}
+        {!bare &&
+          (partnerArea ? (
+            <PartnerShell {...menuProps} />
+          ) : (
+            <SidebarLeft {...menuProps} theme={theme} toggleTheme={toggleTheme} />
+          ))}
 
         <div className="flex-1 flex flex-col min-w-0">
           {!bare &&

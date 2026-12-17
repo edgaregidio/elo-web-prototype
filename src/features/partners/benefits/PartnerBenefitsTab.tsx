@@ -35,7 +35,7 @@ export function PartnerBenefitsTab({ partnerId }: { partnerId: string }) {
         // mesmo espírito do que a coluna de ações é nas demais.
         meta: { sortKey: 'name', essential: true, cardRole: 'title' },
         cell: ({ row }) => (
-          <TruncatedText value={row.original.name} className="text-sm font-bold text-text-base" />
+          <TruncatedText value={row.original.name} className="text-sm font-semibold text-text-base" />
         ),
       },
       {

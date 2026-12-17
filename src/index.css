@@ -13,6 +13,7 @@
   --color-text-muted: #6b7280;
   --color-primary: #820ad1;
   --color-primary-hover: #9b36e0;
+  --color-primary-text: #820ad1;
   --color-border: #e2e5ea;
   --color-input: #ffffff;
 
@@ -39,6 +40,7 @@
   --color-text-muted: #a3a3a3;
   --color-primary: #820ad1;
   --color-primary-hover: #6a08aa;
+  --color-primary-text: #c084fc;
   --color-border: #2c2c35;
   --color-input: #222229;
   --color-quantitative: #38bdf8;
@@ -57,6 +59,23 @@
  */
 .paper-surface {
   --color-quantitative: #0369a1;
+}
+
+/*
+ * Contraste global de texto/ícone roxo no Modo Dark (Design System):
+ * `#820ad1` funciona muito bem em fundos preenchidos (`bg-primary text-white`) e no Light,
+ * mas sobre fundos escuros (`#0b0b0e` / `#141418` / `#1c1c22`) tem contraste baixo (~2.6:1).
+ * Esta regra eleva automaticamente `.text-primary` em todas as telas para lavanda legível
+ * (`#c084fc`, contraste ~7:1 WCAG AA/AAA), preservando botões preenchidos e overrides `dark:text-*`.
+ */
+.dark .text-primary:not(.bg-primary):not([class*='dark:text-']) {
+  color: var(--color-primary-text);
+}
+.dark .hover\:text-primary:hover:not(.bg-primary):not([class*='dark:hover:text-']) {
+  color: var(--color-primary-text);
+}
+.dark .border-primary:not(.bg-primary):not([class*='dark:border-']) {
+  border-color: var(--color-primary-text);
 }
 
 @layer base {

@@ -111,7 +111,7 @@ const VOUCHER_COLUMNS: ConsumedVoucherColumn[] = [
   { id: 'benefit', label: 'Benefício' },
 ]
 
-const CARD_CLASS = 'rounded-[28px] border border-border bg-card'
+const CARD_CLASS = 'rounded-2xl border border-border bg-card'
 
 function Amount({ label, cents, strong }: { label: string; cents: number; strong?: boolean }) {
   return (
@@ -575,10 +575,10 @@ function StatementMonthView({
                         <Link
                           to={statementPagePath(establishmentId, period, s.id)}
                           aria-current={isCurrent ? 'page' : undefined}
-                          className={`inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                          className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                             isCurrent
-                              ? 'border-primary bg-primary/10 text-primary'
-                              : 'border-border text-text-base hover:border-primary hover:text-primary'
+                              ? 'border-primary/40 bg-primary/10 text-primary dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100'
+                              : 'border-border bg-surface text-text-base hover:border-primary hover:text-primary'
                           }`}
                         >
                           {s.salesUnit?.name ?? NO_SALES_UNIT_LABEL}
@@ -614,12 +614,12 @@ function StatementMonthView({
                         type="button"
                         onClick={() => void handleExport(format)}
                         disabled={exporting !== null}
-                        className="inline-flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-semibold text-text-base hover:border-primary hover:text-primary transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         {exporting === format ? (
-                          <Loader2 size={18} className="animate-spin" />
+                          <Loader2 size={15} className="animate-spin" />
                         ) : (
-                          <Download size={18} />
+                          <Download size={15} />
                         )}
                         {exporting === format ? 'Gerando...' : label}
                       </button>
@@ -643,9 +643,9 @@ function StatementMonthView({
       {readError && (
         <div
           role="alert"
-          className="rounded-[28px] border border-border bg-card p-10 text-center"
+          className="rounded-2xl border border-border bg-card p-10 text-center"
         >
-          <p className="text-sm font-bold text-red-500">{readError}</p>
+          <p className="text-sm font-semibold text-red-500">{readError}</p>
           <button
             type="button"
             onClick={retryRead}
@@ -667,13 +667,13 @@ function StatementMonthView({
       )}
 
       {!readError && !notFound && (resolveQuery.isPending || detailQuery.isPending) && (
-        <div className="h-64 rounded-[28px] bg-border/60 animate-pulse" />
+        <div className="h-64 rounded-2xl bg-border/60 animate-pulse" />
       )}
 
       {!readError && !notFound && statement && detail?.status === 'OPEN' && (
         <p
           data-slot="partial-notice"
-          className="flex gap-2 rounded-2xl border border-amber-400/60 bg-amber-400/10 p-4 text-sm font-bold text-text-base"
+          className="flex gap-2 rounded-2xl border border-amber-400/60 bg-amber-400/10 p-4 text-sm font-semibold text-text-base"
         >
           <Info size={18} className="shrink-0 text-amber-500" aria-hidden="true" />O mês ainda não
           fechou: os números abaixo são parciais.
@@ -681,7 +681,7 @@ function StatementMonthView({
       )}
 
       {!readError && !notFound && statement && (
-        <div className="rounded-[28px] md:rounded-[32px] border border-border bg-card p-5 md:p-7 flex flex-col gap-5 max-w-3xl">
+        <div className="rounded-2xl border border-border bg-card p-5 md:p-7 flex flex-col gap-5 max-w-3xl">
           <div className="flex items-center justify-between gap-4 pb-4 border-b border-border">
             <div>
               <div className="flex items-center gap-2">
@@ -821,7 +821,7 @@ function StatementMonthView({
                   type="button"
                   disabled={transitionMutation.isPending}
                   onClick={() => transitionMutation.mutate({ action: 'START_REVIEW' })}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-primary-hover transition-all cursor-pointer shadow-primary/20"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-primary-hover transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Play size={15} /> Iniciar análise da GAV
                 </button>
@@ -830,7 +830,7 @@ function StatementMonthView({
 
             {statement.status === 'IN_REVIEW' && (
               <Can requirement="canReviewStatements">
-                <div className="grid grid-cols-2 gap-2.5 w-full">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 w-full">
                   <button
                     type="button"
                     disabled={transitionMutation.isPending}
@@ -838,7 +838,7 @@ function StatementMonthView({
                       setApproveRefusal(null)
                       setApproving(true)
                     }}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-green-600/20"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-green-700 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <Check size={15} /> Aprovar extrato
                   </button>
@@ -846,7 +846,7 @@ function StatementMonthView({
                     type="button"
                     disabled={transitionMutation.isPending}
                     onClick={() => setRejecting(true)}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-red-700 transition-all cursor-pointer shadow-red-600/20"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-red-700 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <Ban size={15} /> Rejeitar extrato
                   </button>
@@ -859,7 +859,7 @@ function StatementMonthView({
                 <button
                   type="button"
                   onClick={() => setInvoiceToConfirm(true)}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-green-700 transition-all cursor-pointer shadow-green-600/20"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-2.5 text-xs font-semibold uppercase text-white hover:bg-green-700 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Check size={15} /> Confirmar pagamento
                 </button>

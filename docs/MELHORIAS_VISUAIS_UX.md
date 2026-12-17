@@ -276,6 +276,16 @@
 
 ---
 
+### Etapa 14 — Pente-fino Final: Detalhe do Voucher, Detalhe do Extrato, Login e Área do Parceiro
+- **Data:** 16/12/2026
+- **Alterações aplicadas (estritamente visuais — zero alteração em API/lógica):**
+  1. **`VoucherDetails.tsx`:** cards padronizados em `rounded-2xl` (removendo `rounded-[28px]`/`rounded-[36px]` e `shadow-xl`), botões de ação (`Baixar PDF`, `Reenviar e-mail`, `Imprimir comprovante`) em `bg-surface` com `disabled:opacity-45`, e botão destrutivo `Cancelar` com contraste adequado no Dark Mode (`bg-red-500/10 text-red-600 dark:text-red-300`).
+  2. **`StatementDetailPage.tsx`:** `CARD_CLASS` e cards de resumo padronizados em `rounded-2xl`, botões de export (`Baixar PDF`, `Baixar Excel`) e abas de extratos irmãos em `rounded-xl bg-surface`, botões de transição de status flat (sem `shadow-*`, com `disabled:opacity-45` e empilhamento `grid-cols-1 sm:grid-cols-2` no mobile).
+  3. **`LoginVoucher.tsx`:** pesos refinados (`font-semibold`) em label/link/botão e botão principal `ENTRAR NO SISTEMA` flat em `rounded-xl`.
+  4. **`MonthCards.tsx` (Área do Parceiro):** cards de extratos do mês organizados com título + `StatusBadge` no topo e `check-ins` + `R$` (`tabular-nums`) alinhados na base com divisória sutil.
+
+---
+
 ## 4. Guia Rápido para Implementação pela TI (Resumo Final)
 
 > Esta seção será consolidada ao final de todas as etapas, após aprovação final, contendo:

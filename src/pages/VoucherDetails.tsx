@@ -75,8 +75,8 @@ import { queryKeys } from '../lib/query/query-keys'
 
 export function DetailCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6">
-      <h2 className="text-lg font-semibold tracking-tighter text-text-base">{title}</h2>
+    <div className="rounded-2xl border border-border bg-card p-5 md:p-6">
+      <h2 className="text-lg font-semibold tracking-tight text-text-base">{title}</h2>
       <div className="mt-4 space-y-3">{children}</div>
     </div>
   )
@@ -349,10 +349,10 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
   }
 
   const actionClass = (enabled: boolean) =>
-    `inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
+    `inline-flex items-center justify-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
       enabled
-        ? 'border-border text-text-muted hover:border-primary hover:text-primary cursor-pointer'
-        : 'border-border text-text-muted/40 cursor-not-allowed'
+        ? 'border-border bg-surface text-text-base hover:border-primary hover:text-primary cursor-pointer'
+        : 'border-border bg-surface text-text-muted opacity-45 cursor-not-allowed'
     }`
 
   return (
@@ -379,11 +379,11 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
           {partnerScope ? 'Voltar' : 'Voltar para vouchers'}
         </Link>
 
-        <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 overflow-hidden relative">
-          <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-5 md:p-7">
+          <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="flex items-start gap-4 md:gap-5 min-w-0">
-              <div className="w-16 h-16 md:w-20 md:h-20 shrink-0 bg-primary rounded-[24px] flex items-center justify-center text-white shadow-xl">
-                <Ticket className="w-8 h-8 md:w-10 md:h-10" />
+              <div className="flex h-14 w-14 md:h-16 md:w-16 shrink-0 items-center justify-center rounded-2xl bg-primary text-white">
+                <Ticket className="w-7 h-7 md:w-8 md:h-8" />
               </div>
               <div className="min-w-0">
                 <div className="mb-2 flex flex-wrap gap-1.5">
@@ -486,10 +486,10 @@ export function VoucherDetails({ partnerScope = false }: VoucherDetailsProps = {
                           ? 'Voucher vencido: não pode mais ser cancelado.'
                           : 'Apenas vouchers disponíveis/emitidos podem ser cancelados'
                   }
-                  className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition-colors ${
+                  className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
                     cancellable
-                      ? 'border-red-200 text-red-600 hover:border-red-500 hover:bg-red-50 cursor-pointer'
-                      : 'border-border text-text-muted/40 cursor-not-allowed'
+                      ? 'border-red-500/30 bg-red-500/10 text-red-600 hover:border-red-600 hover:bg-red-600 hover:text-white cursor-pointer dark:text-red-300 dark:hover:bg-red-600 dark:hover:text-white'
+                      : 'border-border bg-surface text-text-muted opacity-45 cursor-not-allowed'
                   }`}
                 >
                   <Ban size={16} /> Cancelar

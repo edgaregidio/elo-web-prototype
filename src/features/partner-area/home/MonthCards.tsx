@@ -92,21 +92,25 @@ export function MonthCards() {
             <li key={item.id}>
               <Link
                 to={`${EXTRATOS}/${encodeURIComponent(item.id)}`}
-                className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary"
+                className="flex h-full flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary/50"
               >
-                <span className="font-semibold capitalize text-text-base">
-                  {monthLabel(item.period)}
-                </span>
-                <StatusBadge
-                  tone={statementTone(item.status)}
-                  label={STATEMENT_STATUS_LABELS[item.status] ?? item.status}
-                />
-                <span className="text-xs font-bold text-text-muted">
-                  {item.consumedCount} check-ins
-                </span>
-                <span className="text-sm font-semibold text-text-base">
-                  {formatCentsBRL(item.totalDueCents)}
-                </span>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-semibold capitalize text-text-base">
+                    {monthLabel(item.period)}
+                  </span>
+                  <StatusBadge
+                    tone={statementTone(item.status)}
+                    label={STATEMENT_STATUS_LABELS[item.status] ?? item.status}
+                  />
+                </div>
+                <div className="mt-auto pt-2 flex items-baseline justify-between gap-2 border-t border-border/60">
+                  <span className="text-xs font-medium text-text-muted">
+                    {item.consumedCount} check-ins
+                  </span>
+                  <span className="text-sm font-semibold tabular-nums text-text-base">
+                    {formatCentsBRL(item.totalDueCents)}
+                  </span>
+                </div>
               </Link>
             </li>
           ))}

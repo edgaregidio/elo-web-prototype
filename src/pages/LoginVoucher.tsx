@@ -132,7 +132,7 @@ export function LoginVoucher() {
             <div className="flex flex-col gap-4 group">
               <label
                 htmlFor="login-password"
-                className="text-[11px] font-bold uppercase tracking-[3px] text-primary ml-1"
+                className="text-[11px] font-semibold uppercase tracking-[3px] text-primary ml-1"
               >
                 Senha
               </label>
@@ -157,7 +157,7 @@ export function LoginVoucher() {
 
             <Link
               to="/esqueci-senha"
-              className="self-end -mt-6 text-sm font-bold text-primary hover:underline"
+              className="self-end -mt-6 text-sm font-semibold text-primary hover:underline"
             >
               Esqueci minha senha
             </Link>
@@ -165,7 +165,7 @@ export function LoginVoucher() {
             <button
               type="submit"
               disabled={isLoggingIn}
-              className="w-full bg-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-45 text-white h-16 rounded-xl font-bold text-lg flex items-center justify-center gap-4 transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
+              className="w-full cursor-pointer bg-primary hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-45 text-white h-14 rounded-xl font-semibold text-base flex items-center justify-center gap-3 transition-colors active:scale-[0.99]"
             >
               {isLoggingIn ? 'ENTRANDO...' : 'ENTRAR NO SISTEMA'}
               <ArrowRight size={22} />

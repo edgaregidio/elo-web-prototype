@@ -258,6 +258,24 @@
 
 ---
 
+### Etapa 13 — Página do Parceiro (`PartnerPage`, Visão Geral e Configurações) e Token Global `--color-primary-text`
+- **Data:** 16/12/2026
+- **Diagnóstico:** Na página de detalhe do parceiro (`/parceiros/:id`), os botões secundários roxos (`Ver conta do parceiro`, `Editar`, `Alterar`, `Editar empresas`, `Ver todas as janelas`), a aba ativa e a tag `Dados do TSE` ficavam apagados no Dark Mode; na aba **Visão Geral**, os KPI cards tinham alinhamento vertical irregular e a segunda linha deixava uma 3ª coluna vazia; além disso, existiam 196 ocorrências globais de `text-primary` (`#820ad1`) com baixo contraste (~2.6:1) sobre fundos escuros em todo o app.
+- **Alterações aplicadas (estritamente visuais — zero alteração em API/lógica):**
+  1. **Token global `--color-primary-text` em `src/index.css`:**
+     - Light: `#820ad1` (0% de mudança no tema claro).
+     - Dark: `#c084fc` (lavanda legível, contraste ~7:1 WCAG AA/AAA), aplicado automaticamente em `.dark .text-primary`, `.dark .hover\:text-primary:hover` e `.dark .border-primary` (preservando `bg-primary text-white` preenchidos e quaisquer overrides explícitos `dark:text-*`). Corrige de uma só vez as 196 ocorrências em todas as telas do sistema.
+  2. **`PartnerOverviewTab.tsx` (Visão Geral padronizada):**
+     - **Linha 1 (3 KPI cards — `sm:grid-cols-3`):** altura mínima uniforme (`min-h-[132px]`), título uppercase + ícone sutil no topo e valor principal (`tabular-nums`) + sublinha alinhados pela base (`justify-end`), seguindo o mesmo padrão de alinhamento do *Fechamento Mensal*.
+     - **Linha 2 (`md:grid-cols-2`, eliminando o buraco vazio):** **Aging** em lista limpa `bg-surface divide-y` com contagem em pill separada do valor `R$`, e **Uso / exceções** em 2 mini-cards `bg-surface` alinhados lado a lado.
+     - **Linha 3 (Pendências):** itens em lista `bg-surface divide-y`.
+  3. **`PartnerPage.tsx`, `PartnerSettingsPanel.tsx`, `PartnerClosingCard.tsx`, `PartnerBenefitsTab.tsx` e `PartnerUsersTab.tsx`:**
+     - Cards padronizados em `rounded-2xl` (removendo `rounded-[28px]`/`rounded-[36px]` e `shadow-xl`).
+     - Botões de ação (`Ver conta do parceiro`, `Editar`, `Alterar`, `Editar empresas`) padronizados no estilo secundário roxo de alto contraste (`rounded-xl border-primary/35 bg-primary/10 text-primary hover:bg-primary hover:text-white` + variantes `dark:` lavanda).
+     - Ícones de `InfoRow`/`CompanyRow`, badge `Dados do TSE` e aba ativa ajustados para alto contraste no Dark Mode, e pesos tipográficos refinados (`font-semibold`).
+
+---
+
 ## 4. Guia Rápido para Implementação pela TI (Resumo Final)
 
 > Esta seção será consolidada ao final de todas as etapas, após aprovação final, contendo:

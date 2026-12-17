@@ -149,16 +149,16 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
 
   return (
     <>
-      <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6">
-        <div className="flex items-start justify-between gap-3">
+      <div className="rounded-2xl border border-border bg-card p-5 md:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-3 flex-wrap">
-              <h2 className="text-lg font-semibold tracking-tighter text-text-base">
+              <h2 className="text-lg font-semibold tracking-tight text-text-base">
                 Detalhes do empreendimento
               </h2>
               <StatusBadge tone="slate" label="Sincronizado do TSE" />
             </div>
-            <p className="text-xs text-text-muted font-medium mt-1">
+            <p className="mt-1 text-xs font-medium text-text-muted">
               Informações cadastrais do parceiro.
             </p>
           </div>
@@ -167,9 +167,9 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
               <button
                 type="button"
                 onClick={() => setIsEditing(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
+                className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-primary/35 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-white dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:hover:border-primary dark:hover:bg-primary dark:hover:text-white"
               >
-                <Pencil size={14} /> Editar
+                <Pencil size={13} /> Editar
               </button>
             </Can>
           )}
@@ -270,13 +270,13 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
 
       <PartnerClosingCard establishment={establishment} />
 
-      <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6">
-        <div className="flex items-start justify-between gap-3">
+      <div className="rounded-2xl border border-border bg-card p-5 md:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h2 className="text-lg font-semibold tracking-tighter text-text-base">
+            <h2 className="text-lg font-semibold tracking-tight text-text-base">
               Empresas clientes
             </h2>
-            <p className="text-xs text-text-muted font-medium mt-1">
+            <p className="mt-1 text-xs font-medium text-text-muted">
               Define em quais empresas (SPE) este parceiro aparece para os usuários com vínculo
               nelas.
             </p>
@@ -290,9 +290,9 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
               <button
                 type="button"
                 onClick={() => setCompaniesDraft(establishment.companies)}
-                className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
+                className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-primary/35 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-white dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:hover:border-primary dark:hover:bg-primary dark:hover:text-white"
               >
-                <Pencil size={14} /> Editar empresas
+                <Pencil size={13} /> Editar empresas
               </button>
             </Can>
           )}
@@ -374,13 +374,13 @@ export function PartnerSettingsPanel({ establishment }: PartnerSettingsPanelProp
 
 function InfoRow({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-surface border border-border p-4 min-w-0">
-      <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+    <div className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3.5 sm:p-4 min-w-0">
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary dark:bg-primary/25 dark:text-purple-200">
         {icon}
       </div>
       <div className="min-w-0">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">{label}</p>
-        <p className="text-sm font-bold text-text-base truncate mt-1">{value}</p>
+        <p className="mt-0.5 truncate text-sm font-semibold text-text-base">{value}</p>
       </div>
     </div>
   )
@@ -395,20 +395,20 @@ function CompanyRow({
   onRemove?: () => void
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-surface border border-border p-4 min-w-0">
-      <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+    <div className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3.5 sm:p-4 min-w-0">
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary dark:bg-primary/25 dark:text-purple-200">
         <Briefcase size={16} />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-text-base truncate">{company.name}</p>
-        {company.acronym && <p className="text-xs text-text-muted truncate">{company.acronym}</p>}
+        <p className="truncate text-sm font-semibold text-text-base">{company.name}</p>
+        {company.acronym && <p className="truncate text-xs text-text-muted">{company.acronym}</p>}
       </div>
       {onRemove && (
         <button
           type="button"
           onClick={onRemove}
           aria-label={`Remover ${company.name}`}
-          className="shrink-0 rounded-lg p-2 text-text-muted hover:text-red-500"
+          className="shrink-0 cursor-pointer rounded-lg p-2 text-text-muted transition-colors hover:text-red-500"
         >
           <Trash2 size={16} />
         </button>

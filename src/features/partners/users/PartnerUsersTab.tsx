@@ -39,7 +39,7 @@ export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
         // "essencial", como `name` em PartnerBenefitsTab (PP-468).
         meta: { sortKey: 'name', essential: true, cardRole: 'title' },
         cell: ({ row }) => (
-          <span className="text-sm font-bold text-text-base">
+          <span className="text-sm font-semibold text-text-base">
             <TruncatedText value={row.original.name ?? row.original.login} />
           </span>
         ),
@@ -96,9 +96,9 @@ export function PartnerUsersTab({ partnerId }: { partnerId: string }) {
         <button
           type="button"
           onClick={() => navigate('/usuarios/novo')}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover transition-colors cursor-pointer"
+          className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover sm:w-auto"
         >
-          <Plus size={18} /> Novo usuário do parceiro
+          <Plus size={17} /> Novo usuário do parceiro
         </button>
       </div>
       <DataTable

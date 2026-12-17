@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { UseQueryResult } from '@tanstack/react-query'
+import { ClockAlert, TicketCheck, Wallet } from 'lucide-react'
 import { ApiError } from '../../../lib/api/api-error'
 import { formatCentsBRL } from '../../../lib/format'
 import { usePermission } from '../../auth/hooks/use-permission'
@@ -14,17 +15,21 @@ import { usePartnerOverview } from './use-partner-overview'
 
 function Block({
   title,
+  icon,
   query,
+  className = '',
   children,
 }: {
   title: string
+  icon?: ReactNode
   query: Pick<UseQueryResult, 'isPending' | 'isError' | 'error' | 'refetch' | 'fetchStatus'>
+  className?: string
   children: ReactNode
 }) {
   const forbidden = query.error instanceof ApiError && query.error.isForbidden
   let body: ReactNode
   if (query.isError && forbidden) {
-    body = <p className="text-sm text-muted-foreground">Sem permissão para ver este bloco.</p>
+    body = <p className="text-sm text-text-muted">Sem permissão para ver este bloco.</p>
   } else if (query.isError) {
     body = (
       <div className="flex flex-col items-start gap-2">
@@ -34,7 +39,7 @@ function Block({
         <button
           type="button"
           onClick={() => void query.refetch()}
-          className="text-xs font-bold underline"
+          className="cursor-pointer text-xs font-semibold text-primary underline dark:text-purple-300"
         >
           Tentar novamente
         </button>
@@ -46,12 +51,19 @@ function Block({
   return (
     <section
       aria-label={title}
-      className="bg-card p-6 rounded-2xl border border-border text-left flex flex-col gap-3"
+      className={`flex flex-col rounded-2xl border border-border bg-card p-5 text-left ${className}`}
     >
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        {title}
-      </h3>
-      {body}
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+          {title}
+        </h3>
+        {icon && (
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary dark:bg-primary/25 dark:text-purple-200">
+            {icon}
+          </span>
+        )}
+      </div>
+      <div className="mt-4 flex flex-1 flex-col justify-end">{body}</div>
     </section>
   )
 }
@@ -109,40 +121,71 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
   ] as const
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-        <Block title="Repasse do período" query={periodStatements}>
-          <p className="text-2xl font-bold">{money(periodStatements.data?.repasseCents)}</p>
+    <div className="flex flex-col gap-4 md:gap-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Block
+          title="Repasse do período"
+          icon={<Wallet size={15} />}
+          query={periodStatements}
+          className="min-h-[132px]"
+        >
+          <p className="text-2xl font-bold tabular-nums leading-tight text-text-base">
+            {money(periodStatements.data?.repasseCents)}
+          </p>
+          <p className="mt-1.5 text-xs text-text-muted">Total apurado no período</p>
         </Block>
 
-        <Block title="Consumidos" query={consumed}>
-          <p className="text-2xl font-bold">
+        <Block
+          title="Consumidos"
+          icon={<TicketCheck size={15} />}
+          query={consumed}
+          className="min-h-[132px]"
+        >
+          <p className="text-2xl font-bold tabular-nums leading-tight text-text-base">
             {consumed.data ? consumed.data.total.toLocaleString('pt-BR') : '—'}
           </p>
-          {canViewMonetaryTotals && totals?.sumCents !== undefined && (
-            <p className="text-sm">{formatCentsBRL(totals.sumCents)}</p>
-          )}
-          {totals && (
-            <p className="text-xs text-muted-foreground">
-              {/* "Cortesia" em toda a web (decisão do dono, 31/10). */}
-              Cortesias: {(totals.quantitativeCount ?? 0).toLocaleString('pt-BR')}
-            </p>
-          )}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-text-muted">
+            {canViewMonetaryTotals && totals?.sumCents !== undefined && (
+              <span className="font-medium tabular-nums text-text-base">
+                {formatCentsBRL(totals.sumCents)}
+              </span>
+            )}
+            {totals && (
+              <span>
+                {/* "Cortesia" em toda a web (decisão do dono, 31/10). */}
+                Cortesias: {(totals.quantitativeCount ?? 0).toLocaleString('pt-BR')}
+              </span>
+            )}
+          </div>
         </Block>
 
-        <Block title="Pendentes de pagamento" query={periodStatements}>
-          <p className="text-2xl font-bold">{money(periodStatements.data?.pendingCents)}</p>
+        <Block
+          title="Pendentes de pagamento"
+          icon={<ClockAlert size={15} />}
+          query={periodStatements}
+          className="min-h-[132px]"
+        >
+          <p className="text-2xl font-bold tabular-nums leading-tight text-text-base">
+            {money(periodStatements.data?.pendingCents)}
+          </p>
+          <p className="mt-1.5 text-xs text-text-muted">Aguardando fechamento ou quitação</p>
         </Block>
+      </div>
 
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Block title="Aging" query={aging}>
-          <ul className="flex flex-col gap-1 text-sm">
+          <ul className="overflow-hidden rounded-xl border border-border bg-surface divide-y divide-border/60 text-sm">
             {buckets.map(({ key, label }) => (
-              <li key={key} className="flex items-center justify-between gap-3">
-                <span>{label}</span>
-                <span className="font-bold">
-                  <span>{aging.data ? aging.data.counts[key] : '—'}</span>
+              <li key={key} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <span className="text-xs font-medium text-text-muted">{label}</span>
+                <span className="flex items-center gap-2.5 font-semibold tabular-nums text-text-base">
+                  <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[11px] font-semibold text-text-muted">
+                    {aging.data ? aging.data.counts[key] : '—'}
+                  </span>
                   {canViewMonetaryTotals && aging.data && (
-                    <span className="ml-2">{formatCentsBRL(aging.data.cents[key])}</span>
+                    <span className="text-xs font-semibold">
+                      {formatCentsBRL(aging.data.cents[key])}
+                    </span>
                   )}
                 </span>
               </li>
@@ -151,14 +194,22 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
         </Block>
 
         <Block title="Uso / exceções" query={summary}>
-          <div className="flex gap-6">
-            <div>
-              <p className="text-xs text-muted-foreground">Uso</p>
-              <p className="text-2xl font-bold">{pct(summary.data?.usageRate)}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col justify-between rounded-xl border border-border bg-surface p-4 min-h-[104px]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                Uso
+              </p>
+              <p className="mt-auto pt-3 text-2xl font-bold tabular-nums text-text-base">
+                {pct(summary.data?.usageRate)}
+              </p>
             </div>
-            <div>
-              <p className="text-xs text-muted-foreground">Exceções</p>
-              <p className="text-2xl font-bold">{pct(summary.data?.exceptionRate)}</p>
+            <div className="flex flex-col justify-between rounded-xl border border-border bg-surface p-4 min-h-[104px]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                Exceções
+              </p>
+              <p className="mt-auto pt-3 text-2xl font-bold tabular-nums text-text-base">
+                {pct(summary.data?.exceptionRate)}
+              </p>
             </div>
           </div>
         </Block>
@@ -166,33 +217,35 @@ export function PartnerOverviewTab({ partnerId, now }: { partnerId: string; now?
 
       <Block title="Pendências" query={pendencies}>
         {pendencies.data && pendencies.data.length === 0 && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-text-muted">
             Nenhuma pendência (limite de {PENDENCY_DAYS_THRESHOLD} dias).
           </p>
         )}
-        <ul className="flex flex-col gap-2">
-          {pendencies.data?.map((p) => (
-            <li key={p.statementId} className="min-w-0">
-              {/* `pendencyText` embute o motivo de rejeição (texto livre digitado
-                  por um revisor, sem tratamento nenhum) — mesmo risco do antigo
-                  PartnerDetails.tsx, mesma regra de truncamento (PP-331). */}
-              <Link
-                to={pendencyHref(p)}
-                className="flex items-center justify-between gap-3 text-sm hover:underline min-w-0"
-              >
-                <span className="min-w-0">
-                  <TruncatedText
-                    value={`${p.period} · ${pendencyText(p)}`}
-                    maxWidthClass="max-w-full"
-                  />
-                </span>
-                <span className="shrink-0">
-                  <StatusBadge tone={PENDENCY_TONE[p.kind]} label={PENDENCY_LABEL[p.kind]} />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {pendencies.data && pendencies.data.length > 0 && (
+          <ul className="overflow-hidden rounded-xl border border-border bg-surface divide-y divide-border/60">
+            {pendencies.data.map((p) => (
+              <li key={p.statementId} className="min-w-0">
+                {/* `pendencyText` embute o motivo de rejeição (texto livre digitado
+                    por um revisor, sem tratamento nenhum) — mesmo risco do antigo
+                    PartnerDetails.tsx, mesma regra de truncamento (PP-331). */}
+                <Link
+                  to={pendencyHref(p)}
+                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-card/40 min-w-0"
+                >
+                  <span className="min-w-0">
+                    <TruncatedText
+                      value={`${p.period} · ${pendencyText(p)}`}
+                      maxWidthClass="max-w-full"
+                    />
+                  </span>
+                  <span className="shrink-0">
+                    <StatusBadge tone={PENDENCY_TONE[p.kind]} label={PENDENCY_LABEL[p.kind]} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </Block>
     </div>
   )

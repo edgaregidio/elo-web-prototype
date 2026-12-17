@@ -123,11 +123,11 @@ export function PartnerPage() {
 
   return (
     <div className="flex flex-col gap-6 md:gap-8 animate-in fade-in slide-in-from-bottom-4 duration-500 px-1 pb-10">
-      <header className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[36px] p-5 md:p-8 overflow-hidden relative">
+      <header className="relative overflow-hidden rounded-2xl border border-border bg-card p-5 md:p-7">
         <div className="absolute -right-20 -top-24 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
-        <div className="relative flex items-start gap-4 md:gap-5 min-w-0">
-          <div className="w-16 h-16 md:w-20 md:h-20 aspect-square shrink-0 bg-primary rounded-[24px] flex items-center justify-center text-white shadow-xl">
-            <Building2 className="w-8 h-8 md:w-10 md:h-10" />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-start md:gap-5 min-w-0">
+          <div className="flex h-14 w-14 md:h-16 md:w-16 aspect-square shrink-0 items-center justify-center rounded-2xl bg-primary text-white">
+            <Building2 className="w-7 h-7 md:w-8 md:h-8" />
           </div>
           <div className="min-w-0 text-left flex-1">
             <PageHeader
@@ -142,14 +142,14 @@ export function PartnerPage() {
                 .join(' · ')}
               badges={
                 <>
-                  <span className="rounded-full bg-primary/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-primary">
+                  <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary dark:border dark:border-purple-400/30 dark:bg-primary/25 dark:text-purple-200">
                     Dados do TSE
                   </span>
                   <span
-                    className={`rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-wider ${
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                       establishment.active
-                        ? 'bg-green-500/10 text-green-500'
-                        : 'bg-red-500/10 text-red-500'
+                        ? 'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                        : 'bg-red-500/10 text-red-600 dark:bg-red-500/15 dark:text-red-300'
                     }`}
                   >
                     {establishment.active ? 'Ativo' : 'Inativo'}
@@ -164,7 +164,7 @@ export function PartnerPage() {
                 to={accountPath(partnerId)}
                 state={{ backTo: base, backLabel: 'Voltar para o parceiro' }}
                 data-slot="partner-account-link"
-                className="mt-4 inline-flex w-fit items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm font-semibold text-primary hover:border-primary transition-colors"
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-primary/35 bg-primary/10 px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-white sm:w-fit dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:hover:border-primary dark:hover:bg-primary dark:hover:text-white"
               >
                 Ver conta do parceiro
               </Link>
@@ -200,7 +200,7 @@ export function PartnerPage() {
             className={({ isActive }) =>
               `whitespace-nowrap border-b-2 px-4 py-3 text-xs font-semibold uppercase tracking-wider transition-colors ${
                 isActive
-                  ? 'border-primary text-primary'
+                  ? 'border-primary text-primary dark:border-purple-400 dark:text-purple-200'
                   : 'border-transparent text-text-muted hover:text-text-base'
               }`
             }

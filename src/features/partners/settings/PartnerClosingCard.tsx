@@ -152,27 +152,27 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
   const schedule = closingWindow ? scheduledChangeLabel(closingWindow) : configuredSchedule
 
   return (
-    <div className="bg-card backdrop-blur-xl border border-border rounded-[28px] md:rounded-[32px] p-5 md:p-6">
-      <div className="flex items-start justify-between gap-3">
+    <div className="rounded-2xl border border-border bg-card p-5 md:p-6">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold tracking-tighter text-text-base">
+          <h2 className="text-lg font-semibold tracking-tight text-text-base">
             Fechamento e faturamento
           </h2>
-          <p className="text-xs text-text-muted font-medium mt-1">
+          <p className="mt-1 text-xs font-medium text-text-muted">
             Quando o extrato do parceiro fecha e contra qual empresa da GAV ele fatura.
           </p>
         </div>
         <Can perform="canManageStatementWindows">
           <Link
             to="/financeiro/janelas"
-            className="shrink-0 text-xs font-semibold text-primary hover:underline"
+            className="shrink-0 text-xs font-semibold text-primary hover:underline dark:text-purple-300"
           >
             Ver todas as janelas
           </Link>
         </Can>
       </div>
 
-      <div className="mt-6 space-y-3">
+      <div className="mt-5 space-y-3">
         <InfoRow
           icon={<CalendarClock size={16} />}
           label="Dia de fechamento"
@@ -184,9 +184,9 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 type="button"
                 onClick={() => setEditingDay(true)}
                 disabled={!dialogWindow}
-                className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-primary hover:border-primary disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-primary/35 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-45 dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:hover:border-primary dark:hover:bg-primary dark:hover:text-white"
               >
-                <Pencil size={14} /> Alterar
+                <Pencil size={13} /> Alterar
               </button>
             </Can>
           }
@@ -257,9 +257,9 @@ export function PartnerClosingCard({ establishment }: PartnerClosingCardProps) {
                 <button
                   type="button"
                   onClick={() => setBillingDraft(currentBillingId)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-primary hover:border-primary"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-primary/35 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-white dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:hover:border-primary dark:hover:bg-primary dark:hover:text-white"
                 >
-                  <Pencil size={14} /> Alterar
+                  <Pencil size={13} /> Alterar
                 </button>
               </Can>
             }
@@ -288,14 +288,14 @@ function InfoRow({
   action?: ReactNode
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-surface border border-border p-4 min-w-0">
-      <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-3.5 sm:p-4 min-w-0">
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary dark:bg-primary/25 dark:text-purple-200">
         {icon}
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">{label}</p>
-        <p className="text-sm font-bold text-text-base truncate mt-1">{value}</p>
-        {detail && <p className="text-xs font-semibold text-amber-600 mt-0.5">{detail}</p>}
+        <p className="mt-0.5 truncate text-sm font-semibold text-text-base">{value}</p>
+        {detail && <p className="mt-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">{detail}</p>}
       </div>
       {action}
     </div>

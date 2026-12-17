@@ -286,10 +286,42 @@
 
 ---
 
-## 4. Guia Rápido para Implementação pela TI (Resumo Final)
+## 4. Guia Rápido para Implementação pela TI (Entrega Final)
 
-> Esta seção será consolidada ao final de todas as etapas, após aprovação final, contendo:
-> - Lista completa de arquivos de código alterados (excluindo `src/mocks/`);
-> - Tokens/estilos globais atualizados;
-> - Componentes compartilhados modificados;
-> - Checklist de validação (`npx tsc -b`, testes unitários, responsividade e tema claro/escuro).
+### 4.1 Garantia de Escopo (Zero Backend / API)
+Todas as alterações das **Etapas 01 a 14** são **estritamente visuais, de layout, responsividade e CSS/Tailwind** (mais ajustes pontuais nos testes unitários correspondentes e documentação):
+- `src/**/api/*` — **0 arquivos alterados**
+- `src/lib/*` — **0 arquivos alterados**
+- `src/hooks/*` — **0 arquivos alterados**
+- `src/types/*` — **0 arquivos alterados**
+- `src/providers/*` — **0 arquivos alterados**
+- `src/mocks/`, `config/env.ts`, `src/main.tsx`, `vite-env.d.ts`, `.env` — **excluídos do patch** (existem apenas no protótipo para rodar sem backend).
+
+### 4.2 Arquivos de Referência
+- **Design System oficial:** `docs/DESIGN_SYSTEM.md` (use como spec principal e contexto para assistentes de IA).
+- **Histórico completo das 14 etapas:** `docs/MELHORIAS_VISUAIS_UX.md` (este arquivo).
+- **Patch consolidado (sem mocks):** `elo-web-melhorias-visuais-ux.patch` (gerado a partir do commit base `bf9cfa7b` — `release/pp-876-ajustes-interface-graficos` — contendo todas as melhorias visuais + ambos os `.md`, **192 arquivos**, 0 arquivos de mock/env).
+
+### 4.3 Como aplicar o patch no repositório oficial
+```bash
+# 1. Crie uma branch a partir da main/develop atualizada (com release/pp-876 já mergeada)
+git checkout -b feat/melhorias-visuais-design-system
+
+# 2. Verifique se o patch aplica limpo (dry-run)
+git apply --check elo-web-melhorias-visuais-ux.patch
+
+# 3. Aplique o patch (use --3way se houver commits recentes após pp-876)
+git apply --3way elo-web-melhorias-visuais-ux.patch
+
+# 4. Valide build e testes
+npx tsc -b
+npm run build
+npx vitest run
+```
+
+### 4.4 Checklist Final de Validação
+- [ ] `npx tsc -b` passa com 0 erros.
+- [ ] `npm run build` conclui sem erros.
+- [ ] Conferência visual nos temas **Light** e **Dark** (Início, Vouchers, Detalhe do Voucher, Parceiros, Detalhe do Parceiro, Relatórios, Fechamento Mensal, Detalhe do Extrato, Usuários / Usuário GAV, Sincronização TSE, Login e Área do Parceiro).
+- [ ] Conferência responsiva em **Mobile (375px)**, **Tablet (768px / 1024px)** e **Desktop (1280px / 1440px)**.
+

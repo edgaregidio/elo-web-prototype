@@ -87,12 +87,15 @@ export function SyncPolicyEditor({
   readOnly,
   readOnlyReason,
   now,
+  embedded = false,
   onClose,
 }: {
   target: EditorTarget
   readOnly?: boolean
   readOnlyReason?: string
   now: Date
+  /** Quando embutido direto numa linha de unidade, dispensa borda/card extra. */
+  embedded?: boolean
   onClose?: () => void
 }) {
   const row = target.kind === 'company' ? target.company.policyRow : target.unit.policyRow
@@ -106,27 +109,45 @@ export function SyncPolicyEditor({
   const name = target.kind === 'company' ? target.company.name : target.unit.name
   const scope = target.kind
 
+  const containerClass = embedded
+    ? 'space-y-4'
+    : 'rounded-xl border border-border bg-surface p-4 sm:p-5 space-y-4'
+
   if (readOnly) {
     return (
-      <section aria-label={`Política de ${name}`} className="space-y-2">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-          <dt className="font-semibold text-text-muted">Situação</dt>
-          <dd>{row ? (POLICY_STATUS_LABELS[row.status] ?? row.status) : 'não configurada'}</dd>
-          <dt className="font-semibold text-text-muted">Sincronizar vouchers</dt>
-          <dd>{row ? (row.syncVouchers ? 'Sim' : 'Não') : '—'}</dd>
-          <dt className="font-semibold text-text-muted">Enviar e-mail na emissão</dt>
-          <dd>{row ? (row.sendIssuedEmail ? 'Sim' : 'Não') : '—'}</dd>
-          <dt className="font-semibold text-text-muted">Sincronizar a partir de</dt>
-          <dd>
-            {row?.syncFrom
-              ? formatSyncFrom(row.syncFrom)
-              : scope === 'unit'
-                ? 'herda da empresa'
-                : '—'}
-          </dd>
+      <section aria-label={`Política de ${name}`} className={containerClass}>
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
+          <div>
+            <dt className="font-semibold text-text-muted">Situação</dt>
+            <dd className="mt-0.5 text-sm font-medium text-text-base">
+              {row ? (POLICY_STATUS_LABELS[row.status] ?? row.status) : 'não configurada'}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold text-text-muted">Sincronizar vouchers</dt>
+            <dd className="mt-0.5 text-sm font-medium text-text-base">
+              {row ? (row.syncVouchers ? 'Sim' : 'Não') : '—'}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold text-text-muted">Enviar e-mail na emissão</dt>
+            <dd className="mt-0.5 text-sm font-medium text-text-base">
+              {row ? (row.sendIssuedEmail ? 'Sim' : 'Não') : '—'}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold text-text-muted">Sincronizar a partir de</dt>
+            <dd className="mt-0.5 text-sm font-medium text-text-base">
+              {row?.syncFrom
+                ? formatSyncFrom(row.syncFrom)
+                : scope === 'unit'
+                  ? 'herda da empresa'
+                  : '—'}
+            </dd>
+          </div>
         </dl>
         {target.kind === 'unit' && <InheritanceNote unit={target.unit} company={target.company} />}
-        <p role="note" className="text-xs font-semibold text-text-muted">
+        <p role="note" className="text-xs font-medium text-text-muted">
           Somente leitura{readOnlyReason ? `: ${readOnlyReason}` : '.'}
         </p>
       </section>
@@ -143,18 +164,18 @@ export function SyncPolicyEditor({
   }
 
   return (
-    <section aria-label={`Política de ${name}`} className="space-y-4">
+    <section aria-label={`Política de ${name}`} className={containerClass}>
       {target.kind === 'unit' && <InheritanceNote unit={target.unit} company={target.company} />}
 
-      <fieldset className="grid gap-3 sm:grid-cols-3" disabled={busy}>
-        <label className="space-y-1 text-sm font-semibold text-text-base">
-          <span className="block text-xs font-semibold uppercase tracking-wide text-text-muted">
+      <fieldset className="grid w-full min-w-0 gap-3 md:grid-cols-3 md:items-end" disabled={busy}>
+        <label className="block space-y-1.5 text-sm font-medium text-text-base">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-text-muted">
             Situação
           </span>
           <select
             value={form.status}
             onChange={(event) => update({ status: event.target.value as SyncPolicyStatus })}
-            className="w-full rounded-xl border border-border bg-input px-3 py-2"
+            className="h-10 w-full rounded-xl border border-border bg-input px-3 text-sm font-normal text-text-base"
           >
             {SYNC_POLICY_STATUSES.map((status) => (
               <option key={status} value={status}>
@@ -163,16 +184,30 @@ export function SyncPolicyEditor({
             ))}
           </select>
         </label>
-        <Switch
-          checked={form.syncVouchers}
-          onChange={(value) => update({ syncVouchers: value })}
-          label="Sincronizar vouchers"
-        />
-        <Switch
-          checked={form.sendIssuedEmail}
-          onChange={(value) => update({ sendIssuedEmail: value })}
-          label="Enviar e-mail na emissão"
-        />
+        <div
+          className={`flex h-10 items-center justify-between rounded-xl border border-border px-3.5 ${
+            embedded ? 'bg-surface' : 'bg-card/50'
+          }`}
+        >
+          <Switch
+            checked={form.syncVouchers}
+            onChange={(value) => update({ syncVouchers: value })}
+            label={<span className="text-xs font-semibold text-text-base">Sincronizar vouchers</span>}
+          />
+        </div>
+        <div
+          className={`flex h-10 items-center justify-between rounded-xl border border-border px-3.5 ${
+            embedded ? 'bg-surface' : 'bg-card/50'
+          }`}
+        >
+          <Switch
+            checked={form.sendIssuedEmail}
+            onChange={(value) => update({ sendIssuedEmail: value })}
+            label={
+              <span className="text-xs font-semibold text-text-base">Enviar e-mail na emissão</span>
+            }
+          />
+        </div>
       </fieldset>
 
       <SyncFromPicker
@@ -186,12 +221,18 @@ export function SyncPolicyEditor({
       />
 
       {problem && (
-        <p role="alert" className="text-sm font-bold text-red-500">
+        <p
+          role="alert"
+          className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-semibold text-red-600 dark:text-red-300"
+        >
           {problem}
         </p>
       )}
       {write.error && (
-        <p role="alert" className="text-sm font-bold text-red-500">
+        <p
+          role="alert"
+          className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-semibold text-red-600 dark:text-red-300"
+        >
           {write.error}
         </p>
       )}
@@ -200,14 +241,14 @@ export function SyncPolicyEditor({
         <div
           role="region"
           aria-label="Revisão das alterações"
-          className="rounded-2xl border border-border bg-input/40 p-4 text-sm"
+          className="rounded-xl border border-primary/30 bg-primary/[0.05] p-3.5 text-xs space-y-1.5"
         >
           {changes.length === 0 ? (
-            <p className="font-semibold text-text-muted">Nada mudou em relação ao gravado.</p>
+            <p className="font-medium text-text-muted">Nada mudou em relação ao gravado.</p>
           ) : (
             <ul className="space-y-1">
               {changes.map((change) => (
-                <li key={change.field}>
+                <li key={change.field} className="text-text-base">
                   <span className="font-semibold">{change.label}:</span> {change.from} → {change.to}
                 </li>
               ))}
@@ -216,13 +257,13 @@ export function SyncPolicyEditor({
         </div>
       )}
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col-reverse gap-2 border-t border-border pt-3.5 sm:flex-row sm:items-center sm:justify-end">
         {onClose && (
           <button
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="rounded-2xl border border-border px-4 py-2 text-sm font-bold cursor-pointer disabled:opacity-45"
+            className="w-full cursor-pointer rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-text-base transition-colors hover:bg-card/80 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
           >
             Fechar
           </button>
@@ -232,7 +273,7 @@ export function SyncPolicyEditor({
             type="button"
             onClick={() => setReviewing(true)}
             disabled={busy || problem !== null}
-            className="rounded-2xl border border-primary px-4 py-2 text-sm font-bold text-primary cursor-pointer disabled:opacity-45"
+            className="w-full cursor-pointer rounded-xl border border-primary/35 bg-primary/10 px-4 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:hover:border-primary dark:hover:bg-primary dark:hover:text-white"
           >
             Revisar alterações
           </button>
@@ -241,7 +282,7 @@ export function SyncPolicyEditor({
             type="button"
             onClick={() => write.mutate(body, { onSuccess: () => setReviewing(false) })}
             disabled={busy || problem !== null || changes.length === 0}
-            className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white cursor-pointer disabled:opacity-45"
+            className="w-full cursor-pointer rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
           >
             {busy ? 'Salvando...' : 'Confirmar e salvar'}
           </button>

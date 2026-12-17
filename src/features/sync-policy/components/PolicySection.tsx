@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react'
 import {
   listCompanies,
   listCompanyUnits,
@@ -54,34 +55,40 @@ export function PolicySection({ canEdit, filter, draftFilter }: SectionProps) {
   const page = companies.data
   return (
     <div className="space-y-4">
-      <input
-        type="search"
-        value={search}
-        onChange={(event) => {
-          setSearch(event.target.value)
-          setOffset(0)
-        }}
-        placeholder="Buscar empresa pelo nome, sigla ou CNPJ..."
-        aria-label="Buscar empresa"
-        className="w-full rounded-2xl border border-border bg-input px-4 py-2 text-sm font-semibold"
-      />
+      <div className="relative">
+        <Search
+          size={15}
+          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted"
+        />
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value)
+            setOffset(0)
+          }}
+          placeholder="Buscar empresa pelo nome, sigla ou CNPJ..."
+          aria-label="Buscar empresa"
+          className="h-10 w-full rounded-xl border border-border bg-input pl-9 pr-4 text-sm font-normal text-text-base placeholder:text-text-muted focus:border-primary focus:outline-none"
+        />
+      </div>
       {companies.isPending && (
-        <p className="text-sm font-bold text-text-muted">Carregando empresas...</p>
+        <p className="text-sm font-medium text-text-muted">Carregando empresas...</p>
       )}
       {companies.isError && !page && (
-        <p role="alert" className="text-sm font-bold text-red-500">
+        <p role="alert" className="text-sm font-semibold text-red-500">
           {normalizeError(companies.error).message}
         </p>
       )}
       {page && page.items.length === 0 && (
-        <p className="text-sm font-semibold text-text-muted">Nenhuma empresa encontrada.</p>
+        <p className="text-sm font-medium text-text-muted">Nenhuma empresa encontrada.</p>
       )}
       <ul className="space-y-3">
         {page?.items.map((company) => (
           <li
             key={company.id}
             aria-label={`Empresa ${company.name}`}
-            className="rounded-2xl border border-border bg-card p-4 space-y-3"
+            className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3 min-w-0"
           >
             <CompanyRow
               company={company}
@@ -168,45 +175,60 @@ function CompanyRow({
   onToggleUnits: () => void
 }) {
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <div className="space-y-1">
-        <p className="text-sm font-semibold text-text-base">
-          {company.name}
+    <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-semibold text-text-base">{company.name}</p>
           {company.tseId && (
-            <span className="ml-2 text-xs font-semibold text-text-muted">TSE {company.tseId}</span>
+            <span className="rounded-md border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-text-muted">
+              TSE {company.tseId}
+            </span>
           )}
-        </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <CombinedEffectBadge effect={companyEffect(company, filter)} />
           {company.scopeEntry.included && !company.scopeEntry.wholeCompany && (
-            <span className="text-xs font-semibold text-text-muted">
+            <span className="text-xs font-medium text-text-muted">
               Só as unidades com política própria
             </span>
           )}
         </div>
         {draftFilter && (
-          <p className="text-xs font-semibold text-text-muted">
-            Com o rascunho do filtro global, quando processado:{' '}
+          <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-text-muted">
+            <span>Com o rascunho do filtro global, quando processado:</span>
             <CombinedEffectBadge effect={companyEffect(company, draftFilter)} />
           </p>
         )}
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center shrink-0">
         <button
           type="button"
           onClick={onToggleUnits}
           aria-expanded={unitsOpen}
-          className="rounded-xl border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-text-base hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
+          className={`inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors sm:w-auto sm:py-1.5 ${
+            unitsOpen
+              ? 'border-primary/35 bg-primary/10 text-primary dark:border-purple-400/45 dark:bg-primary/25 dark:text-purple-100'
+              : 'border-border bg-surface text-text-base hover:border-primary/40 hover:text-primary dark:hover:border-purple-400/40 dark:hover:text-purple-200'
+          }`}
         >
-          {unitsOpen ? 'Ocultar unidades' : 'Unidades'}
+          <span>{unitsOpen ? 'Ocultar unidades' : 'Unidades'}</span>
+          <ChevronDown
+            size={14}
+            className={`transition-transform duration-150 ${unitsOpen ? 'rotate-180' : ''}`}
+          />
         </button>
         <button
           type="button"
           onClick={onEdit}
           aria-expanded={editing}
-          className="rounded-xl border border-primary/70 bg-surface px-3.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/5 hover:border-primary transition-colors cursor-pointer"
+          className={`inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors sm:w-auto sm:py-1.5 ${
+            editing
+              ? 'border-primary bg-primary text-white'
+              : 'border-primary/35 bg-primary/10 text-primary hover:bg-primary hover:text-white dark:border-purple-400/40 dark:bg-primary/25 dark:text-purple-100 dark:hover:border-primary dark:hover:bg-primary dark:hover:text-white'
+          }`}
         >
-          {canEdit ? 'Editar sincronização' : 'Ver política'}
+          <SlidersHorizontal size={13} />
+          <span>{canEdit ? 'Editar sincronização' : 'Ver política'}</span>
         </button>
       </div>
     </div>
@@ -234,68 +256,76 @@ function UnitList({
     queryFn: () => listCompanyUnits(company.id, params),
   })
   if (units.isPending) {
-    return <p className="text-xs font-bold text-text-muted">Carregando unidades...</p>
+    return <p className="text-xs font-medium text-text-muted">Carregando unidades...</p>
   }
   if (units.isError) {
     return (
-      <p role="alert" className="text-xs font-bold text-red-500">
+      <p role="alert" className="text-xs font-semibold text-red-500">
         {normalizeError(units.error).message}
       </p>
     )
   }
   if (units.data.items.length === 0) {
-    return <p className="text-xs font-semibold text-text-muted">Nenhuma unidade.</p>
+    return <p className="text-xs font-medium text-text-muted">Nenhuma unidade.</p>
   }
   const truncated = units.data.total > units.data.items.length
   return (
-    <>
+    <div className="space-y-2 pt-1">
       {truncated && (
-        <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+        <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
           Mostrando {units.data.items.length} de {units.data.total} unidades.
         </p>
       )}
       <ul
         aria-label={`Unidades de ${company.name}`}
-        className="space-y-2 border-l-2 border-border pl-4"
+        className="overflow-hidden rounded-xl border border-border bg-surface divide-y divide-border/60"
       >
         {units.data.items.map((unit: BusinessUnit) => {
           const isEditing = editing?.kind === 'unit' && editing.id === unit.id
           return (
-            <li key={unit.id} aria-label={`Unidade ${unit.name}`} className="space-y-2">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-1">
-                  <p className="text-sm font-bold text-text-base">
-                    {unit.name}
+            <li key={unit.id} aria-label={`Unidade ${unit.name}`}>
+              <div className="flex flex-col gap-2.5 px-4 py-3 transition-colors hover:bg-card/30 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[13px] font-semibold text-text-base">{unit.name}</p>
                     {unit.tseId && (
-                      <span className="ml-2 text-xs font-semibold text-text-muted">
+                      <span className="rounded-md border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-muted">
                         TSE {unit.tseId}
                       </span>
                     )}
-                  </p>
+                  </div>
                   <CombinedEffectBadge effect={unitEffect(unit, company, filter)} />
                 </div>
                 <button
                   type="button"
                   onClick={() => setEditing(isEditing ? null : { kind: 'unit', id: unit.id })}
                   aria-expanded={isEditing}
-                  className="rounded-xl border border-primary/70 bg-surface px-3.5 py-1.5 text-xs font-semibold text-primary hover:bg-primary/5 hover:border-primary transition-colors cursor-pointer"
+                  className={`inline-flex w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors sm:w-auto ${
+                    isEditing
+                      ? 'border-primary bg-primary text-white'
+                      : 'border-border bg-card text-text-base hover:border-primary/40 hover:text-primary dark:hover:border-purple-400/45 dark:hover:text-purple-200'
+                  }`}
                 >
-                  {canEdit ? 'Editar sincronização' : 'Ver política'}
+                  <SlidersHorizontal size={12} />
+                  <span>{canEdit ? 'Editar sincronização' : 'Ver política'}</span>
                 </button>
               </div>
               {isEditing && (
-                <SyncPolicyEditor
-                  target={{ kind: 'unit', unit, company }}
-                  readOnly={!canEdit}
-                  readOnlyReason={READ_ONLY_REASON}
-                  now={now}
-                  onClose={() => setEditing(null)}
-                />
+                <div className="border-t border-border bg-card/40 px-4 py-4">
+                  <SyncPolicyEditor
+                    target={{ kind: 'unit', unit, company }}
+                    readOnly={!canEdit}
+                    readOnlyReason={READ_ONLY_REASON}
+                    now={now}
+                    embedded
+                    onClose={() => setEditing(null)}
+                  />
+                </div>
               )}
             </li>
           )
         })}
       </ul>
-    </>
+    </div>
   )
 }
